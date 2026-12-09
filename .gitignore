@@ -1,0 +1,12 @@
+# Build and test outputs
+[Bb]in/
+[Oo]bj/
+[Tt]est[Rr]esults/
+
+# Visual Studio workspace and user files
+.vs/
+*.user
+*.suo
+
+# Local project notes
+/local-notes/

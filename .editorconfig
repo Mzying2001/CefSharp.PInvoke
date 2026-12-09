@@ -1,0 +1,38 @@
+root = true
+
+[*]
+charset = utf-8
+
+# Use UTF-8 with BOM for PowerShell scripts.
+[*.ps1]
+charset = utf-8-bom
+
+# XML, C# project, solution, and manifest formatting rules.
+[*.{xml,csproj,slnx,manifest}]
+indent_style = space
+indent_size = 2
+
+[*.cs]
+indent_style = space
+indent_size = 4
+end_of_line = crlf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+csharp_using_directive_placement = outside_namespace
+dotnet_sort_system_directives_first = false
+dotnet_separate_import_directive_groups = false
+csharp_style_namespace_declarations = block_scoped
+
+csharp_indent_block_contents = true
+csharp_indent_braces = false
+csharp_indent_switch_labels = true
+csharp_indent_case_contents = true
+
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+
+csharp_preserve_single_line_blocks = true
+csharp_preserve_single_line_statements = true

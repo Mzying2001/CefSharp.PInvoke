@@ -1,0 +1,58 @@
+# AGENTS.md
+
+## Project Overview
+
+CefSharp.PInvoke is a standalone CEF P/Invoke backend with a compatibility layer for existing CefSharp applications.
+
+## Build Commands
+
+Document the build commands when the first project is added.
+
+## Test Commands
+
+Document the test commands when the first test project is added.
+
+## Project Structure
+
+- **adapters/** — CefSharp compatibility adapters.
+  - **CefSharp.Runtime/** — Maps CefSharp interfaces to the backend and provides `CefSharp.Core.Runtime.dll`.
+- **compat/** — Compatibility changes to upstream components.
+  - **patches/** — Patches organized by upstream release tag.
+- **contracts/** — Published CefSharp assembly metadata, API contracts, and behavior baselines.
+- **docs/** — Project documentation and supported configurations.
+- **eng/** — Build and verification infrastructure.
+  - **pinvoke/** — Dependency version locks and verification scripts.
+- **hosts/** — Hosts for the compatibility API.
+  - **Desktop/** — Optional desktop hosts.
+  - **OffScreen.Portable/** — Cross-platform subset of the CefSharp OffScreen API.
+- **packaging/** — NuGet package definitions, native assets, and build targets.
+- **src/** — Standalone backend and supporting modules.
+  - **Backend.Cef/** — CEF object lifetime, threading, and browser operations.
+  - **Backend.Cef.Interop/** — CEF C ABI bindings and native library loading.
+  - **Backend.Ipc/** — Messaging between browser and renderer processes.
+  - **Backend.Platform/** — Platform-specific startup and message loops.
+  - **Backend.Renderer/** — V8 execution and renderer callbacks.
+  - **Backend.Subprocess/** — CEF helper executable and startup.
+- **tests/** — Verification suites for the backend and its distribution.
+  - **Abi/** — Native and managed ABI comparisons.
+  - **Contracts/** — CefSharp assembly and API compatibility checks.
+  - **Gui/** — Desktop host and control behavior tests.
+  - **Integration/** — Browser lifecycle and runtime behavior tests.
+  - **Packaging/** — NuGet installation, asset selection, and publish checks.
+  - **Switch/** — Checks for swapping to the replacement package and back without consumer source changes.
+- **tools/** — CEF binding generation and ABI verification tools.
+  - **AbiProbe/** — Native probes for CEF type layouts and calling conventions.
+  - **InteropGen/** — Generates interop bindings from CEF headers.
+
+## Notes
+
+- Follow the repository's `.editorconfig` when modifying or adding files.
+- Update the Project Structure section of `AGENTS.md` whenever the project layout changes, and keep the document concise.
+- Add or update tests alongside new code or behavior changes, and verify that the tests reflect the expected behavior.
+
+## Git Commit Conventions
+
+- Use Conventional Commits: `<type>(<scope>): <summary>`, with concise English summaries.
+- Optional scope: affected project, area, class, or file.
+- For non-trivial changes, explain why and how in the body.
+- When committing, separate production code and test-related changes.
