@@ -44,11 +44,14 @@ Document the test commands when the first test project is added.
   - **AbiProbe/** — Native probes for CEF type layouts and calling conventions.
   - **InteropGen/** — Generates interop bindings from CEF headers.
 
-## Notes
+## Development Guidelines
 
 - Follow the repository's `.editorconfig` when modifying or adding files.
 - Update the Project Structure section of `AGENTS.md` whenever the project layout changes, and keep the document concise.
 - Add or update tests alongside new code or behavior changes, and verify that the tests reflect the expected behavior.
+- Update related documentation and tests alongside code changes so they reflect the current implementation and requirements.
+- Keep documentation paragraphs on single source lines, preserving Markdown structure.
+- Keep documentation updates concise and readable; integrate necessary information into the relevant sections rather than appending detailed fix histories.
 
 ## Git Commit Conventions
 
