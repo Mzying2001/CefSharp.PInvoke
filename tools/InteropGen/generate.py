@@ -16,12 +16,16 @@ TARGETS = {
 RECORDS = (
     "cef_base_ref_counted_t", "cef_base_scoped_t", "cef_string_utf16_t",
     "cef_main_args_t", "cef_settings_t", "cef_app_t", "cef_task_t", "cef_task_runner_t",
+    "cef_rect_t", "cef_window_info_t", "cef_browser_settings_t", "cef_browser_t",
+    "cef_browser_host_t", "cef_frame_t", "cef_client_t", "cef_life_span_handler_t",
+    "cef_render_handler_t", "cef_v8_context_t",
 )
 FUNCTIONS = (
     "cef_api_hash", "cef_api_version", "cef_version_info", "cef_execute_process",
     "cef_initialize", "cef_get_exit_code", "cef_shutdown", "cef_do_message_loop_work",
     "cef_run_message_loop", "cef_quit_message_loop", "cef_currently_on", "cef_post_task",
     "cef_post_delayed_task", "cef_task_runner_get_for_current_thread", "cef_task_runner_get_for_thread",
+    "cef_browser_host_create_browser_sync",
 )
 STRING_PREFIXES = (
     "cef_string_list_", "cef_string_map_", "cef_string_multimap_",
@@ -50,6 +54,21 @@ def run(*command):
 def sha256(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def enum_value(constant, previous):
+    expressions = [node for node in constant.get("inner", []) if node["kind"] != "FullComment"]
+    if not expressions:
+        return previous + 1
+    expression = expressions[0]
+    while expression["kind"] == "ImplicitCastExpr":
+        expression = expression["inner"][0]
+    if expression["kind"] != "ConstantExpr":
+        raise ValueError(f"Unsupported enum expression for {constant['name']}")
+    value = int(expression["value"])
+    if constant["type"]["qualType"] == "int" and value > 2147483647:
+        value -= 4294967296
+    return value
 
 
 def generate(rid, cef, distribution, output):
@@ -136,6 +155,8 @@ def generate(rid, cef, distribution, output):
                     f'_Static_assert(__builtin_types_compatible_p(__typeof__((({name}*)0)->{member}), '
                     f'{signature}), "{name}.{member}");')
             else:
+                if "(*" in c_type:
+                    raise ValueError(f"{rid}: unsupported function pointer {name}.{member}: {c_type}")
                 field_type = managed_type(c_type)
             managed.append(f"        internal {field_type} @{member};")
             entries[f"{name}.{member}"] = (
@@ -175,9 +196,7 @@ def generate(rid, cef, distribution, output):
         for constant in enum["inner"]:
             if constant["kind"] != "EnumConstantDecl":
                 continue
-            explicit_value = next((node["value"] for node in constant.get("inner", [])
-                                   if node["kind"] == "ConstantExpr"), None)
-            value = value + 1 if explicit_value is None else int(explicit_value)
+            value = enum_value(constant, value)
             values[constant["name"]] = value
         underlying = "uint" if max(values.values()) > 2147483647 else "int"
         managed += [f"    internal enum {name} : {underlying}", "    {"]

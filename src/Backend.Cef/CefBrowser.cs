@@ -1,0 +1,68 @@
+using Backend.Cef.Interop;
+using System;
+
+namespace Backend.Cef
+{
+    internal sealed unsafe class CefBrowser : IDisposable
+    {
+        private readonly CefReference reference;
+
+        private CefBrowser(CefReference reference)
+        {
+            this.reference = reference;
+        }
+
+        internal static CefBrowser Retain(nint borrowed) => new CefBrowser(CefReference.Retain(borrowed));
+
+        internal static int Identifier(nint browser) => ((cef_browser_t*)browser)->get_identifier_fn(browser);
+
+        internal CefFrame? GetMainFrame() => reference.Use(pointer =>
+        {
+            var browser = (cef_browser_t*)pointer;
+            if (browser->is_valid_fn(pointer) == 0)
+            {
+                return null;
+            }
+            nint frame = browser->get_main_frame_fn(pointer);
+            return frame == 0 ? null : new CefFrame(CefReference.Take(frame));
+        });
+
+        // CEF UI thread. The host returned by get_host is an owned reference.
+        internal void Close() => reference.TryUse(pointer =>
+        {
+            var browser = (cef_browser_t*)pointer;
+            nint host = browser->get_host_fn(pointer);
+            if (host != 0)
+            {
+                using var ownedHost = CefReference.Take(host);
+                ((cef_browser_host_t*)host)->close_browser_fn(host, 1);
+            }
+            return 0;
+        }, out _);
+
+        public void Dispose() => reference.Dispose();
+    }
+
+    internal sealed unsafe class CefFrame : IDisposable
+    {
+        private readonly CefReference reference;
+
+        internal CefFrame(CefReference reference)
+        {
+            this.reference = reference;
+        }
+
+        internal bool TryGetIdentifier(out string? identifier)
+        {
+            identifier = reference.Use(pointer =>
+            {
+                var frame = (cef_frame_t*)pointer;
+                return frame->is_valid_fn(pointer) == 0 ? null :
+                    CefStrings.TakeUserFree(frame->get_identifier_fn(pointer));
+            });
+            return identifier != null;
+        }
+
+        public void Dispose() => reference.Dispose();
+    }
+}

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(CefRid)' == 'win-x64'">net8.0;net462</TargetFrameworks>
+    <DefineConstants Condition="'$(CefRid)' == 'win-x64'">$(DefineConstants);CEF_WINDOWS</DefineConstants>
+    <DefineConstants Condition="'$(CefRid)' == 'linux-x64'">$(DefineConstants);CEF_LINUX</DefineConstants>
+    <LangVersion>12.0</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Backend.Cef.Interop/Backend.Cef.Interop.csproj" />
+  </ItemGroup>
+</Project>
