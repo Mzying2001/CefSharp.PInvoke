@@ -10,6 +10,8 @@ Build the P0 contract extractor with `dotnet build tools/ContractExtractor -c Re
 
 Build the Windows fixture with `dotnet build tests/Switch/OfficialFixture -c Release -p:Platform=x64` using the .NET Framework 4.6.2 Developer Pack.
 
+Build and verify the strong name of the replacement Runtime with `pwsh ./eng/pinvoke/build.ps1 -Rid win-x64 -Configuration Release`.
+
 ## Test Commands
 
 Run `pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke` for the official Windows fixture. See [the Switch fixture](tests/Switch/README.md) for measurement runs and frozen inputs.

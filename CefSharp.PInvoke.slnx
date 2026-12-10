@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/adapters/">
+    <Project Path="adapters/CefSharp.Runtime/CefSharp.Runtime.csproj" />
+  </Folder>
   <Folder Name="/tests/" />
   <Folder Name="/tests/Switch/">
     <Project Path="tests/Switch/OfficialFixture/OfficialFixture.csproj">

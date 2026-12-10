@@ -4,6 +4,7 @@
   "upstreamCommit": "a6ceb21f1de2dc306ec5aac387cc06094b1999a6",
   "designAuditCommit": "a3c4b31bb2118865e512d51bcb8b4809a1ac6bf6",
   "contractProfile": "156.0.300",
+  "upstreamStrongNameKeySha256": "576698df4cf6c8b03254ab76a684a6fc39f6e12ad7ab7f843c92adba48e8605a",
   "consumer": {
     "repository": "https://github.com/Mzying2001/MonkeySharp",
     "commit": "f6cb75e76955b61871980e7d363bad37a78d75ea",

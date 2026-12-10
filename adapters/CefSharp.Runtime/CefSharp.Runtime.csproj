@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="Runtime.Identity.props" />
+  <PropertyGroup>
+    <RootNamespace>CefSharp.Core</RootNamespace>
+    <PackageId>Team.CefSharp.PInvoke.Runtime</PackageId>
+    <Version>156.0.300-p1.1</Version>
+    <Description>Contract draft for the CefSharp P/Invoke Runtime.</Description>
+  </PropertyGroup>
+</Project>
