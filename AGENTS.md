@@ -6,7 +6,7 @@ CefSharp.PInvoke is a standalone CEF P/Invoke backend with a compatibility layer
 
 ## Build Commands
 
-Document the build commands when the first project is added.
+Build the P0 contract extractor with `dotnet build tools/ContractExtractor -c Release` using the .NET 9 SDK.
 
 ## Test Commands
 
@@ -42,6 +42,7 @@ Document the test commands when the first test project is added.
   - **Switch/** — Checks for swapping to the replacement package and back without consumer source changes.
 - **tools/** — CEF binding generation and ABI verification tools.
   - **AbiProbe/** — Native probes for CEF type layouts and calling conventions.
+  - **ContractExtractor/** — Reads metadata from locked CefSharp packages without loading their assemblies.
   - **InteropGen/** — Generates interop bindings from CEF headers.
 
 ## Development Guidelines
