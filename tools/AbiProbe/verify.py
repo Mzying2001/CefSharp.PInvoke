@@ -133,7 +133,7 @@ def check_loading(command, directory, distribution, clang, link_flag, callback, 
             target, options = {
                 "win-x64": ("i686-pc-windows-msvc", ["-Xlinker", "/noentry"]),
                 "linux-x64": ("i386-unknown-linux-gnu", ["-fPIC"]),
-                "osx-arm64": ("x86_64-apple-darwin", []),
+                "osx-arm64": ("x86_64-apple-darwin", ["-lSystem"]),
             }[rid]
             subprocess.run([*clang, "-target", target, link_flag, "-nostdlib", *options,
                             REPO / "tools" / "AbiProbe" / "wrong_arch.c", "-o", candidate], check=True)
