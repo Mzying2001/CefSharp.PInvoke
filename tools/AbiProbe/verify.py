@@ -11,9 +11,11 @@ import sys
 import tarfile
 import tempfile
 import urllib.request
+import zipfile
 
 
 REPO = Path(__file__).resolve().parents[2]
+CORE_PROJECT = REPO / "src" / "Backend.Cef" / "Backend.Cef.csproj"
 sys.path.insert(0, str(REPO / "tools" / "InteropGen"))
 sys.dont_write_bytecode = True
 from generate import TARGETS, generate, sha256
@@ -113,8 +115,9 @@ def check_loading(command, directory, distribution, clang, link_flag, callback, 
     for name, expected in (
         ("missing-library", "OS rejected"),
         ("bad-image", "OS rejected"),
+        ("wrong-architecture", "OS rejected"),
         ("missing-export", "Missing export 'cef_api_hash'"),
-        ("wrong-hash", "987654, hash 'wrong-hash-for-test'"),
+        ("wrong-hash", "hash 'wrong-hash-for-test'"),
     ):
         root = directory / name
         candidate = library_path(rid, root)
@@ -126,6 +129,14 @@ def check_loading(command, directory, distribution, clang, link_flag, callback, 
             shutil.copyfile(callback, candidate)
         elif name == "bad-image":
             candidate.write_bytes(b"not a native binary")
+        elif name == "wrong-architecture":
+            target, options = {
+                "win-x64": ("i686-pc-windows-msvc", ["-Xlinker", "/noentry"]),
+                "linux-x64": ("i386-unknown-linux-gnu", ["-fPIC"]),
+                "osx-arm64": ("x86_64-apple-darwin", []),
+            }[rid]
+            subprocess.run([*clang, "-target", target, link_flag, "-nostdlib", *options,
+                            REPO / "tools" / "AbiProbe" / "wrong_arch.c", "-o", candidate], check=True)
         result = subprocess.run([*command, "load", root], cwd=directory, capture_output=True,
                                 encoding="utf-8", timeout=60)
         if (result.returncode != 1 or expected not in result.stderr or str(candidate) not in result.stderr
@@ -138,12 +149,65 @@ def check_loading(command, directory, distribution, clang, link_flag, callback, 
     return {"library": actual_path, "strings": "passed", "failures": failures}
 
 
+def pack_core(output, configuration, properties):
+    feed = output / "feed"
+    subprocess.run(["dotnet", "pack", CORE_PROJECT, "-c", configuration,
+                    "-o", feed, *properties], check=True)
+    print(feed)
+    return feed
+
+
+def check_package(output, configuration, properties, rid, distribution, cef):
+    with tempfile.TemporaryDirectory(dir=output) as temporary:
+        run = Path(temporary)
+        feed = pack_core(run, configuration, properties)
+        package, = feed.glob("*.nupkg")
+        frameworks = ("net8.0", "net462") if rid == "win-x64" else ("net8.0",)
+        expected = {f"lib/{framework}/{name}.dll" for framework in frameworks
+                    for name in ("Backend.Cef", "Backend.Cef.Interop")}
+        with zipfile.ZipFile(package) as content:
+            assemblies = {name for name in content.namelist() if name.endswith(".dll")}
+        if assemblies != expected:
+            raise ValueError(f"Unexpected core package assembly payload: {assemblies}")
+        package_id = f"Team.CefSharp.PInvoke.Core.{rid}"
+        version = package.stem.removeprefix(f"{package_id}.")
+        source = REPO / "tests" / "Integration" / "CoreSmoke"
+        project = run / "smoke"
+        project.mkdir()
+        for name in ("CoreSmoke.csproj", "Program.cs"):
+            shutil.copyfile(source / name, project / name)
+        smoke = project / "CoreSmoke.csproj"
+        options = [f"-p:CefRid={rid}", f"-p:CefCoreVersion={version}"]
+        subprocess.run(["dotnet", "restore", smoke, "--source", feed, "--packages", run / "packages",
+                        *options], check=True)
+        assets_path = project / "obj" / "project.assets.json"
+        assets = json.loads(assets_path.read_text(encoding="utf-8-sig"))
+        packages = set(assets["libraries"])
+        if packages != {f"{package_id}/{version}"}:
+            raise ValueError(f"Unexpected core package dependencies: {packages}")
+        publish = run / "publish"
+        subprocess.run(["dotnet", "publish", smoke, "--no-restore", "-c", configuration, "-o", publish,
+                        *options], check=True)
+        result = json.loads(capture(["dotnet", publish / "CoreSmoke.dll", distribution / "Release"], cwd=publish))
+        if (result["ApiVersion"] != cef["apiVersion"] or result["ApiHash"] != cef["distributions"][rid]["apiHash"]
+                or result["Version"] != cef["version"].split("+", 1)[0] or not result["StringRoundTrip"]):
+            raise ValueError(f"{rid}: unexpected package smoke result: {result}")
+        result["package"] = package.name
+        result["packageSha256"] = sha256(package)
+        result["dependencies"] = sorted(packages)
+        return result
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("rid", choices=TARGETS)
     parser.add_argument("--configuration", choices=("Debug", "Release"), default="Release")
-    parser.add_argument("--generate-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--generate-only", action="store_true")
+    mode.add_argument("--build-only", action="store_true")
+    mode.add_argument("--pack-core", action="store_true")
     parser.add_argument("--distribution-cache", type=Path, default=REPO / "artifacts" / "cef-cache")
+    parser.add_argument("--pack-output", type=Path, help="Parent directory for the core package feed")
     args = parser.parse_args()
     rid = args.rid
     if host_rid() != rid:
@@ -152,7 +216,7 @@ def main():
     output = REPO / "artifacts" / rid
     output.mkdir(parents=True, exist_ok=True)
     report_path = output / "abi.json"
-    if not args.generate_only:
+    if not (args.generate_only or args.build_only or args.pack_core):
         report_path.unlink(missing_ok=True)
     versions = json.loads((REPO / "eng" / "pinvoke" / "versions.lock.json").read_text(encoding="utf-8-sig"))
     cef = versions["cef"]
@@ -162,12 +226,24 @@ def main():
     if args.generate_only:
         print(generated)
         return
+    properties = ["--artifacts-path", output / "obj", f"-p:CefRid={rid}", f"-p:CefBindings={generated}"]
+    if args.build_only:
+        subprocess.run(["dotnet", "build", CORE_PROJECT, "-c", args.configuration, *properties], check=True)
+        return
+    if args.pack_core:
+        pack_core(args.pack_output.resolve() if args.pack_output else output, args.configuration, properties)
+        return
     with tempfile.TemporaryDirectory(dir=output) as temporary:
         repeat = Path(temporary)
         generate(rid, cef, dist, repeat)
         for path in generated.iterdir():
             if path.is_file() and path.read_bytes() != (repeat / path.name).read_bytes():
                 raise ValueError(f"Non-deterministic generation: {path.name}")
+
+    binding_hash = sha256(generated / "Bindings.g.cs")
+    baseline = json.loads((REPO / "tools" / "InteropGen" / "bindings.sha256.json").read_text(encoding="utf-8"))
+    if rid in baseline and binding_hash != baseline[rid]:
+        raise ValueError(f"{rid} managed bindings changed: expected {baseline[rid]}, generated {binding_hash}.")
 
     native = output / ("cef-layout.exe" if rid == "win-x64" else "cef-layout")
     subprocess.run([*clang, "-I", REPO / "tools" / "InteropGen", generated / "layout.c", "-o", native], check=True)
@@ -179,8 +255,7 @@ def main():
     for framework in frameworks:
         directory = output / "probe" / framework
         subprocess.run(["dotnet", "build", project, "-c", args.configuration, "-f", framework,
-                        "-o", directory, "--artifacts-path", output / "obj",
-                        f"-p:CefRid={rid}", f"-p:CefBindings={generated}"], check=True)
+                        "-o", directory, *properties], check=True)
         name, flag = {
             "win-x64": ("cef_abi_probe.dll", "-shared"),
             "linux-x64": ("libcef_abi_probe.so", "-shared"),
@@ -199,16 +274,18 @@ def main():
         managed_layouts[framework] = actual
         loading[framework] = check_loading(command, directory, dist, clang, flag, callback, rid)
 
+    smoke = check_package(output, args.configuration, properties, rid, dist, cef)
     report = {
         "rid": rid, "os": platform.platform(), "upstreamCommit": versions["upstreamCommit"],
         "cefVersion": cef["version"], "apiVersion": cef["apiVersion"],
         "apiHash": cef["distributions"][rid]["apiHash"],
         "generation": json.loads((generated / "generation.json").read_text(encoding="utf-8")),
-        "bindingsSha256": sha256(generated / "Bindings.g.cs"),
+        "bindingsSha256": binding_hash,
         "native": native_layout, "managed": managed_layouts,
         "callbacks": "passed",
         "lifetime": "passed",
         "loading": loading,
+        "packageSmoke": smoke,
     }
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(report_path)
