@@ -2,12 +2,14 @@
 [Bb]in/
 [Oo]bj/
 [Tt]est[Rr]esults/
-/artifacts/
 
 # Visual Studio workspace and user files
 .vs/
 *.user
 *.suo
+
+# Local verification outputs
+/artifacts/
 
 # Local project notes
 /local-notes/

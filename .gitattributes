@@ -1,5 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
 contracts/**/*.json text eol=lf
 tests/Switch/OfficialFixture/** text eol=crlf
 tests/Switch/FrozenPlugin/** text eol=crlf
