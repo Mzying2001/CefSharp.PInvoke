@@ -1,0 +1,44 @@
+name: CEF ABI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64, os: windows-2022 }
+          - { rid: linux-x64, os: ubuntu-24.04 }
+          - { rid: osx-arm64, os: macos-15 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Linux CEF dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang libnss3 libatk-bridge2.0-0t64 libgtk-3-0t64 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64
+      - name: Compare native and managed ABIs
+        shell: pwsh
+        run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Abi
+      - name: Verify Windows facade contract
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: abi-${{ matrix.rid }}
+          path: artifacts/${{ matrix.rid }}/abi.json

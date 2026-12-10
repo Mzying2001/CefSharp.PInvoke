@@ -16,6 +16,8 @@ Pack the Windows x64 WPF draft into a local feed with `pwsh ./eng/pinvoke/pack.p
 
 ## Test Commands
 
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Abi` on a matching Windows x64, Linux x64, or macOS arm64 host. It requires Clang, the platform SDK, Python 3.12 and .NET 8. See [CEF ABI verification](docs/cef-abi.md) for input caching and reports.
+
 Run `pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke` for the official Windows fixture. See [the Switch fixture](tests/Switch/README.md) for measurement runs and frozen inputs.
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts` for the Runtime binding probes and reference resolution report. See [Runtime binding](docs/runtime-binding.md) for evidence and coverage.

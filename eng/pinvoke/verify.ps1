@@ -1,20 +1,29 @@
 ﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('win-x64')]
+    [ValidateSet('win-x64', 'linux-x64', 'osx-arm64')]
     [string] $Rid,
 
     [Parameter(Mandatory)]
-    [ValidateSet('Contracts', 'Packaging')]
+    [ValidateSet('Abi', 'Contracts', 'Packaging')]
     [string] $Suite
 )
 
-. "$PSScriptRoot/runtime-inputs.ps1"
-. "$PSScriptRoot/binding-probe.ps1"
+if ($Suite -eq 'Abi') {
+    $python = if ($IsWindows) { 'python' } else { 'python3' }
+    & $python "$PSScriptRoot/../../tools/AbiProbe/verify.py" $Rid
+    if ($LASTEXITCODE -ne 0) {
+        throw "ABI verification failed for $Rid (exit code $LASTEXITCODE)."
+    }
+    return
+}
 
-if (-not $IsWindows) {
+if (-not $IsWindows -or $Rid -ne 'win-x64') {
     throw "$Rid $Suite requires Windows and the .NET Framework 4.6.2 Developer Pack."
 }
+
+. "$PSScriptRoot/runtime-inputs.ps1"
+. "$PSScriptRoot/binding-probe.ps1"
 
 if ($Suite -eq 'Packaging') {
     & "$PSScriptRoot/verify-wpf-package.ps1" -Rid $Rid
