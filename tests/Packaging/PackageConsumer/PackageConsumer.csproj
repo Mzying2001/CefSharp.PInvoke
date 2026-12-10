@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Team.CefSharp.PInvoke.Wpf" Version="[$(P1PackageVersion)]" />
+    <Compile Include="../../Contracts/BindingProbe/Program.cs" Link="Program.cs" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+</Project>

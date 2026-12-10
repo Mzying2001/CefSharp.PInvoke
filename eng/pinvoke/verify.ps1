@@ -5,7 +5,7 @@ param(
     [string] $Rid,
 
     [Parameter(Mandatory)]
-    [ValidateSet('Contracts')]
+    [ValidateSet('Contracts', 'Packaging')]
     [string] $Suite
 )
 
@@ -14,6 +14,11 @@ param(
 
 if (-not $IsWindows) {
     throw "$Rid $Suite requires Windows and the .NET Framework 4.6.2 Developer Pack."
+}
+
+if ($Suite -eq 'Packaging') {
+    & "$PSScriptRoot/verify-p1-package.ps1" -Rid $Rid
+    return
 }
 
 Initialize-P1Inputs

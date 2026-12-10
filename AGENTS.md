@@ -20,6 +20,8 @@ Run `pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke` for the official Windows f
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts` for the Runtime binding probes and reference resolution report. See [P1 Runtime binding](docs/p1.md) for evidence and coverage.
 
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` for the WPF draft restore, publish and load check.
+
 ## Project Structure
 
 - **adapters/** — CefSharp compatibility adapters.
@@ -50,6 +52,7 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts` for the Runtim
   - **Gui/** — Desktop host and control behavior tests.
   - **Integration/** — Browser lifecycle and runtime behavior tests.
   - **Packaging/** — NuGet installation, asset selection, and publish checks.
+    - **PackageConsumer/** — WPF draft consumer built from the binding probe source.
   - **Switch/** — Checks for swapping to the replacement package and back without consumer source changes.
     - **OfficialFixture/** — Frozen WPF `net462` consumer and its locked NuGet inputs.
     - **FrozenPlugin/** — Source of the plugin loaded from frozen bytes by the fixture.
