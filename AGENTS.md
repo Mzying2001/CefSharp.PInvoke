@@ -8,9 +8,11 @@ CefSharp.PInvoke is a standalone CEF P/Invoke backend with a compatibility layer
 
 Build the P0 contract extractor with `dotnet build tools/ContractExtractor -c Release` using the .NET 9 SDK.
 
+Build the Windows fixture with `dotnet build tests/Switch/OfficialFixture -c Release -p:Platform=x64` using the .NET Framework 4.6.2 Developer Pack.
+
 ## Test Commands
 
-Document the test commands when the first test project is added.
+See [the Switch fixture](tests/Switch/README.md) for the official Windows baseline and its frozen inputs.
 
 ## Project Structure
 
@@ -40,6 +42,8 @@ Document the test commands when the first test project is added.
   - **Integration/** — Browser lifecycle and runtime behavior tests.
   - **Packaging/** — NuGet installation, asset selection, and publish checks.
   - **Switch/** — Checks for swapping to the replacement package and back without consumer source changes.
+    - **OfficialFixture/** — Frozen WPF `net462` consumer and its locked NuGet inputs.
+    - **FrozenPlugin/** — Source of the plugin loaded from frozen bytes by the fixture.
 - **tools/** — CEF binding generation and ABI verification tools.
   - **AbiProbe/** — Native probes for CEF type layouts and calling conventions.
   - **ContractExtractor/** — Reads metadata from locked CefSharp packages without loading their assemblies.

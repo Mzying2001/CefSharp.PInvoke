@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <CefSharpBuildAction>NoAction</CefSharpBuildAction>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CefSharp.Common" Version="[156.0.300]" />
+  </ItemGroup>
+</Project>

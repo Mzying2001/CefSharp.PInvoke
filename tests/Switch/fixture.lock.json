@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "officialVersion": "156.0.300",
+  "tfm": "net462",
+  "rid": "win-x64",
+  "host": "WPF",
+  "helperPath": "CefSharp/CefSharp.BrowserSubprocess.exe",
+  "assemblies": [
+    {
+      "FullName": "CefSharp, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
+      "path": "CefSharp.dll"
+    },
+    {
+      "FullName": "CefSharp.Core, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
+      "path": "CefSharp.Core.dll"
+    },
+    {
+      "FullName": "CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
+      "path": "CefSharp/CefSharp.Core.Runtime.dll"
+    },
+    {
+      "FullName": "CefSharp.Wpf, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
+      "path": "CefSharp.Wpf.dll"
+    }
+  ],
+  "files": {
+    "FrozenPlugin/BrowserCheck.cs": "276b0fcd92231ba35c6462920e788fac3b27703d53621887b7e390bd92005a08",
+    "FrozenPlugin/FrozenPlugin.csproj": "f4c2fa20470f10676a7cc768c5bcc90ad7406fafaba5b2dce02138aa0d3d08d9",
+    "OfficialFixture/App.config": "63c8329283a372a3e3ba59f56a89c1c129df25f5dcf60a61501e326885933180",
+    "OfficialFixture/BrowserWindow.xaml": "61d94459110b38c6c044a7dc5f14dcf2c07fb446367db5787f7c69ca9239b3c9",
+    "OfficialFixture/BrowserWindow.xaml.cs": "178f6c6fae96d83e9474b588ce9b9ea55007eaf4418fba1fb9937cd1b27e7464",
+    "OfficialFixture/Fixture.html": "5b20bf092a19ede42f22a073ad4548e968fcb066723c37823a2f386fc2d609f8",
+    "OfficialFixture/OfficialFixture.csproj": "fb7265eedf26b8b3423d651459ccac91dc56ce64c449fbf7b71135903317e762",
+    "OfficialFixture/packages.lock.json": "a5b2cabfe1265dbba44afd60e9207cd7945186541182c36d0768cb66b5031029",
+    "OfficialFixture/plugins/FrozenPlugin.dll": "9031c0109b4839b7874e89b8c0873ae1b43978490c7d8902c2c2ebed174fa2b3"
+  }
+}

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net462</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <CefSharpTargetDir>CefSharp\</CefSharpTargetDir>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <RootNamespace>CefSharp.PInvoke.OfficialFixture</RootNamespace>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CefSharp.Common" Version="[156.0.300]" />
+    <PackageReference Include="CefSharp.Wpf" Version="[156.0.300]" />
+    <Reference Include="System.Web" />
+    <Reference Include="System.Web.Extensions" />
+    <None Update="Fixture.html" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="plugins/FrozenPlugin.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

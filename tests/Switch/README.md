@@ -1,0 +1,7 @@
+# Official Windows baseline
+
+The `OfficialFixture` mirrors MonkeySharp Demo's WPF host, `net462` target, x64 process, CEF subdirectory and dispatcher-owned initialization and shutdown. It exercises a repository-owned local page and a small separately compiled plugin. `fixture.lock.json` records the fixture inputs, plugin SHA256, official assembly identities and default helper. `OfficialFixture/packages.lock.json` records the exact NuGet graph selected for this fixture. The original Demo restore graph is in `eng/pinvoke/versions.lock.json`.
+
+Build on Windows x64 with the .NET 9 SDK, .NET Framework 4.6.2 Developer Pack, .NET Framework 4.x runtime and an interactive desktop. For a direct fixture run, restore with `dotnet restore tests/Switch/OfficialFixture --locked-mode -p:Platform=x64`, then build with `dotnet build tests/Switch/OfficialFixture --no-restore -c Release -p:Platform=x64`. Launch the resulting `OfficialFixture.exe` with an absolute empty evidence directory and the number of browser iterations as arguments. Exit code zero requires runtime navigation, colored OSR paint, JavaScript and its exception response, a correctly sized PNG, and all browser instances closed before shutdown.
+
+The tracked `OfficialFixture/plugins/FrozenPlugin.dll` is the fixture plugin used for all runs. `FrozenPlugin` contains its source and can be built separately for an intentional fixture revision. The baseline uses a freshly built consumer and preserves the plugin bytes for subsequent switch tests.
