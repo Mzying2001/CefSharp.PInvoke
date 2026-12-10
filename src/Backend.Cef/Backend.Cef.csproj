@@ -7,8 +7,19 @@
     <LangVersion>12.0</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
+    <PackageId>Team.CefSharp.PInvoke.Core.$(CefRid)</PackageId>
+    <Version>0.1.0-preview.1</Version>
+    <Description>Standalone CEF P/Invoke core for $(CefRid).</Description>
+    <PackageReadmeFile>cef-abi.md</PackageReadmeFile>
+    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);IncludeInteropInPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Backend.Cef.Interop/Backend.Cef.Interop.csproj" />
+    <ProjectReference Include="../Backend.Cef.Interop/Backend.Cef.Interop.csproj" PrivateAssets="all" />
+    <None Include="../../docs/cef-abi.md" Pack="true" PackagePath="/" />
   </ItemGroup>
+  <Target Name="IncludeInteropInPackage" DependsOnTargets="BuildOnlySettings;ResolveReferences">
+    <ItemGroup>
+      <BuildOutputInPackage Include="$(TargetDir)Backend.Cef.Interop.dll" />
+    </ItemGroup>
+  </Target>
 </Project>

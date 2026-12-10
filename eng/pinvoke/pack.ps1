@@ -1,20 +1,35 @@
 ﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('win-x64')]
+    [ValidateSet('win-x64', 'linux-x64', 'osx-arm64')]
     [string] $Rid,
 
     [ValidateSet('Debug', 'Release')]
     [string] $Configuration = 'Release',
 
-    [string] $OutputRoot
+    [string] $OutputRoot,
+
+    [switch] $Core
 )
 
-. "$PSScriptRoot/runtime-inputs.ps1"
+if ($Core) {
+    $python = if ($IsWindows) { 'python' } else { 'python3' }
+    $arguments = @($Rid, '--configuration', $Configuration, '--pack-core')
+    if ($OutputRoot) {
+        $arguments += @('--pack-output', $OutputRoot)
+    }
+    & $python "$PSScriptRoot/../../tools/AbiProbe/verify.py" @arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Core packaging failed for $Rid (exit code $LASTEXITCODE)."
+    }
+    return
+}
 
-if (-not $IsWindows) {
+if (-not $IsWindows -or $Rid -ne 'win-x64') {
     throw "$Rid packaging requires Windows and the .NET Framework 4.6.2 Developer Pack."
 }
+
+. "$PSScriptRoot/runtime-inputs.ps1"
 
 if (-not $OutputRoot) {
     $OutputRoot = Join-Path $runtimeArtifacts "$Rid/pack/$([guid]::NewGuid().ToString('N'))"

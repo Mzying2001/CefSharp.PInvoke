@@ -10,7 +10,9 @@ Build the CefSharp API contract extractor with `dotnet build tools/ContractExtra
 
 Build the Windows fixture with `dotnet build tests/Switch/OfficialFixture -c Release -p:Platform=x64` using the .NET Framework 4.6.2 Developer Pack.
 
-Build and verify the strong name of the replacement Runtime with `pwsh ./eng/pinvoke/build.ps1 -Rid win-x64 -Configuration Release`.
+Build the independent backend with `pwsh ./eng/pinvoke/build.ps1 -Rid <rid> -Configuration Release`. On win-x64 this also builds and verifies the strong name of the replacement Runtime.
+
+Pack the independent core into a local feed with `pwsh ./eng/pinvoke/pack.ps1 -Rid <rid> -Configuration Release -Core`.
 
 Pack the Windows x64 WPF draft into a local feed with `pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -Configuration Release`.
 
@@ -53,6 +55,7 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` for the WPF dr
     - **TestRuntime/** — Binding probe implementation.
   - **Gui/** — Desktop host and control behavior tests.
   - **Integration/** — Browser lifecycle and runtime behavior tests.
+    - **CoreSmoke/** — Published consumer of the independent core package.
   - **Packaging/** — NuGet installation, asset selection, and publish checks.
     - **PackageConsumer/** — WPF draft consumer built from the binding probe source.
   - **Switch/** — Checks for swapping to the replacement package and back without consumer source changes.
