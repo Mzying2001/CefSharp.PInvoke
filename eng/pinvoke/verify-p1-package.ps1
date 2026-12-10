@@ -112,9 +112,12 @@ $manifest = @(Get-ChildItem -LiteralPath $publish -File -Recurse | Sort-Object F
     }
 })
 
+$baselinePath = Join-Path $repoRoot "tests/Switch/evidence/$Rid/smoke-1/browser.json"
+$baseline = Get-Content -LiteralPath $baselinePath -Raw | ConvertFrom-Json -AsHashtable
+$expectedVersion = $baseline.cef.CefSharpVersion
 $process = Invoke-BindingProbe $publish 'PackageConsumer.exe' 'getter'
-if ($process.exitCode -ne 0 -or -not $process.is64BitProcess -or $process.getter -ne $versions.officialVersion) {
-    throw "Published getter failed. See $publish/getter.json."
+if ($process.exitCode -ne 0 -or -not $process.is64BitProcess -or $process.getter -cne $expectedVersion) {
+    throw "Published getter did not match the official value '$expectedVersion'. See $publish/getter.json."
 }
 Assert-ProbeAssembly $process $publishedRuntime[0].FullName $runtimeHash
 Assert-ProbeAssembly $process (Join-Path $publish 'CefSharp.Core.dll') $entryPayload['lib/net462/CefSharp.Core.dll']
@@ -130,6 +133,7 @@ $report = [ordered]@{
     directPackage = $entryId
     restoreGraph = @($assets.libraries.Keys | Sort-Object)
     selectedRuntimeAsset = $runtimeAsset
+    officialGetter = $expectedVersion
     packages = $packageFiles
     publishedFiles = $manifest
     process = $process

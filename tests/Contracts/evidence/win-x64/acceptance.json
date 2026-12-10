@@ -1,0 +1,49 @@
+{
+  "result": "passed",
+  "date": "2026-12-10",
+  "upstreamCommit": "a6ceb21f1de2dc306ec5aac387cc06094b1999a6",
+  "officialVersion": "156.0.300",
+  "framework": "net462",
+  "rid": "win-x64",
+  "host": "WPF",
+  "facadeBinding": {
+    "facadePatch": "not applicable",
+    "unresolvedReferences": 291,
+    "report": "runtime-binding.json",
+    "originalAssemblies": "hashes matched",
+    "getter": "passed",
+    "resolvedReferences": 4,
+    "missingRuntime": "expected FileNotFoundException",
+    "wrapperHandler": "passed"
+  },
+  "wpfDraft": {
+    "report": "../../../Packaging/evidence/win-x64/package-publish.json",
+    "version": "156.0.300-p1.2",
+    "getter": "156.0.300.0",
+    "restorePublish": "passed"
+  },
+  "officialSmoke": {
+    "remainingHelpers": 0,
+    "exitCode": 0,
+    "rendererObserved": true,
+    "events": [
+      "initialized",
+      "navigation",
+      "firstPaintObserved",
+      "javascript",
+      "screenshot",
+      "disposed",
+      "browsersClosed"
+    ],
+    "plugin": "FrozenPlugin, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+    "artifactDirectory": "artifacts/p1/official-regression/20261210-205408-smoke-2289d9e8",
+    "screenshotMatchedP0": true,
+    "screenshotSha256": "0630bc26c67e39822d36e23dc77150673ab02c691b5476196ed3c54433fc7ef8"
+  },
+  "replacementCompatibility": {
+    "oldPlugin": "pending P5",
+    "publishedConsumerWithoutRecompilation": "pending P5",
+    "binaryBinding": "verified for the two P1 probe calls",
+    "fullBusinessPackageSwitch": "pending P5"
+  }
+}
