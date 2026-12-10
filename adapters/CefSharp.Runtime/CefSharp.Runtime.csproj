@@ -3,7 +3,7 @@
   <PropertyGroup>
     <RootNamespace>CefSharp.Core</RootNamespace>
     <PackageId>Team.CefSharp.PInvoke.Runtime</PackageId>
-    <Version>156.0.300-p1.1</Version>
+    <Version>156.0.300-p1.2</Version>
     <Description>Contract draft for the CefSharp P/Invoke Runtime.</Description>
     <BuildOutputTargetFolder>runtimes/win-x64/lib</BuildOutputTargetFolder>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
