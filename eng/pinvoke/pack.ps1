@@ -1,0 +1,64 @@
+﻿[CmdletBinding()]
+param(
+    [Parameter(Mandatory)]
+    [ValidateSet('win-x64')]
+    [string] $Rid,
+
+    [ValidateSet('Debug', 'Release')]
+    [string] $Configuration = 'Release',
+
+    [string] $OutputRoot
+)
+
+. "$PSScriptRoot/p1-inputs.ps1"
+
+if (-not $IsWindows) {
+    throw "$Rid packaging requires Windows and the .NET Framework 4.6.2 Developer Pack."
+}
+
+if (-not $OutputRoot) {
+    $OutputRoot = Join-Path $p1Root "$Rid/pack/$([guid]::NewGuid().ToString('N'))"
+}
+$OutputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)
+$feed = Join-Path $OutputRoot 'feed'
+New-Item -ItemType Directory -Path $feed -Force | Out-Null
+$nugetConfig = Join-Path $OutputRoot 'NuGet.Config'
+@'
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="p1" value="./feed" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="p1">
+      <package pattern="Team.CefSharp.PInvoke.*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+  <fallbackPackageFolders>
+    <clear />
+  </fallbackPackageFolders>
+</configuration>
+'@ | Set-Content -LiteralPath $nugetConfig -Encoding utf8
+
+Initialize-P1Inputs
+Export-OfficialFiles 'CefSharp.Common' @{ 'LICENSE' = Join-Path $inputRoot 'LICENSE' }
+Export-OfficialFiles 'CefSharp.Wpf' @{
+    'lib/net462/CefSharp.Wpf.dll' = Join-Path $inputRoot 'CefSharp.Wpf.dll'
+    'LICENSE' = Join-Path $inputRoot 'Wpf.LICENSE'
+}
+Assert-FileHash (Join-Path $inputRoot 'Wpf.LICENSE') (Get-FileHash -LiteralPath (Join-Path $inputRoot 'LICENSE')).Hash
+
+$runtimeOutput = Join-Path $OutputRoot 'runtime'
+Invoke-Dotnet pack $runtimeProject -c $Configuration -o $feed "-p:OutputPath=$runtimeOutput/"
+$builtRuntime = Join-Path $runtimeOutput $runtimeName
+Assert-RuntimeIdentity $builtRuntime
+$version = Invoke-Dotnet msbuild $runtimeProject -nologo '-getProperty:Version'
+$entry = Join-Path $repoRoot 'packaging/Wpf/Wpf.Package.csproj'
+$properties = @("-p:P1PackageVersion=$version", "-p:CefSharpP1Inputs=$inputRoot", "-p:BaseIntermediateOutputPath=$OutputRoot/wpf-obj/")
+Invoke-Dotnet restore $entry --packages "$OutputRoot/pack-cache" --configfile $nugetConfig @properties
+Invoke-Dotnet pack $entry --no-build -c $Configuration -o $feed @properties
+Write-Host "Draft packages: $feed"

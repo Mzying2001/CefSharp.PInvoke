@@ -12,6 +12,8 @@ Build the Windows fixture with `dotnet build tests/Switch/OfficialFixture -c Rel
 
 Build and verify the strong name of the replacement Runtime with `pwsh ./eng/pinvoke/build.ps1 -Rid win-x64 -Configuration Release`.
 
+Pack the Windows x64 WPF draft into a local feed with `pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -Configuration Release`.
+
 ## Test Commands
 
 Run `pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke` for the official Windows fixture. See [the Switch fixture](tests/Switch/README.md) for measurement runs and frozen inputs.
@@ -32,6 +34,7 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts` for the Runtim
   - **Desktop/** — Optional desktop hosts.
   - **OffScreen.Portable/** — Cross-platform subset of the CefSharp OffScreen API.
 - **packaging/** — NuGet package definitions, native assets, and build targets.
+  - **Wpf/** — Windows WPF entry package draft.
 - **src/** — Standalone backend and supporting modules.
   - **Backend.Cef/** — CEF object lifetime, threading, and browser operations.
   - **Backend.Cef.Interop/** — CEF C ABI bindings and native library loading.

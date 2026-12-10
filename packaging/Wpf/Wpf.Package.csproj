@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <PackageId>Team.CefSharp.PInvoke.Wpf</PackageId>
+    <Version>$(P1PackageVersion)</Version>
+    <Description>Windows x64 WPF packaging draft for CefSharp P/Invoke P1.</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Team.CefSharp.PInvoke.Runtime" Version="[$(P1PackageVersion)]" />
+    <PackageReference Include="System.Runtime.InteropServices.RuntimeInformation" Version="[4.3.0]" />
+    <None Include="$(CefSharpP1Inputs)/CefSharp.dll;$(CefSharpP1Inputs)/CefSharp.Core.dll;$(CefSharpP1Inputs)/CefSharp.Wpf.dll" Pack="true" PackagePath="lib/net462/" />
+    <None Include="$(CefSharpP1Inputs)/LICENSE" Pack="true" PackagePath="" />
+  </ItemGroup>
+</Project>
