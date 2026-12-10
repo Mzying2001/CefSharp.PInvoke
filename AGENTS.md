@@ -16,6 +16,8 @@ Build and verify the strong name of the replacement Runtime with `pwsh ./eng/pin
 
 Run `pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke` for the official Windows fixture. See [the Switch fixture](tests/Switch/README.md) for measurement runs and frozen inputs.
 
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts` for the Runtime binding probes and reference resolution report. See [P1 Runtime binding](docs/p1.md) for evidence and coverage.
+
 ## Project Structure
 
 - **adapters/** — CefSharp compatibility adapters.
@@ -40,6 +42,8 @@ Run `pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke` for the official Windows f
 - **tests/** — Verification suites for the backend and its distribution.
   - **Abi/** — Native and managed ABI comparisons.
   - **Contracts/** — CefSharp assembly and API compatibility checks.
+    - **BindingProbe/** — Consumer compiled against the official CefSharp facade.
+    - **TestRuntime/** — Binding probe implementation.
   - **Gui/** — Desktop host and control behavior tests.
   - **Integration/** — Browser lifecycle and runtime behavior tests.
   - **Packaging/** — NuGet installation, asset selection, and publish checks.

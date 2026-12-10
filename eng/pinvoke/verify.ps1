@@ -1,0 +1,84 @@
+﻿[CmdletBinding()]
+param(
+    [Parameter(Mandatory)]
+    [ValidateSet('win-x64')]
+    [string] $Rid,
+
+    [Parameter(Mandatory)]
+    [ValidateSet('Contracts')]
+    [string] $Suite
+)
+
+. "$PSScriptRoot/p1-inputs.ps1"
+. "$PSScriptRoot/p1-probe.ps1"
+
+if (-not $IsWindows) {
+    throw "$Rid $Suite requires Windows and the .NET Framework 4.6.2 Developer Pack."
+}
+
+Initialize-P1Inputs
+
+$run = Join-Path $p1Root "$Rid/contracts/$([guid]::NewGuid().ToString('N'))"
+$test = Join-Path $run 'test-runtime'
+$missing = Join-Path $run 'missing-runtime'
+$testProject = Join-Path $repoRoot 'tests/Contracts/TestRuntime/TestRuntime.csproj'
+$probeProject = Join-Path $repoRoot 'tests/Contracts/BindingProbe/BindingProbe.csproj'
+$probe = 'BindingProbe.exe'
+Invoke-Dotnet build $testProject -c Release -o $test
+Invoke-Dotnet build $probeProject -c Release -o $test
+$testRuntime = Join-Path $test $runtimeName
+Assert-RuntimeIdentity $testRuntime
+
+$officialWpf = Join-Path $test 'CefSharp.Wpf.dll'
+Export-OfficialFiles 'CefSharp.Wpf' @{ 'lib/net462/CefSharp.Wpf.dll' = $officialWpf }
+$sets = @(Get-RuntimeReferenceSets)
+ConvertTo-Json -InputObject $sets -Depth 5 | Set-Content -LiteralPath "$test/references.json" -Encoding utf8
+
+New-Item -ItemType Directory -Path $missing | Out-Null
+$common = $versions.packages | Where-Object id -eq 'CefSharp.Common'
+$wpf = $versions.packages | Where-Object id -eq 'CefSharp.Wpf'
+foreach ($file in $probe, 'CefSharp.dll', 'CefSharp.Core.dll') {
+    Copy-Item -LiteralPath (Join-Path $test $file) -Destination $missing
+}
+
+$positive = Invoke-BindingProbe $test $probe 'dispatch'
+if ($positive.exitCode -ne 0 -or -not $positive.is64BitProcess -or
+    $positive.getter -cne 'p1-test-runtime' -or $positive.handler.Calls -ne 1 -or
+    $positive.handler.Marker -cne 'p1-test-runtime') {
+    throw "Runtime dispatch failed. See $test/dispatch.json."
+}
+$consumerSha256 = (Get-FileHash -LiteralPath (Join-Path $test $probe)).Hash
+if ($positive.consumer.sha256 -ne $consumerSha256) {
+    throw 'The dispatch probe loaded an unexpected consumer binary.'
+}
+Assert-ProbeAssembly $positive $testRuntime (Get-FileHash -LiteralPath $testRuntime).Hash
+Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.dll') $common.winX64Assets['lib/net462/CefSharp.dll']
+Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.Core.dll') $common.winX64Assets['lib/net462/CefSharp.Core.dll']
+Assert-ProbeAssembly $positive $officialWpf $wpf.winX64Assets['lib/net462/CefSharp.Wpf.dll']
+
+$negative = Invoke-BindingProbe $missing $probe 'getter'
+if ($negative.exitCode -eq 0 -or $negative.error -ne 'System.IO.FileNotFoundException' -or
+    $negative.message -notlike '*CefSharp.Core.Runtime*' -or $negative.consumer.sha256 -ne $consumerSha256 -or
+    @($negative.assemblies | Where-Object identity -like 'CefSharp.Core.Runtime,*').Count -ne 0) {
+    throw "Expected the same consumer to fail to load the missing Runtime. See $missing/getter.json."
+}
+
+$all = @($positive.references | ForEach-Object { $_.references })
+$resolved = @($all | Where-Object target).Count
+$report = [ordered]@{
+    status = 'passed'
+    upstreamCommit = $versions.upstreamCommit
+    officialVersion = $versions.officialVersion
+    rid = $Rid
+    framework = 'net462'
+    os = [Environment]::OSVersion.VersionString
+    dotnetFrameworkRelease = (Get-ItemProperty 'HKLM:/SOFTWARE/Microsoft/NET Framework Setup/NDP/v4/Full').Release
+    resolvedReferences = $resolved
+    unresolvedReferences = $all.Count - $resolved
+    dispatch = $positive
+    missingRuntime = $negative
+}
+$reportPath = Join-Path $run 'runtime-binding.json'
+$report | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $reportPath -Encoding utf8
+Write-Host "Dispatch and missing Runtime checks passed. Resolved $resolved of $($all.Count) references."
+Write-Host $reportPath

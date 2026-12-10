@@ -1,0 +1,2149 @@
+{
+  "status": "passed",
+  "upstreamCommit": "a6ceb21f1de2dc306ec5aac387cc06094b1999a6",
+  "officialVersion": "156.0.300",
+  "rid": "win-x64",
+  "framework": "net462",
+  "os": "Microsoft Windows NT 10.0.19045.0",
+  "dotnetFrameworkRelease": 533325,
+  "resolvedReferences": 4,
+  "unresolvedReferences": 291,
+  "dispatch": {
+    "processId": 18188,
+    "is64BitProcess": true,
+    "consumer": {
+      "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\contracts\\5b94042db2c040069501dd8828eb4213\\test-runtime\\BindingProbe.exe",
+      "identity": "BindingProbe, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+      "sha256": "e2fb0a1ee5cd1040a33955636a71a96005be4494c09178f435cc30bfebfb66d5"
+    },
+    "getter": "p1-test-runtime",
+    "handler": {
+      "wrapper": "CefSharp.RequestContext, CefSharp.Core, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
+      "callback": "GetResourceRequestHandler",
+      "Calls": 1,
+      "Marker": "p1-test-runtime"
+    },
+    "references": [
+      {
+        "assembly": "CefSharp.Core, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
+        "references": [
+          {
+            "token": "0x01000013",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x01000027",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0100003d",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostData",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostData”。"
+          },
+          {
+            "token": "0x01000040",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostDataElement",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostDataElement”。"
+          },
+          {
+            "token": "0x01000043",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x01000049",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext",
+            "target": "CefSharp.Core.Runtime: CefSharp.Core.RequestContext",
+            "errorType": null,
+            "message": null
+          },
+          {
+            "token": "0x01000053",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContextSettings",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.RequestContextSettings”。"
+          },
+          {
+            "token": "0x01000055",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.UrlRequest",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.UrlRequest”。"
+          },
+          {
+            "token": "0x01000064",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x01000094",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef",
+            "target": "CefSharp.Core.Runtime: CefSharp.Core.Cef",
+            "errorType": null,
+            "message": null
+          },
+          {
+            "token": "0x0100009b",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.DragData",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.DragData”。"
+          },
+          {
+            "token": "0x0100009c",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.ManagedCefBrowserAdapter",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.ManagedCefBrowserAdapter”。"
+          },
+          {
+            "token": "0x0100009d",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.NativeMethodWrapper",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.NativeMethodWrapper”。"
+          },
+          {
+            "token": "0x0100009e",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Internals.CefWrapper",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Internals.CefWrapper”。"
+          },
+          {
+            "token": "0x0a000028",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::.ctor 20 Void (Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000029",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_StandardFontFamily 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00002a",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_StandardFontFamily 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00002b",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_FixedFontFamily 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00002c",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_FixedFontFamily 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00002d",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_SerifFontFamily 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00002e",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_SerifFontFamily 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00002f",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_SansSerifFontFamily 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000030",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_SansSerifFontFamily 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000031",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_CursiveFontFamily 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000032",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_CursiveFontFamily 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000033",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_FantasyFontFamily 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000034",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_FantasyFontFamily 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000035",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_DefaultFontSize 20 Int32 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000036",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_DefaultFontSize 20 Void (Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000037",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_DefaultFixedFontSize 20 Int32 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000038",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_DefaultFixedFontSize 20 Void (Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000039",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_MinimumFontSize 20 Int32 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00003a",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_MinimumFontSize 20 Void (Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00003b",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_MinimumLogicalFontSize 20 Int32 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00003c",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_MinimumLogicalFontSize 20 Void (Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00003d",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_DefaultEncoding 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00003e",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_DefaultEncoding 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00003f",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_RemoteFonts 20 [CefSharp]CefSharp.CefState () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000040",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_RemoteFonts 20 Void ([CefSharp]CefSharp.CefState) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000041",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_Javascript 20 [CefSharp]CefSharp.CefState () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000042",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_Javascript 20 Void ([CefSharp]CefSharp.CefState) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000043",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_JavascriptCloseWindows 20 [CefSharp]CefSharp.CefState () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000044",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_JavascriptCloseWindows 20 Void ([CefSharp]CefSharp.CefState) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000045",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_JavascriptAccessClipboard 20 [CefSharp]CefSharp.CefState () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000046",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_JavascriptAccessClipboard 20 Void ([CefSharp]CefSharp.CefState) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000047",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_JavascriptDomPaste 20 [CefSharp]CefSharp.CefState () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000048",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_JavascriptDomPaste 20 Void ([CefSharp]CefSharp.CefState) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000049",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_ImageLoading 20 [CefSharp]CefSharp.CefState () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00004a",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_ImageLoading 20 Void ([CefSharp]CefSharp.CefState) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00004b",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_ImageShrinkStandaloneToFit 20 [CefSharp]CefSharp.CefState () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00004c",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_ImageShrinkStandaloneToFit 20 Void ([CefSharp]CefSharp.CefState) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00004d",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_TextAreaResize 20 [CefSharp]CefSharp.CefState () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00004e",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_TextAreaResize 20 Void ([CefSharp]CefSharp.CefState) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00004f",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_TabToLinks 20 [CefSharp]CefSharp.CefState () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000050",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_TabToLinks 20 Void ([CefSharp]CefSharp.CefState) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000051",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_LocalStorage 20 [CefSharp]CefSharp.CefState () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000052",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_LocalStorage 20 Void ([CefSharp]CefSharp.CefState) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000053",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_Databases 20 [CefSharp]CefSharp.CefState () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000054",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_Databases 20 Void ([CefSharp]CefSharp.CefState) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000055",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_WebGl 20 [CefSharp]CefSharp.CefState () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000056",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_WebGl 20 Void ([CefSharp]CefSharp.CefState) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000057",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_ChromeStatusBubble 20 [CefSharp]CefSharp.CefState () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000058",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_ChromeStatusBubble 20 Void ([CefSharp]CefSharp.CefState) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000059",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_ChromeZoomBubble 20 [CefSharp]CefSharp.CefState () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00005a",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_ChromeZoomBubble 20 Void ([CefSharp]CefSharp.CefState) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00005b",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_BackgroundColor 20 UInt32 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00005c",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_BackgroundColor 20 Void (UInt32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00005d",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_WindowlessFrameRate 20 Int32 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00005e",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::set_WindowlessFrameRate 20 Void (Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a00005f",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_IsDisposed 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000060",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::get_AutoDispose 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000061",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.BrowserSettings::Dispose 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.BrowserSettings”。"
+          },
+          {
+            "token": "0x0a000065",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_UIThreadTaskFactory 00 [mscorlib]System.Threading.Tasks.TaskFactory () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“System.Threading.Tasks.TaskFactory CefSharp.Core.Cef.get_UIThreadTaskFactory()”。"
+          },
+          {
+            "token": "0x0a000066",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_IOThreadTaskFactory 00 [mscorlib]System.Threading.Tasks.TaskFactory () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“System.Threading.Tasks.TaskFactory CefSharp.Core.Cef.get_IOThreadTaskFactory()”。"
+          },
+          {
+            "token": "0x0a000067",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_FileThreadTaskFactory 00 [mscorlib]System.Threading.Tasks.TaskFactory () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“System.Threading.Tasks.TaskFactory CefSharp.Core.Cef.get_FileThreadTaskFactory()”。"
+          },
+          {
+            "token": "0x0a000068",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::AddDisposable 00 Void ([mscorlib]System.IDisposable) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.Cef.AddDisposable(System.IDisposable)”。"
+          },
+          {
+            "token": "0x0a000069",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::RemoveDisposable 00 Void ([mscorlib]System.IDisposable) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.Cef.RemoveDisposable(System.IDisposable)”。"
+          },
+          {
+            "token": "0x0a00006a",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_IsInitialized 00 [mscorlib]System.Nullable`1<Boolean> () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“System.Nullable`1<Boolean> CefSharp.Core.Cef.get_IsInitialized()”。"
+          },
+          {
+            "token": "0x0a00006b",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_IsShutdown 00 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.Cef.get_IsShutdown()”。"
+          },
+          {
+            "token": "0x0a00006c",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_CefSharpVersion 00 String () genericArity=0",
+            "target": "CefSharp.Core.Runtime: System.String get_CefSharpVersion()",
+            "errorType": null,
+            "message": null
+          },
+          {
+            "token": "0x0a00006d",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_CefVersion 00 String () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“System.String CefSharp.Core.Cef.get_CefVersion()”。"
+          },
+          {
+            "token": "0x0a00006e",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_ApiVersion 00 Int32 () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Int32 CefSharp.Core.Cef.get_ApiVersion()”。"
+          },
+          {
+            "token": "0x0a00006f",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_ApiHashPlatform 00 String () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“System.String CefSharp.Core.Cef.get_ApiHashPlatform()”。"
+          },
+          {
+            "token": "0x0a000070",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_ChromiumVersion 00 String () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“System.String CefSharp.Core.Cef.get_ChromiumVersion()”。"
+          },
+          {
+            "token": "0x0a000071",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_CefCommitHash 00 String () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“System.String CefSharp.Core.Cef.get_CefCommitHash()”。"
+          },
+          {
+            "token": "0x0a000072",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ApiHash 00 String (Int32, Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“System.String CefSharp.Core.Cef.ApiHash(Int32, Int32)”。"
+          },
+          {
+            "token": "0x0a000073",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ParseUrl 00 [CefSharp]CefSharp.UrlParts (String) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“CefSharp.UrlParts CefSharp.Core.Cef.ParseUrl(System.String)”。"
+          },
+          {
+            "token": "0x0a000074",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::Initialize 00 Boolean ([CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.Cef.Initialize(CefSharp.Core.CefSettingsBase)”。"
+          },
+          {
+            "token": "0x0a000075",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::Initialize 00 Boolean ([CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase, Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.Cef.Initialize(CefSharp.Core.CefSettingsBase, Boolean)”。"
+          },
+          {
+            "token": "0x0a000076",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::Initialize 00 Boolean ([CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase, Boolean, [CefSharp]CefSharp.IBrowserProcessHandler) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.Cef.Initialize(CefSharp.Core.CefSettingsBase, Boolean, CefSharp.IBrowserProcessHandler)”。"
+          },
+          {
+            "token": "0x0a000077",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::Initialize 00 Boolean ([CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase, Boolean, [CefSharp]CefSharp.IApp) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.Cef.Initialize(CefSharp.Core.CefSettingsBase, Boolean, CefSharp.IApp)”。"
+          },
+          {
+            "token": "0x0a00007a",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::RunMessageLoop 00 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.Cef.RunMessageLoop()”。"
+          },
+          {
+            "token": "0x0a00007b",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::QuitMessageLoop 00 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.Cef.QuitMessageLoop()”。"
+          },
+          {
+            "token": "0x0a00007c",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::DoMessageLoopWork 00 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.Cef.DoMessageLoopWork()”。"
+          },
+          {
+            "token": "0x0a00007d",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ExecuteProcess 00 Int32 () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Int32 CefSharp.Core.Cef.ExecuteProcess()”。"
+          },
+          {
+            "token": "0x0a00007e",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::AddCrossOriginWhitelistEntry 00 Boolean (String, String, String, Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.Cef.AddCrossOriginWhitelistEntry(System.String, System.String, System.String, Boolean)”。"
+          },
+          {
+            "token": "0x0a00007f",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::RemoveCrossOriginWhitelistEntry 00 Boolean (String, String, String, Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.Cef.RemoveCrossOriginWhitelistEntry(System.String, System.String, System.String, Boolean)”。"
+          },
+          {
+            "token": "0x0a000080",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ClearCrossOriginWhitelist 00 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.Cef.ClearCrossOriginWhitelist()”。"
+          },
+          {
+            "token": "0x0a000081",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::GetGlobalCookieManager 00 [CefSharp]CefSharp.ICookieManager ([CefSharp]CefSharp.ICompletionCallback) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“CefSharp.ICookieManager CefSharp.Core.Cef.GetGlobalCookieManager(CefSharp.ICompletionCallback)”。"
+          },
+          {
+            "token": "0x0a000082",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::GetExitCode 00 [CefSharp]CefSharp.Enums.ResultCode () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“CefSharp.Enums.ResultCode CefSharp.Core.Cef.GetExitCode()”。"
+          },
+          {
+            "token": "0x0a000083",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::PreShutdown 00 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.Cef.PreShutdown()”。"
+          },
+          {
+            "token": "0x0a000086",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::Shutdown 00 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.Cef.Shutdown()”。"
+          },
+          {
+            "token": "0x0a000087",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ShutdownWithoutChecks 00 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.Cef.ShutdownWithoutChecks()”。"
+          },
+          {
+            "token": "0x0a000088",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ClearSchemeHandlerFactories 00 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.Cef.ClearSchemeHandlerFactories()”。"
+          },
+          {
+            "token": "0x0a000089",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::CurrentlyOnThread 00 Boolean ([CefSharp]CefSharp.CefThreadIds) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.Cef.CurrentlyOnThread(CefSharp.CefThreadIds)”。"
+          },
+          {
+            "token": "0x0a00008a",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::GetGlobalRequestContext 00 [CefSharp]CefSharp.IRequestContext () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“CefSharp.IRequestContext CefSharp.Core.Cef.GetGlobalRequestContext()”。"
+          },
+          {
+            "token": "0x0a00008b",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ColorSetARGB 00 UInt32 (UInt32, UInt32, UInt32, UInt32) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“UInt32 CefSharp.Core.Cef.ColorSetARGB(UInt32, UInt32, UInt32, UInt32)”。"
+          },
+          {
+            "token": "0x0a00008c",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_CrashReportingEnabled 00 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.Cef.get_CrashReportingEnabled()”。"
+          },
+          {
+            "token": "0x0a00008d",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::SetCrashKeyValue 00 Void (String, String) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.Cef.SetCrashKeyValue(System.String, System.String)”。"
+          },
+          {
+            "token": "0x0a00008e",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::GetMinLogLevel 00 Int32 () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Int32 CefSharp.Core.Cef.GetMinLogLevel()”。"
+          },
+          {
+            "token": "0x0a00008f",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::GetMimeType 00 String (String) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“System.String CefSharp.Core.Cef.GetMimeType(System.String)”。"
+          },
+          {
+            "token": "0x0a000090",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::EnableWaitForBrowsersToClose 00 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.Cef.EnableWaitForBrowsersToClose()”。"
+          },
+          {
+            "token": "0x0a000091",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::WaitForBrowsersToClose 00 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.Cef.WaitForBrowsersToClose()”。"
+          },
+          {
+            "token": "0x0a000092",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::WaitForBrowsersToClose 00 Void (Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.Cef.WaitForBrowsersToClose(Int32)”。"
+          },
+          {
+            "token": "0x0a000093",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::PostDelayedAction 00 Boolean ([CefSharp]CefSharp.CefThreadIds, [mscorlib]System.Action, Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.Cef.PostDelayedAction(CefSharp.CefThreadIds, System.Action, Int32)”。"
+          },
+          {
+            "token": "0x0a000094",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::PostAction 00 Boolean ([CefSharp]CefSharp.CefThreadIds, [mscorlib]System.Action) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.Cef.PostAction(CefSharp.CefThreadIds, System.Action)”。"
+          },
+          {
+            "token": "0x0a000095",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::IsWindows10OrGreaterEx 00 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.Cef.IsWindows10OrGreaterEx()”。"
+          },
+          {
+            "token": "0x0a000097",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::MapChromeCommandNameToId 00 Int32 (String) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Int32 CefSharp.Core.Cef.MapChromeCommandNameToId(System.String)”。"
+          },
+          {
+            "token": "0x0a000098",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_CefCustomSchemes 20 [mscorlib]System.Collections.Generic.IEnumerable`1<[CefSharp]CefSharp.CefCustomScheme> () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a000099",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_CefCommandLineArgs 20 [CefSharp]CefSharp.Internals.CommandLineArgDictionary () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a00009a",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_CommandLineArgsDisabled 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a00009b",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_CommandLineArgsDisabled 20 Void (Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a00009c",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_ExternalMessagePump 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a00009d",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_ExternalMessagePump 20 Void (Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a00009e",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_MultiThreadedMessageLoop 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a00009f",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_MultiThreadedMessageLoop 20 Void (Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000a0",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_BrowserSubprocessPath 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000a1",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_BrowserSubprocessPath 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000a2",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_CachePath 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000a3",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_CachePath 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000a4",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_RootCachePath 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000a5",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_RootCachePath 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000a9",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_Locale 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000aa",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_Locale 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000ab",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_LocalesDirPath 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000ac",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_LocalesDirPath 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000ad",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_ResourcesDirPath 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000ae",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_ResourcesDirPath 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000af",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_LogFile 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000b0",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_LogFile 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000b1",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_LogSeverity 20 [CefSharp]CefSharp.LogSeverity () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000b2",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_LogSeverity 20 Void ([CefSharp]CefSharp.LogSeverity) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000b3",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_JavascriptFlags 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000b4",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_JavascriptFlags 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000b5",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_UserAgentProduct 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000b6",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_UserAgentProduct 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000b7",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_RemoteDebuggingPort 20 Int32 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000b8",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_RemoteDebuggingPort 20 Void (Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000b9",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_UncaughtExceptionStackSize 20 Int32 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000ba",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_UncaughtExceptionStackSize 20 Void (Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000bb",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_UserAgent 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000bc",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_UserAgent 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000bd",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_WindowlessRenderingEnabled 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000be",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_WindowlessRenderingEnabled 20 Void (Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000bf",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_PersistSessionCookies 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000c0",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_PersistSessionCookies 20 Void (Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000c1",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_AcceptLanguageList 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000c2",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_AcceptLanguageList 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000c3",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_BackgroundColor 20 UInt32 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000c4",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_BackgroundColor 20 Void (UInt32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000c5",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_CookieableSchemesList 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000c6",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_CookieableSchemesList 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000c7",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_CookieableSchemesExcludeDefaults 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000c8",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_CookieableSchemesExcludeDefaults 20 Void (Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000c9",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_ChromePolicyId 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000ca",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_ChromePolicyId 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000cb",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::RegisterScheme 20 Void ([CefSharp]CefSharp.CefCustomScheme) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000cc",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::.ctor 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.CefSettingsBase”。"
+          },
+          {
+            "token": "0x0a0000dd",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.DragData::Create 00 [CefSharp]CefSharp.IDragData () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.DragData”。"
+          },
+          {
+            "token": "0x0a0000de",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.ManagedCefBrowserAdapter::.ctor 20 Void ([CefSharp]CefSharp.Internals.IWebBrowserInternal, Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.ManagedCefBrowserAdapter”。"
+          },
+          {
+            "token": "0x0a0000df",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.NativeMethodWrapper::MemoryCopy 00 Void (IntPtr, IntPtr, Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.NativeMethodWrapper”。"
+          },
+          {
+            "token": "0x0a0000e0",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.NativeMethodWrapper::IsFocused 00 Boolean (IntPtr) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.NativeMethodWrapper”。"
+          },
+          {
+            "token": "0x0a0000e1",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.NativeMethodWrapper::SetWindowPosition 00 Void (IntPtr, Int32, Int32, Int32, Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.NativeMethodWrapper”。"
+          },
+          {
+            "token": "0x0a0000e2",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.NativeMethodWrapper::SetWindowParent 00 Void (IntPtr, IntPtr) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.NativeMethodWrapper”。"
+          },
+          {
+            "token": "0x0a0000e3",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.NativeMethodWrapper::RemoveExNoActivateStyle 00 Void (IntPtr) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.NativeMethodWrapper”。"
+          },
+          {
+            "token": "0x0a0000e4",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.NativeMethodWrapper::LoadCursorFromLibCef 00 IntPtr (Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.NativeMethodWrapper”。"
+          },
+          {
+            "token": "0x0a0000e5",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostData::get_Elements 20 [mscorlib]System.Collections.Generic.IList`1<[CefSharp]CefSharp.IPostDataElement> () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostData”。"
+          },
+          {
+            "token": "0x0a0000e6",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostData::get_IsReadOnly 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostData”。"
+          },
+          {
+            "token": "0x0a0000e7",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Internals.CefWrapper::get_IsDisposed 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Internals.CefWrapper”。"
+          },
+          {
+            "token": "0x0a0000e8",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostData::get_HasExcludedElements 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostData”。"
+          },
+          {
+            "token": "0x0a0000e9",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostData::AddElement 20 Boolean ([CefSharp]CefSharp.IPostDataElement) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostData”。"
+          },
+          {
+            "token": "0x0a0000ea",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostDataElement::.ctor 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostDataElement”。"
+          },
+          {
+            "token": "0x0a0000eb",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostData::Dispose 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostData”。"
+          },
+          {
+            "token": "0x0a0000ec",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostData::RemoveElement 20 Boolean ([CefSharp]CefSharp.IPostDataElement) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostData”。"
+          },
+          {
+            "token": "0x0a0000ed",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostData::RemoveElements 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostData”。"
+          },
+          {
+            "token": "0x0a0000ee",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostData::.ctor 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostData”。"
+          },
+          {
+            "token": "0x0a0000ef",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostDataElement::get_File 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostDataElement”。"
+          },
+          {
+            "token": "0x0a0000f0",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostDataElement::set_File 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostDataElement”。"
+          },
+          {
+            "token": "0x0a0000f1",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostDataElement::get_IsReadOnly 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostDataElement”。"
+          },
+          {
+            "token": "0x0a0000f2",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostDataElement::get_Type 20 [CefSharp]CefSharp.PostDataElementType () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostDataElement”。"
+          },
+          {
+            "token": "0x0a0000f3",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostDataElement::get_Bytes 20 Byte[] () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostDataElement”。"
+          },
+          {
+            "token": "0x0a0000f4",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostDataElement::set_Bytes 20 Void (Byte[]) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostDataElement”。"
+          },
+          {
+            "token": "0x0a0000f5",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostDataElement::Dispose 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostDataElement”。"
+          },
+          {
+            "token": "0x0a0000f6",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.PostDataElement::SetToEmpty 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.PostDataElement”。"
+          },
+          {
+            "token": "0x0a0000f7",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::get_Flags 20 [CefSharp]CefSharp.UrlRequestFlags () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a0000f8",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::set_Flags 20 Void ([CefSharp]CefSharp.UrlRequestFlags) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a0000f9",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::get_Url 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a0000fa",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::set_Url 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a0000fb",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::get_Identifier 20 UInt64 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a0000fc",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::get_Method 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a0000fd",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::set_Method 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a0000fe",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::get_ReferrerUrl 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a0000ff",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::get_ResourceType 20 [CefSharp]CefSharp.ResourceType () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a000100",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::get_ReferrerPolicy 20 [CefSharp]CefSharp.ReferrerPolicy () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a000101",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::get_Headers 20 [System]System.Collections.Specialized.NameValueCollection () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a000102",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::set_Headers 20 Void ([System]System.Collections.Specialized.NameValueCollection) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a000103",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::get_PostData 20 [CefSharp]CefSharp.IPostData () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a000104",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::set_PostData 20 Void ([CefSharp]CefSharp.IPostData) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a000105",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::get_TransitionType 20 [CefSharp]CefSharp.TransitionType () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a000106",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::get_IsReadOnly 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a000107",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::Dispose 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a000108",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::GetHeaderByName 20 String (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a000109",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::InitializePostData 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a00010a",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::SetHeaderByName 20 Void (String, String, Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a00010b",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::SetReferrer 20 Void (String, [CefSharp]CefSharp.ReferrerPolicy) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a00010c",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Request::.ctor 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.Request”。"
+          },
+          {
+            "token": "0x0a00010d",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::.ctor 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.RequestContext..ctor()”。"
+          },
+          {
+            "token": "0x0a00010f",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::.ctor 20 Void ([CefSharp]CefSharp.IRequestContext) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.RequestContext..ctor(CefSharp.IRequestContext)”。"
+          },
+          {
+            "token": "0x0a000110",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::.ctor 20 Void ([CefSharp]CefSharp.IRequestContext, [CefSharp]CefSharp.IRequestContextHandler) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.RequestContext..ctor(CefSharp.IRequestContext, CefSharp.IRequestContextHandler)”。"
+          },
+          {
+            "token": "0x0a000111",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::.ctor 20 Void ([CefSharp]CefSharp.IRequestContextHandler) genericArity=0",
+            "target": "CefSharp.Core.Runtime: Void .ctor(CefSharp.IRequestContextHandler)",
+            "errorType": null,
+            "message": null
+          },
+          {
+            "token": "0x0a000112",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::.ctor 20 Void ([CefSharp.Core.Runtime]CefSharp.Core.RequestContextSettings) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.RequestContext..ctor(CefSharp.Core.RequestContextSettings)”。"
+          },
+          {
+            "token": "0x0a000113",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::.ctor 20 Void ([CefSharp.Core.Runtime]CefSharp.Core.RequestContextSettings, [CefSharp]CefSharp.IRequestContextHandler) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.RequestContext..ctor(CefSharp.Core.RequestContextSettings, CefSharp.IRequestContextHandler)”。"
+          },
+          {
+            "token": "0x0a000114",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::get_IsGlobal 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.RequestContext.get_IsGlobal()”。"
+          },
+          {
+            "token": "0x0a000115",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::get_CachePath 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“System.String CefSharp.Core.RequestContext.get_CachePath()”。"
+          },
+          {
+            "token": "0x0a000116",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::IsSame 20 Boolean ([CefSharp]CefSharp.IRequestContext) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.RequestContext.IsSame(CefSharp.IRequestContext)”。"
+          },
+          {
+            "token": "0x0a000117",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::IsSharingWith 20 Boolean ([CefSharp]CefSharp.IRequestContext) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.RequestContext.IsSharingWith(CefSharp.IRequestContext)”。"
+          },
+          {
+            "token": "0x0a000118",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::GetCookieManager 20 [CefSharp]CefSharp.ICookieManager ([CefSharp]CefSharp.ICompletionCallback) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“CefSharp.ICookieManager CefSharp.Core.RequestContext.GetCookieManager(CefSharp.ICompletionCallback)”。"
+          },
+          {
+            "token": "0x0a000119",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::RegisterSchemeHandlerFactory 20 Boolean (String, String, [CefSharp]CefSharp.ISchemeHandlerFactory) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.RequestContext.RegisterSchemeHandlerFactory(System.String, System.String, CefSharp.ISchemeHandlerFactory)”。"
+          },
+          {
+            "token": "0x0a00011a",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::ClearSchemeHandlerFactories 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.RequestContext.ClearSchemeHandlerFactories()”。"
+          },
+          {
+            "token": "0x0a00011b",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::HasPreference 20 Boolean (String) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.RequestContext.HasPreference(System.String)”。"
+          },
+          {
+            "token": "0x0a00011c",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::GetPreference 20 Object (String) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“System.Object CefSharp.Core.RequestContext.GetPreference(System.String)”。"
+          },
+          {
+            "token": "0x0a00011d",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::GetAllPreferences 20 [mscorlib]System.Collections.Generic.IDictionary`2<String, Object> (Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“System.Collections.Generic.IDictionary`2<System.String,System.Object> CefSharp.Core.RequestContext.GetAllPreferences(Boolean)”。"
+          },
+          {
+            "token": "0x0a00011e",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::CanSetPreference 20 Boolean (String) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.RequestContext.CanSetPreference(System.String)”。"
+          },
+          {
+            "token": "0x0a00011f",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::SetPreference 20 Boolean (String, Object, String&) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Boolean CefSharp.Core.RequestContext.SetPreference(System.String, System.Object, System.String ByRef)”。"
+          },
+          {
+            "token": "0x0a000120",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::AddPreferenceObserver 20 [CefSharp]CefSharp.IRegistration (String, [CefSharp]CefSharp.Callback.IPreferenceObserver) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“CefSharp.IRegistration CefSharp.Core.RequestContext.AddPreferenceObserver(System.String, CefSharp.Callback.IPreferenceObserver)”。"
+          },
+          {
+            "token": "0x0a000121",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::ClearCertificateExceptions 20 Void ([CefSharp]CefSharp.ICompletionCallback) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.RequestContext.ClearCertificateExceptions(CefSharp.ICompletionCallback)”。"
+          },
+          {
+            "token": "0x0a000122",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::ClearHttpCache 20 Void ([CefSharp]CefSharp.ICompletionCallback) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.RequestContext.ClearHttpCache(CefSharp.ICompletionCallback)”。"
+          },
+          {
+            "token": "0x0a000123",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::ClearHttpAuthCredentials 20 Void ([CefSharp]CefSharp.ICompletionCallback) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.RequestContext.ClearHttpAuthCredentials(CefSharp.ICompletionCallback)”。"
+          },
+          {
+            "token": "0x0a000124",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::CloseAllConnections 20 Void ([CefSharp]CefSharp.ICompletionCallback) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.RequestContext.CloseAllConnections(CefSharp.ICompletionCallback)”。"
+          },
+          {
+            "token": "0x0a000125",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::ResolveHostAsync 20 [mscorlib]System.Threading.Tasks.Task`1<[CefSharp]CefSharp.ResolveCallbackResult> ([System]System.Uri) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“System.Threading.Tasks.Task`1<CefSharp.ResolveCallbackResult> CefSharp.Core.RequestContext.ResolveHostAsync(System.Uri)”。"
+          },
+          {
+            "token": "0x0a000126",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::GetWebsiteSetting 20 Object (String, String, [CefSharp]CefSharp.Enums.ContentSettingTypes) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“System.Object CefSharp.Core.RequestContext.GetWebsiteSetting(System.String, System.String, CefSharp.Enums.ContentSettingTypes)”。"
+          },
+          {
+            "token": "0x0a000127",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::SetWebsiteSetting 20 Void (String, String, [CefSharp]CefSharp.Enums.ContentSettingTypes, Object) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.RequestContext.SetWebsiteSetting(System.String, System.String, CefSharp.Enums.ContentSettingTypes, System.Object)”。"
+          },
+          {
+            "token": "0x0a000128",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::GetContentSetting 20 [CefSharp]CefSharp.Enums.ContentSettingValues (String, String, [CefSharp]CefSharp.Enums.ContentSettingTypes) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“CefSharp.Enums.ContentSettingValues CefSharp.Core.RequestContext.GetContentSetting(System.String, System.String, CefSharp.Enums.ContentSettingTypes)”。"
+          },
+          {
+            "token": "0x0a000129",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::SetContentSetting 20 Void (String, String, [CefSharp]CefSharp.Enums.ContentSettingTypes, [CefSharp]CefSharp.Enums.ContentSettingValues) genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.RequestContext.SetContentSetting(System.String, System.String, CefSharp.Enums.ContentSettingTypes, CefSharp.Enums.ContentSettingValues)”。"
+          },
+          {
+            "token": "0x0a00012a",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContext::Dispose 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.MissingMethodException",
+            "message": "找不到方法:“Void CefSharp.Core.RequestContext.Dispose()”。"
+          },
+          {
+            "token": "0x0a000131",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContextSettings::get_PersistSessionCookies 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.RequestContextSettings”。"
+          },
+          {
+            "token": "0x0a000132",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContextSettings::set_PersistSessionCookies 20 Void (Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.RequestContextSettings”。"
+          },
+          {
+            "token": "0x0a000133",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContextSettings::get_CachePath 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.RequestContextSettings”。"
+          },
+          {
+            "token": "0x0a000134",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContextSettings::set_CachePath 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.RequestContextSettings”。"
+          },
+          {
+            "token": "0x0a000135",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContextSettings::get_AcceptLanguageList 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.RequestContextSettings”。"
+          },
+          {
+            "token": "0x0a000136",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContextSettings::set_AcceptLanguageList 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.RequestContextSettings”。"
+          },
+          {
+            "token": "0x0a000137",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContextSettings::get_CookieableSchemesList 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.RequestContextSettings”。"
+          },
+          {
+            "token": "0x0a000138",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContextSettings::set_CookieableSchemesList 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.RequestContextSettings”。"
+          },
+          {
+            "token": "0x0a000139",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContextSettings::get_CookieableSchemesExcludeDefaults 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.RequestContextSettings”。"
+          },
+          {
+            "token": "0x0a00013a",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContextSettings::set_CookieableSchemesExcludeDefaults 20 Void (Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.RequestContextSettings”。"
+          },
+          {
+            "token": "0x0a00013b",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.RequestContextSettings::.ctor 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.RequestContextSettings”。"
+          },
+          {
+            "token": "0x0a00013e",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.UrlRequest::.ctor 20 Void ([CefSharp]CefSharp.IRequest, [CefSharp]CefSharp.IUrlRequestClient, [CefSharp]CefSharp.IRequestContext) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.UrlRequest”。"
+          },
+          {
+            "token": "0x0a00013f",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.UrlRequest::get_ResponseWasCached 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.UrlRequest”。"
+          },
+          {
+            "token": "0x0a000140",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.UrlRequest::get_Response 20 [CefSharp]CefSharp.IResponse () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.UrlRequest”。"
+          },
+          {
+            "token": "0x0a000141",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.UrlRequest::get_RequestStatus 20 [CefSharp]CefSharp.UrlRequestStatus () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.UrlRequest”。"
+          },
+          {
+            "token": "0x0a000142",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.UrlRequest::Dispose 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.UrlRequest”。"
+          },
+          {
+            "token": "0x0a000143",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.UrlRequest::.ctor 20 Void ([CefSharp]CefSharp.IRequest, [CefSharp]CefSharp.IUrlRequestClient) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.UrlRequest”。"
+          },
+          {
+            "token": "0x0a00015d",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::get_X 20 Int32 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a00015e",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::set_X 20 Void (Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a00015f",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::get_Y 20 Int32 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000160",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::set_Y 20 Void (Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000161",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::get_Width 20 Int32 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000162",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::set_Width 20 Void (Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000163",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::get_Height 20 Int32 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000164",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::set_Height 20 Void (Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000165",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::get_Style 20 UInt32 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000166",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::set_Style 20 Void (UInt32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000167",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::get_ExStyle 20 UInt32 () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000168",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::set_ExStyle 20 Void (UInt32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000169",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::get_ParentWindowHandle 20 IntPtr () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a00016a",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::set_ParentWindowHandle 20 Void (IntPtr) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a00016b",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::get_WindowlessRenderingEnabled 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a00016c",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::set_WindowlessRenderingEnabled 20 Void (Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a00016d",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::get_SharedTextureEnabled 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a00016e",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::set_SharedTextureEnabled 20 Void (Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a00016f",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::get_ExternalBeginFrameEnabled 20 Boolean () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000170",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::set_ExternalBeginFrameEnabled 20 Void (Boolean) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000171",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::get_WindowHandle 20 IntPtr () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000172",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::set_WindowHandle 20 Void (IntPtr) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000173",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::get_WindowName 20 String () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000174",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::set_WindowName 20 Void (String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000175",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::get_RuntimeStyle 20 [CefSharp]CefSharp.CefRuntimeStyle () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000176",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::set_RuntimeStyle 20 Void ([CefSharp]CefSharp.CefRuntimeStyle) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000177",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::Dispose 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000178",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::SetAsChild 20 Void (IntPtr) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a000179",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::SetAsChild 20 Void (IntPtr, [CefSharp]CefSharp.Structs.Rect) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a00017a",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::SetAsChild 20 Void (IntPtr, Int32, Int32, Int32, Int32) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a00017b",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::SetAsPopup 20 Void (IntPtr, String) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a00017c",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::SetAsWindowless 20 Void (IntPtr) genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          },
+          {
+            "token": "0x0a00017d",
+            "signature": "[CefSharp.Core.Runtime]CefSharp.Core.WindowInfo::.ctor 20 Void () genericArity=0",
+            "target": null,
+            "errorType": "System.TypeLoadException",
+            "message": "未能从程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”中加载类型“CefSharp.Core.WindowInfo”。"
+          }
+        ]
+      },
+      {
+        "assembly": "CefSharp, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
+        "references": []
+      },
+      {
+        "assembly": "CefSharp.Wpf, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
+        "references": []
+      }
+    ],
+    "assemblies": [
+      {
+        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\contracts\\5b94042db2c040069501dd8828eb4213\\test-runtime\\CefSharp.dll",
+        "identity": "CefSharp, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
+        "sha256": "50ddac6b1a45f81e2835c3851e76e93c783618f4ee3c48e706a35eca3855bef9"
+      },
+      {
+        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\contracts\\5b94042db2c040069501dd8828eb4213\\test-runtime\\CefSharp.Core.dll",
+        "identity": "CefSharp.Core, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
+        "sha256": "a16696eb5a452e95e0b492e9a16a01a238896a31920ab8f2743ca94e0eeac3a7"
+      },
+      {
+        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\contracts\\5b94042db2c040069501dd8828eb4213\\test-runtime\\CefSharp.Core.Runtime.dll",
+        "identity": "CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
+        "sha256": "0d718567c7b54cdeab90b40fcc7906d8cf6d74e3ce599efec580a73957178ae0"
+      },
+      {
+        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\contracts\\5b94042db2c040069501dd8828eb4213\\test-runtime\\CefSharp.Wpf.dll",
+        "identity": "CefSharp.Wpf, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
+        "sha256": "3994714ea65f84cad8493be90b1696d58f096cb98b489738169bb0d94ad90745"
+      }
+    ],
+    "exitCode": 0
+  },
+  "missingRuntime": {
+    "processId": 18608,
+    "is64BitProcess": true,
+    "consumer": {
+      "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\contracts\\5b94042db2c040069501dd8828eb4213\\missing-runtime\\BindingProbe.exe",
+      "identity": "BindingProbe, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+      "sha256": "e2fb0a1ee5cd1040a33955636a71a96005be4494c09178f435cc30bfebfb66d5"
+    },
+    "error": "System.IO.FileNotFoundException",
+    "message": "System.IO.FileNotFoundException: 未能加载文件或程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”或它的某一个依赖项。系统找不到指定的文件。\r\n文件名:“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”\r\n   在 CefSharp.Cef.get_CefSharpVersion()\r\n   在 CefSharp.PInvoke.BindingProbe.Program.GetVersion()\r\n   在 CefSharp.PInvoke.BindingProbe.Program.Main(String[] args)\r\n\r\n警告: 程序集绑定日志记录被关闭。\r\n要启用程序集绑定失败日志记录，请将注册表值 [HKLM\\Software\\Microsoft\\Fusion!EnableLog] (DWORD)设置为 1。\r\n注意: 会有一些与程序集绑定失败日志记录关联的性能损失。\r\n要关闭此功能，请移除注册表值 [HKLM\\Software\\Microsoft\\Fusion!EnableLog]。\r\n",
+    "assemblies": [
+      {
+        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\contracts\\5b94042db2c040069501dd8828eb4213\\missing-runtime\\CefSharp.Core.dll",
+        "identity": "CefSharp.Core, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
+        "sha256": "a16696eb5a452e95e0b492e9a16a01a238896a31920ab8f2743ca94e0eeac3a7"
+      }
+    ],
+    "exitCode": 1
+  }
+}
