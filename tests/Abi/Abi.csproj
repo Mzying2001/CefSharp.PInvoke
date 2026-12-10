@@ -9,5 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Backend.Cef.Interop/Backend.Cef.Interop.csproj" />
+    <ProjectReference Include="../../src/Backend.Cef/Backend.Cef.csproj" />
   </ItemGroup>
 </Project>

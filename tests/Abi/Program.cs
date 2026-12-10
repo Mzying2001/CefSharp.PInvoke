@@ -7,7 +7,7 @@ using System.Text;
 
 namespace Backend.Cef.Tests
 {
-    internal static unsafe class Program
+    internal static unsafe partial class Program
     {
         private const string Probe = "cef_abi_probe";
 
@@ -87,6 +87,7 @@ namespace Backend.Cef.Tests
             {
                 throw new InvalidOperationException("Managed callback did not preserve self, pointer argument and result.");
             }
+            CheckLifetime();
         }
 
 #if NET8_0_OR_GREATER

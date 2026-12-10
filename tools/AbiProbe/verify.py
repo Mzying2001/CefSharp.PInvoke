@@ -207,6 +207,7 @@ def main():
         "bindingsSha256": sha256(generated / "Bindings.g.cs"),
         "native": native_layout, "managed": managed_layouts,
         "callbacks": "passed",
+        "lifetime": "passed",
         "loading": loading,
     }
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
