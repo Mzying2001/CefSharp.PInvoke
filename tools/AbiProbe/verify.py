@@ -242,7 +242,9 @@ def main():
 
     binding_hash = sha256(generated / "Bindings.g.cs")
     baseline = json.loads((REPO / "tools" / "InteropGen" / "bindings.sha256.json").read_text(encoding="utf-8"))
-    if rid in baseline and binding_hash != baseline[rid]:
+    if rid not in baseline:
+        raise ValueError(f"{rid} has no recorded managed binding digest.")
+    if binding_hash != baseline[rid]:
         raise ValueError(f"{rid} managed bindings changed: expected {baseline[rid]}, generated {binding_hash}.")
 
     native = output / ("cef-layout.exe" if rid == "win-x64" else "cef-layout")
