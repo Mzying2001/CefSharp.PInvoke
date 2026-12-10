@@ -71,7 +71,14 @@ Invoke-Dotnet restore $project --packages "$run/consumer-cache" --configfile "$r
 Invoke-Dotnet publish $project --no-restore -c Release -o $publish @properties
 
 $assets = Get-Content -LiteralPath "$run/consumer-obj/project.assets.json" -Raw | ConvertFrom-Json -AsHashtable
-$target = $assets.targets[".NETFramework,Version=v4.6.2/$Rid"]
+$targetName = "net462/$Rid"
+if (-not $assets.targets.Contains($targetName)) {
+    $targetName = ".NETFramework,Version=v4.6.2/$Rid"
+}
+$target = $assets.targets[$targetName]
+if ($null -eq $target) {
+    throw "No net462/$Rid restore target. Available targets: $($assets.targets.Keys -join ', ')."
+}
 $entryKey = "$entryId/$version"
 $runtimeKey = "$runtimeId/$version"
 if ($target[$runtimeKey].runtime.Keys -cnotcontains $runtimeAsset) {
@@ -131,6 +138,7 @@ $report = [ordered]@{
     framework = 'net462'
     os = [Environment]::OSVersion.VersionString
     directPackage = $entryId
+    restoreTarget = $targetName
     restoreGraph = @($assets.libraries.Keys | Sort-Object)
     selectedRuntimeAsset = $runtimeAsset
     officialGetter = $expectedVersion
