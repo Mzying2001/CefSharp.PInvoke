@@ -5,8 +5,8 @@ param(
     [string] $Rid
 )
 
-. "$PSScriptRoot/p1-inputs.ps1"
-. "$PSScriptRoot/p1-probe.ps1"
+. "$PSScriptRoot/runtime-inputs.ps1"
+. "$PSScriptRoot/binding-probe.ps1"
 
 function Read-PackageManifest([string] $Path, [hashtable] $Expected) {
     $zip = [IO.Compression.ZipFile]::OpenRead($Path)
@@ -38,7 +38,7 @@ function Read-PackageManifest([string] $Path, [hashtable] $Expected) {
     }
 }
 
-$run = Join-Path $p1Root "$Rid/packaging/$([guid]::NewGuid().ToString('N'))"
+$run = Join-Path $runtimeArtifacts "$Rid/packaging/$([guid]::NewGuid().ToString('N'))"
 & "$PSScriptRoot/pack.ps1" -Rid $Rid -Configuration Release -OutputRoot $run
 $version = Invoke-Dotnet msbuild $runtimeProject -nologo '-getProperty:Version'
 $runtimeId = 'Team.CefSharp.PInvoke.Runtime'
@@ -66,7 +66,7 @@ $packageFiles = @(
 
 $project = Join-Path $repoRoot 'tests/Packaging/PackageConsumer/PackageConsumer.csproj'
 $publish = Join-Path $run 'publish'
-$properties = @("-p:P1PackageVersion=$version", "-p:BaseIntermediateOutputPath=$run/consumer-obj/")
+$properties = @("-p:CefSharpPInvokePackageVersion=$version", "-p:BaseIntermediateOutputPath=$run/consumer-obj/")
 Invoke-Dotnet restore $project --packages "$run/consumer-cache" --configfile "$run/NuGet.Config" @properties
 Invoke-Dotnet publish $project --no-restore -c Release -o $publish @properties
 

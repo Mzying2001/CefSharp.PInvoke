@@ -9,21 +9,21 @@ param(
     [string] $Suite
 )
 
-. "$PSScriptRoot/p1-inputs.ps1"
-. "$PSScriptRoot/p1-probe.ps1"
+. "$PSScriptRoot/runtime-inputs.ps1"
+. "$PSScriptRoot/binding-probe.ps1"
 
 if (-not $IsWindows) {
     throw "$Rid $Suite requires Windows and the .NET Framework 4.6.2 Developer Pack."
 }
 
 if ($Suite -eq 'Packaging') {
-    & "$PSScriptRoot/verify-p1-package.ps1" -Rid $Rid
+    & "$PSScriptRoot/verify-wpf-package.ps1" -Rid $Rid
     return
 }
 
-Initialize-P1Inputs
+Initialize-RuntimeInputs
 
-$run = Join-Path $p1Root "$Rid/contracts/$([guid]::NewGuid().ToString('N'))"
+$run = Join-Path $runtimeArtifacts "$Rid/contracts/$([guid]::NewGuid().ToString('N'))"
 $test = Join-Path $run 'test-runtime'
 $missing = Join-Path $run 'missing-runtime'
 $testProject = Join-Path $repoRoot 'tests/Contracts/TestRuntime/TestRuntime.csproj'
@@ -48,8 +48,8 @@ foreach ($file in $probe, 'CefSharp.dll', 'CefSharp.Core.dll') {
 
 $positive = Invoke-BindingProbe $test $probe 'dispatch'
 if ($positive.exitCode -ne 0 -or -not $positive.is64BitProcess -or
-    $positive.getter -cne 'p1-test-runtime' -or $positive.handler.Calls -ne 1 -or
-    $positive.handler.Marker -cne 'p1-test-runtime') {
+    $positive.getter -cne 'binding-test-runtime' -or $positive.handler.Calls -ne 1 -or
+    $positive.handler.Marker -cne 'binding-test-runtime') {
     throw "Runtime dispatch failed. See $test/dispatch.json."
 }
 $consumerSha256 = (Get-FileHash -LiteralPath (Join-Path $test $probe)).Hash

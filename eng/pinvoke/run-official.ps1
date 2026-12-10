@@ -3,7 +3,7 @@ param(
     [ValidateSet('Smoke', 'Measure')]
     [string] $Mode = 'Smoke',
 
-    [string] $OutputRoot = (Join-Path $PSScriptRoot '../../artifacts/p0'),
+    [string] $OutputRoot = (Join-Path $PSScriptRoot '../../artifacts/official-baseline'),
 
     [string] $PackageRoot = $(if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget/packages' }),
 

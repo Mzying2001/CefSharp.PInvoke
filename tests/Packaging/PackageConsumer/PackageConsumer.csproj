@@ -7,7 +7,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Team.CefSharp.PInvoke.Wpf" Version="[$(P1PackageVersion)]" />
+    <PackageReference Include="Team.CefSharp.PInvoke.Wpf" Version="[$(CefSharpPInvokePackageVersion)]" />
     <Compile Include="../../Contracts/BindingProbe/Program.cs" Link="Program.cs" />
     <Reference Include="System.Web.Extensions" />
   </ItemGroup>

@@ -2,103 +2,103 @@
   "status": "passed",
   "upstreamCommit": "a6ceb21f1de2dc306ec5aac387cc06094b1999a6",
   "officialVersion": "156.0.300",
-  "packageVersion": "156.0.300-p1.2",
+  "packageVersion": "156.0.300-preview.2",
   "rid": "win-x64",
   "framework": "net462",
   "os": "Microsoft Windows NT 10.0.19045.0",
   "directPackage": "Team.CefSharp.PInvoke.Wpf",
   "restoreGraph": [
     "System.Runtime.InteropServices.RuntimeInformation/4.3.0",
-    "Team.CefSharp.PInvoke.Runtime/156.0.300-p1.2",
-    "Team.CefSharp.PInvoke.Wpf/156.0.300-p1.2"
+    "Team.CefSharp.PInvoke.Runtime/156.0.300-preview.2",
+    "Team.CefSharp.PInvoke.Wpf/156.0.300-preview.2"
   ],
   "selectedRuntimeAsset": "runtimes/win-x64/lib/net462/CefSharp.Core.Runtime.dll",
   "officialGetter": "156.0.300.0",
   "packages": [
     {
+      "id": "Team.CefSharp.PInvoke.Wpf",
       "files": [
         {
-          "path": "lib/net462/CefSharp.dll",
-          "sha256": "50ddac6b1a45f81e2835c3851e76e93c783618f4ee3c48e706a35eca3855bef9"
+          "sha256": "50ddac6b1a45f81e2835c3851e76e93c783618f4ee3c48e706a35eca3855bef9",
+          "path": "lib/net462/CefSharp.dll"
         },
         {
-          "path": "lib/net462/CefSharp.Core.dll",
-          "sha256": "a16696eb5a452e95e0b492e9a16a01a238896a31920ab8f2743ca94e0eeac3a7"
+          "sha256": "a16696eb5a452e95e0b492e9a16a01a238896a31920ab8f2743ca94e0eeac3a7",
+          "path": "lib/net462/CefSharp.Core.dll"
         },
         {
-          "path": "lib/net462/CefSharp.Wpf.dll",
-          "sha256": "3994714ea65f84cad8493be90b1696d58f096cb98b489738169bb0d94ad90745"
+          "sha256": "3994714ea65f84cad8493be90b1696d58f096cb98b489738169bb0d94ad90745",
+          "path": "lib/net462/CefSharp.Wpf.dll"
         },
         {
-          "path": "LICENSE",
-          "sha256": "64271e0f2e6524f2e674ce07ae8e468c2b5be44abd7865ccef40820fe87dc59d"
+          "sha256": "64271e0f2e6524f2e674ce07ae8e468c2b5be44abd7865ccef40820fe87dc59d",
+          "path": "LICENSE"
         }
-      ],
-      "id": "Team.CefSharp.PInvoke.Wpf"
+      ]
     },
     {
+      "id": "Team.CefSharp.PInvoke.Runtime",
       "files": [
         {
-          "path": "runtimes/win-x64/lib/net462/CefSharp.Core.Runtime.dll",
-          "sha256": "0193fb0d451df096174c8f7104121f83448252bfdb1ede336c93f80c2340088e"
+          "sha256": "c429b2e9f317080d1e798295535f57407e8f9a8a0cedd00595c5361d521ff3aa",
+          "path": "runtimes/win-x64/lib/net462/CefSharp.Core.Runtime.dll"
         }
-      ],
-      "id": "Team.CefSharp.PInvoke.Runtime"
+      ]
     }
   ],
   "publishedFiles": [
     {
-      "path": "CefSharp.Core.dll",
-      "sha256": "a16696eb5a452e95e0b492e9a16a01a238896a31920ab8f2743ca94e0eeac3a7"
+      "sha256": "a16696eb5a452e95e0b492e9a16a01a238896a31920ab8f2743ca94e0eeac3a7",
+      "path": "CefSharp.Core.dll"
     },
     {
-      "path": "CefSharp.Core.Runtime.dll",
-      "sha256": "0193fb0d451df096174c8f7104121f83448252bfdb1ede336c93f80c2340088e"
+      "sha256": "c429b2e9f317080d1e798295535f57407e8f9a8a0cedd00595c5361d521ff3aa",
+      "path": "CefSharp.Core.Runtime.dll"
     },
     {
-      "path": "CefSharp.dll",
-      "sha256": "50ddac6b1a45f81e2835c3851e76e93c783618f4ee3c48e706a35eca3855bef9"
+      "sha256": "50ddac6b1a45f81e2835c3851e76e93c783618f4ee3c48e706a35eca3855bef9",
+      "path": "CefSharp.dll"
     },
     {
-      "path": "CefSharp.Wpf.dll",
-      "sha256": "3994714ea65f84cad8493be90b1696d58f096cb98b489738169bb0d94ad90745"
+      "sha256": "3994714ea65f84cad8493be90b1696d58f096cb98b489738169bb0d94ad90745",
+      "path": "CefSharp.Wpf.dll"
     },
     {
-      "path": "PackageConsumer.exe",
-      "sha256": "a81765bb4abe8f3b37402d90e2712d9910c6fa820c8d63ba475230b1ff8a4df5"
+      "sha256": "1e41058d9833d862b1d610c5c3239abf6758ac5d877b9f6cd8a75e9d1268f8a4",
+      "path": "PackageConsumer.exe"
     },
     {
-      "path": "PackageConsumer.exe.config",
-      "sha256": "8305f905b29a9202d59bc06753ac1acc00b3b4c8b951d820ca7ac850e7a4f7cc"
+      "sha256": "8305f905b29a9202d59bc06753ac1acc00b3b4c8b951d820ca7ac850e7a4f7cc",
+      "path": "PackageConsumer.exe.config"
     },
     {
-      "path": "PackageConsumer.pdb",
-      "sha256": "4fa9a11e4c16d411cfd38eded03e12dd002308269203c34479b8c7eb98359e57"
+      "sha256": "dfd2c8f6cf8f88be307d670a1521a37bf6484ba9ce442069fc0237c71347e57c",
+      "path": "PackageConsumer.pdb"
     },
     {
-      "path": "System.Runtime.InteropServices.RuntimeInformation.dll",
-      "sha256": "2f141b72a2af0458993e27559395d8a8cdb0b752d79b1703541a61e728b55237"
+      "sha256": "2f141b72a2af0458993e27559395d8a8cdb0b752d79b1703541a61e728b55237",
+      "path": "System.Runtime.InteropServices.RuntimeInformation.dll"
     }
   ],
   "process": {
-    "processId": 17744,
+    "processId": 10084,
     "is64BitProcess": true,
     "consumer": {
-      "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\packaging\\84d8270ab08447558369c10f5a24363b\\publish\\PackageConsumer.exe",
+      "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\runtime\\win-x64\\packaging\\92df62fb6b2f432f9498fad982b30aa4\\publish\\PackageConsumer.exe",
       "identity": "PackageConsumer, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
-      "sha256": "a81765bb4abe8f3b37402d90e2712d9910c6fa820c8d63ba475230b1ff8a4df5"
+      "sha256": "1e41058d9833d862b1d610c5c3239abf6758ac5d877b9f6cd8a75e9d1268f8a4"
     },
     "getter": "156.0.300.0",
     "assemblies": [
       {
-        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\packaging\\84d8270ab08447558369c10f5a24363b\\publish\\CefSharp.Core.dll",
+        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\runtime\\win-x64\\packaging\\92df62fb6b2f432f9498fad982b30aa4\\publish\\CefSharp.Core.dll",
         "identity": "CefSharp.Core, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
         "sha256": "a16696eb5a452e95e0b492e9a16a01a238896a31920ab8f2743ca94e0eeac3a7"
       },
       {
-        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\packaging\\84d8270ab08447558369c10f5a24363b\\publish\\CefSharp.Core.Runtime.dll",
+        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\runtime\\win-x64\\packaging\\92df62fb6b2f432f9498fad982b30aa4\\publish\\CefSharp.Core.Runtime.dll",
         "identity": "CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
-        "sha256": "0193fb0d451df096174c8f7104121f83448252bfdb1ede336c93f80c2340088e"
+        "sha256": "c429b2e9f317080d1e798295535f57407e8f9a8a0cedd00595c5361d521ff3aa"
       }
     ],
     "exitCode": 0

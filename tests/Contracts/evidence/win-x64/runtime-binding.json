@@ -9,19 +9,19 @@
   "resolvedReferences": 4,
   "unresolvedReferences": 291,
   "dispatch": {
-    "processId": 18188,
+    "processId": 21104,
     "is64BitProcess": true,
     "consumer": {
-      "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\contracts\\5b94042db2c040069501dd8828eb4213\\test-runtime\\BindingProbe.exe",
+      "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\runtime\\win-x64\\contracts\\a6fb52f6cfd142d4b724f7d4d8815541\\test-runtime\\BindingProbe.exe",
       "identity": "BindingProbe, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
-      "sha256": "e2fb0a1ee5cd1040a33955636a71a96005be4494c09178f435cc30bfebfb66d5"
+      "sha256": "87fbf7182197999b8af842e14669a5572a3195aa9941ef58fef1d4467d760cc0"
     },
-    "getter": "p1-test-runtime",
+    "getter": "binding-test-runtime",
     "handler": {
       "wrapper": "CefSharp.RequestContext, CefSharp.Core, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
       "callback": "GetResourceRequestHandler",
       "Calls": 1,
-      "Marker": "p1-test-runtime"
+      "Marker": "binding-test-runtime"
     },
     "references": [
       {
@@ -2105,22 +2105,22 @@
     ],
     "assemblies": [
       {
-        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\contracts\\5b94042db2c040069501dd8828eb4213\\test-runtime\\CefSharp.dll",
+        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\runtime\\win-x64\\contracts\\a6fb52f6cfd142d4b724f7d4d8815541\\test-runtime\\CefSharp.dll",
         "identity": "CefSharp, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
         "sha256": "50ddac6b1a45f81e2835c3851e76e93c783618f4ee3c48e706a35eca3855bef9"
       },
       {
-        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\contracts\\5b94042db2c040069501dd8828eb4213\\test-runtime\\CefSharp.Core.dll",
+        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\runtime\\win-x64\\contracts\\a6fb52f6cfd142d4b724f7d4d8815541\\test-runtime\\CefSharp.Core.dll",
         "identity": "CefSharp.Core, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
         "sha256": "a16696eb5a452e95e0b492e9a16a01a238896a31920ab8f2743ca94e0eeac3a7"
       },
       {
-        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\contracts\\5b94042db2c040069501dd8828eb4213\\test-runtime\\CefSharp.Core.Runtime.dll",
+        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\runtime\\win-x64\\contracts\\a6fb52f6cfd142d4b724f7d4d8815541\\test-runtime\\CefSharp.Core.Runtime.dll",
         "identity": "CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
-        "sha256": "0d718567c7b54cdeab90b40fcc7906d8cf6d74e3ce599efec580a73957178ae0"
+        "sha256": "5f21eaa122872e3abb0e604fb5b1347a72ed6f57b2200029d70a0b626385a267"
       },
       {
-        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\contracts\\5b94042db2c040069501dd8828eb4213\\test-runtime\\CefSharp.Wpf.dll",
+        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\runtime\\win-x64\\contracts\\a6fb52f6cfd142d4b724f7d4d8815541\\test-runtime\\CefSharp.Wpf.dll",
         "identity": "CefSharp.Wpf, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
         "sha256": "3994714ea65f84cad8493be90b1696d58f096cb98b489738169bb0d94ad90745"
       }
@@ -2128,18 +2128,18 @@
     "exitCode": 0
   },
   "missingRuntime": {
-    "processId": 18608,
+    "processId": 1328,
     "is64BitProcess": true,
     "consumer": {
-      "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\contracts\\5b94042db2c040069501dd8828eb4213\\missing-runtime\\BindingProbe.exe",
+      "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\runtime\\win-x64\\contracts\\a6fb52f6cfd142d4b724f7d4d8815541\\missing-runtime\\BindingProbe.exe",
       "identity": "BindingProbe, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
-      "sha256": "e2fb0a1ee5cd1040a33955636a71a96005be4494c09178f435cc30bfebfb66d5"
+      "sha256": "87fbf7182197999b8af842e14669a5572a3195aa9941ef58fef1d4467d760cc0"
     },
     "error": "System.IO.FileNotFoundException",
     "message": "System.IO.FileNotFoundException: 未能加载文件或程序集“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”或它的某一个依赖项。系统找不到指定的文件。\r\n文件名:“CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138”\r\n   在 CefSharp.Cef.get_CefSharpVersion()\r\n   在 CefSharp.PInvoke.BindingProbe.Program.GetVersion()\r\n   在 CefSharp.PInvoke.BindingProbe.Program.Main(String[] args)\r\n\r\n警告: 程序集绑定日志记录被关闭。\r\n要启用程序集绑定失败日志记录，请将注册表值 [HKLM\\Software\\Microsoft\\Fusion!EnableLog] (DWORD)设置为 1。\r\n注意: 会有一些与程序集绑定失败日志记录关联的性能损失。\r\n要关闭此功能，请移除注册表值 [HKLM\\Software\\Microsoft\\Fusion!EnableLog]。\r\n",
     "assemblies": [
       {
-        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\p1\\win-x64\\contracts\\5b94042db2c040069501dd8828eb4213\\missing-runtime\\CefSharp.Core.dll",
+        "path": "D:\\code\\CefSharp.PInvoke\\artifacts\\runtime\\win-x64\\contracts\\a6fb52f6cfd142d4b724f7d4d8815541\\missing-runtime\\CefSharp.Core.dll",
         "identity": "CefSharp.Core, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
         "sha256": "a16696eb5a452e95e0b492e9a16a01a238896a31920ab8f2743ca94e0eeac3a7"
       }

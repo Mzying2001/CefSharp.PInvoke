@@ -65,7 +65,7 @@ namespace CefSharp.PInvoke.BindingProbe
         {
             var handler = new Handler();
             var wrapper = new RequestContext(handler);
-            if (handler.Calls != 1 || handler.Marker != "p1-test-runtime")
+            if (handler.Calls != 1 || handler.Marker != "binding-test-runtime")
             {
                 throw new InvalidOperationException("The supplied handler did not receive the expected test callback.");
             }

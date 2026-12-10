@@ -6,7 +6,7 @@ CefSharp.PInvoke is a standalone CEF P/Invoke backend with a compatibility layer
 
 ## Build Commands
 
-Build the P0 contract extractor with `dotnet build tools/ContractExtractor -c Release` using the .NET 9 SDK.
+Build the CefSharp API contract extractor with `dotnet build tools/ContractExtractor -c Release` using the .NET 9 SDK.
 
 Build the Windows fixture with `dotnet build tests/Switch/OfficialFixture -c Release -p:Platform=x64` using the .NET Framework 4.6.2 Developer Pack.
 
@@ -18,7 +18,7 @@ Pack the Windows x64 WPF draft into a local feed with `pwsh ./eng/pinvoke/pack.p
 
 Run `pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke` for the official Windows fixture. See [the Switch fixture](tests/Switch/README.md) for measurement runs and frozen inputs.
 
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts` for the Runtime binding probes and reference resolution report. See [P1 Runtime binding](docs/p1.md) for evidence and coverage.
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts` for the Runtime binding probes and reference resolution report. See [Runtime binding](docs/runtime-binding.md) for evidence and coverage.
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` for the WPF draft restore, publish and load check.
 
@@ -65,6 +65,7 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` for the WPF dr
 ## Development Guidelines
 
 - Follow the repository's `.editorconfig` when modifying or adding files.
+- Name files, code identifiers, package metadata and verification records for the component or behavior they describe. Keep implementation milestones in private planning notes.
 - Update the Project Structure section of `AGENTS.md` whenever the project layout changes, and keep the document concise.
 - Update related documentation and tests alongside code changes so they reflect the current implementation and requirements.
 - Keep documentation paragraphs on single source lines, preserving Markdown structure.
