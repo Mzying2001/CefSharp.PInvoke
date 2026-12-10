@@ -12,7 +12,7 @@ Build the Windows fixture with `dotnet build tests/Switch/OfficialFixture -c Rel
 
 ## Test Commands
 
-See [the Switch fixture](tests/Switch/README.md) for the official Windows baseline and its frozen inputs.
+Run `pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke` for the official Windows fixture. See [the Switch fixture](tests/Switch/README.md) for measurement runs and frozen inputs.
 
 ## Project Structure
 
@@ -44,6 +44,7 @@ See [the Switch fixture](tests/Switch/README.md) for the official Windows baseli
   - **Switch/** — Checks for swapping to the replacement package and back without consumer source changes.
     - **OfficialFixture/** — Frozen WPF `net462` consumer and its locked NuGet inputs.
     - **FrozenPlugin/** — Source of the plugin loaded from frozen bytes by the fixture.
+    - **evidence/** — Recorded Windows official baseline and acceptance results.
 - **tools/** — CEF binding generation and ABI verification tools.
   - **AbiProbe/** — Native probes for CEF type layouts and calling conventions.
   - **ContractExtractor/** — Reads metadata from locked CefSharp packages without loading their assemblies.

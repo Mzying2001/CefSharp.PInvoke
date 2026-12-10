@@ -1,0 +1,29 @@
+{
+  "result": "passed",
+  "officialVersion": "156.0.300",
+  "tfm": "net462",
+  "host": "WPF",
+  "rid": "win-x64",
+  "fixture": "../../fixture.lock.json",
+  "deployment": "deployment.json",
+  "runs": [
+    {
+      "directory": "smoke-1",
+      "packageCache": "prepopulated",
+      "browserExitCode": 0,
+      "observedRenderer": true,
+      "openBrowsersAfterClose": 0,
+      "remainingHelperCount": 0,
+      "screenshotSha256": "0630bc26c67e39822d36e23dc77150673ab02c691b5476196ed3c54433fc7ef8"
+    },
+    {
+      "directory": "smoke-2",
+      "packageCache": "fresh",
+      "browserExitCode": 0,
+      "observedRenderer": true,
+      "openBrowsersAfterClose": 0,
+      "remainingHelperCount": 0,
+      "screenshotSha256": "0630bc26c67e39822d36e23dc77150673ab02c691b5476196ed3c54433fc7ef8"
+    }
+  ]
+}

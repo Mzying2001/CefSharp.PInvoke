@@ -1,0 +1,30 @@
+{
+  "capturedUtc": "2026-12-10T12:32:46.2475317Z",
+  "os": "Microsoft Windows 10 专业版",
+  "build": "10.0.19045.0",
+  "processor": [
+    "AMD Ryzen 5 5600 6-Core Processor              "
+  ],
+  "memoryBytes": 17119395840,
+  "graphics": [
+    {
+      "Name": "OrayIddDriver Device",
+      "DriverVersion": "17.50.19.949",
+      "CurrentHorizontalResolution": null,
+      "CurrentVerticalResolution": null
+    },
+    {
+      "Name": "Intel(R) Arc(TM) A750 Graphics",
+      "DriverVersion": "32.0.101.6987",
+      "CurrentHorizontalResolution": 1920,
+      "CurrentVerticalResolution": 1080
+    }
+  ],
+  "sessionId": 1,
+  "dotnetFrameworkRelease": 533325,
+  "dotnetSdk": "9.0.318",
+  "powershell": "7.7.0",
+  "cefVersion": "156.0.30+g6028375+chromium-156.0.8078.96",
+  "upstreamCommit": "a6ceb21f1de2dc306ec5aac387cc06094b1999a6",
+  "nativeSha256": "2576f947395f8846616b4f7040b03f057a5e4575996aa0606c229cb63b712fcf"
+}

@@ -26,7 +26,8 @@
         "CefSharp.Wpf.ChromiumWebBrowser",
         "CefSharp.IWebBrowser"
       ],
-      "evidence": "tests/Switch/evidence/win-x64/"
+      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "officialWinX64": "passed"
     },
     {
       "id": "settings-defaults",
@@ -38,7 +39,8 @@
         "CefSharp.Cef::Initialize",
         "CefSharp.Cef::Shutdown"
       ],
-      "evidence": "tests/Switch/evidence/win-x64/"
+      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "officialWinX64": "passed"
     },
     {
       "id": "navigate-paint",
@@ -49,7 +51,8 @@
         "CefSharp.Wpf.ChromiumWebBrowser::Paint",
         "CefSharp.WebBrowserExtensions::LoadUrlAsync"
       ],
-      "evidence": "tests/Switch/evidence/win-x64/"
+      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "officialWinX64": "passed"
     },
     {
       "id": "javascript-round-trip",
@@ -61,7 +64,8 @@
         "CefSharp.JavascriptResponse::Result",
         "CefSharp.JavascriptResponse::Message"
       ],
-      "evidence": "tests/Switch/evidence/win-x64/"
+      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "officialWinX64": "passed"
     },
     {
       "id": "devtools-screenshot",
@@ -71,18 +75,22 @@
       "api": [
         "CefSharp.DevTools.Page.PageClient::CaptureScreenshotAsync"
       ],
-      "evidence": "tests/Switch/evidence/win-x64/"
+      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "officialWinX64": "passed"
     },
     {
       "id": "close",
       "category": "pendingPort",
       "priority": "P0",
-      "expectation": "Observe the close sequence and verify shutdown exits with no helper from the deployment left running.",
+      "expectation": "Dispose on the dispatcher and wait for the official browser ref counter to reach zero. Verify shutdown exits with no helper from the deployment left running.",
       "api": [
-        "CefSharp.ILifeSpanHandler::OnBeforeClose",
+        "CefSharp.Wpf.ChromiumWebBrowser::Dispose",
+        "CefSharp.Internals.IBrowserRefCounter::Count",
         "CefSharp.Cef::Shutdown"
       ],
-      "evidence": "tests/Switch/evidence/win-x64/"
+      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "officialWinX64": "passed",
+      "processEvidence": "tests/Switch/evidence/win-x64/smoke-1/processes.json"
     },
     {
       "id": "native-object-serialization",
