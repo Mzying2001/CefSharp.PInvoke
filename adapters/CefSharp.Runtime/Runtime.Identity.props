@@ -5,10 +5,10 @@
     <AssemblyName>CefSharp.Core.Runtime</AssemblyName>
     <AssemblyVersion>156.0.300.0</AssemblyVersion>
     <SignAssembly>true</SignAssembly>
-    <CefSharpP1Inputs Condition="'$(CefSharpP1Inputs)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../artifacts/p1/inputs'))</CefSharpP1Inputs>
-    <AssemblyOriginatorKeyFile>$(CefSharpP1Inputs)/CefSharp.snk</AssemblyOriginatorKeyFile>
+    <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../artifacts/runtime/inputs'))</CefSharpRuntimeInputs>
+    <AssemblyOriginatorKeyFile>$(CefSharpRuntimeInputs)/CefSharp.snk</AssemblyOriginatorKeyFile>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="CefSharp" HintPath="$(CefSharpP1Inputs)/CefSharp.dll" Private="false" />
+    <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" Private="false" />
   </ItemGroup>
 </Project>

@@ -10,14 +10,14 @@ param(
     [string] $OutputRoot
 )
 
-. "$PSScriptRoot/p1-inputs.ps1"
+. "$PSScriptRoot/runtime-inputs.ps1"
 
 if (-not $IsWindows) {
     throw "$Rid packaging requires Windows and the .NET Framework 4.6.2 Developer Pack."
 }
 
 if (-not $OutputRoot) {
-    $OutputRoot = Join-Path $p1Root "$Rid/pack/$([guid]::NewGuid().ToString('N'))"
+    $OutputRoot = Join-Path $runtimeArtifacts "$Rid/pack/$([guid]::NewGuid().ToString('N'))"
 }
 $OutputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)
 $feed = Join-Path $OutputRoot 'feed'
@@ -27,11 +27,11 @@ $nugetConfig = Join-Path $OutputRoot 'NuGet.Config'
 <configuration>
   <packageSources>
     <clear />
-    <add key="p1" value="./feed" />
+    <add key="local-feed" value="./feed" />
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
   <packageSourceMapping>
-    <packageSource key="p1">
+    <packageSource key="local-feed">
       <package pattern="Team.CefSharp.PInvoke.*" />
     </packageSource>
     <packageSource key="nuget.org">
@@ -44,7 +44,7 @@ $nugetConfig = Join-Path $OutputRoot 'NuGet.Config'
 </configuration>
 '@ | Set-Content -LiteralPath $nugetConfig -Encoding utf8
 
-Initialize-P1Inputs
+Initialize-RuntimeInputs
 Export-OfficialFiles 'CefSharp.Common' @{ 'LICENSE' = Join-Path $inputRoot 'LICENSE' }
 Export-OfficialFiles 'CefSharp.Wpf' @{
     'lib/net462/CefSharp.Wpf.dll' = Join-Path $inputRoot 'CefSharp.Wpf.dll'
@@ -58,7 +58,7 @@ $builtRuntime = Join-Path $runtimeOutput $runtimeName
 Assert-RuntimeIdentity $builtRuntime
 $version = Invoke-Dotnet msbuild $runtimeProject -nologo '-getProperty:Version'
 $entry = Join-Path $repoRoot 'packaging/Wpf/Wpf.Package.csproj'
-$properties = @("-p:P1PackageVersion=$version", "-p:CefSharpP1Inputs=$inputRoot", "-p:BaseIntermediateOutputPath=$OutputRoot/wpf-obj/")
+$properties = @("-p:CefSharpPInvokePackageVersion=$version", "-p:CefSharpRuntimeInputs=$inputRoot", "-p:BaseIntermediateOutputPath=$OutputRoot/wpf-obj/")
 Invoke-Dotnet restore $entry --packages "$OutputRoot/pack-cache" --configfile $nugetConfig @properties
 Invoke-Dotnet pack $entry --no-build -c $Configuration -o $feed @properties
 Write-Host "Draft packages: $feed"
