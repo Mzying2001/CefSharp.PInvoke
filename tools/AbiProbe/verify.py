@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import platform
 import shutil
@@ -69,7 +70,7 @@ def verify_archive(archive, entry):
 
 
 def capture(command, **kwargs):
-    return subprocess.check_output(command, text=True, timeout=60, **kwargs)
+    return subprocess.check_output(command, encoding="utf-8", timeout=60, **kwargs)
 
 
 def layout(output):
@@ -80,6 +81,61 @@ def layout(output):
             raise ValueError(f"Duplicate layout entry {name}")
         entries[name] = int(value)
     return entries
+
+
+def library_path(rid, directory):
+    return directory / {
+        "win-x64": "libcef.dll",
+        "linux-x64": "libcef.so",
+        "osx-arm64": "Chromium Embedded Framework.framework/Chromium Embedded Framework",
+    }[rid]
+
+
+def check_loading(command, directory, distribution, clang, link_flag, callback, rid):
+    install_root = distribution / "Release"
+    with tempfile.TemporaryDirectory(dir=directory) as temporary:
+        alias = Path(temporary) / "原生库"
+        if rid == "win-x64":
+            env = dict(os.environ, CEF_PROBE_LINK=str(alias), CEF_PROBE_TARGET=str(install_root))
+            subprocess.run(["pwsh", "-NoProfile", "-Command",
+                            "New-Item -ErrorAction Stop -ItemType Junction -Path $env:CEF_PROBE_LINK "
+                            "-Target $env:CEF_PROBE_TARGET | Out-Null"], env=env, check=True)
+        else:
+            alias.symlink_to(install_root, target_is_directory=True)
+        library = library_path(rid, alias)
+        if not library.is_file():
+            raise ValueError(f"Missing locked CEF library: {library}")
+        actual_path = capture([*command, "load", alias], cwd=directory).strip()
+        if Path(actual_path) != library:
+            raise ValueError(f"Unexpected CEF library: {actual_path}")
+
+    failures = {}
+    for name, expected in (
+        ("missing-library", "OS rejected"),
+        ("bad-image", "OS rejected"),
+        ("missing-export", "Missing export 'cef_api_hash'"),
+        ("wrong-hash", "987654, hash 'wrong-hash-for-test'"),
+    ):
+        root = directory / name
+        candidate = library_path(rid, root)
+        candidate.parent.mkdir(parents=True, exist_ok=True)
+        if name == "wrong-hash":
+            subprocess.run([*clang, link_flag, REPO / "tools" / "AbiProbe" / "wrong_hash.c",
+                            "-o", candidate], check=True)
+        elif name == "missing-export":
+            shutil.copyfile(callback, candidate)
+        elif name == "bad-image":
+            candidate.write_bytes(b"not a native binary")
+        result = subprocess.run([*command, "load", root], cwd=directory, capture_output=True,
+                                encoding="utf-8", timeout=60)
+        if (result.returncode != 1 or expected not in result.stderr or str(candidate) not in result.stderr
+                or f"RID {rid}" not in result.stderr or "required CEF" not in result.stderr):
+            raise ValueError(f"{rid} {name}: unexpected diagnostic {result.returncode}: {result.stderr}")
+        failures[name] = {
+            "exitCode": result.returncode,
+            "diagnostic": result.stderr.strip(),
+        }
+    return {"library": actual_path, "strings": "passed", "failures": failures}
 
 
 def main():
@@ -119,6 +175,7 @@ def main():
     project = REPO / "tests" / "Abi" / "Abi.csproj"
     frameworks = ["net8.0", "net462"] if rid == "win-x64" else ["net8.0"]
     managed_layouts = {}
+    loading = {}
     for framework in frameworks:
         directory = output / "probe" / framework
         subprocess.run(["dotnet", "build", project, "-c", args.configuration, "-f", framework,
@@ -140,6 +197,7 @@ def main():
         if mismatches:
             raise ValueError(f"{rid} {framework} ABI differences (native, managed): {mismatches}")
         managed_layouts[framework] = actual
+        loading[framework] = check_loading(command, directory, dist, clang, flag, callback, rid)
 
     report = {
         "rid": rid, "os": platform.platform(), "upstreamCommit": versions["upstreamCommit"],
@@ -149,6 +207,7 @@ def main():
         "bindingsSha256": sha256(generated / "Bindings.g.cs"),
         "native": native_layout, "managed": managed_layouts,
         "callbacks": "passed",
+        "loading": loading,
     }
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(report_path)
