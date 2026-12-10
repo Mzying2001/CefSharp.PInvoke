@@ -96,7 +96,15 @@ function Assert-RuntimeIdentity([string] $Path) {
         [Convert]::ToHexString($actual.GetPublicKey()) -cne [Convert]::ToHexString($official.GetPublicKey())) {
         throw "Runtime identity mismatch. Expected $($official.FullName), got $($actual.FullName) at $Path."
     }
-    $sn = Join-Path ${env:ProgramFiles(x86)} 'Microsoft SDKs/Windows/v10.0A/bin/NETFX 4.6.2 Tools/x64/sn.exe'
+    $sdkBin = Join-Path ${env:ProgramFiles(x86)} 'Microsoft SDKs/Windows/v10.0A/bin'
+    $sdkTools = Get-ChildItem -LiteralPath $sdkBin -Directory -ErrorAction SilentlyContinue |
+        Where-Object Name -Match '^NETFX \d+\.\d+(\.\d+)? Tools$' |
+        Sort-Object { [version]($_.Name -replace '^NETFX (.+) Tools$', '$1') } -Descending
+    $sn = $sdkTools | ForEach-Object { Join-Path $_.FullName 'x64/sn.exe' } |
+        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if (-not $sn) {
+        throw "Strong Name tool sn.exe not found in the installed Windows SDK .NET Framework tools under $sdkBin."
+    }
     & $sn -q -vf $Path
     if ($LASTEXITCODE -ne 0) {
         throw "Strong-name signature verification failed for $Path."
