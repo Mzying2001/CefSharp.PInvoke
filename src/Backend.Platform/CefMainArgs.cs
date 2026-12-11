@@ -20,14 +20,23 @@ namespace Backend.Platform
             nint instance = GetModuleHandle(0);
             if (instance == 0)
             {
+#if NET8_0_OR_GREATER
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
+#else
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+#endif
             }
             // On Windows CEF gets the original command line from the OS.
             Arguments = new cef_main_args_t { instance = instance };
         }
 
+#if NET8_0_OR_GREATER
         [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", SetLastError = true)]
         private static partial nint GetModuleHandle(nint moduleName);
+#else
+        [DllImport("kernel32.dll", EntryPoint = "GetModuleHandleW", SetLastError = true)]
+        private static extern nint GetModuleHandle(nint moduleName);
+#endif
 
         public void Dispose() { }
 #elif CEF_MAC

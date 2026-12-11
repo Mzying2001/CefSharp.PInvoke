@@ -16,12 +16,24 @@ namespace Backend.Cef
         private CefSession(CefHostCallbacks host, CefMessageHandler? message, Action? afterShutdown)
         {
             shutdown = new CefShutdown(host.DispatchToOwner, ReleaseClient, host.HelperPids, afterShutdown);
-            client = CefClient.Create(shutdown.BrowserOpened, browser =>
+            client = CreateClient(new CefBrowserCallbacks(host.Width, host.Height)
+            {
+                Paint = host.Paint, ScaleFactor = host.ScaleFactor, Navigation = host.Navigation,
+                Closed = host.BrowserClosed, Popup = host.Popup
+            }, message);
+        }
+
+        private CefReference CreateClient(CefBrowserCallbacks callbacks, CefMessageHandler? message) =>
+            CefClient.Create(browser =>
+            {
+                shutdown.BrowserOpened(browser);
+                callbacks.Opened?.Invoke(CefBrowser.Identifier(browser));
+            }, browser =>
             {
                 shutdown.BrowserClosed(browser);
-                host.BrowserClosed?.Invoke(CefBrowser.Identifier(browser));
-            }, host.Width, host.Height, host.Paint, host.ScaleFactor, host.Navigation, message, host.Popup);
-        }
+                callbacks.Closed?.Invoke(CefBrowser.Identifier(browser));
+            }, callbacks.Width, callbacks.Height, callbacks.Paint, callbacks.ScaleFactor, callbacks.Navigation, message,
+                callbacks.Popup, callbacks.Viewport, callbacks.ScreenPoint);
 
         private void ReleaseClient() => client.Dispose();
 
@@ -62,10 +74,12 @@ namespace Backend.Cef
             }
         }
 
-        internal int CreateBrowser(ref cef_window_info_t window, ref cef_browser_settings_t settings, string url)
+        internal int CreateBrowser(ref cef_window_info_t window, ref cef_browser_settings_t settings, string url,
+            CefBrowserCallbacks? callbacks = null, CefMessageHandler? message = null)
         {
             CefThreads.Require(cef_thread_id_t.TID_UI);
             shutdown.RequireOpen();
+            using var browserClient = callbacks == null ? null : CreateClient(callbacks, message);
             window.size = (nuint)sizeof(cef_window_info_t);
             settings.size = (nuint)sizeof(cef_browser_settings_t);
             fixed (cef_window_info_t* windowInfo = &window)
@@ -76,7 +90,7 @@ namespace Backend.Cef
                 nint windowPointer = (nint)windowInfo;
                 nint settingsPointer = (nint)browserSettings;
                 nint urlPointer = (nint)(&nativeUrl);
-                nint browser = client.Use(pointer =>
+                nint browser = (browserClient ?? client).Use(pointer =>
                 {
                     CefReference.AddRef(pointer);
                     return NativeMethods.cef_browser_host_create_browser_sync(windowPointer, pointer, urlPointer,
@@ -102,6 +116,20 @@ namespace Backend.Cef
         internal Task CloseBrowserAsync(int id) => shutdown.CloseBrowserAsync(id);
 
         internal Task StopAsync(TimeSpan timeout) => shutdown.StopAsync(timeout);
+    }
+
+    internal sealed class CefBrowserCallbacks(int width, int height)
+    {
+        internal int Width { get; } = width;
+        internal int Height { get; } = height;
+        internal float? ScaleFactor { get; set; }
+        internal Action<int>? Opened { get; set; }
+        internal Action<int>? Closed { get; set; }
+        internal Action<CefPaintFrame>? Paint { get; set; }
+        internal Action<CefNavigation>? Navigation { get; set; }
+        internal Action<CefPopupChange>? Popup { get; set; }
+        internal Func<CefViewport>? Viewport { get; set; }
+        internal CefScreenPoint? ScreenPoint { get; set; }
     }
 
     internal sealed class CefHostCallbacks

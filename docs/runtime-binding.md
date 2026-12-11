@@ -16,11 +16,13 @@ The [binding report](../tests/Contracts/evidence/win-x64/runtime-binding.json) r
 
 ## WPF package draft
 
-Run `pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -Configuration Release` to create a local feed under `artifacts/runtime/win-x64/pack/`. `Team.CefSharp.PInvoke.Wpf` carries the three locked official managed DLLs and their license. It depends on the matching `Team.CefSharp.PInvoke.Runtime` draft, which supplies the signed adapter under `runtimes/win-x64/lib/net462/`. The adapter implements the version getter. Running a browser also requires browser startup support and native CEF assets, both outside the current package.
+Run `pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -Configuration Release` to create a local feed under `artifacts/runtime/win-x64/pack/`. `Team.CefSharp.PInvoke.Wpf` carries the three locked official managed DLLs and their license. It depends on the matching `Team.CefSharp.PInvoke.Runtime` draft, which supplies the signed adapter and its signed Windows .NET Framework backend assemblies under `runtimes/win-x64/lib/net462/`. The browser fixture stages the locked CEF distribution beside the consumer and beside the .NET 8 apphost in the `subprocess` directory.
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` to restore a consumer through the WPF entry package into a fresh NuGet package cache and publish it to an isolated directory. The [publish report](../tests/Packaging/evidence/win-x64/package-publish.json) records the `156.0.300-preview.2` package payloads, selected RID asset, file hashes and actual loaded Runtime. The published consumer returned the official baseline value `156.0.300.0`. The verifier checked all three official DLL hashes and compared the selected Runtime with the production adapter build.
 
 ## Acceptance
+
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls` in a logged-in Windows desktop session with the .NET Framework 4.6.2 Developer Pack and the Windows CEF build dependencies. The fixture runs the original WPF control against the signed replacement Runtime, checks a loopback navigation, the CEF paint buffer and the image displayed by the control, and records assembly identity, helper process identity, and shutdown threads under `artifacts/win-x64/controls/`.
 
 The version getter and request context handler callback both reached the test Runtime through the original official facade. The production draft passed restore, publish and getter execution. The frozen WPF fixture passed an independent smoke run with the official backend, including navigation, JavaScript, screenshot, plugin loading and shutdown. See the [acceptance record](../tests/Contracts/evidence/win-x64/acceptance.json).
 

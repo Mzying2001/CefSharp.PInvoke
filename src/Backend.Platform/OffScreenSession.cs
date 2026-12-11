@@ -26,7 +26,7 @@ namespace Backend.Platform
 
         internal static unsafe OffScreenSession Initialize(CefHostCallbacks host, string profilePath,
             string logPath, string? helperPath, Action<RendererReady> onRendererReady, Action<Exception> onRendererError,
-            IReadOnlyList<(string Name, string? Value)>? switches = null, bool? noSandbox = null, MacMessageLoop? macLoop = null)
+            IReadOnlyDictionary<string, string?>? switches = null, bool? noSandbox = null, MacMessageLoop? macLoop = null)
         {
             bool mac = OperatingSystem.IsMacOS();
             string root = CefProcess.InstallationRoot;

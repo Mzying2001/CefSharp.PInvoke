@@ -6,6 +6,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <WindowsRuntimeFriends>Backend.Cef;Backend.Platform;Backend.Ipc;CefSharp.Core.Runtime</WindowsRuntimeFriends>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(CefBindings)/Bindings.g.cs" Link="Generated/Bindings.g.cs" Condition="'$(CefBindings)' != ''" />
@@ -14,4 +15,5 @@
     <Error Condition="'$(CefBindings)' == '' Or !Exists('$(CefBindings)/Bindings.g.cs')"
            Text="Generate the CEF bindings first with eng/pinvoke/verify.ps1 -Rid &lt;rid&gt; -Suite Abi." />
   </Target>
+  <Import Project="../WindowsRuntimeSigning.props" Condition="'$(CefRuntimeBuild)' == 'true'" />
 </Project>

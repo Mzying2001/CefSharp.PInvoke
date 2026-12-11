@@ -35,5 +35,6 @@ if ($Rid -ne 'win-x64') { return }
 
 Initialize-RuntimeInputs
 $runtimeOutput = Join-Path $runtimeArtifacts "$Rid/$Configuration/runtime"
-Invoke-Dotnet build $runtimeProject -c $Configuration -o $runtimeOutput
+$properties = Get-RuntimeBuildProperties (Join-Path $runtimeOutput 'build')
+Invoke-Dotnet build $runtimeProject -c $Configuration -o $runtimeOutput @properties
 Assert-RuntimeIdentity (Join-Path $runtimeOutput $runtimeName)

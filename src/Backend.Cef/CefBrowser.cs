@@ -18,6 +18,8 @@ namespace Backend.Cef
 
         internal event Action? Closed;
 
+        internal TResult Use<TResult>(Func<nint, TResult> operation) => reference.Use(operation);
+
         internal TResult UseHost<TResult>(Func<nint, TResult> operation) => reference.Use(pointer =>
         {
             var browser = (cef_browser_t*)pointer;

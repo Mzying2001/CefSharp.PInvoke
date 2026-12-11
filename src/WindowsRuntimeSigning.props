@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net462'">
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>$(CefSharpRuntimeInputs)/CefSharp.snk</AssemblyOriginatorKeyFile>
+    <CefSharpPublicKey>0024000004800000940000000602000000240000525341310004000001000100C5DDF5D063CA8E695D4B8B5AD76634F148DB9A41BADAED8850868B75F916E313F15ABB62601D658CE2BED877D73314D5ED202019156C21033983FED80CE994A325B5D4D93B0F63A86A1D7DB49800AA5638BB3FD98F4A33CCEAF8B8BA1800B7D7BFF67B72B90837271491B61C91EF6D667BE0521CE171F77E114FC2BBCFD185D3</CefSharpPublicKey>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net462'">
+    <Compile Remove="AssemblyInfo.cs" />
+    <InternalsVisibleTo Remove="@(InternalsVisibleTo)" />
+    <InternalsVisibleTo Include="$(WindowsRuntimeFriends)" Key="$(CefSharpPublicKey)" />
+  </ItemGroup>
+</Project>

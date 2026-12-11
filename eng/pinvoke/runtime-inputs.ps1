@@ -89,6 +89,17 @@ function Initialize-RuntimeInputs {
     Save-LockedDownload $keyUrl (Join-Path $inputRoot 'CefSharp.snk') $versions.upstreamStrongNameKeySha256
 }
 
+function Get-RuntimeBuildProperties([string] $BuildRoot) {
+    $bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
+    return @('--artifacts-path', $BuildRoot, '-p:CefRuntimeBuild=true', '-p:CefRid=win-x64',
+        "-p:CefBindings=$bindings", "-p:CefSharpRuntimeInputs=$inputRoot")
+}
+
+function Initialize-WindowsBindings {
+    & python "$PSScriptRoot/../../tools/AbiProbe/verify.py" win-x64 --generate-only
+    if ($LASTEXITCODE -ne 0) { throw "Windows CEF binding generation failed (exit $LASTEXITCODE)." }
+}
+
 function Assert-RuntimeIdentity([string] $Path) {
     $official = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $inputRoot "official-$runtimeName"))
     $actual = [Reflection.AssemblyName]::GetAssemblyName($Path)

@@ -33,6 +33,13 @@ namespace Backend.Cef
     }
 
     internal delegate bool CefMessageHandler(nint browser, nint frame, cef_process_id_t source, nint message);
+    internal delegate bool CefScreenPoint(int x, int y, out int screenX, out int screenY);
+
+    internal readonly struct CefViewport(cef_rect_t bounds, float scale)
+    {
+        internal cef_rect_t Bounds { get; } = bounds;
+        internal float Scale { get; } = scale;
+    }
 
     internal readonly struct CefPopupChange
     {
@@ -92,21 +99,27 @@ namespace Backend.Cef
             internal readonly Action<CefPaintFrame>? Deliver;
             internal readonly float? ScaleFactor;
             internal readonly Action<CefPopupChange>? Popup;
+            internal readonly Func<CefViewport>? Viewport;
+            internal readonly CefScreenPoint? ScreenPoint;
 
-            internal Paint(cef_rect_t bounds, Action<CefPaintFrame>? deliver, float? scaleFactor, Action<CefPopupChange>? popup)
+            internal Paint(cef_rect_t bounds, Action<CefPaintFrame>? deliver, float? scaleFactor, Action<CefPopupChange>? popup,
+                Func<CefViewport>? viewport, CefScreenPoint? screenPoint)
             {
                 Bounds = bounds;
                 Deliver = deliver;
                 ScaleFactor = scaleFactor;
                 Popup = popup;
+                Viewport = viewport;
+                ScreenPoint = screenPoint;
             }
         }
 
         internal static CefReference Create(Action<nint> opened, Action<nint> closed, int width, int height,
             Action<CefPaintFrame>? paint = null, float? scaleFactor = null, Action<CefNavigation>? navigation = null,
-            CefMessageHandler? message = null, Action<CefPopupChange>? popup = null)
+            CefMessageHandler? message = null, Action<CefPopupChange>? popup = null,
+            Func<CefViewport>? viewport = null, CefScreenPoint? screenPoint = null)
         {
-            bool windowless = paint != null || scaleFactor.HasValue || popup != null;
+            bool windowless = paint != null || scaleFactor.HasValue || popup != null || viewport != null;
             if (windowless && (width <= 0 || height <= 0))
             {
                 throw new ArgumentOutOfRangeException(nameof(width), "CEF view dimensions must be positive.");
@@ -126,16 +139,19 @@ namespace Backend.Cef
                 if (windowless)
                 {
                     var bounds = new cef_rect_t { width = width, height = height };
-                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint, scaleFactor, popup));
+                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint, scaleFactor, popup, viewport, screenPoint));
                     var render = (cef_render_handler_t*)handlers.Render;
                     render->get_view_rect = GetViewRectAddress;
-                    if (scaleFactor.HasValue)
+                    if (scaleFactor.HasValue || viewport != null)
                     {
                         render->get_screen_info = GetScreenInfoAddress;
                     }
-                    if (popup != null)
+                    if (popup != null || screenPoint != null)
                     {
                         render->get_screen_point = GetScreenPointAddress;
+                    }
+                    if (popup != null)
+                    {
                         render->on_popup_show = PopupShowAddress;
                         render->on_popup_size = PopupSizeAddress;
                     }
@@ -223,7 +239,8 @@ namespace Backend.Cef
             try
             {
                 *(cef_rect_t*)rectangle = CefCallbackObject.Invoke<Paint, cef_rect_t>(
-                    self, "get_view_rect", browser, state => state.Bounds, new cef_rect_t { width = 1, height = 1 });
+                    self, "get_view_rect", browser, state => state.Viewport?.Invoke().Bounds ?? state.Bounds,
+                    new cef_rect_t { width = 1, height = 1 });
             }
             finally
             {
@@ -278,11 +295,12 @@ namespace Backend.Cef
                 return CefCallbackObject.Invoke<Paint, int>(self, "get_screen_info", browser, state =>
                 {
                     var screen = (cef_screen_info_t*)info;
-                    screen->device_scale_factor = state.ScaleFactor.GetValueOrDefault(1);
+                    var viewport = state.Viewport?.Invoke() ?? new CefViewport(state.Bounds, state.ScaleFactor.GetValueOrDefault(1));
+                    screen->device_scale_factor = viewport.Scale;
                     screen->depth = 24;
                     screen->depth_per_component = 8;
-                    screen->rect = state.Bounds;
-                    screen->available_rect = state.Bounds;
+                    screen->rect = viewport.Bounds;
+                    screen->available_rect = viewport.Bounds;
                     return 1;
                 }, 0);
             }
@@ -298,6 +316,10 @@ namespace Backend.Cef
             {
                 return CefCallbackObject.Invoke<Paint, int>(self, "get_screen_point", browser, state =>
                 {
+                    if (state.ScreenPoint != null)
+                    {
+                        return state.ScreenPoint(x, y, out *(int*)screenX, out *(int*)screenY) ? 1 : 0;
+                    }
                     float scale = state.ScaleFactor.GetValueOrDefault(1);
 #if !CEF_WINDOWS && !CEF_LINUX
                     scale = 1;

@@ -100,7 +100,8 @@ def generate(rid, cef, distribution, output):
         node["name"]: node for node in declarations
         if node["kind"] == "RecordDecl" and node.get("name") and node.get("completeDefinition")
     }
-    record_names = {aliases[name].removeprefix("struct "): name for name in RECORDS}
+    record_types = RECORDS + (("cef_basetime_t", "cef_navigation_entry_t") if rid == "win-x64" else ())
+    record_names = {aliases[name].removeprefix("struct "): name for name in record_types}
     functions = {
         node["name"]: node for node in declarations if node["kind"] == "FunctionDecl"
     }
@@ -132,7 +133,7 @@ def generate(rid, cef, distribution, output):
     entries = {}
     managed = []
     signature_checks = []
-    for name in RECORDS:
+    for name in record_types:
         c_fields = [
             node for node in records[aliases[name].removeprefix("struct ")]["inner"]
             if node["kind"] != "FullComment" and not node["kind"].endswith("Attr")
@@ -220,7 +221,7 @@ def generate(rid, cef, distribution, output):
         "        {", "            Aligned<T> value = default;", "            return Offset(&value, &value.Value);", "        }", "",
         "        private static long Offset(void* start, void* field) => (byte*)field - (byte*)start;", "",
         "        internal static System.Collections.Generic.Dictionary<string, long> Read()", "        {",
-        *[f"            {name} value_{name} = default;" for name in RECORDS],
+        *[f"            {name} value_{name} = default;" for name in record_types],
         "            return new System.Collections.Generic.Dictionary<string, long>", "            {",
         *[f'                ["{name}"] = {values[1]},' for name, values in sorted(entries.items())],
         "            };", "        }", "    }",
