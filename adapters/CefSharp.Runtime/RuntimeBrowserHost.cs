@@ -5,13 +5,16 @@ using CefSharp.Enums;
 using CefSharp.Structs;
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
+using System.Globalization;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace CefSharp.Core
 {
     internal sealed class RuntimeBrowserHost(RuntimeBrowser browser, bool windowless) : IBrowserHost
     {
+        private int nextDevToolsMessageId;
         public bool IsDisposed => browser.IsDisposed;
         public bool WindowRenderingDisabled { get; } = windowless;
         public unsafe bool IsAudioMuted => Read((host, self) => host->is_audio_muted_fn(self) != 0);
@@ -72,11 +75,52 @@ namespace CefSharp.Core
 
         public void AddWordToDictionary(string word) => throw new NotSupportedException();
         public void CloseDevTools() => throw new NotSupportedException();
-        public bool SendDevToolsMessage(string message) => throw new NotSupportedException();
-        public int ExecuteDevToolsMethod(int id, string method, string parameters) => throw new NotSupportedException();
-        public int ExecuteDevToolsMethod(int id, string method, IDictionary<string, object> parameters) => throw new NotSupportedException();
-        public int GetNextDevToolsMessageId() => throw new NotSupportedException();
-        public IRegistration AddDevToolsMessageObserver(IDevToolsMessageObserver observer) => throw new NotSupportedException();
+        public unsafe bool SendDevToolsMessage(string message)
+        {
+            var bytes = Encoding.UTF8.GetBytes(message);
+            return Read((host, self) =>
+            {
+                fixed (byte* data = bytes) { return host->send_dev_tools_message_fn(self, (nint)data, (nuint)bytes.Length) != 0; }
+            });
+        }
+
+        public int ExecuteDevToolsMethod(int id, string method, string parameters)
+        {
+            if (!Cef.CurrentlyOnThread(CefThreadIds.TID_UI)) { return 0; }
+            if (id == 0) { id = GetNextDevToolsMessageId(); }
+            if (string.IsNullOrEmpty(method) || method.IndexOfAny(new[] { '"', '\\', '\n', '\r', '\t' }) >= 0)
+            {
+                throw new ArgumentException("Invalid DevTools method name.", nameof(method));
+            }
+            string arguments = string.IsNullOrWhiteSpace(parameters) ? "{}" : parameters;
+            return SendDevToolsMessage("{\"id\":" + id.ToString(CultureInfo.InvariantCulture) +
+                ",\"method\":\"" + method + "\",\"params\":" + arguments + "}") ? id : 0;
+        }
+
+        public unsafe int ExecuteDevToolsMethod(int id, string method, IDictionary<string, object> parameters)
+        {
+            if (!Cef.CurrentlyOnThread(CefThreadIds.TID_UI)) { return 0; }
+            using var arguments = parameters == null ? null : DevToolsDictionary.Create(parameters);
+            return Read((host, self) =>
+            {
+                fixed (char* chars = method)
+                {
+                    var name = CefStrings.Borrow(chars, method.Length);
+                    if (arguments == null) { return host->execute_dev_tools_method_fn(self, id, (nint)(&name), 0); }
+                    nint methodName = (nint)(&name);
+                    return arguments.Use(pointer =>
+                    {
+                        CefReference.AddRef(pointer);
+                        return host->execute_dev_tools_method_fn(self, id, methodName, pointer);
+                    });
+                }
+            });
+        }
+
+        public int GetNextDevToolsMessageId() => Interlocked.Increment(ref nextDevToolsMessageId);
+
+        public IRegistration AddDevToolsMessageObserver(IDevToolsMessageObserver observer) =>
+            QueryAsync(() => RuntimeDevToolsRegistration.Register(browser, observer)).GetAwaiter().GetResult();
         public void DragTargetDragEnter(IDragData data, MouseEvent mouseEvent, DragOperationsMask allowedOps) => throw new NotSupportedException();
         public void DragTargetDragOver(MouseEvent mouseEvent, DragOperationsMask allowedOps) => throw new NotSupportedException();
         public void DragTargetDragDrop(MouseEvent mouseEvent) => throw new NotSupportedException();

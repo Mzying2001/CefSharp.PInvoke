@@ -34,6 +34,7 @@ namespace CefSharp.Core
         public IFrame? MainFrame => Wrap(Read((value, pointer) => value->get_main_frame_fn(pointer)));
         public IFrame? FocusedFrame => Wrap(Read((value, pointer) => value->get_focused_frame_fn(pointer)));
         public IBrowserHost GetHost() => host;
+        internal event Action? BrowserClosed;
 
         public void GoBack() => Queue(() => Read((value, pointer) => { value->go_back_fn(pointer); return 0; }));
         public void GoForward() => Queue(() => Read((value, pointer) => { value->go_forward_fn(pointer); return 0; }));
@@ -55,7 +56,12 @@ namespace CefSharp.Core
 
         internal TResult UseHost<TResult>(Func<nint, TResult> operation) => native.UseHost(operation);
         internal Task RequestClose() => session.CloseAsync(Identifier);
-        internal void Closed() => Volatile.Write(ref closed, 1);
+        internal void Closed()
+        {
+            Volatile.Write(ref closed, 1);
+            BrowserClosed?.Invoke();
+            BrowserClosed = null;
+        }
         public void Dispose() => Cef.Observe(RequestClose());
 
         internal Task Post(Action action)

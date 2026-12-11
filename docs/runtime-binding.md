@@ -22,7 +22,7 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` to restore a c
 
 ## Acceptance
 
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls` in a logged-in Windows desktop session with the .NET Framework 4.6.2 Developer Pack and the Windows CEF build dependencies. The fixture runs the original WPF control against the signed replacement Runtime, checks a loopback navigation, the CEF paint buffer and the image displayed by the control, and records assembly identity, helper process identity, and shutdown threads under `artifacts/win-x64/controls/`.
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls` in a logged-in Windows desktop session with the .NET Framework 4.6.2 Developer Pack and the Windows CEF build dependencies. The fixture uses original WPF and OffScreen DLLs with the signed replacement Runtime. It checks two WPF controls, CPU Bitmap capture, DevTools PNG capture and a real child HWND. For HWND hosting, the CEF UI thread signals `DoClose`, the owner STA destroys the parent window, and the CEF UI thread reports `OnBeforeClose` before final Shutdown. The fixture records assembly identity, helper processes and thread IDs under `artifacts/win-x64/controls/`.
 
 The version getter and request context handler callback both reached the test Runtime through the original official facade. The production draft passed restore, publish and getter execution. The frozen WPF fixture passed an independent smoke run with the official backend, including navigation, JavaScript, screenshot, plugin loading and shutdown. See the [acceptance record](../tests/Contracts/evidence/win-x64/acceptance.json).
 

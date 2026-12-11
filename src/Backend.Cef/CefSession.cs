@@ -33,7 +33,7 @@ namespace Backend.Cef
                 shutdown.BrowserClosed(browser);
                 callbacks.Closed?.Invoke(CefBrowser.Identifier(browser));
             }, callbacks.Width, callbacks.Height, callbacks.Paint, callbacks.ScaleFactor, callbacks.Navigation, message,
-                callbacks.Popup, callbacks.Viewport, callbacks.ScreenPoint);
+                callbacks.Popup, callbacks.Viewport, callbacks.ScreenPoint, callbacks.Closing);
 
         private void ReleaseClient() => client.Dispose();
 
@@ -124,6 +124,7 @@ namespace Backend.Cef
         internal int Height { get; } = height;
         internal float? ScaleFactor { get; set; }
         internal Action<int>? Opened { get; set; }
+        internal Func<int, bool>? Closing { get; set; }
         internal Action<int>? Closed { get; set; }
         internal Action<CefPaintFrame>? Paint { get; set; }
         internal Action<CefNavigation>? Navigation { get; set; }

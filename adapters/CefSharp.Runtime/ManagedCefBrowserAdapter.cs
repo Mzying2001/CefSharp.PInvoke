@@ -50,6 +50,8 @@ namespace CefSharp.Core
             var callbacks = new CefBrowserCallbacks(1, 1)
             {
                 Opened = identifier => Open(session, identifier, windowless),
+                Closing = identifier => GetBrowser(identifier) is IBrowser current &&
+                    control.LifeSpanHandler?.DoClose(control, current) == true,
                 Closed = Close,
                 Navigation = Navigate
             };

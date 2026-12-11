@@ -496,6 +496,17 @@
       "sha256": "318a65ebf6720ba8639b359121efa20e895d38c5b599f6f05ec76e0275c82860"
     }
   ],
+  "fixturePackages": [
+    {
+      "id": "CefSharp.OffScreen",
+      "version": "156.0.300",
+      "url": "https://api.nuget.org/v3-flatcontainer/cefsharp.offscreen/156.0.300/cefsharp.offscreen.156.0.300.nupkg",
+      "sha256": "a098c7cf9e21e6067f5f7f5ff6cd57b79b95cce04137005bfbf25360260abb32",
+      "winX64Assets": {
+        "lib/net462/CefSharp.OffScreen.dll": "aadc0947fe299c711bb359bf9762ef9a887a4013b7fabb9bef9765ccbe8c5e7d"
+      }
+    }
+  ],
   "cef": {
     "version": "156.0.30+g6028375+chromium-156.0.8078.96",
     "nugetVersion": "156.0.30",

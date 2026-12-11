@@ -39,11 +39,16 @@ function Save-LockedDownload([string] $Url, [string] $Destination, [string] $Exp
     Assert-FileHash $Destination $Expected
 }
 
-function Get-OfficialPackage([string] $Id) {
-    $package = $versions.packages | Where-Object id -eq $Id
+function Get-LockedPackage([string] $Id) {
+    $package = @($versions.packages + $versions.fixturePackages) | Where-Object id -eq $Id
     if (-not $package) {
         throw "Package $Id is missing from versions.lock.json."
     }
+    return $package
+}
+
+function Get-OfficialPackage([string] $Id) {
+    $package = Get-LockedPackage $Id
     $lowerId = $Id.ToLowerInvariant()
     $fileName = "$lowerId.$($package.version).nupkg"
     $globalPackages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget/packages' }
@@ -59,7 +64,7 @@ function Get-OfficialPackage([string] $Id) {
 }
 
 function Export-OfficialFiles([string] $Id, [hashtable] $Files) {
-    $package = $versions.packages | Where-Object id -eq $Id
+    $package = Get-LockedPackage $Id
     $zip = [IO.Compression.ZipFile]::OpenRead((Get-OfficialPackage $Id))
     try {
         foreach ($item in $Files.GetEnumerator()) {

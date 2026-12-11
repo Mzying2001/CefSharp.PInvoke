@@ -1,6 +1,7 @@
 using Backend.Cef;
 using Backend.Cef.Interop;
 using Backend.Platform;
+using CefSharp.Internals;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -68,6 +69,8 @@ namespace CefSharp.Core
                     session = WindowsBrowserSession.Initialize(installation, ref native,
                         action => dispatcher.BeginInvoke(DispatcherPriority.Send, action), new Dictionary<string, string?>(settings.CefCommandLineArgs));
                     IsInitialized = true;
+                    CefThread.Initialize(UIThreadTaskFactory, () => CurrentlyOnThread(CefThreadIds.TID_UI));
+                    Observe(NotifyContextInitializedAsync(session));
                     return true;
                 }
                 catch
@@ -139,6 +142,7 @@ namespace CefSharp.Core
                 }
                 stop.GetAwaiter().GetResult();
                 IsShutdown = true;
+                CefThread.Shutdown();
                 session = null;
                 Trace.TraceInformation("CEF Shutdown on native thread {0}; callback roots: {1}.", CefThreads.ThreadId, CefCallbackObject.LiveCount);
             }
@@ -150,6 +154,12 @@ namespace CefSharp.Core
         internal static void Observe(Task task) => _ = task.ContinueWith(
             completed => Trace.TraceError("CEF operation failed: {0}", completed.Exception),
             CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+
+        private static async Task NotifyContextInitializedAsync(WindowsBrowserSession started)
+        {
+            await started.Ready.ConfigureAwait(false);
+            await started.Post(() => GlobalContextInitialized.SetResult(true)).ConfigureAwait(false);
+        }
 
         private static string ResolveDirectory(string root, string value, string fallback = "") =>
             Path.GetFullPath(Path.Combine(root, string.IsNullOrWhiteSpace(value) ? fallback : value));

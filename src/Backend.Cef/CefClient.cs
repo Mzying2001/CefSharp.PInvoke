@@ -85,11 +85,13 @@ namespace Backend.Cef
         {
             internal readonly Action<nint> Opened;
             internal readonly Action<nint> Closed;
+            internal readonly Func<int, bool>? Closing;
 
-            internal BrowserEvents(Action<nint> opened, Action<nint> closed)
+            internal BrowserEvents(Action<nint> opened, Action<nint> closed, Func<int, bool>? closing)
             {
                 Opened = opened;
                 Closed = closed;
+                Closing = closing;
             }
         }
 
@@ -117,7 +119,7 @@ namespace Backend.Cef
         internal static CefReference Create(Action<nint> opened, Action<nint> closed, int width, int height,
             Action<CefPaintFrame>? paint = null, float? scaleFactor = null, Action<CefNavigation>? navigation = null,
             CefMessageHandler? message = null, Action<CefPopupChange>? popup = null,
-            Func<CefViewport>? viewport = null, CefScreenPoint? screenPoint = null)
+            Func<CefViewport>? viewport = null, CefScreenPoint? screenPoint = null, Func<int, bool>? closing = null)
         {
             bool windowless = paint != null || scaleFactor.HasValue || popup != null || viewport != null;
             if (windowless && (width <= 0 || height <= 0))
@@ -132,10 +134,11 @@ namespace Backend.Cef
             var handlers = new Handlers { Message = message };
             try
             {
-                handlers.LifeSpan = CefCallbackObject.Create<cef_life_span_handler_t>(new BrowserEvents(opened, closed));
+                handlers.LifeSpan = CefCallbackObject.Create<cef_life_span_handler_t>(new BrowserEvents(opened, closed, closing));
                 var life = (cef_life_span_handler_t*)handlers.LifeSpan;
                 life->on_after_created = AfterCreatedAddress;
                 life->on_before_close = BeforeCloseAddress;
+                if (closing != null) { life->do_close = DoCloseAddress; }
                 if (windowless)
                 {
                     var bounds = new cef_rect_t { width = width, height = height };
@@ -232,6 +235,16 @@ namespace Backend.Cef
             {
                 CefReference.Release(browser);
             }
+        }
+
+        private static int DoClose(nint self, nint browser)
+        {
+            try
+            {
+                return CefCallbackObject.Invoke<BrowserEvents, int>(self, "do_close", browser,
+                    events => events.Closing!(CefBrowser.Identifier(browser)) ? 1 : 0, 0);
+            }
+            finally { CefReference.Release(browser); }
         }
 
         private static void GetViewRect(nint self, nint browser, nint rectangle)
@@ -354,6 +367,7 @@ namespace Backend.Cef
 
 #if NET8_0_OR_GREATER
 #if CEF_WINDOWS
+        private static nint DoCloseAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, int>)&DoCloseEntry;
         private static nint GetLifeSpanAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint>)&GetLifeSpanEntry;
         private static nint GetRenderAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint>)&GetRenderEntry;
         private static nint GetLoadAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint>)&GetLoadEntry;
@@ -367,6 +381,7 @@ namespace Backend.Cef
         private static nint PopupSizeAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, void>)&PopupSizeEntry;
         private static nint OnPaintAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, cef_paint_element_type_t, nuint, nint, nint, int, int, void>)&OnPaintEntry;
 #else
+        private static nint DoCloseAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, int>)&DoCloseEntry;
         private static nint GetLifeSpanAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint>)&GetLifeSpanEntry;
         private static nint GetRenderAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint>)&GetRenderEntry;
         private static nint GetLoadAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint>)&GetLoadEntry;
@@ -394,6 +409,8 @@ namespace Backend.Cef
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static void BeforeCloseEntry(nint self, nint browser) => BrowserEvent(self, browser, false);
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static int DoCloseEntry(nint self, nint browser) => DoClose(self, browser);
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static void GetViewRectEntry(nint self, nint browser, nint rect) => GetViewRect(self, browser, rect);
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static int GetScreenInfoEntry(nint self, nint browser, nint info) => GetScreenInfo(self, browser, info);
@@ -414,6 +431,8 @@ namespace Backend.Cef
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate void BrowserCallback(nint self, nint browser);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int BrowserClosingCallback(nint self, nint browser);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate void ViewCallback(nint self, nint browser, nint rect);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate int ScreenCallback(nint self, nint browser, nint info);
@@ -433,6 +452,7 @@ namespace Backend.Cef
         private static readonly MessageCallback MessageEntry = OnMessage;
         private static readonly BrowserCallback OpenEntry = (self, browser) => BrowserEvent(self, browser, true);
         private static readonly BrowserCallback CloseEntry = (self, browser) => BrowserEvent(self, browser, false);
+        private static readonly BrowserClosingCallback ClosingEntry = DoClose;
         private static readonly ViewCallback RectEntry = GetViewRect;
         private static readonly ScreenCallback ScreenEntry = GetScreenInfo;
         private static readonly ScreenPointCallback PointEntry = GetScreenPoint;
@@ -445,6 +465,7 @@ namespace Backend.Cef
         private static readonly nint OnMessageAddress = Marshal.GetFunctionPointerForDelegate(MessageEntry);
         private static readonly nint AfterCreatedAddress = Marshal.GetFunctionPointerForDelegate(OpenEntry);
         private static readonly nint BeforeCloseAddress = Marshal.GetFunctionPointerForDelegate(CloseEntry);
+        private static readonly nint DoCloseAddress = Marshal.GetFunctionPointerForDelegate(ClosingEntry);
         private static readonly nint GetViewRectAddress = Marshal.GetFunctionPointerForDelegate(RectEntry);
         private static readonly nint GetScreenInfoAddress = Marshal.GetFunctionPointerForDelegate(ScreenEntry);
         private static readonly nint GetScreenPointAddress = Marshal.GetFunctionPointerForDelegate(PointEntry);
