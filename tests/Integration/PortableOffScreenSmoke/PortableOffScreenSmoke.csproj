@@ -6,7 +6,7 @@
     <SelfContained>false</SelfContained>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../hosts/OffScreen.Portable/OffScreen.Portable.csproj" />
+    <ProjectReference Include="../../../src/OffScreen.Portable/OffScreen.Portable.csproj" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Import Project="../../../adapters/CefSharp.Runtime/Runtime.Identity.props" />
+  <Import Project="../../../src/CefSharp.Runtime/Runtime.Identity.props" />
   <PropertyGroup>
     <IsPackable>false</IsPackable>
   </PropertyGroup>

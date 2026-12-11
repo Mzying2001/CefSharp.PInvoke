@@ -17,7 +17,7 @@
     <DefineConstants>$(DefineConstants);CEF_MAC</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(CefRid)' == 'osx-arm64'">
-    <ProjectReference Include="../../../hosts/OffScreen.Portable/OffScreen.Portable.csproj" />
+    <ProjectReference Include="../../../src/OffScreen.Portable/OffScreen.Portable.csproj" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
     <Compile Include="../PortableOffScreenSmoke/PortableBrowserFixture.cs" Link="PortableBrowserFixture.cs" />
   </ItemGroup>
