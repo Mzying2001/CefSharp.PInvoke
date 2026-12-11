@@ -31,6 +31,7 @@ namespace Backend.Platform
         {
             internal readonly Dictionary<string, Guid> Frames = new Dictionary<string, Guid>(StringComparer.Ordinal);
             internal string? MainFrame;
+            internal TaskCompletionSource<ScriptContext>? MainContextReady;
             internal BindingConnection? Binding;
         }
 
@@ -54,8 +55,8 @@ namespace Backend.Platform
 
         internal Task<ScriptEvaluation> EvaluateAsync(Func<Action, Task> post, int browserId,
             Func<CefFrame?>? getFrame, CefFrame? ownedFrame, string script, string scriptUrl, int startLine,
-            TimeSpan? timeout, bool useIife, CancellationToken cancellationToken = default) =>
-            SendAsync(post, browserId, getFrame, ownedFrame, null, timeout, cancellationToken,
+            TimeSpan? timeout, bool useIife, CancellationToken cancellationToken = default, ScriptContext? expected = null) =>
+            SendAsync(post, browserId, getFrame, ownedFrame, expected, timeout, cancellationToken,
                 ScriptMessageKind.Evaluate, 4, (list, id) =>
                 {
                     string code = useIife ? "(function() { let cefSharpInternalCallbackId = " + id.ToString(CultureInfo.InvariantCulture) +
@@ -64,6 +65,23 @@ namespace Backend.Platform
                     list.SetString(ScriptMessage.HeaderSize + 2, scriptUrl);
                     list.SetInt(ScriptMessage.HeaderSize + 3, startLine);
                 });
+
+        internal Task<ScriptContext> WaitForMainContextAsync(int browserId)
+        {
+            lock (gate)
+            {
+                if (!browsers.TryGetValue(browserId, out var browser))
+                {
+                    throw new InvalidOperationException($"CEF browser {browserId} is unavailable.");
+                }
+                if (browser.MainFrame is string frameId && browser.Frames.TryGetValue(frameId, out Guid generation))
+                {
+                    return Task.FromResult(new ScriptContext(browserId, frameId, generation));
+                }
+                browser.MainContextReady ??= new TaskCompletionSource<ScriptContext>(TaskCreationOptions.RunContinuationsAsynchronously);
+                return browser.MainContextReady.Task;
+            }
+        }
 
         private async Task<ScriptEvaluation> SendAsync(Func<Action, Task> post, int browserId, Func<CefFrame?>? getFrame,
             CefFrame? ownedFrame, ScriptContext? expected, TimeSpan? timeout, CancellationToken cancellationToken,
@@ -285,6 +303,8 @@ namespace Backend.Platform
                 if (isMain)
                 {
                     browser.MainFrame = context.FrameId;
+                    browser.MainContextReady?.TrySetResult(context);
+                    browser.MainContextReady = null;
                 }
                 return isMain;
             }
@@ -350,6 +370,7 @@ namespace Backend.Platform
                 {
                     mainFrame = state.MainFrame;
                     browsers.Remove(browserId);
+                    state.MainContextReady?.TrySetCanceled();
                     state.Binding?.Handler.Retire(null);
                 }
                 CancelMatching(browserId, null, default);
@@ -393,6 +414,8 @@ namespace Backend.Platform
                 mainFrame = state.MainFrame;
                 state.MainFrame = null;
                 state.Frames.Clear();
+                state.MainContextReady?.TrySetCanceled();
+                state.MainContextReady = null;
                 CancelMatching(id, null, default);
                 state.Binding?.Handler.Retire(null);
             }

@@ -172,6 +172,29 @@ namespace Backend.Platform
             scripts.EvaluateAsync(Post, browserId, () => session.GetBrowser(browserId).GetMainFrame(),
                 null, script, "about:blank", 1, timeout, useIife, cancellationToken);
 
+        internal async Task<ScriptEvaluation> EvaluateWhenReadyAsync(int browserId, string script, TimeSpan? timeout,
+            bool useIife, TimeSpan contextTimeout, CancellationToken cancellationToken)
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (timeout.HasValue) { deadline.CancelAfter(timeout.Value); }
+
+            ScriptContext context;
+            try
+            {
+                // Navigation completion and renderer context creation arrive through separate callbacks.
+                var ready = scripts.WaitForMainContextAsync(browserId);
+                context = timeout.HasValue
+                    ? await ready.WaitAsync(deadline.Token).ConfigureAwait(false)
+                    : await ready.WaitAsync(contextTimeout, deadline.Token).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                return new ScriptEvaluation(false, "Unable to Enter Context", null);
+            }
+            return await scripts.EvaluateAsync(Post, browserId, () => session.GetBrowser(browserId).GetMainFrame(),
+                null, script, "about:blank", 1, null, useIife, deadline.Token, context).ConfigureAwait(false);
+        }
+
         internal unsafe Task ClickAsync(int browserId, int x, int y) => Post(() => session.GetBrowser(browserId).UseHost(host =>
         {
             var mouse = new cef_mouse_event_t { x = x, y = y };
