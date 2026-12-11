@@ -30,7 +30,7 @@ namespace CefSharp.PInvoke.ContractExtractor
                 var idLower = id.ToLowerInvariant();
                 var path = Path.Combine(args[1], idLower, version, $"{idLower}.{version}.nupkg");
                 using var stream = File.OpenRead(path);
-                var hash = Convert.ToHexStringLower(SHA256.HashData(stream));
+                var hash = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
                 if (!hash.Equals(package.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidDataException($"SHA256 mismatch for {path}");
@@ -52,7 +52,7 @@ namespace CefSharp.PInvoke.ContractExtractor
                         source.CopyTo(asset);
                     }
 
-                    var sha256 = Convert.ToHexStringLower(SHA256.HashData(asset.GetBuffer().AsSpan(0, (int)asset.Length)));
+                    var sha256 = Convert.ToHexString(SHA256.HashData(asset.GetBuffer().AsSpan(0, (int)asset.Length))).ToLowerInvariant();
                     asset.Position = 0;
                     using var pe = new PEReader(asset);
                     if (pe.HasMetadata && pe.GetMetadataReader().IsAssembly)

@@ -4,7 +4,7 @@ The validation target is CefSharp 156.0.300 on WPF, .NET Framework 4.6.2 and Win
 
 ## Runtime build
 
-On Windows with the .NET 9 SDK and .NET Framework 4.6.2 Developer Pack, run `pwsh ./eng/pinvoke/build.ps1 -Rid win-x64 -Configuration Release`. The script extracts the locked inputs, builds `CefSharp.Core.Runtime.dll`, compares its assembly name and full public key with the x64 official Runtime, and verifies the resulting strong-name signature using `sn.exe -vf`. The upstream signing key is fetched from the locked commit and verified against its SHA256.
+On Windows with the .NET 8 SDK and .NET Framework 4.6.2 Developer Pack, run `pwsh ./eng/pinvoke/build.ps1 -Rid win-x64 -Configuration Release`. The script extracts the locked inputs, builds `CefSharp.Core.Runtime.dll`, compares its assembly name and full public key with the x64 official Runtime, and verifies the resulting strong-name signature using `sn.exe -vf`. The upstream signing key is fetched from the locked commit and verified against its SHA256.
 
 The Windows x64 build passed with identity `CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138`.
 

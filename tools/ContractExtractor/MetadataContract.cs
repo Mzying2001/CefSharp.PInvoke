@@ -249,7 +249,7 @@ namespace CefSharp.PInvoke.ContractExtractor
             return new { hex = Hex(blob), display, note };
         }
 
-        private string Hex(BlobHandle blob) => Convert.ToHexStringLower(reader.GetBlobBytes(blob));
+        private string Hex(BlobHandle blob) => Convert.ToHexString(reader.GetBlobBytes(blob)).ToLowerInvariant();
 
         private string? AttributeName(CustomAttribute attribute)
         {

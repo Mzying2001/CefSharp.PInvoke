@@ -6,7 +6,7 @@ CefSharp.PInvoke is a standalone CEF P/Invoke backend with a compatibility layer
 
 ## Build Commands
 
-Build the CefSharp API contract extractor with `dotnet build tools/ContractExtractor -c Release` using the .NET 9 SDK.
+Build the CefSharp API contract extractor with `dotnet build tools/ContractExtractor -c Release` using the .NET 8 SDK.
 
 Build the Windows fixture with `dotnet build tests/Switch/OfficialFixture -c Release -p:Platform=x64` using the .NET Framework 4.6.2 Developer Pack.
 
