@@ -5,7 +5,7 @@ $repoRoot = (Resolve-Path "$PSScriptRoot/../..").Path
 $runtimeArtifacts = Join-Path $repoRoot 'artifacts/runtime'
 $inputRoot = Join-Path $runtimeArtifacts 'inputs'
 $versions = Get-Content -LiteralPath "$PSScriptRoot/versions.lock.json" -Raw | ConvertFrom-Json -AsHashtable
-$runtimeProject = Join-Path $repoRoot 'adapters/CefSharp.Runtime/CefSharp.Runtime.csproj'
+$runtimeProject = Join-Path $repoRoot 'src/CefSharp.Runtime/CefSharp.Runtime.csproj'
 $runtimeName = 'CefSharp.Core.Runtime.dll'
 
 function Invoke-Dotnet {

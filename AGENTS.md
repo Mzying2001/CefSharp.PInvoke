@@ -36,26 +36,23 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Integration` on macOS a
 
 ## Project Structure
 
-- **adapters/** — CefSharp compatibility adapters.
-  - **CefSharp.Runtime/** — Maps CefSharp interfaces to the backend and provides `CefSharp.Core.Runtime.dll`.
 - **compat/** — Compatibility changes to upstream components.
   - **patches/** — Patches organized by upstream release tag.
 - **contracts/** — Published CefSharp assembly metadata, API contracts, and behavior baselines.
 - **docs/** — Project documentation and supported configurations.
 - **eng/** — Build and verification infrastructure.
   - **pinvoke/** — Dependency version locks and verification scripts.
-- **hosts/** — Hosts for the compatibility API.
-  - **Desktop/** — Optional desktop hosts.
-  - **OffScreen.Portable/** — Cross-platform subset of the CefSharp OffScreen API.
 - **packaging/** — NuGet package definitions, native assets, and build targets.
   - **Wpf/** — Windows WPF entry package draft.
-- **src/** — Standalone backend and supporting modules.
+- **src/** — Standalone backend, CefSharp compatibility adapter, and OffScreen host.
   - **Backend.Cef/** — CEF object lifetime, threading, and browser operations.
   - **Backend.Cef.Interop/** — CEF C ABI bindings and native library loading.
   - **Backend.Ipc/** — Messaging between browser and renderer processes.
   - **Backend.Platform/** — Platform-specific startup and message loops.
   - **Backend.Renderer/** — V8 execution and renderer callbacks.
   - **Backend.Subprocess/** — CEF helper executable and startup.
+  - **CefSharp.Runtime/** — Maps CefSharp interfaces to the backend and provides `CefSharp.Core.Runtime.dll`.
+  - **OffScreen.Portable/** — Cross-platform subset of the CefSharp OffScreen API.
 - **tests/** — Verification suites for the backend and its distribution.
   - **Abi/** — Native and managed ABI comparisons.
   - **Contracts/** — CefSharp assembly and API compatibility checks.

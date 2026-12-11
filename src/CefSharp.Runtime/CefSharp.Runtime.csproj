@@ -13,7 +13,7 @@
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);IncludeBackendInPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Backend.Platform/Backend.Platform.csproj" PrivateAssets="all" />
+    <ProjectReference Include="../Backend.Platform/Backend.Platform.csproj" PrivateAssets="all" />
     <Reference Include="WindowsBase" />
   </ItemGroup>
   <Target Name="IncludeBackendInPackage" DependsOnTargets="BuildOnlySettings;ResolveReferences">

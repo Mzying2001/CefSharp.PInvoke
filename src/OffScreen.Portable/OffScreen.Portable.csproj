@@ -7,7 +7,7 @@
     <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../artifacts/runtime/inputs'))</CefSharpRuntimeInputs>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Backend.Platform/Backend.Platform.csproj" />
+    <ProjectReference Include="../Backend.Platform/Backend.Platform.csproj" />
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
   </ItemGroup>

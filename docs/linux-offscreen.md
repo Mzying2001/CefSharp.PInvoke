@@ -8,7 +8,7 @@ On WSL2 Ubuntu 24.04 x64, the non-root user could create user, PID and network n
 
 ## Portable browser
 
-`CefSharp.OffScreen.Portable` provides `CefSharp.OffScreen.ChromiumWebBrowser` for Linux x64. Start the process with `OffScreenHost.Run`, which locates the companion helper and selects X11 or headless Ozone. The browser supports URL navigation, async disposal, and `CaptureScreenshotAsync(CaptureScreenshotFormat?, int?, Viewport?)`. The screenshot signature uses the locked official CefSharp types. Viewport clipping is supported within the host's fixed bounds at scale 1. The portable host uses the unsandboxed apphost configuration described above.
+[CefSharp.OffScreen.Portable](../src/OffScreen.Portable/OffScreen.Portable.csproj) provides `CefSharp.OffScreen.ChromiumWebBrowser` for Linux x64. Start the process with `OffScreenHost.Run`, which locates the companion helper and selects X11 or headless Ozone. The browser supports URL navigation, async disposal, and `CaptureScreenshotAsync(CaptureScreenshotFormat?, int?, Viewport?)`. The screenshot signature uses the locked official CefSharp types. Viewport clipping is supported within the host's fixed bounds at scale 1. The portable host uses the unsandboxed apphost configuration described above.
 
 `CaptureScreenshotAsync` obtains encoded bytes through DevTools `Page.captureScreenshot`. The standalone host checks the returned image separately from CPU BGRA delivered through `OnPaint`. The screenshot observer is released on completion, cancellation or browser close.
 

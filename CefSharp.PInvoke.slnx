@@ -1,10 +1,4 @@
 <Solution>
-  <Folder Name="/adapters/">
-    <Project Path="adapters/CefSharp.Runtime/CefSharp.Runtime.csproj" />
-  </Folder>
-  <Folder Name="/hosts/">
-    <Project Path="hosts/OffScreen.Portable/OffScreen.Portable.csproj" />
-  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Backend.Cef/Backend.Cef.csproj" />
     <Project Path="src/Backend.Cef.Interop/Backend.Cef.Interop.csproj" />
@@ -12,6 +6,8 @@
     <Project Path="src/Backend.Platform/Backend.Platform.csproj" />
     <Project Path="src/Backend.Renderer/Backend.Renderer.csproj" />
     <Project Path="src/Backend.Subprocess/Backend.Subprocess.csproj" />
+    <Project Path="src/CefSharp.Runtime/CefSharp.Runtime.csproj" />
+    <Project Path="src/OffScreen.Portable/OffScreen.Portable.csproj" />
   </Folder>
   <Folder Name="/tests/Contracts/">
     <Project Path="tests/Contracts/BindingProbe/BindingProbe.csproj" />
