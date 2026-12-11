@@ -122,7 +122,7 @@ namespace Backend.Platform
             }
         }
 
-        internal async Task<int> CreateOffScreenBrowserAsync(string url)
+        internal async Task<int> CreateOffScreenBrowserAsync(string url, Action<int>? register = null)
         {
             await UiReady.ConfigureAwait(false);
             int browserId = 0;
@@ -131,6 +131,7 @@ namespace Backend.Platform
                 var window = new cef_window_info_t { windowless_rendering_enabled = 1 };
                 var settings = new cef_browser_settings_t { background_color = 0xffffffff };
                 browserId = session.CreateBrowser(ref window, ref settings, url);
+                register?.Invoke(browserId);
             }).ConfigureAwait(false);
             return browserId;
         }

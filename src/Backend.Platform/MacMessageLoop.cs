@@ -22,6 +22,7 @@ namespace Backend.Platform
         private bool active;
         private bool pumping;
         private bool reentrant;
+        internal int WorkCalls { get; private set; }
 
         private MacMessageLoop()
         {
@@ -66,6 +67,8 @@ namespace Backend.Platform
 
         internal void Pause() => active = false;
 
+        internal void RunNestedLoop(TimeSpan duration) => RunModalMode(duration.TotalSeconds);
+
         internal void Schedule(long delay)
         {
             long due = Environment.TickCount64 + Math.Clamp(delay, 0, FallbackMilliseconds);
@@ -94,25 +97,23 @@ namespace Backend.Platform
                 reentrant = true;
                 return;
             }
-            pumping = true;
+            int scheduled = actions.Count;
+            while (scheduled-- > 0 && actions.TryDequeue(out Action? action)) { action(); }
+            if (!active) { return; }
+
+            bool workDue;
+            lock (gate)
+            {
+                workDue = deadline <= Environment.TickCount64;
+                if (workDue) { deadline = long.MaxValue; }
+            }
             try
             {
-                while (actions.TryDequeue(out Action? action)) { action(); }
-                if (!active) { return; }
-
-                bool workDue;
-                lock (gate)
+                if (workDue)
                 {
-                    workDue = deadline <= Environment.TickCount64;
-                    if (workDue) { deadline = long.MaxValue; }
-                }
-                if (workDue) { NativeMethods.cef_do_message_loop_work(); }
-
-                lock (gate)
-                {
-                    long now = Environment.TickCount64;
-                    deadline = Math.Min(deadline, now + FallbackMilliseconds);
-                    timer.Change(Math.Max(1, deadline - now), Timeout.Infinite);
+                    pumping = true;
+                    WorkCalls++;
+                    NativeMethods.cef_do_message_loop_work();
                 }
             }
             finally
@@ -123,6 +124,13 @@ namespace Backend.Platform
                     reentrant = false;
                     Wake();
                 }
+            }
+
+            lock (gate)
+            {
+                long now = Environment.TickCount64;
+                deadline = Math.Min(deadline, now + FallbackMilliseconds);
+                timer.Change(Math.Max(1, deadline - now), Timeout.Infinite);
             }
         }
 
@@ -161,5 +169,7 @@ namespace Backend.Platform
         private static partial void RunApplication();
         [LibraryImport(AppKit, EntryPoint = "CefSharpStopApplication")]
         private static partial void StopApplication();
+        [LibraryImport(AppKit, EntryPoint = "CefSharpRunModalMode")]
+        private static partial void RunModalMode(double seconds);
     }
 }

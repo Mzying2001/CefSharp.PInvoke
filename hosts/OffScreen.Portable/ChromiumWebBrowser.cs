@@ -56,14 +56,17 @@ namespace CefSharp.OffScreen
             await navigationGate.WaitAsync(lifetime).ConfigureAwait(false);
             try
             {
-                if (browserId == 0)
-                {
-                    Volatile.Write(ref browserId, await host.OpenAsync(this).ConfigureAwait(false));
-                }
                 lifetime.ThrowIfCancellationRequested();
                 var loaded = new PendingNavigation(url);
                 Volatile.Write(ref pending, loaded);
-                await host.NavigateAsync(browserId, url).ConfigureAwait(false);
+                if (browserId == 0)
+                {
+                    Volatile.Write(ref browserId, await host.OpenAsync(this, url).ConfigureAwait(false));
+                }
+                else
+                {
+                    await host.NavigateAsync(browserId, url).ConfigureAwait(false);
+                }
                 var navigation = await loaded.Completion.Task.WaitAsync(OffScreenHost.Timeout, lifetime).ConfigureAwait(false);
                 if (navigation.Error != null)
                 {

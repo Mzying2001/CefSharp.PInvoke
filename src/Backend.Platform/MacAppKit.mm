@@ -55,3 +55,9 @@ extern "C" void CefSharpStopApplication() {
                                       timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0];
     [NSApp postEvent:event atStart:YES];
 }
+
+extern "C" void CefSharpRunModalMode(double seconds) {
+    @autoreleasepool {
+        CFRunLoopRunInMode((__bridge CFStringRef)NSModalPanelRunLoopMode, seconds, false);
+    }
+}

@@ -110,12 +110,8 @@ namespace CefSharp.OffScreen
             }
         }
 
-        internal async Task<int> OpenAsync(ChromiumWebBrowser browser)
-        {
-            int id = await session.CreateOffScreenBrowserAsync("about:blank").ConfigureAwait(false);
-            browsers.TryAdd(id, browser);
-            return id;
-        }
+        internal Task<int> OpenAsync(ChromiumWebBrowser browser, string url) =>
+            session.CreateOffScreenBrowserAsync(url, id => browsers.TryAdd(id, browser));
 
         internal Task NavigateAsync(int id, string url) => session.LoadAsync(id, url);
 
