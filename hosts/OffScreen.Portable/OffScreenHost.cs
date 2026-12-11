@@ -50,7 +50,7 @@ namespace CefSharp.OffScreen
                 },
                 error => Trace.TraceError("{0}", error),
                 switches: macLoop == null ? new (string, string?)[] { ("no-zygote", null), ("ozone-platform", headless ? "headless" : "x11") } : null,
-                macLoop: macLoop, ignoreCommandLine: macLoop != null);
+                macLoop: macLoop);
         }
 
         internal int Width { get; }
@@ -80,8 +80,13 @@ namespace CefSharp.OffScreen
             }
             if (mac)
             {
-                MacMessageLoop.Run(loop => RunApplicationAsync(new OffScreenHost(loop.Dispatch, profilePath, logPath,
-                    headless, width, height, loop)));
+                MacMessageLoop.Run(loop =>
+                {
+                    var owner = new OffScreenHost(loop.Dispatch, profilePath, logPath, headless, width, height, loop);
+                    var appKitReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    loop.Dispatch(() => appKitReady.SetResult());
+                    return RunApplicationAsync(owner, appKitReady.Task);
+                });
                 return 0;
             }
 
@@ -96,11 +101,15 @@ namespace CefSharp.OffScreen
             run.GetAwaiter().GetResult();
             return 0;
 
-            async Task RunApplicationAsync(OffScreenHost owner)
+            async Task RunApplicationAsync(OffScreenHost owner, Task? appKitReady = null)
             {
                 Volatile.Write(ref active, owner);
                 try
                 {
+                    if (appKitReady != null)
+                    {
+                        await appKitReady.WaitAsync(Timeout).ConfigureAwait(false);
+                    }
                     await owner.session.UiReady.WaitAsync(Timeout).ConfigureAwait(false);
                     await application().ConfigureAwait(false);
                 }
