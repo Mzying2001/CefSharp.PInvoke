@@ -1,0 +1,129 @@
+﻿Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$repoRoot = (Resolve-Path "$PSScriptRoot/../..").Path
+$runtimeArtifacts = Join-Path $repoRoot 'artifacts/runtime'
+$inputRoot = Join-Path $runtimeArtifacts 'inputs'
+$versions = Get-Content -LiteralPath "$PSScriptRoot/versions.lock.json" -Raw | ConvertFrom-Json -AsHashtable
+$runtimeProject = Join-Path $repoRoot 'src/CefSharp.Runtime/CefSharp.Runtime.csproj'
+$runtimeName = 'CefSharp.Core.Runtime.dll'
+
+function Invoke-Dotnet {
+    & dotnet @args
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet $($args[0]) failed with exit code $LASTEXITCODE."
+    }
+}
+
+function Assert-FileHash([string] $Path, [string] $Expected) {
+    $actual = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+    if ($actual -ne $Expected) {
+        throw "SHA256 mismatch for ${Path}. Expected $Expected, got $actual."
+    }
+}
+
+function Save-LockedDownload([string] $Url, [string] $Destination, [string] $Expected) {
+    if (-not (Test-Path -LiteralPath $Destination -PathType Leaf)) {
+        $temporary = "$Destination.$([guid]::NewGuid().ToString('N')).tmp"
+        try {
+            Invoke-WebRequest -Uri $Url -OutFile $temporary
+            Assert-FileHash $temporary $Expected
+            Move-Item -LiteralPath $temporary -Destination $Destination -Force
+        }
+        finally {
+            if (Test-Path -LiteralPath $temporary) {
+                Remove-Item -LiteralPath $temporary
+            }
+        }
+    }
+    Assert-FileHash $Destination $Expected
+}
+
+function Get-LockedPackage([string] $Id) {
+    $package = @($versions.packages + $versions.fixturePackages) | Where-Object id -eq $Id
+    if (-not $package) {
+        throw "Package $Id is missing from versions.lock.json."
+    }
+    return $package
+}
+
+function Get-OfficialPackage([string] $Id) {
+    $package = Get-LockedPackage $Id
+    $lowerId = $Id.ToLowerInvariant()
+    $fileName = "$lowerId.$($package.version).nupkg"
+    $globalPackages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget/packages' }
+    $cached = Join-Path $globalPackages "$lowerId/$($package.version)/$fileName"
+    if (Test-Path -LiteralPath $cached -PathType Leaf) {
+        Assert-FileHash $cached $package.sha256
+        return $cached
+    }
+
+    $archive = Join-Path $inputRoot $fileName
+    Save-LockedDownload $package.url $archive $package.sha256
+    return $archive
+}
+
+function Export-OfficialFiles([string] $Id, [hashtable] $Files) {
+    $package = Get-LockedPackage $Id
+    $zip = [IO.Compression.ZipFile]::OpenRead((Get-OfficialPackage $Id))
+    try {
+        foreach ($item in $Files.GetEnumerator()) {
+            $entry = $zip.GetEntry($item.Key)
+            if ($null -eq $entry) {
+                throw "Missing $($item.Key) in $Id."
+            }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $item.Value, $true)
+            if ($package.winX64Assets.Contains($item.Key)) {
+                Assert-FileHash $item.Value $package.winX64Assets[$item.Key]
+            }
+        }
+    }
+    finally {
+        $zip.Dispose()
+    }
+}
+
+function Initialize-RuntimeInputs {
+    New-Item -ItemType Directory -Path $inputRoot -Force | Out-Null
+    Export-OfficialFiles 'CefSharp.Common' @{
+        'lib/net462/CefSharp.dll' = Join-Path $inputRoot 'CefSharp.dll'
+        'lib/net462/CefSharp.Core.dll' = Join-Path $inputRoot 'CefSharp.Core.dll'
+        'CefSharp/x64/CefSharp.Core.Runtime.dll' = Join-Path $inputRoot "official-$runtimeName"
+    }
+    $keyUrl = "https://raw.githubusercontent.com/cefsharp/CefSharp/$($versions.upstreamCommit)/CefSharp.snk"
+    Save-LockedDownload $keyUrl (Join-Path $inputRoot 'CefSharp.snk') $versions.upstreamStrongNameKeySha256
+}
+
+function Get-RuntimeBuildProperties([string] $BuildRoot) {
+    $bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
+    return @('--artifacts-path', $BuildRoot, '-p:CefRuntimeBuild=true', '-p:CefRid=win-x64',
+        "-p:CefBindings=$bindings", "-p:CefSharpRuntimeInputs=$inputRoot")
+}
+
+function Initialize-WindowsBindings {
+    & python "$PSScriptRoot/../../tools/AbiProbe/verify.py" win-x64 --generate-only
+    if ($LASTEXITCODE -ne 0) { throw "Windows CEF binding generation failed (exit $LASTEXITCODE)." }
+}
+
+function Assert-RuntimeIdentity([string] $Path) {
+    $official = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $inputRoot "official-$runtimeName"))
+    $actual = [Reflection.AssemblyName]::GetAssemblyName($Path)
+    if ($actual.FullName -cne $official.FullName -or
+        [Convert]::ToHexString($actual.GetPublicKey()) -cne [Convert]::ToHexString($official.GetPublicKey())) {
+        throw "Runtime identity mismatch. Expected $($official.FullName), got $($actual.FullName) at $Path."
+    }
+    $sdkBin = Join-Path ${env:ProgramFiles(x86)} 'Microsoft SDKs/Windows/v10.0A/bin'
+    $sdkTools = Get-ChildItem -LiteralPath $sdkBin -Directory -ErrorAction SilentlyContinue |
+        Where-Object Name -Match '^NETFX \d+\.\d+(\.\d+)? Tools$' |
+        Sort-Object { [version]($_.Name -replace '^NETFX (.+) Tools$', '$1') } -Descending
+    $sn = $sdkTools | ForEach-Object { Join-Path $_.FullName 'x64/sn.exe' } |
+        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if (-not $sn) {
+        throw "Strong Name tool sn.exe not found in the installed Windows SDK .NET Framework tools under $sdkBin."
+    }
+    & $sn -q -vf $Path
+    if ($LASTEXITCODE -ne 0) {
+        throw "Strong-name signature verification failed for $Path."
+    }
+    Write-Host $actual.FullName
+}

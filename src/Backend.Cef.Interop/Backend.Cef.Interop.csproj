@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(CefRid)' == 'win-x64'">net8.0;net462</TargetFrameworks>
+    <LangVersion>12.0</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <WindowsRuntimeFriends>Backend.Cef;Backend.Platform;Backend.Ipc;CefSharp.Core.Runtime</WindowsRuntimeFriends>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(CefBindings)/Bindings.g.cs" Link="Generated/Bindings.g.cs" Condition="'$(CefBindings)' != ''" />
+  </ItemGroup>
+  <Target Name="CheckCefBindings" BeforeTargets="CoreCompile">
+    <Error Condition="'$(CefBindings)' == '' Or !Exists('$(CefBindings)/Bindings.g.cs')"
+           Text="Generate the CEF bindings first with eng/pinvoke/verify.ps1 -Rid &lt;rid&gt; -Suite Abi." />
+  </Target>
+  <Import Project="../WindowsRuntimeSigning.props" Condition="'$(CefRuntimeBuild)' == 'true'" />
+</Project>

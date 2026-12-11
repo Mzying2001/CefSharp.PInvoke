@@ -1,0 +1,40 @@
+﻿[CmdletBinding()]
+param(
+    [Parameter(Mandatory)]
+    [ValidateSet('win-x64', 'linux-x64', 'osx-arm64')]
+    [string] $Rid,
+
+    [ValidateSet('Debug', 'Release')]
+    [string] $Configuration = 'Release'
+)
+
+$python = if ($IsWindows) { 'python' } else { 'python3' }
+if ($Rid -eq 'osx-arm64') {
+    & $python "$PSScriptRoot/verify_macos_integration.py" --build-only --configuration $Configuration
+    if ($LASTEXITCODE -ne 0) { throw "macOS app bundle build failed (exit code $LASTEXITCODE)." }
+    return
+}
+& $python "$PSScriptRoot/../../tools/AbiProbe/verify.py" $Rid --configuration $Configuration --build-only
+if ($LASTEXITCODE -ne 0) {
+    throw "Backend build failed for $Rid (exit code $LASTEXITCODE)."
+}
+
+if ($Rid -in 'win-x64', 'linux-x64') {
+    $repo = (Resolve-Path "$PSScriptRoot/../..").Path
+    $bindings = Join-Path $repo "artifacts/$Rid/generated"
+    $helperOutput = Join-Path $repo "artifacts/runtime/$Rid/$Configuration/subprocess"
+    & dotnet publish (Join-Path $repo 'src/Backend.Subprocess') -c $Configuration -o $helperOutput "-p:CefRid=$Rid" "-p:CefBindings=$bindings"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Subprocess publish failed for $Rid (exit code $LASTEXITCODE)."
+    }
+}
+
+if ($Rid -ne 'win-x64') { return }
+
+. "$PSScriptRoot/runtime-inputs.ps1"
+
+Initialize-RuntimeInputs
+$runtimeOutput = Join-Path $runtimeArtifacts "$Rid/$Configuration/runtime"
+$properties = Get-RuntimeBuildProperties (Join-Path $runtimeOutput 'build')
+Invoke-Dotnet build $runtimeProject -c $Configuration -o $runtimeOutput @properties
+Assert-RuntimeIdentity (Join-Path $runtimeOutput $runtimeName)

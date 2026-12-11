@@ -1,0 +1,6 @@
+[24316:24368:1210/203236.439:WARNING:chrome\browser\signin\account_consistency_mode_manager.cc:75] Desktop Identity Consistency cannot be enabled as no OAuth client ID and client secret have been configured.
+[24316:24368:1210/203236.481:WARNING:chrome\browser\extensions\external_registry_loader_win.cc:236] Error observing HKLM: 拒绝访问。 (0x5)
+[12688:21088:1210/203236.769:WARNING:cef\libcef\renderer\frame_impl.cc:439] virtual CefFrameImpl::SendProcessMessage sent to detached frame 6-98C54425C2C50B92C04360FE1D027631 will be ignored
+[12688:21088:1210/203236.769:WARNING:cef\libcef\renderer\frame_impl.cc:439] CefFrameImpl::OnDraggableRegionsChanged sent to detached frame 6-98C54425C2C50B92C04360FE1D027631 will be ignored
+[12688:21088:1210/203236.769:WARNING:cef\libcef\renderer\frame_impl.cc:439] virtual CefFrameImpl::SendProcessMessage sent to detached frame 6-98C54425C2C50B92C04360FE1D027631 will be ignored
+[24500:8284:1210/203236.956:ERROR:net\socket\ssl_client_socket_impl.cc:949] handshake failed; returned -1, SSL error code 1, net_error -101

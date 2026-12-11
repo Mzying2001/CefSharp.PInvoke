@@ -1,0 +1,561 @@
+{
+  "officialVersion": "156.0.300",
+  "upstreamTag": "v156.0.300",
+  "upstreamCommit": "a6ceb21f1de2dc306ec5aac387cc06094b1999a6",
+  "designAuditCommit": "a3c4b31bb2118865e512d51bcb8b4809a1ac6bf6",
+  "contractProfile": "156.0.300",
+  "upstreamStrongNameKeySha256": "576698df4cf6c8b03254ab76a684a6fc39f6e12ad7ab7f843c92adba48e8605a",
+  "consumer": {
+    "repository": "https://github.com/Mzying2001/MonkeySharp",
+    "commit": "f6cb75e76955b61871980e7d363bad37a78d75ea",
+    "project": "Mzying2001.MonkeySharp.Demo/Mzying2001.MonkeySharp.Demo.csproj",
+    "tfm": "net462",
+    "rid": "win-x64",
+    "host": "WPF",
+    "cefSharpTargetDirectory": "CefSharp",
+    "restoreTarget": ".NETFramework,Version=v4.6.2/win-x64",
+    "restoreGraph": {
+      "AvalonEdit/6.3.1.120": {
+        "type": "package",
+        "dependencies": {},
+        "nugetContentHash": "6ASBKPzAg64BLDlFOJo4Ypr1sA/6hB5+TfHLJaZYUSTE0jgxvKlVqKeo/ISTG9qEMxu604qUu6BGugmJkfdrNw=="
+      },
+      "CefSharp.Common/156.0.300": {
+        "type": "package",
+        "dependencies": {
+          "System.Runtime.InteropServices.RuntimeInformation": "4.3.0",
+          "chromiumembeddedframework.runtime.win-arm64": "[156.0.30]",
+          "chromiumembeddedframework.runtime.win-x64": "[156.0.30]",
+          "chromiumembeddedframework.runtime.win-x86": "[156.0.30]"
+        },
+        "nugetContentHash": "lNMa3ovZbUwZfJTfiEZ7Q9NWRs2ft4iHzy77etGB2QWORLEREffrf3qxntcdDnaB/WZAaNG9aZ8CZiAgFUxabQ=="
+      },
+      "CefSharp.Wpf/156.0.300": {
+        "type": "package",
+        "dependencies": {
+          "CefSharp.Common": "[156.0.300]"
+        },
+        "nugetContentHash": "4FAFaxQNbCjQJ0Ld9LXGUfcXNVYZGg5evq5R1YxKQwLma74Rn15H+9pmSUSpARGQ+v6CjaR8xL6V/tL8zn0CTg=="
+      },
+      "chromiumembeddedframework.runtime.win-arm64/156.0.30": {
+        "type": "package",
+        "dependencies": {},
+        "nugetContentHash": "jA58karyBCbaI4H6lP/E7UIAnE7GN5u4/dR25iYuihFl2RM7PMn3py4q+jidiGKavj6LE1pZPYKlrdXkPBUAew=="
+      },
+      "chromiumembeddedframework.runtime.win-x64/156.0.30": {
+        "type": "package",
+        "dependencies": {},
+        "nugetContentHash": "7gpCyFe1/PnJXqZqjpnKKZUa78YbEZN3RH9yi3I8cxB3ZB3W5jLzCUNpM8mjUEr2gGnHfO0YWK0pSNOqSFdWYw=="
+      },
+      "chromiumembeddedframework.runtime.win-x86/156.0.30": {
+        "type": "package",
+        "dependencies": {},
+        "nugetContentHash": "tx8bjfXbB0/rwElldExDYH/aPJcg6fxjHVpD0lGu7uyNZXO9hmB31n0017xDi4LkONjfMg2UYGvyoa5u3fXJxg=="
+      },
+      "CommunityToolkit.Mvvm/8.4.0": {
+        "type": "package",
+        "dependencies": {
+          "Microsoft.Bcl.AsyncInterfaces": "8.0.0",
+          "System.ComponentModel.Annotations": "5.0.0",
+          "System.Memory": "4.6.0",
+          "System.Runtime.CompilerServices.Unsafe": "6.1.0"
+        },
+        "nugetContentHash": "tqVU8yc/ADO9oiTRyTnwhFN68hCwvkliMierptWOudIAvWY1mWCh5VFh+guwHJmpMwfg0J0rY+yyd5Oy7ty9Uw=="
+      },
+      "Microsoft.Bcl.AsyncInterfaces/9.0.0": {
+        "type": "package",
+        "dependencies": {
+          "System.Threading.Tasks.Extensions": "4.5.4"
+        },
+        "nugetContentHash": "owmu2Cr3IQ8yQiBleBHlGk8dSQ12oaF2e7TpzwJKEl4m84kkZJjEY1n33L67Y3zM5jPOjmmbdHjbfiL0RqcMRQ=="
+      },
+      "Microsoft.Data.Sqlite/8.0.8": {
+        "type": "package",
+        "dependencies": {
+          "Microsoft.Data.Sqlite.Core": "8.0.8",
+          "SQLitePCLRaw.bundle_e_sqlite3": "2.1.6"
+        },
+        "nugetContentHash": "Ao+kD9lZpZvvvfLHMR4/UviFGXaWhQ9AVT4fYMl62XWgIPuVIhZqLysmDNiXbsz6Pb87iyyElX2xSfigzKNZNg=="
+      },
+      "Microsoft.Data.Sqlite.Core/8.0.8": {
+        "type": "package",
+        "dependencies": {
+          "SQLitePCLRaw.core": "2.1.6"
+        },
+        "nugetContentHash": "qHInO2EvOcPhjgboP0TGnXM7rASdvWXrw6jAH8Yuz5YP82VTje7d/NKiX1i+dVbE3+G3JuW1kqNVB8yLvsqgYA=="
+      },
+      "SQLitePCLRaw.bundle_e_sqlite3/2.1.6": {
+        "type": "package",
+        "dependencies": {
+          "SQLitePCLRaw.lib.e_sqlite3": "2.1.6",
+          "SQLitePCLRaw.provider.dynamic_cdecl": "2.1.6"
+        },
+        "nugetContentHash": "BmAf6XWt4TqtowmiWe4/5rRot6GerAeklmOPfviOvwLoF5WwgxcJHAxZtySuyW9r9w+HLILnm8VfJFLCUJYW8A=="
+      },
+      "SQLitePCLRaw.core/2.1.6": {
+        "type": "package",
+        "dependencies": {
+          "System.Memory": "4.5.3"
+        },
+        "nugetContentHash": "wO6v9GeMx9CUngAet8hbO7xdm+M42p1XeJq47ogyRoYSvNSp0NGLI+MgC0bhrMk9C17MTVFlLiN6ylyExLCc5w=="
+      },
+      "SQLitePCLRaw.lib.e_sqlite3/2.1.6": {
+        "type": "package",
+        "dependencies": {},
+        "nugetContentHash": "2ObJJLkIUIxRpOUlZNGuD4rICpBnrBR5anjyfUFQep4hMOIeqW+XGQYzrNmHSVz5xSWZ3klSbh7sFR6UyDj68Q=="
+      },
+      "SQLitePCLRaw.provider.dynamic_cdecl/2.1.6": {
+        "type": "package",
+        "dependencies": {
+          "SQLitePCLRaw.core": "2.1.6"
+        },
+        "nugetContentHash": "FWt5JjGGvOmppDcK3NodXqlf8hQPz5u5jxyqst0DbC6W1mT3P0Ribwb5m8Pc+djHBQEOxonuwNJLCcH/cujBvA=="
+      },
+      "System.Buffers/4.6.0": {
+        "type": "package",
+        "dependencies": {},
+        "nugetContentHash": "lN6tZi7Q46zFzAbRYXTIvfXcyvQQgxnY7Xm6C6xQ9784dEL1amjM6S6Iw4ZpsvesAKnRVsM4scrDQaDqSClkjA=="
+      },
+      "System.ComponentModel.Annotations/5.0.0": {
+        "type": "package",
+        "dependencies": {},
+        "nugetContentHash": "dMkqfy2el8A8/I76n2Hi1oBFEbG1SfxD2l5nhwXV3XjlnOmwxJlQbYpJH4W51odnU9sARCSAgv7S3CyAFMkpYg=="
+      },
+      "System.IO.Pipelines/9.0.0": {
+        "type": "package",
+        "dependencies": {
+          "System.Buffers": "4.5.1",
+          "System.Memory": "4.5.5",
+          "System.Threading.Tasks.Extensions": "4.5.4"
+        },
+        "nugetContentHash": "eA3cinogwaNB4jdjQHOP3Z3EuyiDII7MT35jgtnsA4vkn0LUrrSHsU0nzHTzFzmaFYeKV7MYyMxOocFzsBHpTw=="
+      },
+      "System.Memory/4.6.0": {
+        "type": "package",
+        "dependencies": {
+          "System.Buffers": "4.6.0",
+          "System.Numerics.Vectors": "4.6.0",
+          "System.Runtime.CompilerServices.Unsafe": "6.1.0"
+        },
+        "nugetContentHash": "OEkbBQoklHngJ8UD8ez2AERSk2g+/qpAaSWWCBFbpH727HxDq5ydVkuncBaKcKfwRqXGWx64dS6G1SUScMsitg=="
+      },
+      "System.Numerics.Vectors/4.6.0": {
+        "type": "package",
+        "dependencies": {},
+        "nugetContentHash": "t+SoieZsRuEyiw/J+qXUbolyO219tKQQI0+2/YI+Qv7YdGValA6WiuokrNKqjrTNsy5ABWU11bdKOzUdheteXg=="
+      },
+      "System.Runtime.CompilerServices.Unsafe/6.1.0": {
+        "type": "package",
+        "dependencies": {},
+        "nugetContentHash": "5o/HZxx6RVqYlhKSq8/zronDkALJZUT2Vz0hx43f0gwe8mwlM0y2nYlqdBwLMzr262Bwvpikeb/yEwkAa5PADg=="
+      },
+      "System.Runtime.InteropServices.RuntimeInformation/4.3.0": {
+        "type": "package",
+        "dependencies": {},
+        "nugetContentHash": "cbz4YJMqRDR7oLeMRbdYv7mYzc++17lNhScCX0goO2XpGWdvAt60CGN+FHdePUEHCe/Jy9jUlvNAiNdM+7jsOw=="
+      },
+      "System.Text.Encoding.CodePages/9.0.0": {
+        "type": "package",
+        "dependencies": {
+          "System.Memory": "4.5.5",
+          "System.Runtime.CompilerServices.Unsafe": "6.0.0"
+        },
+        "nugetContentHash": "GxJTSFPQpoVd0vQRgq8hwesicxgZoHTbYMvR/UMM4IzhkHMT+ebZE11c2C1gUyxz55zWtGCWktMTHvmgLzob9g=="
+      },
+      "System.Text.Encodings.Web/9.0.0": {
+        "type": "package",
+        "dependencies": {
+          "System.Buffers": "4.5.1",
+          "System.Memory": "4.5.5",
+          "System.Runtime.CompilerServices.Unsafe": "6.0.0"
+        },
+        "nugetContentHash": "e2hMgAErLbKyUUwt18qSBf9T5Y+SFAL3ZedM8fLupkVj8Rj2PZ9oxQ37XX2LF8fTO1wNIxvKpihD7Of7D/NxZw=="
+      },
+      "System.Text.Json/9.0.0": {
+        "type": "package",
+        "dependencies": {
+          "Microsoft.Bcl.AsyncInterfaces": "9.0.0",
+          "System.Buffers": "4.5.1",
+          "System.IO.Pipelines": "9.0.0",
+          "System.Memory": "4.5.5",
+          "System.Runtime.CompilerServices.Unsafe": "6.0.0",
+          "System.Text.Encodings.Web": "9.0.0",
+          "System.Threading.Tasks.Extensions": "4.5.4",
+          "System.ValueTuple": "4.5.0"
+        },
+        "nugetContentHash": "js7+qAu/9mQvnhA4EfGMZNEzXtJCDxgkgj8ohuxq/Qxv+R56G+ljefhiJHOxTNiw54q8vmABCWUwkMulNdlZ4A=="
+      },
+      "System.Threading.Tasks.Extensions/4.5.4": {
+        "type": "package",
+        "dependencies": {
+          "System.Runtime.CompilerServices.Unsafe": "4.5.3"
+        },
+        "nugetContentHash": "zteT+G8xuGu6mS+mzDzYXbzS7rd3K6Fjb9RiZlYlJPam2/hU7JCBZBVEcywNuR+oZ1ncTvc/cq0faRr3P01OVg=="
+      },
+      "System.ValueTuple/4.5.0": {
+        "type": "package",
+        "dependencies": {},
+        "nugetContentHash": "okurQJO6NRE/apDIP23ajJ0hpiNmJ+f0BwOlB/cSqTLQlw5upkf+5+96+iG2Jw40G1fCVCyPz/FhIABUjMR+RQ=="
+      },
+      "Mzying2001.MonkeySharp.CefSharp.x64/5.1.0": {
+        "type": "project",
+        "dependencies": {
+          "CefSharp.Common": "[156.0.300]",
+          "Mzying2001.MonkeySharp.Core": "5.1.0",
+          "System.Text.Json": "9.0.0"
+        }
+      },
+      "Mzying2001.MonkeySharp.Core/5.1.0": {
+        "type": "project",
+        "dependencies": {
+          "System.Text.Encoding.CodePages": "9.0.0",
+          "System.Text.Json": "9.0.0"
+        }
+      }
+    }
+  },
+  "packages": [
+    {
+      "id": "CefSharp.Common",
+      "version": "156.0.300",
+      "url": "https://api.nuget.org/v3-flatcontainer/cefsharp.common/156.0.300/cefsharp.common.156.0.300.nupkg",
+      "sha256": "4e72bd1a9ed2acced0da1d958ea3869dd7bf2cfa7815d0b591f7676ba6a51923",
+      "winX64Assets": {
+        "CefSharp/x64/CefSharp.BrowserSubprocess.Core.dll": "7a262a2ee38272c2ef805200d555d7f181fb0b17972be96be84831c09fd0ffb5",
+        "CefSharp/x64/CefSharp.BrowserSubprocess.exe": "f26d57e3d80389fc3a145670be48f6e6855cde259a55967bd98e6a2842feb479",
+        "CefSharp/x64/CefSharp.Core.Runtime.dll": "2fe7b83cbab4ca81c2c62e9d04c8ebac7dcf59067e952f1433c3d468220fbe28",
+        "lib/net462/CefSharp.Core.dll": "a16696eb5a452e95e0b492e9a16a01a238896a31920ab8f2743ca94e0eeac3a7",
+        "lib/net462/CefSharp.dll": "50ddac6b1a45f81e2835c3851e76e93c783618f4ee3c48e706a35eca3855bef9"
+      }
+    },
+    {
+      "id": "CefSharp.Wpf",
+      "version": "156.0.300",
+      "url": "https://api.nuget.org/v3-flatcontainer/cefsharp.wpf/156.0.300/cefsharp.wpf.156.0.300.nupkg",
+      "sha256": "f255238d0acfd3d60d0aa0fd0f7ba3e70fee1220e3510a77ee103db998e86dba",
+      "winX64Assets": {
+        "lib/net462/CefSharp.Wpf.dll": "3994714ea65f84cad8493be90b1696d58f096cb98b489738169bb0d94ad90745"
+      }
+    },
+    {
+      "id": "chromiumembeddedframework.runtime.win-arm64",
+      "version": "156.0.30",
+      "url": "https://api.nuget.org/v3-flatcontainer/chromiumembeddedframework.runtime.win-arm64/156.0.30/chromiumembeddedframework.runtime.win-arm64.156.0.30.nupkg",
+      "sha256": "314c0070f7c10cee40c651962a0cdcbc754aef14a9ae0102a9110b7d00ccab20"
+    },
+    {
+      "id": "chromiumembeddedframework.runtime.win-x64",
+      "version": "156.0.30",
+      "url": "https://api.nuget.org/v3-flatcontainer/chromiumembeddedframework.runtime.win-x64/156.0.30/chromiumembeddedframework.runtime.win-x64.156.0.30.nupkg",
+      "sha256": "bd67ffe9d60051d880204ed83918bcf218aceb7de71a48f6b94577eb1ee2d452",
+      "winX64Assets": {
+        "runtimes/win-x64/native/chrome_100_percent.pak": "be3ccf1c2ca0f811357fcc9a66a1816385dc2e43405fd4b8636c8a33595f38b2",
+        "runtimes/win-x64/native/chrome_200_percent.pak": "c315efe4fe06279e5685f93bff240e81023fea6ca0d2ee1a53385b58740042ab",
+        "runtimes/win-x64/native/chrome_elf.dll": "e0d90e1bc6b87af4e66956abfccc81222a047040ee62d4d78830b2b7b92f782c",
+        "runtimes/win-x64/native/d3dcompiler_47.dll": "f5c95e919b4ffa1ac71049cd45b9f986d2965e6888395ca2806337985334fa56",
+        "runtimes/win-x64/native/dxcompiler.dll": "6984d7749922e2d6052cb2c7d562926d080bd56606455f13be1879d968671bc2",
+        "runtimes/win-x64/native/icudtl.dat": "e1ed8f674bb8449731b79cae956042da59f9ecbd37c8d3f86586a22b4836e5b2",
+        "runtimes/win-x64/native/libcef.dll": "2576f947395f8846616b4f7040b03f057a5e4575996aa0606c229cb63b712fcf",
+        "runtimes/win-x64/native/resources.pak": "114cc41e38bcdc5febcb17277a3c34914f35a8917430030d6aec9cc6d35418d9",
+        "runtimes/win-x64/native/v8_context_snapshot.bin": "ef6dae20779e32fdc77a8402abde24fe618649caeabbaf69f74b28694605a92b",
+        "runtimes/win-x64/native/vk_swiftshader.dll": "89d1a58c42ef7ac66dd1c88f427fc162e5d72d4cdd93903770b124197c98c450",
+        "runtimes/win-x64/native/vk_swiftshader_icd.json": "32d83ff113fef532a9f97e0d2831f8656628ab1c99e9060f0332b1532839afd9",
+        "runtimes/win-x64/native/vulkan-1.dll": "e1930ecac230f27e8423eb901118d08c2393e22eff51c61d3efb6408b8648307",
+        "CEF/win-x64/locales/af.pak": "f1d4c9f9a01cc7bb7381e5970c7b0be82a061345f8ecc96249337df2d58ed498",
+        "CEF/win-x64/locales/af_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/af_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/af_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/am.pak": "05a5b7ef2bee9f613b9cbdabd23aa9b7a296f51678306d6d3ba0ddd799d28f20",
+        "CEF/win-x64/locales/am_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/am_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/am_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ar.pak": "4ddd3711432c2dc2036acc96ed54991202535cb2d65813119b8c53eef5dc959d",
+        "CEF/win-x64/locales/ar_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ar_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ar_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/bg.pak": "943ac60f3244080f8c4449c6bd050c0c8a7715f21eb162eafb27a4fd65befc98",
+        "CEF/win-x64/locales/bg_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/bg_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/bg_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/bn.pak": "1a17274deb4bf67b035a8bf3a7ed6f6edf971b5cf1ee133569ff473000404011",
+        "CEF/win-x64/locales/bn_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/bn_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/bn_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ca.pak": "f2cd0ddf2b402830f81ea0c7a5e8a58c5bc66733eb6c9ecf84390649dd783fe4",
+        "CEF/win-x64/locales/ca_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ca_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ca_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/cs.pak": "3a508349f8c39ee96263b827762bfea6046d87991497b715eeb029ff3c818da3",
+        "CEF/win-x64/locales/cs_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/cs_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/cs_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/da.pak": "e90eb63c7800dcc7ece3ad36288c611e70b35218cd3880c223c0b76baf206989",
+        "CEF/win-x64/locales/da_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/da_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/da_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/de.pak": "1f778eb0b6ddfbdcbce7110ed3de155cbfee1d055dbd9b779ec39b26b904fb8e",
+        "CEF/win-x64/locales/de_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/de_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/de_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/el.pak": "6d7a585ba19bae78765706caad85b38b74a66ea00d0dcd9744ac7415f4552f6e",
+        "CEF/win-x64/locales/el_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/el_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/el_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/en-GB.pak": "66256c158dde19f09223ac654ac4e4a7fea41009a986aa5c7fd5f006f6a6fd5d",
+        "CEF/win-x64/locales/en-GB_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/en-GB_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/en-GB_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/en-US.pak": "086ea1ad59f810847f4a1523d7e68c25bfdc17f3705ebb97d883cabe73ee4ee6",
+        "CEF/win-x64/locales/en-US_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/en-US_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/en-US_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/es-419.pak": "6fe7bb784f9f6bcef094d651eb11d3a0ba161708fa7a5c13ebe32508b597ce85",
+        "CEF/win-x64/locales/es-419_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/es-419_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/es-419_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/es.pak": "62f53ceccd40e73c7a5db9a8a0f40e09e2288819444cf97354e8b17e9946be48",
+        "CEF/win-x64/locales/es_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/es_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/es_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/et.pak": "9b3fceb3df5dfd44840dc662a02f138090f031d4287ab6f9c1918255769f7352",
+        "CEF/win-x64/locales/et_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/et_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/et_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/fa.pak": "af0490bf02cbd329251c926d4bae6638746f1f5b12fd676ed4becbd3de963feb",
+        "CEF/win-x64/locales/fa_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/fa_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/fa_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/fi.pak": "4b9f157c53f9d37878fc50862512d9472b1907a6c45613ab372006843d9862b9",
+        "CEF/win-x64/locales/fi_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/fi_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/fi_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/fil.pak": "57ee2fec1c511bd017c444efc2139af04c0606c29fbb2fbcb8563caba8dc3900",
+        "CEF/win-x64/locales/fil_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/fil_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/fil_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/fr.pak": "b44d7a430650cbcc564c5d2258129ac6ac3f2d6d647c2f8c650d50abdd7c20a2",
+        "CEF/win-x64/locales/fr_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/fr_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/fr_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/gu.pak": "de3a916acda71e6512b52c5d2834fe25f42d96487ab8166a20c84179838d4973",
+        "CEF/win-x64/locales/gu_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/gu_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/gu_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/he.pak": "2c08007e0885625bbf64c535929db505f01f7004a856b0153c39b9d2620ea868",
+        "CEF/win-x64/locales/he_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/he_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/he_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/hi.pak": "32dc3eec3b0f47bc0d750045b28e2667ac7ba6e316ef64272d6a456b61680ee4",
+        "CEF/win-x64/locales/hi_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/hi_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/hi_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/hr.pak": "7a9ef86126c7eec84043ce1c1b363889f5d77ac2226ac9a15ecd75fc13d17dbf",
+        "CEF/win-x64/locales/hr_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/hr_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/hr_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/hu.pak": "dd88e35a0e4bba569ca1659a369df89792337e42aca3e00f344b44ac9be802db",
+        "CEF/win-x64/locales/hu_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/hu_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/hu_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/id.pak": "eed9ec4cad0275a02c3791b4d7fa86758250c2798eb9f357dfbcf48837d48afb",
+        "CEF/win-x64/locales/id_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/id_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/id_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/it.pak": "1d8e5aa03ee12f18e910428752c0a48a464b6f6e6dd56b7750eb10aba0218643",
+        "CEF/win-x64/locales/it_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/it_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/it_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ja.pak": "f7b5adc610b5f2b38b62d61448394e1a1b53c909817184286c491a48d0080b58",
+        "CEF/win-x64/locales/ja_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ja_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ja_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/kn.pak": "b538e7dc9171c9195ea1a84bfa22fa65d2877d7b84403fb6ece401dd85cc56c9",
+        "CEF/win-x64/locales/kn_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/kn_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/kn_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ko.pak": "8c701026586b7d9e6bfc5928210e5612afc9c069ecca8ffbe8ca09b0e0da5a62",
+        "CEF/win-x64/locales/ko_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ko_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ko_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/lt.pak": "c6d372e429207cf6903ffe6d88e12186ea12409abb4386cfc8d8b47bd2827786",
+        "CEF/win-x64/locales/lt_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/lt_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/lt_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/lv.pak": "7895eba433e604fb091e33ecc0c48770eeac0503059d6c30ee1a321e400c4b56",
+        "CEF/win-x64/locales/lv_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/lv_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/lv_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ml.pak": "1d8bd598724c0d1e9702e2f0dd047724cbf8b38e7054f0ce44a6d5a2f99771a7",
+        "CEF/win-x64/locales/ml_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ml_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ml_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/mr.pak": "64e2e5c89223745c3a8aa2a4ab51f8fe3159add49ab5bad16ba7eec49d434819",
+        "CEF/win-x64/locales/mr_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/mr_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/mr_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ms.pak": "70d14d4d2924d94c24eb077053092bd9627868495a34da20037ace2d50eeb78b",
+        "CEF/win-x64/locales/ms_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ms_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ms_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/nb.pak": "6b883efe8071afc7e8b2615d9cf371c72502b2fba64da050806c6e0e4da2596e",
+        "CEF/win-x64/locales/nb_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/nb_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/nb_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/nl.pak": "3860a919679bdcaa12f2133eca737851bd7ceaa7d6d40996e31b99955059fb61",
+        "CEF/win-x64/locales/nl_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/nl_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/nl_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/pl.pak": "e8762fb12ef701bf3ba62f5be46877f9ff5335d743e01dc512926d37508d165e",
+        "CEF/win-x64/locales/pl_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/pl_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/pl_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/pt-BR.pak": "e69ef525f3de2a2d84300bc507dbe52af084f836e55c75db6eb481993d3ededf",
+        "CEF/win-x64/locales/pt-BR_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/pt-BR_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/pt-BR_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/pt-PT.pak": "0e5b34d150368bc9c96b8fd1b6ee2dae5133b47e485afb6dbb9001ec17495594",
+        "CEF/win-x64/locales/pt-PT_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/pt-PT_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/pt-PT_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ro.pak": "0569d184ed61cd23835f443e0d4869ac357550fae3f677fabd9cac0020a43519",
+        "CEF/win-x64/locales/ro_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ro_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ro_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ru.pak": "346cc3c72fa30f9b97afc0d024158f25a62765ef9bb6a08fcc2804d07a548117",
+        "CEF/win-x64/locales/ru_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ru_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ru_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/sk.pak": "814a489bb7ff8153f47e1e3709170ffee22f4388ac21a74c49b7f8d3e94bacf9",
+        "CEF/win-x64/locales/sk_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/sk_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/sk_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/sl.pak": "4ca1853e058c280ea4413f3067a123d8edda2f2c0cd9053d3a116e671de98bfa",
+        "CEF/win-x64/locales/sl_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/sl_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/sl_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/sr.pak": "4d2cc2559623680d6418877c59b314ff82ca5deb06695f809eb2913a25cb120e",
+        "CEF/win-x64/locales/sr_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/sr_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/sr_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/sv.pak": "e0f31fd34faa06b288db0f5e62e6967c73be657bbcf670cbaa0ce8e79cc11764",
+        "CEF/win-x64/locales/sv_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/sv_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/sv_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/sw.pak": "7a51445ea45e1f1576d7cbc94c492fca83cf6cea5f3511fd43b8151ce06ca1ca",
+        "CEF/win-x64/locales/sw_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/sw_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/sw_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ta.pak": "3d16b6f59219b12390f29b065e0b6a564d19aa32f193ddab39239bdff5585545",
+        "CEF/win-x64/locales/ta_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ta_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ta_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/te.pak": "887877a228605169bafc881e748d240eda8e4cf66b938208cd0c79ac211cfc06",
+        "CEF/win-x64/locales/te_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/te_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/te_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/th.pak": "200c23086bf0827ed2ebc0d4758d94f51b28edd63034e6fad5bf6558e97d8793",
+        "CEF/win-x64/locales/th_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/th_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/th_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/tr.pak": "ee4bccaf337a6b277aa4154ddee1dc6fe20bdafd314c04a16a43fed2a48ec18f",
+        "CEF/win-x64/locales/tr_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/tr_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/tr_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/uk.pak": "161a1a9887a6ba4f0236778e57c02409bd30cd3d123755f928b33b2f28b1391f",
+        "CEF/win-x64/locales/uk_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/uk_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/uk_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ur.pak": "95eed10eb274ba0d53e214f8aaf5fc88b74647308c06aa6e1879863241561d2a",
+        "CEF/win-x64/locales/ur_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ur_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/ur_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/vi.pak": "c0cab74b28629b3d52e8fc99e8de7297948cdf003bb41377a62bea3e4d5bb44d",
+        "CEF/win-x64/locales/vi_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/vi_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/vi_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/zh-CN.pak": "26282fa56867164e9fec9477ca8f70f4b5cf5e6ca116ac5bb7d7e2acb20a1977",
+        "CEF/win-x64/locales/zh-CN_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/zh-CN_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/zh-CN_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/zh-TW.pak": "c9f7c3b8f0efd29e443b2f810f14c90540b96252f5ebe7c0f21b72f8620d1981",
+        "CEF/win-x64/locales/zh-TW_FEMININE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/zh-TW_MASCULINE.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51",
+        "CEF/win-x64/locales/zh-TW_NEUTER.pak": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+      }
+    },
+    {
+      "id": "chromiumembeddedframework.runtime.win-x86",
+      "version": "156.0.30",
+      "url": "https://api.nuget.org/v3-flatcontainer/chromiumembeddedframework.runtime.win-x86/156.0.30/chromiumembeddedframework.runtime.win-x86.156.0.30.nupkg",
+      "sha256": "27be5d1c1fc284b34bd8d37eab6d8387ca938e43b9da5ea768885e55a0fe8800"
+    },
+    {
+      "id": "System.Runtime.InteropServices.RuntimeInformation",
+      "version": "4.3.0",
+      "url": "https://api.nuget.org/v3-flatcontainer/system.runtime.interopservices.runtimeinformation/4.3.0/system.runtime.interopservices.runtimeinformation.4.3.0.nupkg",
+      "sha256": "318a65ebf6720ba8639b359121efa20e895d38c5b599f6f05ec76e0275c82860"
+    }
+  ],
+  "fixturePackages": [
+    {
+      "id": "CefSharp.OffScreen",
+      "version": "156.0.300",
+      "url": "https://api.nuget.org/v3-flatcontainer/cefsharp.offscreen/156.0.300/cefsharp.offscreen.156.0.300.nupkg",
+      "sha256": "a098c7cf9e21e6067f5f7f5ff6cd57b79b95cce04137005bfbf25360260abb32",
+      "winX64Assets": {
+        "lib/net462/CefSharp.OffScreen.dll": "aadc0947fe299c711bb359bf9762ef9a887a4013b7fabb9bef9765ccbe8c5e7d"
+      }
+    }
+  ],
+  "cef": {
+    "version": "156.0.30+g6028375+chromium-156.0.8078.96",
+    "nugetVersion": "156.0.30",
+    "apiVersion": 999999,
+    "apiVersionSelection": "CEF_API_VERSION_EXPERIMENTAL (distribution header default)",
+    "distributionIndex": "https://cef-builds.spotifycdn.com/index.json",
+    "distributions": {
+      "win-x64": {
+        "url": "https://cef-builds.spotifycdn.com/cef_binary_156.0.30+g6028375+chromium-156.0.8078.96_windows64_minimal.tar.bz2",
+        "fileName": "cef_binary_156.0.30+g6028375+chromium-156.0.8078.96_windows64_minimal.tar.bz2",
+        "size": 175176258,
+        "publisherSha1": "1fedfc8dd0274caec9183a709ad1ed7856867b91",
+        "sha256": "74fd321975e99703acd8fc7e3c1b0859292f61b388f4052a0cd7ef1fb3b29f6e",
+        "apiHash": "675a366a0df2e2fc012e078c9abbd7c37423b80e",
+        "commit": "6028375a4532fb89d23b58635f5c0d3a82c93959",
+        "headersSha256": {
+          "cef_api_hash.h": "b9ae3198766c347621ad20e675341a56961633072ee348e4bf49802c90446bce",
+          "cef_api_versions.h": "535dd2a88aefd35ecb07cfaec5024dc368c090fc77eee1a080a23a2e6d5572da",
+          "cef_version.h": "d6b12dc8a00e6a4d2539e27d3e2475514a2cfbc55966928eff149b54f05b96b5"
+        }
+      },
+      "linux-x64": {
+        "url": "https://cef-builds.spotifycdn.com/cef_binary_156.0.30+g6028375+chromium-156.0.8078.96_linux64_minimal.tar.bz2",
+        "fileName": "cef_binary_156.0.30+g6028375+chromium-156.0.8078.96_linux64_minimal.tar.bz2",
+        "size": 333332290,
+        "publisherSha1": "0b4c2189e3b93033bbef13add1a86f66849c1e62",
+        "sha256": "356db99d653698aa9ba78b22965032b4fa5b23ba079ffdbaa5d28a8530f04011",
+        "apiHash": "c90d62adf436038d9633b3bd18225126357b35ac",
+        "commit": "6028375a4532fb89d23b58635f5c0d3a82c93959",
+        "headersSha256": {
+          "cef_api_hash.h": "7b379865bb88e5c91e4ef5badd5f6769faed5bb230b8d30975bb7f8bd2f906cb",
+          "cef_api_versions.h": "12501d08b1793a0f26da55ec920ca56fcf5962916a01160431ae6a8319b41a47",
+          "cef_version.h": "b4d482f114a16b3f896d2a2a22556867bba6df4ac7682917957cb3ff823f1483"
+        }
+      },
+      "osx-arm64": {
+        "url": "https://cef-builds.spotifycdn.com/cef_binary_156.0.30+g6028375+chromium-156.0.8078.96_macosarm64_minimal.tar.bz2",
+        "fileName": "cef_binary_156.0.30+g6028375+chromium-156.0.8078.96_macosarm64_minimal.tar.bz2",
+        "size": 134874408,
+        "publisherSha1": "6393d8a838d3b29f6b6939b970b5931dde2082aa",
+        "sha256": "731b599e78c71bf33530d65bfa18963f7d1d59902c1f381f5452188e5116b855",
+        "apiHash": "57391896545d34a4c090c5e2ee5c7a7d902e61a6",
+        "commit": "6028375a4532fb89d23b58635f5c0d3a82c93959",
+        "headersSha256": {
+          "cef_api_hash.h": "7b379865bb88e5c91e4ef5badd5f6769faed5bb230b8d30975bb7f8bd2f906cb",
+          "cef_api_versions.h": "12501d08b1793a0f26da55ec920ca56fcf5962916a01160431ae6a8319b41a47",
+          "cef_version.h": "b4d482f114a16b3f896d2a2a22556867bba6df4ac7682917957cb3ff823f1483"
+        }
+      }
+    }
+  }
+}

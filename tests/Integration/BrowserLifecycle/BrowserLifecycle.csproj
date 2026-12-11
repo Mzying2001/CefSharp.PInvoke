@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework Condition="'$(CefRid)' == 'win-x64'">net8.0-windows</TargetFramework>
+    <RuntimeIdentifier>$(CefRid)</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UseWPF Condition="'$(CefRid)' == 'win-x64'">true</UseWPF>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest Condition="'$(CefRid)' == 'win-x64'">../../../src/Backend.Subprocess/Windows.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Backend.Platform/Backend.Platform.csproj" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(CefRid)' == 'osx-arm64'">
+    <DefineConstants>$(DefineConstants);CEF_MAC</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CefRid)' == 'osx-arm64'">
+    <ProjectReference Include="../../../src/OffScreen.Portable/OffScreen.Portable.csproj" />
+    <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
+    <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
+    <Compile Include="../PortableOffScreenSmoke/PortableBrowserFixture.cs" Link="PortableBrowserFixture.cs" />
+  </ItemGroup>
+</Project>

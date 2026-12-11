@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework Condition="'$(CefRuntimeBuild)' == 'true'">net462</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <WindowsRuntimeFriends>Backend.Platform</WindowsRuntimeFriends>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Backend.Cef/Backend.Cef.csproj" />
+    <ProjectReference Include="../Backend.Cef.Interop/Backend.Cef.Interop.csproj" />
+    <InternalsVisibleTo Include="Backend.Platform" />
+    <InternalsVisibleTo Include="Backend.Renderer" />
+    <InternalsVisibleTo Include="BrowserLifecycle" />
+  </ItemGroup>
+  <Import Project="../WindowsRuntimeSigning.props" Condition="'$(CefRuntimeBuild)' == 'true'" />
+</Project>

@@ -1,0 +1,30 @@
+name: Feature request
+description: Suggest an improvement or request support for a CefSharp API.
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: Describe what you are trying to do and what currently limits it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: desired-behavior
+    attributes:
+      label: Desired behavior
+      description: Describe what you want CefSharp.PInvoke to do and how you would use it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: API and platform details
+      description: If relevant, list the CefSharp APIs and version, target platforms, and host type. Include an example of the behavior you need when available.
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds
+      description: Describe any approach you have tried and where it falls short.

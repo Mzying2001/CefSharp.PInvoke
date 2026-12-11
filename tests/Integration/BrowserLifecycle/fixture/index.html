@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>CEF OffScreen fixture</title>
+<style>
+  body { margin: 0; background: #db3412; }
+  div { position: fixed; inset: 0 0 0 50%; background: #2468bc; }
+</style>
+<div></div>
+<iframe hidden name="script-frame" srcdoc="<script>window.scope = 'child';</script>"></iframe>
+<script>window.fixtureResult = {name: "CefSharp", count: 42, ok: true, entries: [1, null, "\u6d4b\u8bd5"]};</script>
+</html>

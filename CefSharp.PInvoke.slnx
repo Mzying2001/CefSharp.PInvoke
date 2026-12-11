@@ -1,2 +1,27 @@
 <Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Backend.Cef/Backend.Cef.csproj" />
+    <Project Path="src/Backend.Cef.Interop/Backend.Cef.Interop.csproj" />
+    <Project Path="src/Backend.Ipc/Backend.Ipc.csproj" />
+    <Project Path="src/Backend.Platform/Backend.Platform.csproj" />
+    <Project Path="src/Backend.Renderer/Backend.Renderer.csproj" />
+    <Project Path="src/Backend.Subprocess/Backend.Subprocess.csproj" />
+    <Project Path="src/CefSharp.Runtime/CefSharp.Runtime.csproj" />
+    <Project Path="src/OffScreen.Portable/OffScreen.Portable.csproj" />
+  </Folder>
+  <Folder Name="/tests/Contracts/">
+    <Project Path="tests/Contracts/BindingProbe/BindingProbe.csproj" />
+    <Project Path="tests/Contracts/TestRuntime/TestRuntime.csproj" />
+  </Folder>
+  <Folder Name="/tests/Integration/">
+    <Project Path="tests/Integration/BrowserLifecycle/BrowserLifecycle.csproj" />
+  </Folder>
+  <Folder Name="/tests/Switch/">
+    <Project Path="tests/Switch/OfficialFixture/OfficialFixture.csproj">
+      <Platform Project="x64" />
+    </Project>
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/ContractExtractor/ContractExtractor.csproj" />
+  </Folder>
 </Solution>

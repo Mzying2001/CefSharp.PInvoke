@@ -1,0 +1,8 @@
+using System.Runtime.CompilerServices;
+
+[assembly: InternalsVisibleTo("Abi")]
+[assembly: InternalsVisibleTo("Backend.Ipc")]
+[assembly: InternalsVisibleTo("Backend.Platform")]
+[assembly: InternalsVisibleTo("Backend.Renderer")]
+[assembly: InternalsVisibleTo("BrowserLifecycle")]
+[assembly: InternalsVisibleTo("CefSharp.OffScreen.Portable")]

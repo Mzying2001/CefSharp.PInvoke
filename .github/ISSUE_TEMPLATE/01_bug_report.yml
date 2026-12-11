@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a reproducible problem with CefSharp.PInvoke.
+body:
+  - type: input
+    id: version
+    attributes:
+      label: CefSharp.PInvoke version or commit
+      description: Provide the affected package version or Git commit.
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the OS version, architecture or RID, .NET version, and host type (WPF, OffScreen, or a standalone backend host).
+      placeholder: Windows 11 x64 (win-x64), .NET Framework 4.6.2, WPF
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: List the smallest set of steps, including the CefSharp APIs or commands involved. Link a minimal reproduction if available.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Describe what happens, including any error message and when it occurs.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: Describe what should happen. For a compatibility issue, include the result and version of official CefSharp if you tested it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Share the relevant log or stack trace with credentials and private data removed.
+      render: text

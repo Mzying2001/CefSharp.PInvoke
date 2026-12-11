@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "categories": {
+    "crossPlatform": "Candidate for the portable API",
+    "windowsOnly": "Uses a Windows host or asset",
+    "pendingPort": "Requires a portability decision or implementation"
+  },
+  "portableMembers": [
+    "CefSharp.IWebBrowser",
+    "CefSharp.WebBrowserExtensions::LoadUrlAsync",
+    "CefSharp.WebBrowserExtensions::EvaluateScriptAsync",
+    "CefSharp.JavascriptResponse",
+    "CefSharp.JavascriptResponse::Result",
+    "CefSharp.JavascriptResponse::Success",
+    "CefSharp.JavascriptResponse::Message",
+    "CefSharp.DevTools.Page.PageClient::CaptureScreenshotAsync",
+    "CefSharp.ILifeSpanHandler::OnBeforeClose"
+  ],
+  "scenarios": [
+    {
+      "id": "assembly-load",
+      "category": "windowsOnly",
+      "expectation": "Load the WPF type through BAML and a frozen plugin via reflection. Compare identities and invoke the plugin with the real IWebBrowser.",
+      "api": [
+        "CefSharp.Wpf.ChromiumWebBrowser",
+        "CefSharp.IWebBrowser"
+      ],
+      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "officialWinX64": "passed"
+    },
+    {
+      "id": "settings-defaults",
+      "category": "pendingPort",
+      "expectation": "Read default helper, windowless rendering, message-loop settings and debugger port. Initialize and shut down on the WPF dispatcher.",
+      "api": [
+        "CefSharp.Wpf.CefSettings",
+        "CefSharp.Cef::Initialize",
+        "CefSharp.Cef::Shutdown"
+      ],
+      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "officialWinX64": "passed"
+    },
+    {
+      "id": "navigate-paint",
+      "category": "windowsOnly",
+      "expectation": "Navigate the main frame to Fixture.html, record load completion and observe the page color in the WPF Paint callback.",
+      "api": [
+        "CefSharp.Wpf.ChromiumWebBrowser::Paint",
+        "CefSharp.WebBrowserExtensions::LoadUrlAsync"
+      ],
+      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "officialWinX64": "passed"
+    },
+    {
+      "id": "javascript-round-trip",
+      "category": "crossPlatform",
+      "expectation": "Evaluate a JSON string with nested data, null and non-ASCII text. Verify the exact return value and response to a thrown Error.",
+      "api": [
+        "CefSharp.WebBrowserExtensions::EvaluateScriptAsync",
+        "CefSharp.JavascriptResponse::Result",
+        "CefSharp.JavascriptResponse::Message"
+      ],
+      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "officialWinX64": "passed"
+    },
+    {
+      "id": "devtools-screenshot",
+      "category": "crossPlatform",
+      "expectation": "Capture PNG bytes via DevTools and verify dimensions and center pixel.",
+      "api": [
+        "CefSharp.DevTools.Page.PageClient::CaptureScreenshotAsync"
+      ],
+      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "officialWinX64": "passed"
+    },
+    {
+      "id": "close",
+      "category": "pendingPort",
+      "expectation": "Dispose on the dispatcher and wait for the official browser ref counter to reach zero. Verify shutdown exits with no helper from the deployment left running.",
+      "api": [
+        "CefSharp.Wpf.ChromiumWebBrowser::Dispose",
+        "CefSharp.Internals.IBrowserRefCounter::Count",
+        "CefSharp.Cef::Shutdown"
+      ],
+      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "officialWinX64": "passed",
+      "processEvidence": "tests/Switch/evidence/win-x64/smoke-1/processes.json"
+    },
+    {
+      "id": "native-object-serialization",
+      "category": "pendingPort",
+      "expectation": "Compare object binding and renderer result conversion for nested objects, arrays, null and errors.",
+      "api": [
+        "CefSharp.IJavascriptObjectRepository",
+        "CefSharp.JavascriptResponse::Result"
+      ],
+      "evidence": "planned"
+    }
+  ]
+}

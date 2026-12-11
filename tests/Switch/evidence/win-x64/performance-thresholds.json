@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "profile": "official-wpf-net462-win-x64",
+  "hardwareAndSoftware": "measurements.json#environment",
+  "repetitions": {
+    "coldProcesses": 20,
+    "coldBrowsersPerProcess": 1,
+    "loopProcesses": 1,
+    "loopBrowsersPerProcess": 100,
+    "loopWarmupIterations": 10
+  },
+  "limits": {
+    "crashes": 0,
+    "deadlocks": 0,
+    "orphanHelpers": 0,
+    "openBrowsersAfterClose": 0,
+    "coldFirstPaintMsP95": 400,
+    "warmFirstPaintMsP95": 135,
+    "warmRssSlopeBytesPerIteration": 32768,
+    "warmCpuMsPerIteration": 45,
+    "warmAllocatedBytesPerIteration": 320000,
+    "warmPeakLiveBrowserWrappers": 1
+  },
+  "notes": "Comparison limits for the recorded Windows machine. CPU, RSS and allocated bytes cover the application process. RSS is the fitted slope across warm iterations. Wrapper counts come from managed weak references after forced GC."
+}

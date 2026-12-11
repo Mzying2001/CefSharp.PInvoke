@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="Runtime.Identity.props" />
+  <PropertyGroup>
+    <RootNamespace>CefSharp.Core</RootNamespace>
+    <PackageId>Team.CefSharp.PInvoke.Runtime</PackageId>
+    <Version>156.0.300-preview.3</Version>
+    <Description>CefSharp Runtime backed by CEF P/Invoke for Windows x64.</Description>
+    <BuildOutputTargetFolder>runtimes/win-x64/lib</BuildOutputTargetFolder>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);IncludeBackendInPackage</TargetsForTfmSpecificBuildOutput>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Backend.Platform/Backend.Platform.csproj" PrivateAssets="all" />
+    <Reference Include="WindowsBase" />
+  </ItemGroup>
+  <Target Name="IncludeBackendInPackage" DependsOnTargets="BuildOnlySettings;ResolveReferences">
+    <ItemGroup>
+      <BuildOutputInPackage Include="$(TargetDir)Backend.Cef.dll;$(TargetDir)Backend.Cef.Interop.dll;$(TargetDir)Backend.Ipc.dll;$(TargetDir)Backend.Platform.dll" />
+    </ItemGroup>
+  </Target>
+</Project>

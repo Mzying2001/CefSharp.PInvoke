@@ -1,0 +1,110 @@
+using Backend.Cef;
+using Backend.Cef.Interop;
+using Backend.Ipc;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Backend.Platform
+{
+    internal sealed class WindowsBrowserSession
+    {
+        private readonly CefSession session;
+        private readonly string helperPath;
+        private readonly ScriptRequests scripts = new ScriptRequests();
+        private long nextRequest;
+
+        private WindowsBrowserSession(CefSession session, Task<ulong> ready, string helperPath)
+        {
+            this.session = session;
+            this.helperPath = helperPath;
+            Ready = ready;
+        }
+
+        internal Task<ulong> Ready { get; }
+
+        internal static unsafe WindowsBrowserSession Initialize(string root, ref cef_settings_t settings, Action<Action> dispatch,
+            IReadOnlyDictionary<string, string?> switches)
+        {
+            CefLibrary.Load(root);
+            using var startup = new CefMainArgs();
+            var args = startup.Arguments;
+            var ready = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var app = CefApplication.CreateForBrowser(ready, switches, null);
+            var host = new CefHostCallbacks(dispatch, () => Array.Empty<int>(), 0, 0, null);
+            var session = CefSession.Initialize(root, ref args, ref settings, host, app);
+            fixed (cef_settings_t* native = &settings)
+            {
+                return new WindowsBrowserSession(session, ready.Task, CefStrings.Read(&native->browser_subprocess_path));
+            }
+        }
+
+        internal async Task CreateAsync(cef_window_info_t window, cef_browser_settings_t settings, string url,
+            string windowName, CefBrowserCallbacks callbacks, Action<int, int> rendererReady,
+            Action<string, bool> mainContextChanged)
+        {
+            await Ready.ConfigureAwait(false);
+            await Post(() => Create(window, settings, url, windowName, callbacks, rendererReady, mainContextChanged))
+                .ConfigureAwait(false);
+        }
+
+        private unsafe void Create(cef_window_info_t window, cef_browser_settings_t settings, string url, string windowName,
+            CefBrowserCallbacks callbacks, Action<int, int> rendererReady, Action<string, bool> mainContextChanged)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(windowName))
+                {
+                    CefStrings.CopyTo(windowName, &window.window_name);
+                }
+                var opened = callbacks.Opened;
+                callbacks.Opened = id =>
+                {
+                    scripts.OpenBrowser(id);
+                    opened?.Invoke(id);
+                };
+                var closed = callbacks.Closed;
+                callbacks.Closed = id =>
+                {
+                    scripts.CloseBrowser(id, mainContextChanged);
+                    closed?.Invoke(id);
+                };
+                callbacks.FrameConnection = (browser, frame, attached) => scripts.OnFrameConnection(browser, frame, attached, mainContextChanged);
+                callbacks.RendererTerminated = (browser, status, code, error) =>
+                    scripts.OnRendererTerminated(browser, status, code, error, mainContextChanged);
+                session.CreateBrowser(ref window, ref settings, url, callbacks, (browser, frame, source, message) =>
+                {
+                    try
+                    {
+                        if (!RendererReadyMessage.TryReadFromRenderer(browser, frame, source, message, out int pid))
+                        {
+                            return scripts.OnMessage(browser, frame, source, message, mainContextChanged);
+                        }
+                        rendererReady(CefBrowser.Identifier(browser), pid);
+                    }
+                    catch (InvalidOperationException error)
+                    {
+                        Trace.TraceError("CEF renderer at '{0}' ({1}): {2}", helperPath, NativeMethods.Rid, error.Message);
+                    }
+                    return true;
+                });
+            }
+            finally
+            {
+                NativeMethods.cef_string_utf16_clear((nint)(&window.window_name));
+            }
+        }
+
+        internal CefBrowser GetBrowser(int id) => session.GetBrowser(id);
+        internal Task<ScriptEvaluation> EvaluateAsync(int browserId, CefFrame frame, string script, string scriptUrl,
+            int startLine, TimeSpan? timeout, bool useIife) =>
+            scripts.EvaluateAsync(Post, browserId, null, frame, script, scriptUrl, startLine, timeout, useIife);
+
+        internal Task CloseAsync(int id) => session.CloseBrowserAsync(id);
+        internal Task StopAsync(TimeSpan timeout) => session.StopAsync(timeout);
+
+        internal Task Post(Action action) => session.Post(Interlocked.Increment(ref nextRequest), cef_thread_id_t.TID_UI, action);
+    }
+}

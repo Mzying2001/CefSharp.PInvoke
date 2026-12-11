@@ -1,0 +1,374 @@
+using Backend.Cef;
+using Backend.Cef.Interop;
+using Backend.Ipc;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Backend.Platform
+{
+    internal sealed class ScriptEvaluation(bool success, string? message, object? result)
+    {
+        internal bool Success { get; } = success;
+        internal string? Message { get; } = message;
+        internal object? Result { get; } = result;
+    }
+
+    internal sealed class ScriptRequests
+    {
+        private sealed class Pending(ScriptContext context)
+        {
+            internal ScriptContext Context { get; } = context;
+            internal readonly TaskCompletionSource<ScriptEvaluation> Completion =
+                new TaskCompletionSource<ScriptEvaluation>(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        private sealed class BrowserContexts
+        {
+            internal readonly Dictionary<string, Guid> Frames = new Dictionary<string, Guid>(StringComparer.Ordinal);
+            internal string? MainFrame;
+        }
+
+        private readonly object gate = new object();
+        private readonly Dictionary<long, Pending> pending = new Dictionary<long, Pending>();
+        private readonly Dictionary<int, BrowserContexts> browsers = new Dictionary<int, BrowserContexts>();
+        private long nextId;
+
+        internal int PendingCount
+        {
+            get { lock (gate) { return pending.Count; } }
+        }
+
+        internal void OpenBrowser(int browserId)
+        {
+            lock (gate)
+            {
+                browsers.Add(browserId, new BrowserContexts());
+            }
+        }
+
+        internal async Task<ScriptEvaluation> EvaluateAsync(Func<Action, Task> post, int browserId,
+            Func<CefFrame?>? getFrame, CefFrame? ownedFrame, string script, string scriptUrl, int startLine,
+            TimeSpan? timeout, bool useIife, CancellationToken cancellationToken = default)
+        {
+            long id = Interlocked.Increment(ref nextId);
+            Pending request;
+            Timer? timer = null;
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string? frameId = null;
+                if (ownedFrame != null && !ownedFrame.TryGetIdentifier(out frameId))
+                {
+                    throw new InvalidOperationException("The CEF frame is no longer valid.");
+                }
+                lock (gate)
+                {
+                    if (!browsers.TryGetValue(browserId, out var browser))
+                    {
+                        throw new InvalidOperationException($"CEF browser {browserId} is unavailable.");
+                    }
+                    frameId ??= browser.MainFrame;
+                    if (frameId == null || !browser.Frames.TryGetValue(frameId, out Guid generation))
+                    {
+                        ownedFrame?.Dispose();
+                        return new ScriptEvaluation(false, "Unable to Enter Context", null);
+                    }
+                    request = new Pending(new ScriptContext(browserId, frameId, generation));
+                    pending.Add(id, request);
+                }
+                if (timeout.HasValue)
+                {
+                    timer = new Timer(_ => Cancel(), null, timeout.Value, Timeout.InfiniteTimeSpan);
+                }
+            }
+            catch
+            {
+                lock (gate) { pending.Remove(id); }
+                ownedFrame?.Dispose();
+                throw;
+            }
+
+            using (timer)
+            using (cancellationToken.Register(Cancel))
+            {
+                _ = DispatchAsync();
+                return await request.Completion.Task.ConfigureAwait(false);
+            }
+
+            async Task DispatchAsync()
+            {
+                using (ownedFrame)
+                {
+                    try
+                    {
+                        if (!request.Completion.Task.IsCompleted)
+                        {
+                            await post(() =>
+                            {
+                                using var selected = getFrame?.Invoke();
+                                var frame = ownedFrame ?? selected;
+                                if (frame == null)
+                                {
+                                    throw new InvalidOperationException("The browser has no main frame.");
+                                }
+                                frame.Use(pointer =>
+                                {
+                                    Send(pointer, id, request, script, scriptUrl, startLine, useIife);
+                                    return 0;
+                                });
+                            }).ConfigureAwait(false);
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        Cancel();
+                    }
+                    catch (Exception error)
+                    {
+                        lock (gate)
+                        {
+                            if (pending.Remove(id))
+                            {
+                                request.Completion.SetException(error);
+                            }
+                        }
+                    }
+                }
+            }
+
+            void Cancel()
+            {
+                lock (gate)
+                {
+                    if (pending.Remove(id))
+                    {
+                        request.Completion.SetCanceled();
+                    }
+                }
+            }
+        }
+
+        private unsafe void Send(nint frame, long id, Pending request, string script, string scriptUrl,
+            int startLine, bool useIife)
+        {
+            lock (gate)
+            {
+                if (request.Completion.Task.IsCompleted)
+                {
+                    return;
+                }
+                if (((cef_frame_t*)frame)->is_valid_fn(frame) == 0 ||
+                    RendererReadyMessage.FrameIdentifier(frame) != request.Context.FrameId)
+                {
+                    pending.Remove(id);
+                    request.Completion.SetCanceled();
+                    return;
+                }
+                if (useIife)
+                {
+                    script = "(function() { let cefSharpInternalCallbackId = " + id.ToString(CultureInfo.InvariantCulture) +
+                        "; " + script + " })();";
+                }
+                ScriptMessage.Send(frame, cef_process_id_t.PID_RENDERER, ScriptMessageKind.Evaluate, request.Context, 4, list =>
+                {
+                    ScriptMessage.WriteRequestId(list, id);
+                    list.SetString(ScriptMessage.HeaderSize + 1, script);
+                    list.SetString(ScriptMessage.HeaderSize + 2, scriptUrl);
+                    list.SetInt(ScriptMessage.HeaderSize + 3, startLine);
+                });
+            }
+        }
+
+        internal unsafe bool OnMessage(nint browser, nint frame, cef_process_id_t source, nint message,
+            Action<string, bool>? onMainContextChanged = null)
+        {
+            if (source != cef_process_id_t.PID_RENDERER)
+            {
+                return false;
+            }
+            CefThreads.Require(cef_thread_id_t.TID_UI);
+            return ScriptMessage.TryRead(browser, frame, message, (kind, context, list) =>
+            {
+                switch (kind)
+                {
+                    case ScriptMessageKind.ContextCreated when list.Count == ScriptMessage.HeaderSize:
+                        if (((cef_frame_t*)frame)->is_valid_fn(frame) != 0 &&
+                            CreateContext(context, ((cef_frame_t*)frame)->is_main_fn(frame) != 0))
+                        {
+                            onMainContextChanged?.Invoke(context.FrameId, true);
+                        }
+                        break;
+                    case ScriptMessageKind.ContextReleased when list.Count == ScriptMessage.HeaderSize:
+                        if (DropFrame(context.BrowserId, context.FrameId, context.Generation))
+                        {
+                            onMainContextChanged?.Invoke(context.FrameId, false);
+                        }
+                        break;
+                    case ScriptMessageKind.Result when list.Count == ScriptMessage.HeaderSize + 3:
+                        Receive(context, list);
+                        break;
+                    default:
+                        throw new InvalidOperationException("Invalid CEF script response.");
+                }
+            });
+        }
+
+        // Returns true when this announcement changed the active main context.
+        private bool CreateContext(ScriptContext context, bool isMain)
+        {
+            lock (gate)
+            {
+                if (!browsers.TryGetValue(context.BrowserId, out var browser))
+                {
+                    return false;
+                }
+                if (browser.Frames.TryGetValue(context.FrameId, out var old))
+                {
+                    if (old == context.Generation)
+                    {
+                        return false;
+                    }
+                    CancelMatching(context.BrowserId, context.FrameId, old);
+                }
+                browser.Frames[context.FrameId] = context.Generation;
+                if (isMain)
+                {
+                    browser.MainFrame = context.FrameId;
+                }
+                return isMain;
+            }
+        }
+
+        private bool DropFrame(int browserId, string frameId, Guid? expectedGeneration = null)
+        {
+            lock (gate)
+            {
+                if (!browsers.TryGetValue(browserId, out var browser) ||
+                    !browser.Frames.TryGetValue(frameId, out Guid current) ||
+                    (expectedGeneration.HasValue && current != expectedGeneration))
+                {
+                    return false;
+                }
+                browser.Frames.Remove(frameId);
+                CancelMatching(browserId, frameId, current);
+                if (browser.MainFrame == frameId)
+                {
+                    browser.MainFrame = null;
+                    return true;
+                }
+                return false;
+            }
+        }
+
+        private void Receive(ScriptContext context, MessageList list)
+        {
+            long id = ScriptMessage.ReadRequestId(list);
+            Pending request;
+            lock (gate)
+            {
+                if (!pending.TryGetValue(id, out request!) ||
+                    request.Context.BrowserId != context.BrowserId || request.Context.FrameId != context.FrameId ||
+                    request.Context.Generation != context.Generation)
+                {
+                    return;
+                }
+                pending.Remove(id);
+                try
+                {
+                    bool success = list.Bool(ScriptMessage.HeaderSize + 1);
+                    int value = ScriptMessage.HeaderSize + 2;
+                    request.Completion.SetResult(success ? new ScriptEvaluation(true, null, ScriptValue.Read(list, value)) :
+                        new ScriptEvaluation(false, list.String(value), null));
+                }
+                catch (Exception error)
+                {
+                    request.Completion.SetException(error);
+                }
+            }
+        }
+
+        internal void CloseBrowser(int browserId, Action<string, bool>? mainContextChanged = null)
+        {
+            string? mainFrame = null;
+            lock (gate)
+            {
+                if (browsers.TryGetValue(browserId, out var state))
+                {
+                    mainFrame = state.MainFrame;
+                    browsers.Remove(browserId);
+                }
+                CancelMatching(browserId, null, default);
+            }
+            if (mainFrame != null)
+            {
+                mainContextChanged?.Invoke(mainFrame, false);
+            }
+        }
+
+        internal void OnFrameConnection(nint browser, nint frame, bool attached, Action<string, bool>? mainContextChanged = null)
+        {
+            int id = CefBrowser.Identifier(browser);
+            string? frameId = RendererReadyMessage.FrameIdentifier(frame);
+            if (string.IsNullOrEmpty(frameId))
+            {
+                return;
+            }
+            if (attached)
+            {
+                ScriptMessage.Send(frame, cef_process_id_t.PID_RENDERER, ScriptMessageKind.RefreshContext,
+                    new ScriptContext(id, frameId!, Guid.Empty));
+            }
+            else if (DropFrame(id, frameId!))
+            {
+                mainContextChanged?.Invoke(frameId!, false);
+            }
+        }
+
+        internal void OnRendererTerminated(nint browser, cef_termination_status_t status, int code, string error,
+            Action<string, bool>? mainContextChanged = null)
+        {
+            int id = CefBrowser.Identifier(browser);
+            string? mainFrame;
+            lock (gate)
+            {
+                if (!browsers.TryGetValue(id, out var state))
+                {
+                    return;
+                }
+                mainFrame = state.MainFrame;
+                state.MainFrame = null;
+                state.Frames.Clear();
+                CancelMatching(id, null, default);
+            }
+            if (mainFrame != null)
+            {
+                mainContextChanged?.Invoke(mainFrame, false);
+            }
+            Trace.TraceInformation("CEF renderer for browser {0} terminated ({1}, {2}). {3}", id, status, code, error);
+        }
+
+        private void CancelMatching(int browserId, string? frameId, Guid generation)
+        {
+            var canceled = new List<long>();
+            foreach (var pair in pending)
+            {
+                var context = pair.Value.Context;
+                if (context.BrowserId == browserId &&
+                    (frameId == null || context.FrameId == frameId && context.Generation == generation))
+                {
+                    canceled.Add(pair.Key);
+                }
+            }
+            foreach (long id in canceled)
+            {
+                var request = pending[id];
+                pending.Remove(id);
+                request.Completion.SetCanceled();
+            }
+        }
+    }
+}

@@ -1,0 +1,58 @@
+using Backend.Cef;
+using Backend.Cef.Interop;
+using System;
+
+namespace Backend.Platform
+{
+    internal static class CefProcess
+    {
+        internal const int BrowserProcess = -1;
+        internal static string InstallationRoot => OperatingSystem.IsMacOS() ? MacFrameworkRoot(false) : AppContext.BaseDirectory;
+
+        private static string MacFrameworkRoot(bool helper) => CefLibrary.MacFrameworkRoot(
+            Environment.ProcessPath ?? throw new InvalidOperationException("The CEF apphost executable path is unavailable."), helper);
+
+        internal static unsafe int ExecuteProcess(bool helper = false)
+        {
+            bool mac = OperatingSystem.IsMacOS();
+            // macOS launches child roles through their Helper.app bundles.
+            if (mac && !helper)
+            {
+                return BrowserProcess;
+            }
+            using var startup = new CefMainArgs();
+            var args = startup.Arguments;
+            string root = mac ? MacFrameworkRoot(true) : InstallationRoot;
+#if CEF_MAC
+            using var sandbox = Array.IndexOf(Environment.GetCommandLineArgs(), "--no-sandbox") < 0 &&
+                Array.Exists(Environment.GetCommandLineArgs(), value => value.StartsWith("--type=", StringComparison.Ordinal))
+                ? MacHelperSandbox.Initialize(root, args) : null;
+#endif
+            CefLibrary.Load(root);
+            nint mainArgs = (nint)(&args);
+            string[] arguments = Environment.GetCommandLineArgs();
+            bool renderer = NeedsRendererHandler(arguments);
+            var schemes = CefCustomSchemes.FromChildArguments(arguments);
+            using var app = renderer || schemes != null ? CefApplication.CreateForChild(renderer, schemes) : null;
+            return app == null ? NativeMethods.cef_execute_process(mainArgs, 0, 0) : app.Use(pointer =>
+            {
+                CefReference.AddRef(pointer);
+                return NativeMethods.cef_execute_process(mainArgs, pointer, 0);
+            });
+        }
+
+        private static bool NeedsRendererHandler(string[] arguments)
+        {
+            foreach (string argument in arguments)
+            {
+                if (argument == "--") { break; }
+                if (argument == "--type=renderer") { return true; }
+#if !CEF_WINDOWS && !CEF_MAC
+                // CEF can run the renderer in a child forked from the zygote with the same cef_app_t.
+                if (argument == "--type=zygote") { return true; }
+#endif
+            }
+            return false;
+        }
+    }
+}

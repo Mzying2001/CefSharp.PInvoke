@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Web.Script.Serialization;
+
+namespace CefSharp.PInvoke.BindingProbe
+{
+    internal static class Program
+    {
+        public static int Main(string[] args)
+        {
+            Console.OutputEncoding = new UTF8Encoding(false);
+            var json = new JavaScriptSerializer();
+            var report = new Dictionary<string, object>
+            {
+                ["processId"] = System.Diagnostics.Process.GetCurrentProcess().Id,
+                ["is64BitProcess"] = Environment.Is64BitProcess,
+                ["consumer"] = DescribeAssembly(Assembly.GetExecutingAssembly()),
+            };
+
+            int exitCode = 0;
+            try
+            {
+                switch (args[0])
+                {
+                    case "dispatch":
+                        report["getter"] = GetVersion();
+                        report["handler"] = CallRequestContext();
+                        report["references"] = ResolveReferences(json.Deserialize<ReferenceSet[]>(
+                            File.ReadAllText("references.json")));
+                        break;
+                    case "getter":
+                        report["getter"] = GetVersion();
+                        break;
+                    default:
+                        throw new ArgumentException("Expected dispatch or getter.");
+                }
+            }
+            catch (Exception error)
+            {
+                report["error"] = error.GetType().FullName;
+                report["message"] = error.ToString();
+                exitCode = 1;
+            }
+
+            report["assemblies"] = AppDomain.CurrentDomain.GetAssemblies()
+                .Where(assembly => assembly.GetName().Name.StartsWith("CefSharp", StringComparison.Ordinal))
+                .OrderBy(assembly => assembly.FullName)
+                .Select(DescribeAssembly)
+                .ToArray();
+            Console.WriteLine(json.Serialize(report));
+            return exitCode;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static string GetVersion() => Cef.CefSharpVersion;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static object CallRequestContext()
+        {
+            var handler = new Handler();
+            var wrapper = new RequestContext(handler);
+            if (handler.Calls != 1 || handler.Marker != "binding-test-runtime")
+            {
+                throw new InvalidOperationException("The supplied handler did not receive the expected test callback.");
+            }
+
+            return new
+            {
+                wrapper = wrapper.GetType().AssemblyQualifiedName,
+                callback = nameof(IRequestContextHandler.GetResourceRequestHandler),
+                handler.Calls,
+                handler.Marker,
+            };
+        }
+
+        private static object[] ResolveReferences(IEnumerable<ReferenceSet> sets)
+        {
+            return sets.Select(set =>
+            {
+                var module = Assembly.Load(set.assembly).ManifestModule;
+                return new
+                {
+                    set.assembly,
+                    references = set.references.Select(reference => ResolveReference(module, reference)).ToArray(),
+                };
+            }).ToArray();
+        }
+
+        private static object ResolveReference(Module module, Reference reference)
+        {
+            string target = null;
+            string errorType = null;
+            string message = null;
+            try
+            {
+                int token = Convert.ToInt32(reference.token, 16);
+                var resolved = module.ResolveMember(token);
+                target = $"{resolved.Module.Assembly.GetName().Name}: {resolved}";
+            }
+            catch (Exception error) when (error is TypeLoadException || error is MissingMemberException ||
+                                          error is ArgumentException || error is FileLoadException ||
+                                          error is FileNotFoundException || error is BadImageFormatException)
+            {
+                errorType = error.GetType().FullName;
+                message = error.Message;
+            }
+
+            return new { reference.token, reference.signature, target, errorType, message };
+        }
+
+        private static object DescribeAssembly(Assembly assembly)
+        {
+            using (var sha256 = SHA256.Create())
+            using (var stream = File.OpenRead(assembly.Location))
+            {
+                return new
+                {
+                    path = assembly.Location,
+                    identity = assembly.FullName,
+                    sha256 = BitConverter.ToString(sha256.ComputeHash(stream)).Replace("-", "").ToLowerInvariant(),
+                };
+            }
+        }
+
+        private sealed class ReferenceSet
+        {
+            public string assembly { get; set; }
+            public Reference[] references { get; set; }
+        }
+
+        private sealed class Reference
+        {
+            public string token { get; set; }
+            public string signature { get; set; }
+        }
+
+        private sealed class Handler : IRequestContextHandler
+        {
+            public int Calls { get; private set; }
+            public string Marker { get; private set; }
+
+            public void OnRequestContextInitialized(IRequestContext requestContext)
+            {
+                throw new InvalidOperationException("Unexpected initialization callback.");
+            }
+
+            public IResourceRequestHandler GetResourceRequestHandler(IBrowser browser, IFrame frame, IRequest request,
+                bool isNavigation, bool isDownload, string requestInitiator, ref bool disableDefaultHandling)
+            {
+                if (!isNavigation || isDownload)
+                {
+                    throw new InvalidOperationException("Unexpected handler arguments.");
+                }
+
+                Calls++;
+                Marker = requestInitiator;
+                disableDefaultHandling = true;
+                return null;
+            }
+        }
+    }
+}

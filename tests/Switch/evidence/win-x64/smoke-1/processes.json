@@ -1,0 +1,43 @@
+{
+  "pid": 24316,
+  "exitCode": 0,
+  "observedHelpers": [
+    {
+      "pid": 24488,
+      "parentPid": 24316,
+      "role": "gpu-process",
+      "path": "CefSharp/CefSharp.BrowserSubprocess.exe"
+    },
+    {
+      "pid": 24500,
+      "parentPid": 24316,
+      "role": "utility",
+      "path": "CefSharp/CefSharp.BrowserSubprocess.exe"
+    },
+    {
+      "pid": 24528,
+      "parentPid": 24316,
+      "role": "utility",
+      "path": "CefSharp/CefSharp.BrowserSubprocess.exe"
+    },
+    {
+      "pid": 17992,
+      "parentPid": 24316,
+      "role": "utility",
+      "path": "CefSharp/CefSharp.BrowserSubprocess.exe"
+    },
+    {
+      "pid": 18124,
+      "parentPid": 24316,
+      "role": "renderer",
+      "path": "CefSharp/CefSharp.BrowserSubprocess.exe"
+    },
+    {
+      "pid": 12688,
+      "parentPid": 24316,
+      "role": "renderer",
+      "path": "CefSharp/CefSharp.BrowserSubprocess.exe"
+    }
+  ],
+  "remainingHelpers": []
+}

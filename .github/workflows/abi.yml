@@ -1,0 +1,121 @@
+name: CEF ABI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64, os: windows-2022 }
+          - { rid: linux-x64, os: ubuntu-24.04 }
+          - { rid: osx-arm64, os: macos-15 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Linux CEF dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang libnss3 libatk-bridge2.0-0t64 libgtk-3-0t64 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 xvfb xauth
+      - name: Compare native and managed ABIs
+        shell: pwsh
+        run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Abi
+      - name: Verify Windows facade contract
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts
+      - name: Verify Windows WPF package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging
+      - name: Verify Windows CEF browser lifecycle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Integration -Stability
+      - name: Verify Linux CEF browser lifecycle
+        if: runner.os == 'Linux'
+        run: python3 ./eng/pinvoke/verify_linux_integration.py --stability
+      - name: Verify macOS CEF app bundle
+        if: runner.os == 'macOS'
+        run: python3 ./eng/pinvoke/verify_macos_integration.py --stability
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: abi-${{ matrix.rid }}
+          path: artifacts/${{ matrix.rid }}/abi.json
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: browser-lifecycle-win-x64
+          path: |
+            artifacts/win-x64/integration/*/integration.trx
+            artifacts/win-x64/integration/*/processes.json
+            artifacts/win-x64/integration/*/http*.log
+            artifacts/win-x64/integration/*/*/*.log
+            artifacts/win-x64/integration/*/*/screenshot.png
+            artifacts/win-x64/integration/*/*/cycles.json
+            artifacts/win-x64/integration/*/*/contracts.json
+            artifacts/win-x64/integration/*/*/script-lifecycle.json
+            artifacts/win-x64/integration/*/*/failure-tree.json
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: browser-lifecycle-linux-x64
+          path: |
+            artifacts/linux-x64/integration/*/integration.trx
+            artifacts/linux-x64/integration/*/processes.json
+            artifacts/linux-x64/integration/*/xvfb.log
+            artifacts/linux-x64/integration/*/*/*.log
+            artifacts/linux-x64/integration/*/*/*.png
+            artifacts/linux-x64/integration/*/*/cycles.json
+            artifacts/linux-x64/integration/*/*/contracts.json
+            artifacts/linux-x64/integration/*/*/script-lifecycle.json
+            artifacts/linux-x64/integration/*/*/failure-tree.json
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'macOS'
+        with:
+          name: browser-lifecycle-osx-arm64
+          path: |
+            artifacts/osx-arm64/integration/*/integration.trx
+            artifacts/osx-arm64/integration/*/processes.json
+            artifacts/osx-arm64/integration/*/*/*.log
+            artifacts/osx-arm64/integration/*/*/*.png
+            artifacts/osx-arm64/integration/*/*/cycles.json
+            artifacts/osx-arm64/integration/*/*/contracts.json
+            artifacts/osx-arm64/integration/*/*/script-lifecycle.json
+            artifacts/osx-arm64/integration/*/*/failure-tree.json
+  macos-portable:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify independent macOS app
+        run: python3 ./eng/pinvoke/verify_macos_integration.py --portable-app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-lifecycle-osx-arm64-portable
+          path: |
+            artifacts/osx-arm64/integration/*/integration.trx
+            artifacts/osx-arm64/integration/*/processes.json
+            artifacts/osx-arm64/integration/*/*/bundle-identities.json
+            artifacts/osx-arm64/integration/*/*/portable-ready.json
+            artifacts/osx-arm64/integration/*/*/*.log
+            artifacts/osx-arm64/integration/*/*/*.png
+            artifacts/osx-arm64/integration/*/*/failure-tree.json

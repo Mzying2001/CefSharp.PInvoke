@@ -8,5 +8,8 @@
 *.user
 *.suo
 
+# Local verification outputs
+/artifacts/
+
 # Local project notes
 /local-notes/
