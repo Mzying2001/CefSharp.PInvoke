@@ -39,6 +39,12 @@ def write_plist(contents, name, identifier, helper=False):
         plistlib.dump(values, stream)
 
 
+def sign_bundle(bundle):
+    for library in (bundle / "Contents" / "MacOS").glob("*.dylib"):
+        subprocess.run(["codesign", "--force", "--sign", "-", library], check=True)
+    subprocess.run(["codesign", "--force", "--sign", "-", bundle], check=True)
+
+
 def assemble_bundle(run, native, main_publish, helper_publish, name):
     app = run / f"{name}.app"
     contents = app / "Contents"
@@ -70,10 +76,10 @@ def assemble_bundle(run, native, main_publish, helper_publish, name):
         shutil.copytree(helper_publish, helper_executables, symlinks=True)
         (helper_executables / "Backend.Subprocess").rename(helper_executables / helper_name)
         write_plist(helper_contents, helper_name, identifier + ".helper" + plist_suffix, helper=True)
-        subprocess.run(["codesign", "--force", "--sign", "-", helper], check=True)
+        sign_bundle(helper)
     subprocess.run(["xcrun", "clang++", "-std=c++20", "-fobjc-arc", "-dynamiclib", "-framework", "AppKit",
                     "-I", native, REPO / "src/Backend.Platform/MacAppKit.mm", "-o", main / "libBackend.AppKit.dylib"], check=True)
-    subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
+    sign_bundle(app)
     return main / name
 
 
@@ -87,7 +93,8 @@ def publish(run, versions, cache, configuration):
                             (PROJECT.parent / "PortableOffScreenSmoke", portable)):
         subprocess.run(["dotnet", "publish", project, "-c", configuration, "-o", output,
                         "--artifacts-path", run / "build", f"-p:CefRid={RID}", f"-p:CefBindings={generated}",
-                        f"-p:CefSharpRuntimeInputs={contract}", "-p:PublishSingleFile=true", "-p:DebugType=embedded"], check=True)
+                        f"-p:CefSharpRuntimeInputs={contract}", "--self-contained", "true", "-p:PublishSingleFile=true",
+                        "-p:IncludeNativeLibrariesForSelfExtract=false", "-p:DebugType=embedded"], check=True)
     apps = run / "浏览器 发布"
     apps.mkdir()
     app = assemble_bundle(apps, native, main, helper, "BrowserLifecycle")
@@ -154,7 +161,7 @@ def run_case(run, app, url, mode, name=None, cycles=3):
                 if not renderer or renderer["role"] != "renderer" or Path(renderer["executable"] or "").name != renderer_name:
                     raise RuntimeError(f"CEF handshake PID {renderer_pid} did not identify {renderer_name}.")
                 (directory / "processes-inspected").touch()
-            if browser.wait(timeout=180 if mode == "repeated" else 35) != 0:
+            if browser.wait(timeout=180 if mode == "repeated" and cycles > 3 else 40) != 0:
                 raise RuntimeError(f"CEF app exited with code {browser.returncode}.")
             if "readiness" in report:
                 report["shutdown"] = json.loads((directory / "closed.json").read_text())
