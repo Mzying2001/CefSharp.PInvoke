@@ -72,7 +72,7 @@ def set_apphost_uuid(executable, identifier):
     raise ValueError(f"Missing Mach-O LC_UUID: {executable}")
 
 
-def assemble_bundle(run, native, main_publish, helper_publish, name):
+def assemble_bundle(run, native, main_publish, helper_publish, name, portable):
     app = run / f"{name}.app"
     contents = app / "Contents"
     main = contents / "MacOS"
@@ -81,7 +81,7 @@ def assemble_bundle(run, native, main_publish, helper_publish, name):
     (contents / "Resources").mkdir()
     identifier = "org.cefsharp.pinvoke." + name.lower()
     write_plist(contents, name, identifier)
-    identities = {identifier: set_apphost_uuid(main / name, identifier)}
+    identities = {identifier: set_apphost_uuid(main / name, identifier)} if portable else {}
     framework_root = contents / "Frameworks"
     framework_root.mkdir()
     source = native / "Release" / FRAMEWORK
@@ -105,7 +105,8 @@ def assemble_bundle(run, native, main_publish, helper_publish, name):
         (helper_executables / "Backend.Subprocess").rename(helper_executables / helper_name)
         helper_id = identifier + ".helper" + plist_suffix
         write_plist(helper_contents, helper_name, helper_id, helper=True)
-        identities[helper_id] = set_apphost_uuid(helper_executables / helper_name, helper_id)
+        if portable:
+            identities[helper_id] = set_apphost_uuid(helper_executables / helper_name, helper_id)
         sign_bundle(helper)
         subprocess.run(["codesign", "--verify", "--strict", helper], check=True)
     subprocess.run(["xcrun", "clang++", "-std=c++20", "-fobjc-arc", "-dynamiclib", "-framework", "AppKit",
@@ -115,28 +116,26 @@ def assemble_bundle(run, native, main_publish, helper_publish, name):
     link = framework / "Versions" / "Current"
     if not link.is_symlink() or not (link / FRAMEWORK.removesuffix(".framework")).is_file():
         raise ValueError(f"Invalid framework version symlink in {app}.")
-    (run / "bundle-identities.json").write_text(json.dumps(identities, indent=2) + "\n")
+    if identities:
+        (run / "bundle-identities.json").write_text(json.dumps(identities, indent=2) + "\n")
     return main / name
 
 
-def publish(run, versions, cache, configuration):
+def publish(run, versions, cache, configuration, portable):
     native = get_distribution(RID, versions["cef"], cache)
     generated = run / "generated"
     generate(RID, versions["cef"], native, generated)
-    main, helper, portable = run / "host", run / "helper", run / "portable-host"
+    main, helper = run / "host", run / "helper"
     contract = official_contract(run, versions)
-    for project, output in ((PROJECT, main), (REPO / "src/Backend.Subprocess", helper),
-                            (PROJECT.parent / "PortableOffScreenSmoke", portable)):
+    host_project = PROJECT.parent / "PortableOffScreenSmoke" if portable else PROJECT
+    for project, output in ((host_project, main), (REPO / "src/Backend.Subprocess", helper)):
         subprocess.run(["dotnet", "publish", project, "-c", configuration, "-o", output,
                         "--artifacts-path", run / "build", f"-p:CefRid={RID}", f"-p:CefBindings={generated}",
                         f"-p:CefSharpRuntimeInputs={contract}", "--self-contained", "true", "-p:PublishSingleFile=true",
                         "-p:IncludeNativeLibrariesForSelfExtract=false", "-p:DebugType=embedded"], check=True)
-    apps = run / "浏览器 发布"
+    apps = run / ("可移植 发布" if portable else "浏览器 发布")
     apps.mkdir()
-    standalone = run / "可移植 发布"
-    standalone.mkdir()
-    return (assemble_bundle(apps, native, main, helper, "BrowserLifecycle"),
-            assemble_bundle(standalone, native, portable, helper, "PortableOffScreenSmoke"))
+    return assemble_bundle(apps, native, main, helper, host_project.name, portable)
 
 
 def executable(pid):
@@ -259,6 +258,7 @@ def main():
     parser.add_argument("--configuration", choices=("Release", "Debug"), default="Release")
     parser.add_argument("--build-only", action="store_true", help="Assemble the app bundles without running them")
     parser.add_argument("--stability", action="store_true", help="Run 20 cold starts and 100 create/close cycles")
+    parser.add_argument("--portable-app", action="store_true", help="Publish and verify the independent portable app")
     args = parser.parse_args()
     if host_rid() != RID:
         parser.error(f"{RID} requires a macOS arm64 host")
@@ -266,7 +266,7 @@ def main():
     run.mkdir(parents=True)
     print(f"Integration results in {run}", flush=True)
     versions = json.loads((REPO / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))
-    app, portable = publish(run, versions, REPO / "artifacts/cef-cache", args.configuration)
+    app = publish(run, versions, REPO / "artifacts/cef-cache", args.configuration, args.portable_app)
     if args.build_only:
         return 0
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=PROJECT / "fixture")) as server:
@@ -274,17 +274,19 @@ def main():
         worker.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/index.html"
-            reports = [run_case(run, portable, url, "portable-app")]
-            reports.extend(run_case(run, app, url, mode) for mode in ("unsandboxed", "sandboxed", "scaled", "popup", "nested-loop",
-                                                                     "custom-scheme", "missing-helper", "protocol-mismatch"))
-            reports.append(run_case(run, app, url, "portable"))
-            reports.append(run_case(run, app, url, "repeated", cycles=100 if args.stability else 3))
-            if args.stability and all(report["outcome"] == "Passed" for report in reports):
-                reports.extend(run_case(run, app, url, "sandboxed", name=f"cold-{number:02}") for number in range(1, 21))
+            if args.portable_app:
+                reports = [run_case(run, app, url, "portable-app")]
+            else:
+                reports = [run_case(run, app, url, mode) for mode in ("unsandboxed", "sandboxed", "scaled", "popup", "nested-loop",
+                                                                     "custom-scheme", "missing-helper", "protocol-mismatch")]
+                reports.append(run_case(run, app, url, "portable"))
+                reports.append(run_case(run, app, url, "repeated", cycles=100 if args.stability else 3))
+                if args.stability and all(report["outcome"] == "Passed" for report in reports):
+                    reports.extend(run_case(run, app, url, "sandboxed", name=f"cold-{number:02}") for number in range(1, 21))
         finally:
             server.shutdown()
             worker.join()
-    info = dict(rid=RID, os=platform.platform(), app=str(app), portableApp=str(portable), upstreamCommit=versions["upstreamCommit"],
+    info = dict(rid=RID, os=platform.platform(), app=str(app), portableApp=args.portable_app, upstreamCommit=versions["upstreamCommit"],
                 cefVersion=versions["cef"]["version"], cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
     (run / "processes.json").write_text(json.dumps(info, indent=2) + "\n")
     return 0 if write_trx(run / "integration.trx", reports, name="macOS CEF OffScreen") else 1

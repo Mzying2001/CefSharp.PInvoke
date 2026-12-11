@@ -85,9 +85,31 @@ jobs:
           path: |
             artifacts/osx-arm64/integration/*/integration.trx
             artifacts/osx-arm64/integration/*/processes.json
+            artifacts/osx-arm64/integration/*/*/*.log
+            artifacts/osx-arm64/integration/*/*/*.png
+            artifacts/osx-arm64/integration/*/*/cycles.json
+            artifacts/osx-arm64/integration/*/*/failure-tree.json
+  macos-portable:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify independent macOS app
+        run: python3 ./eng/pinvoke/verify_macos_integration.py --portable-app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-lifecycle-osx-arm64-portable
+          path: |
+            artifacts/osx-arm64/integration/*/integration.trx
+            artifacts/osx-arm64/integration/*/processes.json
             artifacts/osx-arm64/integration/*/*/bundle-identities.json
             artifacts/osx-arm64/integration/*/*/portable-ready.json
             artifacts/osx-arm64/integration/*/*/*.log
             artifacts/osx-arm64/integration/*/*/*.png
-            artifacts/osx-arm64/integration/*/*/cycles.json
             artifacts/osx-arm64/integration/*/*/failure-tree.json
