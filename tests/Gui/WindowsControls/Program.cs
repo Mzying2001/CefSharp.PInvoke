@@ -112,6 +112,31 @@ namespace CefSharp.PInvoke.WindowsControls
             Require((uint)report["cefUiThread"] != (uint)report["ownerThread"], "CEF UI thread must differ from the WPF STA");
             report["browserId"] = browser.GetBrowser().Identifier;
             report["url"] = url;
+            var script = browser.EvaluateScriptAsync("JSON.stringify(window.fixtureResult)");
+            await Within(script, "official WPF script evaluation");
+            var javascript = await script;
+            Require(javascript.Success && javascript.Result is string result &&
+                result == "{\"name\":\"CefSharp\",\"count\":42,\"ok\":true,\"entries\":[1,null,\"\u6d4b\u8bd5\"]}",
+                "frozen JavaScript result");
+            var scriptError = browser.EvaluateScriptAsync("throw new Error('fixture-js-error')");
+            await Within(scriptError, "official WPF script error");
+            var failure = await scriptError;
+            Require(!failure.Success && failure.Message == "Uncaught Error: fixture-js-error\n@ about:blank:1:0",
+                "frozen JavaScript error message");
+            report["javascript"] = new { javascript.Result, exception = failure.Message };
+            using (var frame = browser.GetBrowser().GetFrameByName("script-frame"))
+            {
+                Require(frame != null, "script iframe is available");
+                var child = frame!.EvaluateScriptAsync("return window.scope;", scriptUrl: "https://fixture.invalid/child.js",
+                    startLine: 10, useImmediatelyInvokedFuncExpression: true);
+                await Within(child, "iframe script evaluation");
+                Require((await child).Result is "child", "script executed in the named iframe");
+                var childError = frame.EvaluateScriptAsync("throw new Error('frame-error')",
+                    scriptUrl: "https://fixture.invalid/child.js", startLine: 10);
+                await Within(childError, "iframe script error");
+                Require((await childError).Message == "Uncaught Error: frame-error\n@ https://fixture.invalid/child.js:10:0",
+                    "script error preserves resource name and line");
+            }
 
             var bitmap = await WaitForVisualAsync(browser);
             var png = new PngBitmapEncoder();

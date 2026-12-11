@@ -92,7 +92,25 @@ try {
         $trace -notmatch "CEF Shutdown on native thread $($report.ownerThread); callback roots: 0\.") {
         throw 'The WPF close callback, Shutdown thread or callback root count did not match.'
     }
-    Write-Host 'Official WPF rendering, OffScreen Bitmap and DevTools PNG, and child HWND passed.'
+    $baseline = 'tests/Switch/evidence/win-x64/smoke-1/browser.json'
+    $official = Get-Content -LiteralPath (Join-Path $repoRoot $baseline) -Raw | ConvertFrom-Json -AsHashtable
+    if ($official.cef.CefCommitHash -cne $entry.commit -or $official.cef.ApiHashPlatform -cne $entry.apiHash -or
+        $official.cef.ApiVersion -ne $versions.cef.apiVersion -or
+        $report.javascript.Result -cne $official.javascript.Result -or
+        $report.javascript.exception -cne $official.javascript.exception) {
+        throw 'The JavaScript round trip differs from the frozen official Windows baseline.'
+    }
+    [ordered]@{
+        scenario = 'javascript-round-trip'
+        rid = 'win-x64'
+        tfm = 'net462'
+        cefVersion = $versions.cef.version
+        officialEvidence = $baseline
+        official = $official.javascript
+        replacement = $report.javascript
+        passed = $true
+    } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$results/contracts.json" -Encoding utf8
+    Write-Host 'Official WPF rendering and JavaScript, OffScreen Bitmap and DevTools PNG, and child HWND passed.'
 }
 finally {
     foreach ($process in $renderer, $browser, $server) {

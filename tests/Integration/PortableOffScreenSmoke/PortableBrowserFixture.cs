@@ -24,6 +24,12 @@ internal static class PortableBrowserFixture
             {
                 throw new InvalidOperationException("Portable OffScreen navigation did not complete.");
             }
+            var script = await browser.EvaluateScriptAsync("return window.fixtureResult.count;",
+                timeout: TimeSpan.FromSeconds(10), useImmediatelyInvokedFuncExpression: true);
+            if (!script.Success || script.Result is not 42)
+            {
+                throw new InvalidOperationException($"Portable OffScreen JavaScript evaluation failed. {script.Message}");
+            }
 
             await File.WriteAllBytesAsync(Path.Combine(directory, "screenshot.png"), await browser.CaptureScreenshotAsync());
             var viewport = new Viewport { X = 12, Y = 8, Width = 64, Height = 40, Scale = 1 };

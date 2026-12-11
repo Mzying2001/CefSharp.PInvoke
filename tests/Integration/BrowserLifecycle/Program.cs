@@ -236,6 +236,10 @@ namespace BrowserLifecycle
                     ready.FrameId == loaded.FrameId, "The renderer, navigation and paint must belong to the same browser and main frame.");
                 Require(frame.DirtyRects.Length > 0 && frame.Stride == pixelWidth * 4 && frame.Pixels.Length == frame.Stride * pixelHeight,
                     "Unexpected paint buffer layout.");
+                if (mode == "dedicated-helper")
+                {
+                    await CheckScriptEvaluationAsync(cef, browserId, directory);
+                }
                 byte[] screenshot = await cef.CaptureScreenshotAsync(browserId, "png").WaitAsync(Timeout);
                 CheckPng(screenshot, pixelWidth, pixelHeight);
                 File.WriteAllBytes(Path.Combine(directory, "screenshot.png"), screenshot);
@@ -318,6 +322,34 @@ namespace BrowserLifecycle
             {
                 await Task.Delay(25, timeLimit.Token);
             }
+        }
+
+        private static async Task CheckScriptEvaluationAsync(OffScreenSession cef, int browserId, string directory)
+        {
+            var evaluation = await cef.EvaluateAsync(browserId, "JSON.stringify(window.fixtureResult)", Timeout, false);
+            Require(evaluation.Success && evaluation.Result is string json &&
+                json == "{\"name\":\"CefSharp\",\"count\":42,\"ok\":true,\"entries\":[1,null,\"\u6d4b\u8bd5\"]}",
+                "The renderer did not return the frozen JavaScript result.");
+            var error = await cef.EvaluateAsync(browserId, "throw new Error('fixture-js-error')", Timeout, false);
+            Require(!error.Success && error.Message == "Uncaught Error: fixture-js-error\n@ about:blank:1:0",
+                "The renderer did not return the frozen JavaScript error.");
+
+            var typed = await cef.EvaluateAsync(browserId,
+                "return {entries:[null,undefined,true,42,4294967295,2.5,'\\u6d4b\\u8bd5'], __private: 1};", Timeout, true);
+            Require(typed.Success && typed.Result is System.Dynamic.ExpandoObject obj &&
+                ((System.Collections.Generic.IDictionary<string, object?>)obj).TryGetValue("entries", out var value) &&
+                value is System.Collections.Generic.List<object?> entries && entries.Count == 7 &&
+                entries[0] is null && entries[1] is null && entries[2] is true && entries[3] is 42 &&
+                entries[4] is 4294967295d && entries[5] is 2.5d && entries[6] is "\u6d4b\u8bd5",
+                "The renderer did not preserve the nested CefSharp result types.");
+            var cycle = await cef.EvaluateAsync(browserId, "let cycle = {}; cycle.self = cycle; cycle;", Timeout, false);
+            Require(!cycle.Success && cycle.Message == "Cycle found", "A cyclic object did not report its serialization error.");
+            WriteReport(directory, "contracts.json", new
+            {
+                scenario = "javascript-round-trip",
+                evaluation.Success, evaluation.Result, exception = error.Message,
+                nestedTypes = typed.Success, cycleError = cycle.Message
+            });
         }
 
         private static void CheckMissingHelper(string directory)
