@@ -12,7 +12,13 @@ namespace Backend.Ipc
         Evaluate = 3,
         Result = 4,
         RefreshContext = 5,
-        Cancel = 6
+        Cancel = 6,
+        Bind = 7,
+        BindingResult = 8,
+        ObjectsBound = 9,
+        Invoke = 10,
+        ExecuteCallback = 11,
+        ReleaseCallback = 12
     }
 
     internal readonly struct ScriptContext(int browserId, string frameId, Guid generation)
@@ -98,9 +104,11 @@ namespace Backend.Ipc
             return true;
         }
 
-        internal static long ReadRequestId(MessageList list)
+        internal static long ReadRequestId(MessageList list) => ReadId(list, HeaderSize);
+
+        internal static long ReadId(MessageList list, int index)
         {
-            if (!long.TryParse(list.String(HeaderSize), NumberStyles.None, CultureInfo.InvariantCulture, out long id) || id <= 0)
+            if (!long.TryParse(list.String(index), NumberStyles.None, CultureInfo.InvariantCulture, out long id) || id <= 0)
             {
                 throw new InvalidOperationException("Invalid CEF script request ID.");
             }
@@ -108,7 +116,10 @@ namespace Backend.Ipc
         }
 
         internal static void WriteRequestId(MessageList list, long id) =>
-            list.SetString(HeaderSize, id.ToString(CultureInfo.InvariantCulture));
+            WriteId(list, HeaderSize, id);
+
+        internal static void WriteId(MessageList list, int index, long id) =>
+            list.SetString(index, id.ToString(CultureInfo.InvariantCulture));
     }
 
     // The caller owns the native list reference for the entire read or write.

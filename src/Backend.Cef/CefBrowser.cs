@@ -46,6 +46,16 @@ namespace Backend.Cef
             return frame == 0 ? null : new CefFrame(CefReference.Take(frame));
         });
 
+        internal CefFrame? GetFrame(string id) => reference.Use(pointer =>
+        {
+            fixed (char* text = id)
+            {
+                var identifier = CefStrings.Borrow(text, id.Length);
+                nint frame = ((cef_browser_t*)pointer)->get_frame_by_identifier_fn(pointer, (nint)(&identifier));
+                return frame == 0 ? null : new CefFrame(CefReference.Take(frame));
+            }
+        });
+
         // CEF UI thread. The host returned by get_host is an owned reference.
         internal void Close() => reference.TryUse(pointer =>
         {

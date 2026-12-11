@@ -77,7 +77,7 @@ namespace Backend.Cef
         }
 
         internal int CreateBrowser(ref cef_window_info_t window, ref cef_browser_settings_t settings, string url,
-            CefBrowserCallbacks? callbacks = null, CefMessageHandler? message = null)
+            CefBrowserCallbacks? callbacks = null, CefMessageHandler? message = null, CefReference? extraInfo = null)
         {
             CefThreads.Require(cef_thread_id_t.TID_UI);
             shutdown.RequireOpen();
@@ -94,9 +94,15 @@ namespace Backend.Cef
                 nint urlPointer = (nint)(&nativeUrl);
                 nint browser = (browserClient ?? client).Use(pointer =>
                 {
-                    CefReference.AddRef(pointer);
-                    return NativeMethods.cef_browser_host_create_browser_sync(windowPointer, pointer, urlPointer,
-                        settingsPointer, 0, 0);
+                    return extraInfo == null ? CreateNative(0) : extraInfo.Use(CreateNative);
+
+                    nint CreateNative(nint info)
+                    {
+                        CefReference.AddRef(pointer);
+                        if (info != 0) { CefReference.AddRef(info); }
+                        return NativeMethods.cef_browser_host_create_browser_sync(windowPointer, pointer, urlPointer,
+                            settingsPointer, info, 0);
+                    }
                 });
                 if (browser == 0)
                 {

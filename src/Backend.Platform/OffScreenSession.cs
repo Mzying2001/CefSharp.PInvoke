@@ -142,7 +142,7 @@ namespace Backend.Platform
             }
         }
 
-        internal async Task<int> CreateOffScreenBrowserAsync(string url, Action<int>? register = null)
+        internal async Task<int> CreateOffScreenBrowserAsync(string url, Action<int>? register = null, ScriptBinding? binding = null)
         {
             await UiReady.ConfigureAwait(false);
             int browserId = 0;
@@ -150,7 +150,13 @@ namespace Backend.Platform
             {
                 var window = new cef_window_info_t { windowless_rendering_enabled = 1 };
                 var settings = new cef_browser_settings_t { background_color = 0xffffffff };
-                browserId = session.CreateBrowser(ref window, ref settings, url);
+                using var extraInfo = binding?.Settings.CreateExtraInfo();
+                browserId = session.CreateBrowser(ref window, ref settings, url, extraInfo: extraInfo);
+                if (binding != null)
+                {
+                    int id = browserId;
+                    scripts.AttachBinding(id, binding, Post, frame => session.GetBrowser(id).GetFrame(frame));
+                }
                 register?.Invoke(browserId);
             }).ConfigureAwait(false);
             return browserId;

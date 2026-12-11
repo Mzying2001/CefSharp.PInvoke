@@ -6,19 +6,36 @@ using System.Collections.Generic;
 
 namespace Backend.Renderer
 {
-    internal sealed unsafe class RendererScriptContext(ScriptContext address, CefReference reference) : IDisposable
+    internal sealed unsafe partial class RendererScriptContext(ScriptContext address, CefReference reference,
+        Dictionary<string, object?> objectCache) : IDisposable
     {
         private readonly HashSet<long> evaluations = new();
         internal ScriptContext Address { get; } = address;
         internal CefReference Reference { get; } = reference;
 
-        internal void InstallPromiseHandler(nint context)
+        internal void InstallApi(nint context, string url, BindingSettings settings)
         {
+            if (!settings.Allows(url)) { return; }
             using var global = CefReference.Take(((cef_v8_context_t*)context)->get_global_fn(context));
-            using var api = CefReference.Take(NativeMethods.cef_v8_value_create_object(0, 0));
-            using var handler = V8Function.Create("sendEvalScriptResponse", ReceivePromiseResult);
-            api.Use(pointer => { V8Function.Set(pointer, "sendEvalScriptResponse", handler); return 0; });
-            global.Use(pointer => { V8Function.Set(pointer, "cefSharp", api); return 0; });
+            bool defaultNames = string.IsNullOrEmpty(settings.Name);
+            string globalName = defaultNames ? "cefSharp" : settings.Name;
+            using var api = AddApi(globalName);
+            using var alias = defaultNames ? AddApi("CefSharp") : V8ScriptValue.Create(null);
+            InstallBinding(context, api, alias, char.IsLower(globalName[0]), settings.LegacyObjects);
+
+            CefReference AddApi(string name)
+            {
+                var value = CefReference.Take(NativeMethods.cef_v8_value_create_object(0, 0));
+                try
+                {
+                    string member = char.IsLower(name[0]) ? "sendEvalScriptResponse" : "SendEvalScriptResponse";
+                    using var handler = V8Function.Create(member, ReceivePromiseResult);
+                    value.Use(pointer => { V8Function.Set(pointer, member, handler); return 0; });
+                    global.Use(pointer => { V8Function.Set(pointer, name, value, readOnly: true); return 0; });
+                    return value;
+                }
+                catch { value.Dispose(); throw; }
+            }
         }
 
         internal void Begin(long id) => evaluations.Add(id);
@@ -70,7 +87,7 @@ namespace Backend.Renderer
                 {
                     try
                     {
-                        SendResult(pointer, Address, id, success, success ? null : error ?? DescribeRejection(context, value), value);
+                        SendResult(pointer, Address, id, success, success ? null : error ?? DescribeRejection(context, value), value, WriteScriptValue);
                     }
                     catch (Exception failure)
                     {
@@ -91,14 +108,15 @@ namespace Backend.Renderer
             return reason.Use(V8Function.ReadString);
         }
 
-        internal static void SendResult(nint frame, ScriptContext address, long id, bool success, string? error, nint result = 0) =>
+        internal static void SendResult(nint frame, ScriptContext address, long id, bool success, string? error, nint result = 0,
+            Action<nint, MessageList, int>? write = null) =>
             ScriptMessage.Send(frame, cef_process_id_t.PID_BROWSER, ScriptMessageKind.Result, address, 3, list =>
             {
                 ScriptMessage.WriteRequestId(list, id);
                 list.SetBool(ScriptMessage.HeaderSize + 1, success);
                 if (success)
                 {
-                    V8ScriptValue.Write(result, list, ScriptMessage.HeaderSize + 2);
+                    write!(result, list, ScriptMessage.HeaderSize + 2);
                 }
                 else
                 {
@@ -109,6 +127,7 @@ namespace Backend.Renderer
         public void Dispose()
         {
             evaluations.Clear();
+            DisposeBindings();
             Reference.Dispose();
         }
     }

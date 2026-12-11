@@ -33,6 +33,9 @@ FUNCTIONS = (
     "cef_browser_host_create_browser_sync", "cef_process_message_create",
     "cef_dictionary_value_create", "cef_list_value_create",
     "cef_v8_value_create_function", "cef_v8_value_create_object",
+    "cef_v8_value_create_null", "cef_v8_value_create_bool", "cef_v8_value_create_int",
+    "cef_v8_value_create_double", "cef_v8_value_create_string", "cef_v8_value_create_date",
+    "cef_v8_value_create_array", "cef_v8_value_create_array_buffer_with_copy", "cef_v8_value_create_promise",
     "cef_register_scheme_handler_factory",
 )
 STRING_PREFIXES = (

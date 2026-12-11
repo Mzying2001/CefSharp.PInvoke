@@ -17,7 +17,7 @@ namespace Backend.Platform
         internal object? Result { get; } = result;
     }
 
-    internal sealed class ScriptRequests
+    internal sealed partial class ScriptRequests
     {
         private sealed class Pending(ScriptContext context)
         {
@@ -31,6 +31,7 @@ namespace Backend.Platform
         {
             internal readonly Dictionary<string, Guid> Frames = new Dictionary<string, Guid>(StringComparer.Ordinal);
             internal string? MainFrame;
+            internal BindingConnection? Binding;
         }
 
         private readonly object gate = new object();
@@ -51,9 +52,22 @@ namespace Backend.Platform
             }
         }
 
-        internal async Task<ScriptEvaluation> EvaluateAsync(Func<Action, Task> post, int browserId,
+        internal Task<ScriptEvaluation> EvaluateAsync(Func<Action, Task> post, int browserId,
             Func<CefFrame?>? getFrame, CefFrame? ownedFrame, string script, string scriptUrl, int startLine,
-            TimeSpan? timeout, bool useIife, CancellationToken cancellationToken = default)
+            TimeSpan? timeout, bool useIife, CancellationToken cancellationToken = default) =>
+            SendAsync(post, browserId, getFrame, ownedFrame, null, timeout, cancellationToken,
+                ScriptMessageKind.Evaluate, 4, (list, id) =>
+                {
+                    string code = useIife ? "(function() { let cefSharpInternalCallbackId = " + id.ToString(CultureInfo.InvariantCulture) +
+                        "; " + script + " })();" : script;
+                    list.SetString(ScriptMessage.HeaderSize + 1, code);
+                    list.SetString(ScriptMessage.HeaderSize + 2, scriptUrl);
+                    list.SetInt(ScriptMessage.HeaderSize + 3, startLine);
+                });
+
+        private async Task<ScriptEvaluation> SendAsync(Func<Action, Task> post, int browserId, Func<CefFrame?>? getFrame,
+            CefFrame? ownedFrame, ScriptContext? expected, TimeSpan? timeout, CancellationToken cancellationToken,
+            ScriptMessageKind kind, int size, Action<MessageList, long> write)
         {
             long id = Interlocked.Increment(ref nextId);
             Pending request;
@@ -61,7 +75,7 @@ namespace Backend.Platform
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                string? frameId = null;
+                string? frameId = expected?.FrameId;
                 if (ownedFrame != null && !ownedFrame.TryGetIdentifier(out frameId))
                 {
                     throw new InvalidOperationException("The CEF frame is no longer valid.");
@@ -73,7 +87,8 @@ namespace Backend.Platform
                         throw new InvalidOperationException($"CEF browser {browserId} is unavailable.");
                     }
                     frameId ??= browser.MainFrame;
-                    if (frameId == null || !browser.Frames.TryGetValue(frameId, out Guid generation))
+                    if (frameId == null || !browser.Frames.TryGetValue(frameId, out Guid generation) ||
+                        (expected.HasValue && generation != expected.Value.Generation))
                     {
                         ownedFrame?.Dispose();
                         return new ScriptEvaluation(false, "Unable to Enter Context", null);
@@ -118,7 +133,7 @@ namespace Backend.Platform
                                 }
                                 frame.Use(pointer =>
                                 {
-                                    Send(pointer, id, request, script, scriptUrl, startLine, useIife);
+                                    Send(pointer, id, request, kind, size, write);
                                     return 0;
                                 });
                             }).ConfigureAwait(false);
@@ -157,8 +172,7 @@ namespace Backend.Platform
             }
         }
 
-        private unsafe void Send(nint frame, long id, Pending request, string script, string scriptUrl,
-            int startLine, bool useIife)
+        private unsafe void Send(nint frame, long id, Pending request, ScriptMessageKind kind, int size, Action<MessageList, long> write)
         {
             lock (gate)
             {
@@ -173,17 +187,10 @@ namespace Backend.Platform
                     request.Completion.SetCanceled();
                     return;
                 }
-                if (useIife)
-                {
-                    script = "(function() { let cefSharpInternalCallbackId = " + id.ToString(CultureInfo.InvariantCulture) +
-                        "; " + script + " })();";
-                }
-                ScriptMessage.Send(frame, cef_process_id_t.PID_RENDERER, ScriptMessageKind.Evaluate, request.Context, 4, list =>
+                ScriptMessage.Send(frame, cef_process_id_t.PID_RENDERER, kind, request.Context, size, list =>
                 {
                     ScriptMessage.WriteRequestId(list, id);
-                    list.SetString(ScriptMessage.HeaderSize + 1, script);
-                    list.SetString(ScriptMessage.HeaderSize + 2, scriptUrl);
-                    list.SetInt(ScriptMessage.HeaderSize + 3, startLine);
+                    write(list, id);
                 });
                 request.SentFrame = CefReference.Retain(frame);
             }
@@ -245,6 +252,11 @@ namespace Backend.Platform
                     case ScriptMessageKind.Result when list.Count == ScriptMessage.HeaderSize + 3:
                         Receive(context, list);
                         break;
+                    case ScriptMessageKind.Bind when list.Count == ScriptMessage.HeaderSize + 2:
+                    case ScriptMessageKind.Invoke when list.Count == ScriptMessage.HeaderSize + 4:
+                    case ScriptMessageKind.ObjectsBound when list.Count == ScriptMessage.HeaderSize + 1:
+                        OnBindingMessage(frame, kind, context, list);
+                        break;
                     default:
                         throw new InvalidOperationException("Invalid CEF script response.");
                 }
@@ -267,6 +279,7 @@ namespace Backend.Platform
                         return false;
                     }
                     CancelMatching(context.BrowserId, context.FrameId, old);
+                    browser.Binding?.Handler.Retire(context.FrameId);
                 }
                 browser.Frames[context.FrameId] = context.Generation;
                 if (isMain)
@@ -289,6 +302,7 @@ namespace Backend.Platform
                 }
                 browser.Frames.Remove(frameId);
                 CancelMatching(browserId, frameId, current);
+                browser.Binding?.Handler.Retire(frameId);
                 if (browser.MainFrame == frameId)
                 {
                     browser.MainFrame = null;
@@ -308,6 +322,7 @@ namespace Backend.Platform
                     request.Context.BrowserId != context.BrowserId || request.Context.FrameId != context.FrameId ||
                     request.Context.Generation != context.Generation)
                 {
+                    ReleaseUnreadCallbacks(context, list);
                     return;
                 }
                 pending.Remove(id);
@@ -316,7 +331,7 @@ namespace Backend.Platform
                 {
                     bool success = list.Bool(ScriptMessage.HeaderSize + 1);
                     int value = ScriptMessage.HeaderSize + 2;
-                    request.Completion.SetResult(success ? new ScriptEvaluation(true, null, ScriptValue.Read(list, value)) :
+                    request.Completion.SetResult(success ? new ScriptEvaluation(true, null, ReadValue(context, list, value)) :
                         new ScriptEvaluation(false, list.String(value), null));
                 }
                 catch (Exception error)
@@ -335,6 +350,7 @@ namespace Backend.Platform
                 {
                     mainFrame = state.MainFrame;
                     browsers.Remove(browserId);
+                    state.Binding?.Handler.Retire(null);
                 }
                 CancelMatching(browserId, null, default);
             }
@@ -378,6 +394,7 @@ namespace Backend.Platform
                 state.MainFrame = null;
                 state.Frames.Clear();
                 CancelMatching(id, null, default);
+                state.Binding?.Handler.Retire(null);
             }
             if (mainFrame != null)
             {

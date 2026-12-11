@@ -1,6 +1,7 @@
 using Backend.Cef;
 using Backend.Platform;
 using CefSharp.DevTools.Page;
+using CefSharp.PInvoke;
 using System;
 using System.Diagnostics;
 using System.Threading;
@@ -16,6 +17,7 @@ namespace CefSharp.OffScreen
         private readonly SemaphoreSlim navigationGate = new(1);
         private readonly CancellationTokenSource closing = new();
         private readonly CancellationToken lifetime;
+        internal CefSharpBinding Binding { get; }
         private Task? disposal;
         private PendingNavigation? pending;
         private int browserId;
@@ -26,12 +28,21 @@ namespace CefSharp.OffScreen
             internal TaskCompletionSource<CefNavigation> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
-        public ChromiumWebBrowser(string address = "")
+        public ChromiumWebBrowser(string address = "") : this(address, null) { }
+
+        public ChromiumWebBrowser(string address, Action<IJavascriptObjectRepository>? configureBinding)
         {
             lifetime = closing.Token;
-            InitialLoad = string.IsNullOrEmpty(address) ? Task.CompletedTask : LoadAsync(address);
+            Binding = new CefSharpBinding();
+            try
+            {
+                configureBinding?.Invoke(Binding.Repository);
+                InitialLoad = string.IsNullOrEmpty(address) ? Task.CompletedTask : LoadAsync(address);
+            }
+            catch { Binding.Dispose(); throw; }
         }
 
+        public IJavascriptObjectRepository JavascriptObjectRepository => Binding.Repository;
         public Task InitialLoad { get; }
 
         public bool IsBrowserInitialized => Volatile.Read(ref browserId) != 0 && !IsDisposed;
@@ -61,7 +72,9 @@ namespace CefSharp.OffScreen
                 Volatile.Write(ref pending, loaded);
                 if (browserId == 0)
                 {
+                    Binding.Initialize(url);
                     Volatile.Write(ref browserId, await host.OpenAsync(this, url).ConfigureAwait(false));
+                    Binding.Repository.IsBrowserInitialized = true;
                 }
                 else
                 {
@@ -157,6 +170,7 @@ namespace CefSharp.OffScreen
             }
             finally
             {
+                Binding.Dispose();
                 navigationGate.Release();
                 closing.Dispose();
             }

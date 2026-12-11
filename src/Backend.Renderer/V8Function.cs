@@ -73,7 +73,7 @@ namespace Backend.Renderer
             }
         }
 
-        internal static void Set(nint value, string key, CefReference item)
+        internal static void Set(nint value, string key, CefReference item, bool readOnly = false)
         {
             item.Use(pointer =>
             {
@@ -81,8 +81,9 @@ namespace Backend.Renderer
                 {
                     var native = CefStrings.Borrow(text, key.Length);
                     CefReference.AddRef(pointer);
-                    if (((cef_v8_value_t*)value)->set_value_bykey_fn(value, (nint)(&native), pointer,
-                        cef_v8_propertyattribute_t.V8_PROPERTY_ATTRIBUTE_NONE) == 0)
+                    var attributes = readOnly ? cef_v8_propertyattribute_t.V8_PROPERTY_ATTRIBUTE_READONLY :
+                        cef_v8_propertyattribute_t.V8_PROPERTY_ATTRIBUTE_NONE;
+                    if (((cef_v8_value_t*)value)->set_value_bykey_fn(value, (nint)(&native), pointer, attributes) == 0)
                     {
                         throw new InvalidOperationException($"CEF could not set JavaScript property '{key}'.");
                     }
@@ -97,8 +98,13 @@ namespace Backend.Renderer
             foreach (nint argument in arguments) { CefReference.AddRef(argument); }
             fixed (nint* values = arguments)
             {
-                return CefReference.Take(((cef_v8_value_t*)function)->execute_function_fn(function, receiver,
-                    (nuint)arguments.Length, (nint)values));
+                var native = (cef_v8_value_t*)function;
+                nint result = native->execute_function_fn(function, receiver, (nuint)arguments.Length, (nint)values);
+                if (result != 0) { return CefReference.Take(result); }
+                nint exception = native->get_exception_fn(function);
+                using var failure = exception == 0 ? null : CefReference.Take(exception);
+                if (exception != 0) { native->clear_exception_fn(function); }
+                throw new InvalidOperationException(CefRenderer.DescribeException(exception));
             }
         }
 

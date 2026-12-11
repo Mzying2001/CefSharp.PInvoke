@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>false</IsPackable>
-    <WindowsRuntimeFriends>Backend.Platform</WindowsRuntimeFriends>
+    <WindowsRuntimeFriends>Backend.Platform;CefSharp.Core.Runtime</WindowsRuntimeFriends>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Backend.Cef/Backend.Cef.csproj" />
@@ -14,6 +14,7 @@
     <InternalsVisibleTo Include="Backend.Platform" />
     <InternalsVisibleTo Include="Backend.Renderer" />
     <InternalsVisibleTo Include="BrowserLifecycle" />
+    <InternalsVisibleTo Include="CefSharp.OffScreen.Portable" />
   </ItemGroup>
   <Import Project="../WindowsRuntimeSigning.props" Condition="'$(CefRuntimeBuild)' == 'true'" />
 </Project>
