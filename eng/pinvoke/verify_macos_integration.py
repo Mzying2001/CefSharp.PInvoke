@@ -142,7 +142,7 @@ def run_case(run, app, url, mode, name=None, cycles=3):
                   forcedCleanup=False, children=[])
     started = time.monotonic()
     with (directory / "stdout.log").open("wb") as stdout, (directory / "stderr.log").open("wb") as stderr:
-        args = [app, url, directory] if mode == "portable" else [app, "--", mode, url, directory]
+        args = [app, "--", url, directory] if mode == "portable" else [app, "--", mode, url, directory]
         env = dict(os.environ, CEF_PINVOKE_TEST_CYCLES=str(cycles))
         browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid

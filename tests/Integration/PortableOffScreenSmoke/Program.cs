@@ -3,6 +3,10 @@ using CefSharp.OffScreen;
 using System;
 using System.IO;
 
+if (args.Length > 0 && args[0] == "--")
+{
+    args = args[1..];
+}
 if (args.Length != 2)
 {
     throw new ArgumentException("Usage: PortableOffScreenSmoke <URL> <output directory>");
@@ -14,7 +18,15 @@ return OffScreenHost.Run(Path.Combine(directory, "profile"), Path.Combine(direct
 {
     Console.WriteLine("CEF UI context ready.");
     await using var browser = new ChromiumWebBrowser(args[0]);
-    await browser.InitialLoad;
+    try
+    {
+        await browser.InitialLoad.WaitAsync(TimeSpan.FromSeconds(15));
+    }
+    catch (Exception error)
+    {
+        Console.Error.WriteLine($"Portable browser initialization: {browser.IsBrowserInitialized}. Initial navigation: {browser.InitialLoad.Status}. {error}");
+        throw;
+    }
     Console.WriteLine("Initial navigation complete.");
     if (!browser.IsBrowserInitialized || browser.Address != args[0])
     {
