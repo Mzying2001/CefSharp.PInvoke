@@ -11,7 +11,8 @@ namespace Backend.Ipc
         ContextReleased = 2,
         Evaluate = 3,
         Result = 4,
-        RefreshContext = 5
+        RefreshContext = 5,
+        Cancel = 6
     }
 
     internal readonly struct ScriptContext(int browserId, string frameId, Guid generation)

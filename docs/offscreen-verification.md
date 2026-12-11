@@ -18,7 +18,7 @@ Real macOS desktop dragging is part of desktop host acceptance. Windows and Linu
 
 ## JavaScript evaluation
 
-Use `EvaluateScriptAsync` on the original Windows CefSharp browser or on the portable OffScreen browser after the target frame creates a V8 context. The response carries the script result or a JavaScript error with source location. A timeout cancels the managed task. Promise and JavaScript function results require the binding implementation.
+Use `EvaluateScriptAsync` on the original Windows CefSharp browser or on the portable OffScreen browser after the target frame creates a V8 context. The response carries the script result or a JavaScript error with source location. The renderer waits for a returned Promise to resolve or reject. Use `EvaluateScriptAsPromiseAsync` for a script body containing `await` or `return`. A timeout cancels the managed task.
 
 The lifecycle suite records the real renderer round trip in `contracts.json`. The `script-lifecycle` case checks caller cancellation, late responses after timeout, same-document and cross-document navigation, concurrent scripts in two browsers, and cancellation during browser close and renderer termination. It evaluates again after renderer restart and verifies zero pending scripts and callback roots on exit.
 

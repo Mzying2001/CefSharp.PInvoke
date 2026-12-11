@@ -14,7 +14,7 @@ namespace Backend.Renderer
 {
     internal sealed unsafe class CefRenderer
     {
-        private readonly Dictionary<(int Browser, string Frame), (Guid Generation, CefReference Reference)> contexts = new();
+        private readonly Dictionary<(int Browser, string Frame), RendererScriptContext> contexts = new();
 
         internal static CefReference CreateHandler()
         {
@@ -53,10 +53,12 @@ namespace Backend.Renderer
                     var key = (browserId, frameId);
                     if (state.contexts.Remove(key, out var previous))
                     {
-                        previous.Reference.Dispose();
+                        previous.Dispose();
                     }
                     var generation = Guid.NewGuid();
-                    state.contexts.Add(key, (generation, CefReference.Retain(context)));
+                    var scriptContext = new RendererScriptContext(new ScriptContext(browserId, frameId, generation), CefReference.Retain(context));
+                    state.contexts.Add(key, scriptContext);
+                    scriptContext.InstallPromiseHandler(context);
                     ScriptMessage.Send(frame, cef_process_id_t.PID_BROWSER, ScriptMessageKind.ContextCreated,
                         new ScriptContext(browserId, frameId, generation));
                     var mainFrame = (cef_frame_t*)frame;
@@ -100,9 +102,9 @@ namespace Backend.Renderer
                     }))
                     {
                         state.contexts.Remove(key);
-                        current.Reference.Dispose();
+                        current.Dispose();
                         ScriptMessage.Send(frame, cef_process_id_t.PID_BROWSER, ScriptMessageKind.ContextReleased,
-                            new ScriptContext(browserId, frameId, current.Generation));
+                            current.Address);
                     }
                     return 0;
                 }, 0);
@@ -130,7 +132,7 @@ namespace Backend.Renderer
                         if (context.Key.Browser == id)
                         {
                             remaining.Add(context.Key);
-                            context.Value.Reference.Dispose();
+                            context.Value.Dispose();
                         }
                     }
                     foreach (var key in remaining) { state.contexts.Remove(key); }
@@ -170,8 +172,13 @@ namespace Backend.Renderer
                 if (contexts.TryGetValue((address.BrowserId, address.FrameId), out var current))
                 {
                     ScriptMessage.Send(frame, cef_process_id_t.PID_BROWSER, ScriptMessageKind.ContextCreated,
-                        new ScriptContext(address.BrowserId, address.FrameId, current.Generation));
+                        current.Address);
                 }
+                return;
+            }
+            if (kind == ScriptMessageKind.Cancel && arguments.Count == ScriptMessage.HeaderSize + 1)
+            {
+                if (FindContext(address, out var current)) { current.Cancel(ScriptMessage.ReadRequestId(arguments)); }
                 return;
             }
             if (kind != ScriptMessageKind.Evaluate || arguments.Count != ScriptMessage.HeaderSize + 4)
@@ -185,36 +192,39 @@ namespace Backend.Renderer
             Evaluate(frame, address, requestId, script, scriptUrl, startLine);
         }
 
+        private bool FindContext(ScriptContext address, out RendererScriptContext current) =>
+            contexts.TryGetValue((address.BrowserId, address.FrameId), out current!) &&
+            current.Address.Generation == address.Generation;
+
         private void Evaluate(nint frame, ScriptContext address, long requestId, string script, string scriptUrl, int startLine)
         {
+            if (((cef_frame_t*)frame)->is_valid_fn(frame) == 0 || !FindContext(address, out var current))
+            {
+                RendererScriptContext.SendResult(frame, address, requestId, false, "The JavaScript context is no longer available.");
+                return;
+            }
+            current.Begin(requestId);
             try
             {
-                if (((cef_frame_t*)frame)->is_valid_fn(frame) == 0 ||
-                    !contexts.TryGetValue((address.BrowserId, address.FrameId), out var current) ||
-                    current.Generation != address.Generation)
-                {
-                    SendResult(frame, address, requestId, false, "The JavaScript context is no longer available.");
-                    return;
-                }
                 current.Reference.Use(pointer =>
                 {
-                    EvaluateInContext(pointer, frame, address, requestId, script, scriptUrl, startLine);
+                    EvaluateInContext(current, pointer, requestId, script, scriptUrl, startLine);
                     return 0;
                 });
             }
             catch (Exception error)
             {
-                SendResult(frame, address, requestId, false, error.Message);
+                current.Complete(requestId, false, error: error.Message);
             }
         }
 
-        private static void EvaluateInContext(nint pointer, nint frame, ScriptContext address, long requestId,
+        private static void EvaluateInContext(RendererScriptContext current, nint pointer, long requestId,
             string script, string scriptUrl, int startLine)
         {
             var context = (cef_v8_context_t*)pointer;
             if (context->is_valid_fn(pointer) == 0 || context->enter_fn(pointer) == 0)
             {
-                SendResult(frame, address, requestId, false, "Unable to Enter Context");
+                current.Complete(requestId, false, error: "Unable to Enter Context");
                 return;
             }
             nint result = 0;
@@ -227,7 +237,19 @@ namespace Backend.Renderer
                     var nativeUrl = CefStrings.Borrow(resource, scriptUrl.Length);
                     bool success = context->eval_fn(pointer, (nint)(&nativeScript), (nint)(&nativeUrl), startLine,
                         (nint)(&result), (nint)(&exception)) != 0;
-                    SendResult(frame, address, requestId, success, success ? null : DescribeException(exception), result);
+                    if (!success)
+                    {
+                        current.Complete(requestId, false, error: DescribeException(exception));
+                    }
+                    else if (result != 0 && ((cef_v8_value_t*)result)->is_promise_fn(result) != 0)
+                    {
+                        current.ObservePromise(result, requestId);
+                    }
+                    else if (result == 0 || ((cef_v8_value_t*)result)->is_string_fn(result) == 0 ||
+                        V8Function.ReadString(result) != "CefSharpDefEvalScriptRes")
+                    {
+                        current.Complete(requestId, true, result);
+                    }
                 }
             }
             finally
@@ -237,21 +259,6 @@ namespace Backend.Renderer
                 context->exit_fn(pointer);
             }
         }
-
-        private static void SendResult(nint frame, ScriptContext address, long id, bool success, string? error, nint result = 0) =>
-            ScriptMessage.Send(frame, cef_process_id_t.PID_BROWSER, ScriptMessageKind.Result, address, 3, list =>
-            {
-                ScriptMessage.WriteRequestId(list, id);
-                list.SetBool(ScriptMessage.HeaderSize + 1, success);
-                if (success)
-                {
-                    V8ScriptValue.Write(result, list, ScriptMessage.HeaderSize + 2);
-                }
-                else
-                {
-                    list.SetString(ScriptMessage.HeaderSize + 2, error!);
-                }
-            });
 
         private static string DescribeException(nint pointer)
         {

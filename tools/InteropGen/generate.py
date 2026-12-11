@@ -19,7 +19,7 @@ RECORDS = (
     "cef_rect_t", "cef_window_info_t", "cef_browser_settings_t", "cef_browser_t",
     "cef_browser_host_t", "cef_frame_t", "cef_client_t", "cef_life_span_handler_t",
     "cef_frame_handler_t", "cef_request_handler_t",
-    "cef_render_handler_t", "cef_v8_context_t", "cef_v8_value_t", "cef_v8_exception_t", "cef_basetime_t",
+    "cef_render_handler_t", "cef_v8_context_t", "cef_v8_value_t", "cef_v8_handler_t", "cef_v8_exception_t", "cef_basetime_t",
     "cef_browser_process_handler_t", "cef_render_process_handler_t", "cef_load_handler_t",
     "cef_process_message_t", "cef_list_value_t", "cef_screen_info_t",
     "cef_command_line_t", "cef_dev_tools_message_observer_t", "cef_dictionary_value_t", "cef_mouse_event_t",
@@ -32,6 +32,7 @@ FUNCTIONS = (
     "cef_post_delayed_task", "cef_task_runner_get_for_current_thread", "cef_task_runner_get_for_thread",
     "cef_browser_host_create_browser_sync", "cef_process_message_create",
     "cef_dictionary_value_create", "cef_list_value_create",
+    "cef_v8_value_create_function", "cef_v8_value_create_object",
     "cef_register_scheme_handler_factory",
 )
 STRING_PREFIXES = (

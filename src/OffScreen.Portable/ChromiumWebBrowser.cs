@@ -104,6 +104,9 @@ namespace CefSharp.OffScreen
             return new JavascriptResponse { Success = response.Success, Message = response.Message, Result = response.Result };
         }
 
+        public Task<JavascriptResponse> EvaluateScriptAsPromiseAsync(string script, TimeSpan? timeout = null) =>
+            EvaluateScriptAsync("(async function() {\n" + script + "\n})();", timeout);
+
         public Task<byte[]> CaptureScreenshotAsync(CaptureScreenshotFormat? format = null, int? quality = null, Viewport? viewport = null)
         {
             ObjectDisposedException.ThrowIf(IsDisposed, this);

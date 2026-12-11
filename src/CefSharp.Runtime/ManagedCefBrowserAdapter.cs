@@ -12,10 +12,11 @@ namespace CefSharp.Core
     public sealed class ManagedCefBrowserAdapter(IWebBrowserInternal control, bool offScreen) : IBrowserAdapter
     {
         private RuntimeBrowser? browser;
+        private readonly JavascriptObjectRepository repository = new();
         private int disposed;
 
         public bool IsDisposed => Volatile.Read(ref disposed) != 0;
-        public IJavascriptObjectRepositoryInternal JavascriptObjectRepository => throw new NotSupportedException();
+        public IJavascriptObjectRepositoryInternal JavascriptObjectRepository => repository;
         public IJavascriptCallbackFactory JavascriptCallbackFactory => throw new NotSupportedException();
         public IMethodRunnerQueue MethodRunnerQueue => throw new NotSupportedException();
 
@@ -97,6 +98,7 @@ namespace CefSharp.Core
         private void Open(WindowsBrowserSession session, int identifier, bool windowless)
         {
             var created = new RuntimeBrowser(session, identifier, windowless);
+            repository.IsBrowserInitialized = true;
             Volatile.Write(ref browser, created);
             if (IsDisposed) { created.Dispose(); }
             else { OnAfterBrowserCreated(created); }

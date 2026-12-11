@@ -22,6 +22,7 @@ namespace Backend.Platform
         private sealed class Pending(ScriptContext context)
         {
             internal ScriptContext Context { get; } = context;
+            internal CefReference? SentFrame { get; set; }
             internal readonly TaskCompletionSource<ScriptEvaluation> Completion =
                 new TaskCompletionSource<ScriptEvaluation>(TaskCreationOptions.RunContinuationsAsynchronously);
         }
@@ -142,13 +143,17 @@ namespace Backend.Platform
 
             void Cancel()
             {
+                CefReference? sentFrame = null;
                 lock (gate)
                 {
                     if (pending.Remove(id))
                     {
+                        sentFrame = request.SentFrame;
+                        request.SentFrame = null;
                         request.Completion.SetCanceled();
                     }
                 }
+                if (sentFrame != null) { _ = NotifyCancellationAsync(post, sentFrame, request.Context, id); }
             }
         }
 
@@ -180,6 +185,35 @@ namespace Backend.Platform
                     list.SetString(ScriptMessage.HeaderSize + 2, scriptUrl);
                     list.SetInt(ScriptMessage.HeaderSize + 3, startLine);
                 });
+                request.SentFrame = CefReference.Retain(frame);
+            }
+        }
+
+        private static async Task NotifyCancellationAsync(Func<Action, Task> post, CefReference frame, ScriptContext context, long id)
+        {
+            using (frame)
+            {
+                try
+                {
+                    await post(() => frame.Use(pointer =>
+                    {
+                        SendCancellation(pointer, context, id);
+                        return 0;
+                    })).ConfigureAwait(false);
+                }
+                catch (Exception error)
+                {
+                    CefCallbackObject.Report("Cancel script request", id, error);
+                }
+            }
+        }
+
+        private static unsafe void SendCancellation(nint frame, ScriptContext context, long id)
+        {
+            if (((cef_frame_t*)frame)->is_valid_fn(frame) != 0)
+            {
+                ScriptMessage.Send(frame, cef_process_id_t.PID_RENDERER, ScriptMessageKind.Cancel, context, 1,
+                    list => ScriptMessage.WriteRequestId(list, id));
             }
         }
 
@@ -277,6 +311,7 @@ namespace Backend.Platform
                     return;
                 }
                 pending.Remove(id);
+                request.SentFrame?.Dispose();
                 try
                 {
                     bool success = list.Bool(ScriptMessage.HeaderSize + 1);
@@ -367,6 +402,7 @@ namespace Backend.Platform
             {
                 var request = pending[id];
                 pending.Remove(id);
+                request.SentFrame?.Dispose();
                 request.Completion.SetCanceled();
             }
         }

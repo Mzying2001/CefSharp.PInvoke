@@ -7,7 +7,7 @@ namespace Backend.Ipc
     internal static unsafe class RendererReadyMessage
     {
         private const string Name = "Backend.Renderer.Ready";
-        internal const int Version = 2;
+        internal const int Version = 3;
 
         internal static CefReference Create(int version, int processId, int browserId, string frameId)
         {
