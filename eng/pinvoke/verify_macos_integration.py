@@ -176,10 +176,11 @@ def run_case(run, app, url, mode, name=None, cycles=3):
     if mode == "popup":
         url = url.removesuffix("index.html") + "popup.html"
     report = dict(name=name, mode=mode, sandboxEnabled=mode != "unsandboxed", experimental=False,
-                  forcedCleanup=False, children=[])
+                  forcedCleanup=False, children=[], switches=["--no-proxy-server"])
     started = time.monotonic()
     with (directory / "stdout.log").open("wb") as stdout, (directory / "stderr.log").open("wb") as stderr:
-        args = [app, "--no-proxy-server", "--", url, directory] if mode == "portable-app" else [app, "--", mode, url, directory]
+        fixture_args = [url, directory] if mode == "portable-app" else [mode, url, directory]
+        args = [app, *report["switches"], "--", *fixture_args]
         env = dict(os.environ, CEF_PINVOKE_TEST_CYCLES=str(cycles))
         browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
@@ -278,7 +279,7 @@ def main():
                                                                      "custom-scheme", "missing-helper", "protocol-mismatch"))
             reports.append(run_case(run, app, url, "portable"))
             reports.append(run_case(run, app, url, "repeated", cycles=100 if args.stability else 3))
-            if args.stability:
+            if args.stability and all(report["outcome"] == "Passed" for report in reports):
                 reports.extend(run_case(run, app, url, "sandboxed", name=f"cold-{number:02}") for number in range(1, 21))
         finally:
             server.shutdown()
