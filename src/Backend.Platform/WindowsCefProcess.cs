@@ -1,6 +1,8 @@
+using Backend.Cef;
 using Backend.Cef.Interop;
 using System;
 using System.ComponentModel;
+using System.Linq;
 using System.Runtime.InteropServices;
 
 namespace Backend.Platform
@@ -15,7 +17,14 @@ namespace Backend.Platform
             CefLibrary.Load(InstallationRoot);
             var args = GetMainArgs();
             // On Windows CEF reads the original command line from the OS.
-            return NativeMethods.cef_execute_process((nint)(&args), 0, 0);
+            nint mainArgs = (nint)(&args);
+            using var app = Environment.GetCommandLineArgs().Skip(1).Contains("--type=renderer", StringComparer.Ordinal)
+                ? CefApplication.CreateForRenderer() : null;
+            return app == null ? NativeMethods.cef_execute_process(mainArgs, 0, 0) : app.Use(pointer =>
+            {
+                CefReference.AddRef(pointer);
+                return NativeMethods.cef_execute_process(mainArgs, pointer, 0);
+            });
         }
 
         internal static cef_main_args_t GetMainArgs()

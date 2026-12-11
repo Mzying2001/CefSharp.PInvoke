@@ -13,20 +13,23 @@ namespace Backend.Cef
         private readonly CefShutdown shutdown;
         private readonly CefReference client;
 
-        private CefSession(Action<Action> dispatchToOwner, Func<IEnumerable<int>> helperPids,
-            int viewWidth, int viewHeight, Action<CefPaintFrame>? paint)
+        private CefSession(CefHostCallbacks host, CefMessageHandler? message)
         {
-            shutdown = new CefShutdown(dispatchToOwner, ReleaseClient, helperPids);
-            client = CefClient.Create(shutdown.BrowserOpened, shutdown.BrowserClosed, viewWidth, viewHeight, paint);
+            shutdown = new CefShutdown(host.DispatchToOwner, ReleaseClient, host.HelperPids);
+            client = CefClient.Create(shutdown.BrowserOpened, browser =>
+            {
+                shutdown.BrowserClosed(browser);
+                host.BrowserClosed?.Invoke(CefBrowser.Identifier(browser));
+            }, host.Width, host.Height, host.Paint, host.ScaleFactor, host.Navigation, message);
         }
 
         private void ReleaseClient() => client.Dispose();
 
         internal static CefSession Initialize(string installationRoot, ref cef_main_args_t args, ref cef_settings_t settings,
-            CefHostCallbacks host, CefReference? app, nint sandbox = 0)
+            CefHostCallbacks host, CefReference? app, nint sandbox = 0, CefMessageHandler? message = null)
         {
             CefLibrary.Load(installationRoot);
-            var session = new CefSession(host.DispatchToOwner, host.HelperPids, host.Width, host.Height, host.Paint);
+            var session = new CefSession(host, message);
             try
             {
                 if (Interlocked.Exchange(ref initializeAttempted, 1) != 0)
@@ -110,5 +113,8 @@ namespace Backend.Cef
         internal int Width { get; }
         internal int Height { get; }
         internal Action<CefPaintFrame>? Paint { get; }
+        internal float? ScaleFactor { get; set; }
+        internal Action<CefNavigation>? Navigation { get; set; }
+        internal Action<int>? BrowserClosed { get; set; }
     }
 }

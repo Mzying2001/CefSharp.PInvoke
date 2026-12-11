@@ -12,21 +12,27 @@ namespace Backend.Cef
 {
     internal sealed class CefPaintFrame
     {
-        internal CefPaintFrame(int width, int height, bool popup, cef_rect_t[] dirtyRects, byte[] pixels)
+        internal CefPaintFrame(int browserId, int width, int height, int stride, bool popup, cef_rect_t[] dirtyRects, byte[] pixels)
         {
+            BrowserId = browserId;
             Width = width;
             Height = height;
+            Stride = stride;
             Popup = popup;
             DirtyRects = dirtyRects;
             Pixels = pixels;
         }
 
+        internal int BrowserId { get; }
         internal int Width { get; }
         internal int Height { get; }
+        internal int Stride { get; }
         internal bool Popup { get; }
         internal cef_rect_t[] DirtyRects { get; }
         internal byte[] Pixels { get; }
     }
+
+    internal delegate bool CefMessageHandler(nint browser, nint frame, cef_process_id_t source, nint message);
 
     internal static unsafe class CefClient
     {
@@ -34,9 +40,15 @@ namespace Backend.Cef
         {
             internal nint LifeSpan;
             internal nint Render;
+            internal nint Load;
+            internal CefMessageHandler? Message;
 
             public void Dispose()
             {
+                if (Load != 0)
+                {
+                    CefReference.Release(Load);
+                }
                 if (Render != 0)
                 {
                     CefReference.Release(Render);
@@ -64,23 +76,30 @@ namespace Backend.Cef
         {
             internal readonly cef_rect_t Bounds;
             internal readonly Action<CefPaintFrame> Deliver;
+            internal readonly float? ScaleFactor;
 
-            internal Paint(cef_rect_t bounds, Action<CefPaintFrame> deliver)
+            internal Paint(cef_rect_t bounds, Action<CefPaintFrame> deliver, float? scaleFactor)
             {
                 Bounds = bounds;
                 Deliver = deliver;
+                ScaleFactor = scaleFactor;
             }
         }
 
         internal static CefReference Create(Action<nint> opened, Action<nint> closed, int width, int height,
-            Action<CefPaintFrame>? paint = null)
+            Action<CefPaintFrame>? paint = null, float? scaleFactor = null, Action<CefNavigation>? navigation = null,
+            CefMessageHandler? message = null)
         {
             if (paint != null && (width <= 0 || height <= 0))
             {
                 throw new ArgumentOutOfRangeException(nameof(width), "CEF view dimensions must be positive.");
             }
+            if (scaleFactor is float scale && (scale <= 0 || float.IsInfinity(scale) || float.IsNaN(scale)))
+            {
+                throw new ArgumentOutOfRangeException(nameof(scaleFactor));
+            }
 
-            var handlers = new Handlers();
+            var handlers = new Handlers { Message = message };
             try
             {
                 handlers.LifeSpan = CefCallbackObject.Create<cef_life_span_handler_t>(new BrowserEvents(opened, closed));
@@ -90,16 +109,32 @@ namespace Backend.Cef
                 if (paint != null)
                 {
                     var bounds = new cef_rect_t { width = width, height = height };
-                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint));
+                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint, scaleFactor));
                     var render = (cef_render_handler_t*)handlers.Render;
                     render->get_view_rect = GetViewRectAddress;
+                    if (scaleFactor.HasValue)
+                    {
+                        render->get_screen_info = GetScreenInfoAddress;
+                    }
                     render->on_paint = OnPaintAddress;
+                }
+                if (navigation != null)
+                {
+                    handlers.Load = CefLoadHandler.Create(navigation);
                 }
 
                 nint pointer = CefCallbackObject.Create<cef_client_t>(handlers);
                 var client = (cef_client_t*)pointer;
                 client->get_life_span_handler = GetLifeSpanAddress;
                 client->get_render_handler = GetRenderAddress;
+                if (navigation != null)
+                {
+                    client->get_load_handler = GetLoadAddress;
+                }
+                if (message != null)
+                {
+                    client->on_process_message_received = OnMessageAddress;
+                }
                 return CefReference.Take(pointer);
             }
             catch
@@ -123,6 +158,24 @@ namespace Backend.Cef
 
         private static nint GetRender(nint self) => CefCallbackObject.Invoke<Handlers, nint>(
             self, "get_render_handler", 0, handlers => ReturnHandler(handlers.Render), 0);
+
+        private static nint GetLoad(nint self) => CefCallbackObject.Invoke<Handlers, nint>(
+            self, "get_load_handler", 0, handlers => ReturnHandler(handlers.Load), 0);
+
+        private static int OnMessage(nint self, nint browser, nint frame, cef_process_id_t source, nint message)
+        {
+            try
+            {
+                return CefCallbackObject.Invoke<Handlers, int>(self, "on_process_message_received", browser,
+                    handlers => handlers.Message!(browser, frame, source, message) ? 1 : 0, 0);
+            }
+            finally
+            {
+                CefReference.Release(message);
+                CefReference.Release(frame);
+                CefReference.Release(browser);
+            }
+        }
 
         private static void BrowserEvent(nint self, nint browser, bool opened)
         {
@@ -166,15 +219,44 @@ namespace Backend.Cef
                     {
                         throw new ArgumentException("Invalid CEF paint buffer.");
                     }
-                    byte[] copy = new byte[checked(width * height * 4)];
+                    int stride = checked(width * 4);
+                    byte[] copy = new byte[checked(stride * height)];
                     var dirty = new cef_rect_t[checked((int)count)];
                     Marshal.Copy(pixels, copy, 0, copy.Length);
                     for (int index = 0; index < dirty.Length; index++)
                     {
-                        dirty[index] = ((cef_rect_t*)rectangles)[index];
+                        var rect = ((cef_rect_t*)rectangles)[index];
+                        if (rect.x < 0 || rect.y < 0 || rect.width <= 0 || rect.height <= 0 ||
+                            rect.width > width - rect.x || rect.height > height - rect.y)
+                        {
+                            throw new ArgumentException("CEF dirty rectangle is outside the paint buffer.");
+                        }
+                        dirty[index] = rect;
                     }
-                    state.Deliver(new CefPaintFrame(width, height, type == cef_paint_element_type_t.PET_POPUP, dirty, copy));
+                    state.Deliver(new CefPaintFrame(CefBrowser.Identifier(browser), width, height, stride,
+                        type == cef_paint_element_type_t.PET_POPUP, dirty, copy));
                     return 0;
+                }, 0);
+            }
+            finally
+            {
+                CefReference.Release(browser);
+            }
+        }
+
+        private static int GetScreenInfo(nint self, nint browser, nint info)
+        {
+            try
+            {
+                return CefCallbackObject.Invoke<Paint, int>(self, "get_screen_info", browser, state =>
+                {
+                    var screen = (cef_screen_info_t*)info;
+                    screen->device_scale_factor = state.ScaleFactor.GetValueOrDefault(1);
+                    screen->depth = 24;
+                    screen->depth_per_component = 8;
+                    screen->rect = state.Bounds;
+                    screen->available_rect = state.Bounds;
+                    return 1;
                 }, 0);
             }
             finally
@@ -187,16 +269,22 @@ namespace Backend.Cef
 #if CEF_WINDOWS
         private static nint GetLifeSpanAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint>)&GetLifeSpanEntry;
         private static nint GetRenderAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint>)&GetRenderEntry;
+        private static nint GetLoadAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint>)&GetLoadEntry;
+        private static nint OnMessageAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, cef_process_id_t, nint, int>)&OnMessageEntry;
         private static nint AfterCreatedAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, void>)&AfterCreatedEntry;
         private static nint BeforeCloseAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, void>)&BeforeCloseEntry;
         private static nint GetViewRectAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, void>)&GetViewRectEntry;
+        private static nint GetScreenInfoAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, int>)&GetScreenInfoEntry;
         private static nint OnPaintAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, cef_paint_element_type_t, nuint, nint, nint, int, int, void>)&OnPaintEntry;
 #else
         private static nint GetLifeSpanAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint>)&GetLifeSpanEntry;
         private static nint GetRenderAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint>)&GetRenderEntry;
+        private static nint GetLoadAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint>)&GetLoadEntry;
+        private static nint OnMessageAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, cef_process_id_t, nint, int>)&OnMessageEntry;
         private static nint AfterCreatedAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, void>)&AfterCreatedEntry;
         private static nint BeforeCloseAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, void>)&BeforeCloseEntry;
         private static nint GetViewRectAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, void>)&GetViewRectEntry;
+        private static nint GetScreenInfoAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, int>)&GetScreenInfoEntry;
         private static nint OnPaintAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, cef_paint_element_type_t, nuint, nint, nint, int, int, void>)&OnPaintEntry;
 #endif
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
@@ -204,11 +292,18 @@ namespace Backend.Cef
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static nint GetRenderEntry(nint self) => GetRender(self);
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static nint GetLoadEntry(nint self) => GetLoad(self);
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static int OnMessageEntry(nint self, nint browser, nint frame, cef_process_id_t source, nint message) =>
+            OnMessage(self, browser, frame, source, message);
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static void AfterCreatedEntry(nint self, nint browser) => BrowserEvent(self, browser, true);
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static void BeforeCloseEntry(nint self, nint browser) => BrowserEvent(self, browser, false);
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static void GetViewRectEntry(nint self, nint browser, nint rect) => GetViewRect(self, browser, rect);
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static int GetScreenInfoEntry(nint self, nint browser, nint info) => GetScreenInfo(self, browser, info);
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static void OnPaintEntry(nint self, nint browser, cef_paint_element_type_t type, nuint count,
             nint rectangles, nint pixels, int width, int height) =>
@@ -221,20 +316,30 @@ namespace Backend.Cef
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate void ViewCallback(nint self, nint browser, nint rect);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int ScreenCallback(nint self, nint browser, nint info);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int MessageCallback(nint self, nint browser, nint frame, cef_process_id_t source, nint message);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate void PaintCallback(nint self, nint browser, cef_paint_element_type_t type, nuint count,
             nint rectangles, nint pixels, int width, int height);
 
         private static readonly HandlerGetter LifeSpanEntry = GetLifeSpan;
         private static readonly HandlerGetter RenderEntry = GetRender;
+        private static readonly HandlerGetter LoadEntry = GetLoad;
+        private static readonly MessageCallback MessageEntry = OnMessage;
         private static readonly BrowserCallback OpenEntry = (self, browser) => BrowserEvent(self, browser, true);
         private static readonly BrowserCallback CloseEntry = (self, browser) => BrowserEvent(self, browser, false);
         private static readonly ViewCallback RectEntry = GetViewRect;
+        private static readonly ScreenCallback ScreenEntry = GetScreenInfo;
         private static readonly PaintCallback PaintEntry = OnPaint;
         private static readonly nint GetLifeSpanAddress = Marshal.GetFunctionPointerForDelegate(LifeSpanEntry);
         private static readonly nint GetRenderAddress = Marshal.GetFunctionPointerForDelegate(RenderEntry);
+        private static readonly nint GetLoadAddress = Marshal.GetFunctionPointerForDelegate(LoadEntry);
+        private static readonly nint OnMessageAddress = Marshal.GetFunctionPointerForDelegate(MessageEntry);
         private static readonly nint AfterCreatedAddress = Marshal.GetFunctionPointerForDelegate(OpenEntry);
         private static readonly nint BeforeCloseAddress = Marshal.GetFunctionPointerForDelegate(CloseEntry);
         private static readonly nint GetViewRectAddress = Marshal.GetFunctionPointerForDelegate(RectEntry);
+        private static readonly nint GetScreenInfoAddress = Marshal.GetFunctionPointerForDelegate(ScreenEntry);
         private static readonly nint OnPaintAddress = Marshal.GetFunctionPointerForDelegate(PaintEntry);
 #endif
     }

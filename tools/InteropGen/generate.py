@@ -19,13 +19,15 @@ RECORDS = (
     "cef_rect_t", "cef_window_info_t", "cef_browser_settings_t", "cef_browser_t",
     "cef_browser_host_t", "cef_frame_t", "cef_client_t", "cef_life_span_handler_t",
     "cef_render_handler_t", "cef_v8_context_t",
+    "cef_browser_process_handler_t", "cef_render_process_handler_t", "cef_load_handler_t",
+    "cef_process_message_t", "cef_list_value_t", "cef_screen_info_t",
 )
 FUNCTIONS = (
     "cef_api_hash", "cef_api_version", "cef_version_info", "cef_execute_process",
     "cef_initialize", "cef_get_exit_code", "cef_shutdown", "cef_do_message_loop_work",
     "cef_run_message_loop", "cef_quit_message_loop", "cef_currently_on", "cef_post_task",
     "cef_post_delayed_task", "cef_task_runner_get_for_current_thread", "cef_task_runner_get_for_thread",
-    "cef_browser_host_create_browser_sync",
+    "cef_browser_host_create_browser_sync", "cef_process_message_create",
 )
 STRING_PREFIXES = (
     "cef_string_list_", "cef_string_map_", "cef_string_multimap_",

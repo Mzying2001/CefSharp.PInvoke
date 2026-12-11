@@ -6,7 +6,10 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Backend.Cef/Backend.Cef.csproj" />
     <ProjectReference Include="../Backend.Cef.Interop/Backend.Cef.Interop.csproj" />
+    <ProjectReference Include="../Backend.Ipc/Backend.Ipc.csproj" />
+    <ProjectReference Include="../Backend.Renderer/Backend.Renderer.csproj" />
     <InternalsVisibleTo Include="Backend.Subprocess" />
   </ItemGroup>
 </Project>

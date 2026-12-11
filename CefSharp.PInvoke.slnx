@@ -5,7 +5,9 @@
   <Folder Name="/src/">
     <Project Path="src/Backend.Cef/Backend.Cef.csproj" />
     <Project Path="src/Backend.Cef.Interop/Backend.Cef.Interop.csproj" />
+    <Project Path="src/Backend.Ipc/Backend.Ipc.csproj" />
     <Project Path="src/Backend.Platform/Backend.Platform.csproj" />
+    <Project Path="src/Backend.Renderer/Backend.Renderer.csproj" />
     <Project Path="src/Backend.Subprocess/Backend.Subprocess.csproj" />
   </Folder>
   <Folder Name="/tests/Contracts/">

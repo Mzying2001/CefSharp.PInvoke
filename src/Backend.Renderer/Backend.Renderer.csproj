@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <DefineConstants Condition="'$(CefRid)' == 'win-x64'">$(DefineConstants);CEF_WINDOWS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Backend.Cef/Backend.Cef.csproj" />
+    <ProjectReference Include="../Backend.Cef.Interop/Backend.Cef.Interop.csproj" />
+    <ProjectReference Include="../Backend.Ipc/Backend.Ipc.csproj" />
+    <InternalsVisibleTo Include="Backend.Platform" />
+  </ItemGroup>
+</Project>
