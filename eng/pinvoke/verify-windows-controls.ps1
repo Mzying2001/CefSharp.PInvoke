@@ -12,6 +12,7 @@ Write-Host "Windows controls results in '$results'."
 
 Initialize-RuntimeInputs
 Export-OfficialFiles 'CefSharp.Wpf' @{ 'lib/net462/CefSharp.Wpf.dll' = Join-Path $inputRoot 'CefSharp.Wpf.dll' }
+Export-OfficialFiles 'CefSharp.OffScreen' @{ 'lib/net462/CefSharp.OffScreen.dll' = Join-Path $inputRoot 'CefSharp.OffScreen.dll' }
 Initialize-WindowsBindings
 $runtimeProperties = Get-RuntimeBuildProperties (Join-Path $run 'runtime-build')
 $bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
@@ -21,8 +22,8 @@ Invoke-Dotnet build $runtimeProject -c Release -o $app @runtimeProperties
 Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c Release -o $helper --artifacts-path (Join-Path $run 'subprocess-build') '-p:CefRid=win-x64' "-p:CefBindings=$bindings"
 
 Assert-RuntimeIdentity (Join-Path $app $runtimeName)
-foreach ($id in 'CefSharp.Common', 'CefSharp.Wpf') {
-    $package = $versions.packages | Where-Object id -eq $id
+foreach ($id in 'CefSharp.Common', 'CefSharp.Wpf', 'CefSharp.OffScreen') {
+    $package = Get-LockedPackage $id
     foreach ($asset in $package.winX64Assets.Keys | Where-Object { $_ -like 'lib/net462/*.dll' }) {
         Assert-FileHash (Join-Path $app ([IO.Path]::GetFileName($asset))) $package.winX64Assets[$asset]
     }
@@ -86,12 +87,12 @@ try {
     if ($remaining.Count -ne 0) { throw 'The controls fixture left child processes running.' }
     $report = Get-Content -LiteralPath "$results/browser.json" -Raw | ConvertFrom-Json -AsHashtable
     $trace = Get-Content -LiteralPath "$results/runtime.log" -Raw
-    if (-not $report.isShutdown -or $report.shutdownThread -ne $report.ownerThread -or
+    if (-not $report.isShutdown -or $report.shutdownThread -ne $report.ownerThread -or $report.childCloseThread -ne $report.cefUiThread -or
         $trace -notmatch "CEF browser $($report.browserId) closed on native thread $($report.cefUiThread)\." -or
         $trace -notmatch "CEF Shutdown on native thread $($report.ownerThread); callback roots: 0\.") {
         throw 'The WPF close callback, Shutdown thread or callback root count did not match.'
     }
-    Write-Host 'Official Windows WPF navigation, rendering, and shutdown passed.'
+    Write-Host 'Official WPF rendering, OffScreen Bitmap and DevTools PNG, and child HWND passed.'
 }
 finally {
     foreach ($process in $renderer, $browser, $server) {

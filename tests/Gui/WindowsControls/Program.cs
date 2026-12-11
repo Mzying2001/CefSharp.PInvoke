@@ -1,4 +1,5 @@
 using CefSharp;
+using CefSharp.Handler;
 using CefSharp.Wpf;
 using System;
 using System.Collections.Generic;
@@ -11,8 +12,11 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Bitmap = System.Drawing.Bitmap;
+using OffScreenBrowser = CefSharp.OffScreen.ChromiumWebBrowser;
 
 namespace CefSharp.PInvoke.WindowsControls
 {
@@ -32,7 +36,7 @@ namespace CefSharp.PInvoke.WindowsControls
             Trace.AutoFlush = true;
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var report = new Dictionary<string, object> { ["ownerThread"] = GetCurrentThreadId() };
-            var window = new Window { Width = 360, Height = 300, Title = "CefSharp WPF CPU rendering" };
+            var window = new Window { Width = 530, Height = 300, Title = "CefSharp Windows controls" };
             window.Loaded += async (_, _) =>
             {
                 try
@@ -84,6 +88,7 @@ namespace CefSharp.PInvoke.WindowsControls
             var painted = new TaskCompletionSource<uint>(TaskCreationOptions.RunContinuationsAsynchronously);
             var loaded = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var browser = new ChromiumWebBrowser(url) { Width = 320, Height = 240 };
+            using var other = new ChromiumWebBrowser(url + "?second=1") { Width = 160, Height = 120 };
             browser.Paint += (_, frame) =>
             {
                 if (!frame.IsPopup && frame.Width >= 320 && frame.Height >= 240 &&
@@ -97,7 +102,10 @@ namespace CefSharp.PInvoke.WindowsControls
             {
                 if (frame.Frame.IsMain && frame.Url == url) { loaded.TrySetResult(frame.HttpStatusCode); }
             };
-            window.Content = browser;
+            var views = new StackPanel { Orientation = Orientation.Horizontal };
+            views.Children.Add(browser);
+            views.Children.Add(other);
+            window.Content = views;
             await Within(Task.WhenAll(painted.Task, loaded.Task), "official WPF navigation and OnPaint");
             Require(await loaded.Task == 200 && browser.IsBrowserInitialized, "navigation status and browser initialization");
             report["cefUiThread"] = await painted.Task;
@@ -109,6 +117,25 @@ namespace CefSharp.PInvoke.WindowsControls
             var png = new PngBitmapEncoder();
             png.Frames.Add(BitmapFrame.Create(bitmap));
             using (var picture = File.Create(Path.Combine(output, "wpf.png"))) { png.Save(picture); }
+
+            var otherBitmap = await WaitForVisualAsync(other, 160, 120);
+            Require(other.GetBrowser().Identifier != browser.GetBrowser().Identifier &&
+                bitmap.PixelWidth == 2 * otherBitmap.PixelWidth && bitmap.PixelHeight == 2 * otherBitmap.PixelHeight,
+                "independent WPF view sizes and browser identities");
+            report["secondWpfBrowserId"] = other.GetBrowser().Identifier;
+            views.Children.Remove(other);
+            other.Dispose();
+            var reload = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            browser.FrameLoadEnd += (_, frame) =>
+            {
+                if (frame.Frame.IsMain && frame.Url == url + "?retained=1") { reload.TrySetResult(frame.HttpStatusCode == 200); }
+            };
+            browser.Load(url + "?retained=1");
+            await Within(reload.Task, "WPF navigation after the second browser closed");
+            Require(await reload.Task, "retained WPF browser navigation");
+
+            await VerifyOffScreenAsync(url, output, report);
+            await VerifyChildWindowAsync(window, url, report);
 
             var runtime = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == "CefSharp.Core.Runtime");
             using var sha = SHA256.Create();
@@ -140,14 +167,14 @@ namespace CefSharp.PInvoke.WindowsControls
         }
 
         private static int Pixel(IntPtr pixels, int width, int x, int y) => Marshal.ReadInt32(pixels, (y * width + x) * 4) & 0xFFFFFF;
-        private static async Task<BitmapSource> WaitForVisualAsync(ChromiumWebBrowser browser)
+        private static async Task<BitmapSource> WaitForVisualAsync(ChromiumWebBrowser browser, int width = 320, int height = 240)
         {
             var clock = Stopwatch.StartNew();
             while (clock.Elapsed < TimeSpan.FromSeconds(10))
             {
                 await browser.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 var image = browser.Template?.FindName(ChromiumWebBrowser.PartImageName, browser) as Image;
-                if (image?.Source is BitmapSource bitmap && bitmap.PixelWidth >= 320 && bitmap.PixelHeight >= 240 &&
+                if (image?.Source is BitmapSource bitmap && bitmap.PixelWidth >= width && bitmap.PixelHeight >= height &&
                     BitmapPixel(bitmap, bitmap.PixelWidth / 4) == Left && BitmapPixel(bitmap, bitmap.PixelWidth * 3 / 4) == Right)
                 {
                     return bitmap;
@@ -155,6 +182,85 @@ namespace CefSharp.PInvoke.WindowsControls
                 await Task.Delay(50);
             }
             throw new InvalidOperationException("The WPF image source did not display the expected pixels.");
+        }
+
+        private static async Task VerifyOffScreenAsync(string url, string output, IDictionary<string, object> report)
+        {
+            using var browser = new OffScreenBrowser(url + "?bitmap=1", automaticallyCreateBrowser: false)
+            {
+                Size = new System.Drawing.Size(320, 240)
+            };
+            var loaded = browser.WaitForInitialLoadAsync();
+            browser.CreateBrowser();
+            await Within(loaded, "official OffScreen navigation");
+            Require((await loaded).Success, "official OffScreen navigation status");
+            var timer = Stopwatch.StartNew();
+            bool validBitmap = false;
+            while (!validBitmap && timer.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                using Bitmap? frame = browser.ScreenshotOrNull();
+                validBitmap = frame != null && HasExpectedColors(frame);
+                if (!validBitmap) { await Task.Delay(50); }
+            }
+            Require(validBitmap, "official ScreenshotOrNull pixels");
+
+#pragma warning disable CS0618
+            Task<Bitmap> next = browser.ScreenshotAsync(ignoreExistingScreenshot: true);
+#pragma warning restore CS0618
+            browser.GetBrowser().GetHost().Invalidate(PaintElementType.View);
+            await Within(next, "official ScreenshotAsync");
+            using (Bitmap screenshot = await next) { Require(HasExpectedColors(screenshot), "official ScreenshotAsync pixels"); }
+
+            var capture = browser.CaptureScreenshotAsync();
+            await Within(capture, "official DevTools capture");
+            var encoded = await capture;
+            using (var stream = new MemoryStream(encoded, writable: false))
+            using (var png = new Bitmap(stream))
+            {
+                Require(png.RawFormat.Guid == System.Drawing.Imaging.ImageFormat.Png.Guid && HasExpectedColors(png), "DevTools PNG pixels");
+            }
+            File.WriteAllBytes(Path.Combine(output, "devtools.png"), encoded);
+            report["bitmapBrowserId"] = browser.GetBrowser().Identifier;
+            report["devToolsPngBytes"] = encoded.Length;
+        }
+
+        private static bool HasExpectedColors(Bitmap bitmap) => bitmap.Width == 320 && bitmap.Height == 240 &&
+            (bitmap.GetPixel(80, 120).ToArgb() & 0xFFFFFF) == Left && (bitmap.GetPixel(240, 120).ToArgb() & 0xFFFFFF) == Right;
+
+        private static async Task VerifyChildWindowAsync(Window window, string url, IDictionary<string, object> report)
+        {
+            const int childVisible = 0x50000000;
+            using var parent = new HwndSource(new HwndSourceParameters("CEF HWND parent", 240, 180)
+            {
+                ParentWindow = new WindowInteropHelper(window).Handle,
+                WindowStyle = childVisible
+            });
+            using var settings = new WindowInfo { RuntimeStyle = CefRuntimeStyle.Alloy };
+            settings.SetAsChild(parent.Handle);
+            using var browser = new OffScreenBrowser(url + "?hwnd=1", automaticallyCreateBrowser: false);
+            var close = new ChildCloseHandler();
+            browser.LifeSpanHandler = close;
+            var loaded = browser.WaitForInitialLoadAsync();
+            browser.CreateBrowser(settings);
+            await Within(loaded, "HWND child navigation");
+            Require((await loaded).Success, "HWND child navigation status");
+            var native = browser.GetBrowser();
+            IntPtr child = native.GetHost().GetWindowHandle();
+            Require(child != IntPtr.Zero && IsWindow(child) && GetParent(child) == parent.Handle, "CEF attached a real child HWND");
+            NativeMethodWrapper.SetWindowPosition(child, 0, 0, 180, 140);
+            Require(GetClientRect(child, out var bounds) && bounds.Right - bounds.Left == 180 && bounds.Bottom - bounds.Top == 140,
+                "CEF child HWND resized");
+            report["childBrowserId"] = native.Identifier;
+            report["childHwnd"] = child.ToInt64();
+            native.CloseBrowser(forceClose: true);
+            await Within(close.Closing.Task, "CEF HWND close request");
+            Require(IsWindow(child), "the HWND host controls window destruction");
+            parent.Dispose();
+            await Within(close.Closed.Task, "CEF OnBeforeClose after HWND destruction");
+            var timer = Stopwatch.StartNew();
+            while (IsWindow(child) && timer.Elapsed < TimeSpan.FromSeconds(5)) { await Task.Delay(25); }
+            Require(!IsWindow(child) && await close.Closed.Task == native.Identifier, "expected CEF child to close");
+            report["childCloseThread"] = await close.Closing.Task;
         }
 
         private static int BitmapPixel(BitmapSource bitmap, int x)
@@ -171,5 +277,38 @@ namespace CefSharp.PInvoke.WindowsControls
 
         [DllImport("kernel32.dll")]
         private static extern uint GetCurrentThreadId();
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WinRect
+        {
+            internal int Left;
+            internal int Top;
+            internal int Right;
+            internal int Bottom;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetParent(IntPtr window);
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsWindow(IntPtr window);
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetClientRect(IntPtr window, out WinRect bounds);
+
+        private sealed class ChildCloseHandler : LifeSpanHandler
+        {
+            internal TaskCompletionSource<uint> Closing { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal TaskCompletionSource<int> Closed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            protected override bool DoClose(IWebBrowser chromiumWebBrowser, IBrowser browser)
+            {
+                Closing.TrySetResult(GetCurrentThreadId());
+                return true;
+            }
+
+            protected override void OnBeforeClose(IWebBrowser chromiumWebBrowser, IBrowser browser) =>
+                Closed.TrySetResult(browser.Identifier);
+        }
     }
 }

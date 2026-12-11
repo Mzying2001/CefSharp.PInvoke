@@ -12,6 +12,8 @@
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
     <Reference Include="CefSharp.Wpf" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Wpf.dll" />
+    <Reference Include="CefSharp.OffScreen" HintPath="$(CefSharpRuntimeInputs)/CefSharp.OffScreen.dll" />
+    <Reference Include="System.Drawing" />
     <Reference Include="System.Web.Extensions" />
   </ItemGroup>
 </Project>
