@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param()
+param([switch] $Stability)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -102,7 +102,7 @@ function Write-Trx($Reports, [string] $Path) {
     $xml.Save($Path)
 }
 
-function Invoke-Case([string] $Name, [string] $Url) {
+function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int] $Cycles = 3) {
     $directory = Join-Path $run $Name
     New-Item -ItemType Directory -Path $directory | Out-Null
     $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -110,24 +110,26 @@ function Invoke-Case([string] $Name, [string] $Url) {
     $handles = @{}
     $process = $null
     $started = Get-Date
+    $checksRenderer = $Mode -in 'dedicated-helper', 'same-entry'
     $report = [ordered]@{
-        name = $Name; outcome = 'Failed'; directory = $directory; duration = $null; error = $null
+        name = $Name; mode = $Mode; outcome = 'Failed'; directory = $directory; duration = $null; error = $null
         browserPid = $null; browserExitCode = $null; children = @(); readiness = $null; shutdown = $null
-        forcedCleanup = $false
+        forcedCleanup = $false; cycles = $null
     }
     try {
         $process = Start-Process -FilePath (Join-Path $install 'BrowserLifecycle.exe') -WorkingDirectory $install `
-            -ArgumentList @($Name, $Url, ('"{0}"' -f $directory)) -NoNewWindow -PassThru `
+            -ArgumentList @($Mode, $Url, ('"{0}"' -f $directory)) -NoNewWindow -PassThru `
+            -Environment @{ CEF_PINVOKE_TEST_CYCLES = "$Cycles" } `
             -RedirectStandardOutput (Join-Path $directory 'stdout.log') -RedirectStandardError (Join-Path $directory 'stderr.log')
         $report.browserPid = $process.Id
-        if ($Name -in 'dedicated-helper', 'same-entry') {
+        if ($checksRenderer) {
             $ready = Join-Path $directory 'ready.json'
             Wait-ForFile $ready $process 45
             $report.readiness = Get-Content -LiteralPath $ready -Raw | ConvertFrom-Json -AsHashtable
             $children = @(Get-Descendants $process.Id $started)
             $report.children = $children
             $renderer = @($children.Where({ $_.processId -eq $report.readiness.rendererPid -and $_.role -eq 'renderer' }))
-            $expected = if ($Name -eq 'dedicated-helper') { 'Backend.Subprocess.exe' } else { 'BrowserLifecycle.exe' }
+            $expected = if ($Mode -eq 'same-entry') { 'BrowserLifecycle.exe' } else { 'Backend.Subprocess.exe' }
             if ($renderer.Count -ne 1 -or $renderer[0].executable -ne (Join-Path $install $expected)) {
                 throw "Renderer PID $($report.readiness.rendererPid) was not observed running '$expected'."
             }
@@ -156,7 +158,8 @@ function Invoke-Case([string] $Name, [string] $Url) {
             New-Item -ItemType File -Path (Join-Path $directory 'processes-inspected') | Out-Null
         }
 
-        if (-not $process.WaitForExit(35000)) {
+        $exitTimeout = if ($Mode -eq 'repeated') { 180000 } else { 35000 }
+        if (-not $process.WaitForExit($exitTimeout)) {
             throw "Browser PID $($process.Id) did not exit."
         }
         $report.browserExitCode = $process.ExitCode
@@ -179,8 +182,14 @@ function Invoke-Case([string] $Name, [string] $Url) {
         if ($remaining.Count -ne 0) {
             throw "CEF left $($remaining.Count) untracked child processes after browser exit."
         }
-        if ($Name -in 'dedicated-helper', 'same-entry') {
+        if ($checksRenderer) {
             $report.shutdown = Get-Content -LiteralPath (Join-Path $directory 'closed.json') -Raw | ConvertFrom-Json -AsHashtable
+        } elseif ($Mode -eq 'repeated') {
+            $report.cycles = Get-Content -LiteralPath (Join-Path $directory 'cycles.json') -Raw | ConvertFrom-Json -AsHashtable
+            if ($report.cycles.samples.Count -ne $Cycles -or $report.cycles.finalRoots -ne 0 -or
+                $report.cycles.shutdownThread -ne $report.cycles.ownerThread -or -not $report.cycles.shutdownTimeout) {
+                throw "Expected $Cycles browser cycles, an owner-thread shutdown and zero callback roots."
+            }
         }
         $report.outcome = 'Passed'
     }
@@ -249,9 +258,18 @@ try {
         }
         if (-not $port) { Start-Sleep -Milliseconds 100 }
     } until ($port)
-    $reports = @('dedicated-helper', 'same-entry', 'missing-helper', 'protocol-mismatch' | ForEach-Object {
-        Invoke-Case $_ "http://127.0.0.1:$port/index.html"
-    })
+    $url = "http://127.0.0.1:$port/index.html"
+    $reports = @(
+        foreach ($mode in 'dedicated-helper', 'same-entry', 'missing-helper', 'protocol-mismatch') {
+            Invoke-Case $mode $url
+        }
+        Invoke-Case repeated $url -Cycles $(if ($Stability) { 100 } else { 3 })
+        if ($Stability) {
+            foreach ($number in 1..20) {
+                Invoke-Case ('cold-{0:00}' -f $number) $url -Mode dedicated-helper
+            }
+        }
+    )
 }
 finally {
     if (-not $server.HasExited) {
