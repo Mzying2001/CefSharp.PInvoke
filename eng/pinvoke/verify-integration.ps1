@@ -178,7 +178,12 @@ function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int
                 throw "CEF child PID $($child.processId) exited with $($child.exitCode)."
             }
         }
-        $remaining = @(Get-Descendants $process.Id $started)
+        $cleanupTimer = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            $remaining = @(Get-Descendants $process.Id $started)
+            if ($remaining.Count -eq 0 -or $cleanupTimer.Elapsed.TotalSeconds -ge 5) { break }
+            Start-Sleep -Milliseconds 100
+        } while ($true)
         if ($remaining.Count -ne 0) {
             throw "CEF left $($remaining.Count) untracked child processes after browser exit."
         }
