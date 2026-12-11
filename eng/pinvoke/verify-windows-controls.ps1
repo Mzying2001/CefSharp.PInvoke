@@ -1,0 +1,103 @@
+﻿[CmdletBinding()]
+param()
+
+. "$PSScriptRoot/runtime-inputs.ps1"
+
+$run = Join-Path $repoRoot "artifacts/win-x64/controls/$([guid]::NewGuid().ToString('N'))"
+$app = Join-Path $run '控件 发布'
+$helper = Join-Path $app 'subprocess'
+$results = Join-Path $run 'results'
+New-Item -ItemType Directory -Path $app, $helper, $results -Force | Out-Null
+Write-Host "Windows controls results in '$results'."
+
+Initialize-RuntimeInputs
+Export-OfficialFiles 'CefSharp.Wpf' @{ 'lib/net462/CefSharp.Wpf.dll' = Join-Path $inputRoot 'CefSharp.Wpf.dll' }
+Initialize-WindowsBindings
+$runtimeProperties = Get-RuntimeBuildProperties (Join-Path $run 'runtime-build')
+$bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
+$fixture = Join-Path $repoRoot 'tests/Gui/WindowsControls'
+Invoke-Dotnet build $fixture -c Release -o $app "-p:CefSharpRuntimeInputs=$inputRoot"
+Invoke-Dotnet build $runtimeProject -c Release -o $app @runtimeProperties
+Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c Release -o $helper --artifacts-path (Join-Path $run 'subprocess-build') '-p:CefRid=win-x64' "-p:CefBindings=$bindings"
+
+Assert-RuntimeIdentity (Join-Path $app $runtimeName)
+foreach ($id in 'CefSharp.Common', 'CefSharp.Wpf') {
+    $package = $versions.packages | Where-Object id -eq $id
+    foreach ($asset in $package.winX64Assets.Keys | Where-Object { $_ -like 'lib/net462/*.dll' }) {
+        Assert-FileHash (Join-Path $app ([IO.Path]::GetFileName($asset))) $package.winX64Assets[$asset]
+    }
+}
+$entry = $versions.cef.distributions.'win-x64'
+$distribution = Join-Path $repoRoot "artifacts/cef-cache/$($entry.sha256)/$($entry.fileName -replace '\.tar\.bz2$', '')"
+foreach ($target in $app, $helper) {
+    Get-ChildItem -LiteralPath "$distribution/Release" | Where-Object Extension -in '.dll', '.bin', '.json' | Copy-Item -Destination $target
+    Copy-Item -Path "$distribution/Resources/*" -Destination $target -Recurse
+}
+
+function Wait-ForResult([string] $Path, [Diagnostics.Process] $Process, [int] $Seconds) {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while (-not (Test-Path -LiteralPath $Path)) {
+        if ($Process.HasExited -or $timer.Elapsed.TotalSeconds -ge $Seconds) {
+            throw "PID $($Process.Id) did not write '$Path'."
+        }
+        Start-Sleep -Milliseconds 100
+    }
+}
+
+$pages = Join-Path $repoRoot 'tests/Integration/BrowserLifecycle/fixture'
+$serverLog = Join-Path $results 'http.log'
+$serverArguments = @('-u', '-m', 'http.server', '0', '--bind', '127.0.0.1', '--directory', ('"{0}"' -f $pages))
+$server = Start-Process python -ArgumentList $serverArguments -WindowStyle Hidden -PassThru -RedirectStandardOutput $serverLog -RedirectStandardError (Join-Path $results 'http-errors.log')
+$browser = $null
+$renderer = $null
+try {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $port = [regex]::Match((Get-Content -LiteralPath $serverLog -Raw) ?? '', 'port (\d+)').Groups[1].Value
+        if ($server.HasExited -or $timer.Elapsed.TotalSeconds -ge 10) { throw 'The loopback server did not start.' }
+        if (-not $port) { Start-Sleep -Milliseconds 100 }
+    } until ($port)
+
+    $browserArguments = @("http://127.0.0.1:$port/index.html", ('"{0}"' -f $results))
+    $browser = Start-Process (Join-Path $app 'WindowsControls.exe') -WorkingDirectory $app -ArgumentList $browserArguments -PassThru
+    $browserStarted = $browser.StartTime
+    Wait-ForResult (Join-Path $results 'ready.json') $browser 30
+    $ready = Get-Content -LiteralPath "$results/ready.json" -Raw | ConvertFrom-Json -AsHashtable
+    $trace = Get-Content -LiteralPath "$results/runtime.log" -Raw
+    $rendererMatch = [regex]::Match($trace, "CEF renderer (\d+) for browser $($ready.browserId)\.")
+    if (-not $rendererMatch.Success) { throw 'The Runtime did not receive a renderer handshake.' }
+    $rendererId = [int]$rendererMatch.Groups[1].Value
+    $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($browser.Id)" |
+        Select-Object ProcessId, ParentProcessId, ExecutablePath, CommandLine)
+    $children | ConvertTo-Json -AsArray | Set-Content -LiteralPath "$results/children.json" -Encoding utf8
+    $expected = Join-Path $helper 'Backend.Subprocess.exe'
+    $observed = $children | Where-Object { $_.ProcessId -eq $rendererId -and $_.ExecutablePath -eq $expected -and $_.CommandLine -match '--type=renderer' }
+    if (-not $observed) { throw "The handshake did not identify '$expected' as the renderer." }
+    $renderer = Get-Process -Id $rendererId
+    $null = $renderer.Handle
+
+    if ($ready.runtime.Location -ne (Join-Path $app $runtimeName)) { throw 'An unexpected Runtime was loaded.' }
+    Assert-FileHash $ready.runtime.Location $ready.runtime.sha256
+    New-Item -ItemType File -Path (Join-Path $results 'processes-inspected') | Out-Null
+    if (-not $browser.WaitForExit(35000) -or $browser.ExitCode -ne 0) { throw 'The Windows controls fixture failed.' }
+    if (-not $renderer.WaitForExit(5000) -or $renderer.ExitCode -ne 0) { throw 'The renderer did not shut down cleanly.' }
+    $remaining = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($browser.Id)" |
+        Where-Object CreationDate -ge $browserStarted)
+    if ($remaining.Count -ne 0) { throw 'The controls fixture left child processes running.' }
+    $report = Get-Content -LiteralPath "$results/browser.json" -Raw | ConvertFrom-Json -AsHashtable
+    $trace = Get-Content -LiteralPath "$results/runtime.log" -Raw
+    if (-not $report.isShutdown -or $report.shutdownThread -ne $report.ownerThread -or
+        $trace -notmatch "CEF browser $($report.browserId) closed on native thread $($report.cefUiThread)\." -or
+        $trace -notmatch "CEF Shutdown on native thread $($report.ownerThread); callback roots: 0\.") {
+        throw 'The WPF close callback, Shutdown thread or callback root count did not match.'
+    }
+    Write-Host 'Official Windows WPF navigation, rendering, and shutdown passed.'
+}
+finally {
+    foreach ($process in $renderer, $browser, $server) {
+        if ($null -ne $process) {
+            if (-not $process.HasExited) { $process.Kill($true) }
+            $process.Dispose()
+        }
+    }
+}

@@ -5,7 +5,7 @@ param(
     [string] $Rid,
 
     [Parameter(Mandatory)]
-    [ValidateSet('Abi', 'Contracts', 'Integration', 'Packaging')]
+    [ValidateSet('Abi', 'Contracts', 'Integration', 'Packaging', 'WindowsControls')]
     [string] $Suite
 )
 
@@ -46,6 +46,11 @@ if (-not $IsWindows -or $Rid -ne 'win-x64') {
 
 if ($Suite -eq 'Packaging') {
     & "$PSScriptRoot/verify-wpf-package.ps1" -Rid $Rid
+    return
+}
+
+if ($Suite -eq 'WindowsControls') {
+    & "$PSScriptRoot/verify-windows-controls.ps1"
     return
 }
 

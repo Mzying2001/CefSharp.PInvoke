@@ -45,6 +45,10 @@ $runtimeId = 'Team.CefSharp.PInvoke.Runtime'
 $entryId = 'Team.CefSharp.PInvoke.Wpf'
 $runtimeAsset = "runtimes/$Rid/lib/net462/$runtimeName"
 $runtimeHash = (Get-FileHash -LiteralPath "$run/runtime/$runtimeName").Hash
+$runtimePayload = @{ $runtimeAsset = $runtimeHash }
+foreach ($backend in 'Backend.Cef.dll', 'Backend.Cef.Interop.dll', 'Backend.Ipc.dll', 'Backend.Platform.dll') {
+    $runtimePayload["runtimes/$Rid/lib/net462/$backend"] = (Get-FileHash -LiteralPath "$run/runtime/$backend").Hash
+}
 $common = $versions.packages | Where-Object id -eq 'CefSharp.Common'
 $wpf = $versions.packages | Where-Object id -eq 'CefSharp.Wpf'
 $entryPayload = @{
@@ -60,7 +64,7 @@ $packageFiles = @(
     }
     @{
         id = $runtimeId
-        files = @(Read-PackageManifest "$run/feed/$runtimeId.$version.nupkg" @{ $runtimeAsset = $runtimeHash })
+        files = @(Read-PackageManifest "$run/feed/$runtimeId.$version.nupkg" $runtimePayload)
     }
 )
 
@@ -106,6 +110,9 @@ if ($publishedRuntime.Count -ne 1 -or $publishedRuntime[0].DirectoryName -ne $pu
     throw 'Expected a single Runtime beside the published executable.'
 }
 Assert-FileHash $publishedRuntime[0].FullName $runtimeHash
+foreach ($asset in $runtimePayload.Keys) {
+    Assert-FileHash (Join-Path $publish ([IO.Path]::GetFileName($asset))) $runtimePayload[$asset]
+}
 if ($runtimeHash -eq $common.winX64Assets["CefSharp/x64/$runtimeName"]) {
     throw 'The published Runtime is the upstream mixed-mode assembly.'
 }
