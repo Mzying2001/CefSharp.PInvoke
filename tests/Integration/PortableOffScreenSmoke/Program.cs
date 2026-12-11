@@ -1,6 +1,7 @@
 using CefSharp.DevTools.Page;
 using CefSharp.OffScreen;
 using System;
+using System.Diagnostics;
 using System.IO;
 
 if (args.Length > 0 && args[0] == "--")
@@ -13,6 +14,8 @@ if (args.Length != 2)
 }
 
 string directory = args[1];
+Trace.Listeners.Add(new TextWriterTraceListener(Console.Error));
+Trace.AutoFlush = true;
 Console.WriteLine("Starting portable OffScreen host.");
 return OffScreenHost.Run(Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"), async () =>
 {

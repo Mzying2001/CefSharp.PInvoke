@@ -45,12 +45,15 @@ def sign_bundle(bundle):
     subprocess.run(["codesign", "--force", "--sign", "-", bundle], check=True)
 
 
-def assemble_bundle(run, native, main_publish, helper_publish, name):
+def assemble_bundle(run, native, main_publish, helper_publish, executable_name, name=None):
+    name = name or executable_name
     app = run / f"{name}.app"
     contents = app / "Contents"
     main = contents / "MacOS"
     contents.mkdir(parents=True)
     shutil.copytree(main_publish, main, symlinks=True)
+    if name != executable_name:
+        (main / executable_name).rename(main / name)
     (contents / "Resources").mkdir()
     identifier = "org.cefsharp.pinvoke." + name.lower()
     write_plist(contents, name, identifier)
@@ -98,7 +101,7 @@ def publish(run, versions, cache, configuration):
     apps = run / "浏览器 发布"
     apps.mkdir()
     app = assemble_bundle(apps, native, main, helper, "BrowserLifecycle")
-    portable_app = assemble_bundle(apps, native, portable, helper, "PortableOffScreenSmoke")
+    portable_app = assemble_bundle(apps, native, portable, helper, "PortableOffScreenSmoke", name="OffScreen")
     return app, portable_app
 
 
