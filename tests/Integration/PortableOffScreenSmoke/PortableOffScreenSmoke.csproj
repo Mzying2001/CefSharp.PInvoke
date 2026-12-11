@@ -3,7 +3,6 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <RuntimeIdentifier>$(CefRid)</RuntimeIdentifier>
-    <AssemblyName Condition="'$(CefRid)' == 'osx-arm64'">BrowserLifecycle</AssemblyName>
     <SelfContained>false</SelfContained>
   </PropertyGroup>
   <ItemGroup>

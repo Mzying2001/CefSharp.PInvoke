@@ -45,15 +45,12 @@ def sign_bundle(bundle):
     subprocess.run(["codesign", "--force", "--sign", "-", bundle], check=True)
 
 
-def assemble_bundle(run, native, main_publish, helper_publish, executable_name, name=None):
-    name = name or executable_name
+def assemble_bundle(run, native, main_publish, helper_publish, name):
     app = run / f"{name}.app"
     contents = app / "Contents"
     main = contents / "MacOS"
     contents.mkdir(parents=True)
     shutil.copytree(main_publish, main, symlinks=True)
-    if name != executable_name:
-        (main / executable_name).rename(main / name)
     (contents / "Resources").mkdir()
     identifier = "org.cefsharp.pinvoke." + name.lower()
     write_plist(contents, name, identifier)
@@ -90,21 +87,16 @@ def publish(run, versions, cache, configuration):
     native = get_distribution(RID, versions["cef"], cache)
     generated = run / "generated"
     generate(RID, versions["cef"], native, generated)
-    main, helper, portable = run / "host", run / "helper", run / "portable-host"
+    main, helper = run / "host", run / "helper"
     contract = official_contract(run, versions)
-    for project, output in ((PROJECT, main), (REPO / "src/Backend.Subprocess", helper),
-                            (PROJECT.parent / "PortableOffScreenSmoke", portable)):
+    for project, output in ((PROJECT, main), (REPO / "src/Backend.Subprocess", helper)):
         subprocess.run(["dotnet", "publish", project, "-c", configuration, "-o", output,
                         "--artifacts-path", run / "build", f"-p:CefRid={RID}", f"-p:CefBindings={generated}",
                         f"-p:CefSharpRuntimeInputs={contract}", "--self-contained", "true", "-p:PublishSingleFile=true",
                         "-p:IncludeNativeLibrariesForSelfExtract=false", "-p:DebugType=embedded"], check=True)
     apps = run / "浏览器 发布"
     apps.mkdir()
-    app = assemble_bundle(apps, native, main, helper, "BrowserLifecycle")
-    portable_apps = run / "可移植 发布"
-    portable_apps.mkdir()
-    portable_app = assemble_bundle(portable_apps, native, portable, helper, "BrowserLifecycle")
-    return app, portable_app, (native, main, helper)
+    return assemble_bundle(apps, native, main, helper, "BrowserLifecycle")
 
 
 def executable(pid):
@@ -148,21 +140,10 @@ def run_case(run, app, url, mode, name=None, cycles=3):
     started = time.monotonic()
     with (directory / "stdout.log").open("wb") as stdout, (directory / "stderr.log").open("wb") as stderr:
         args = [app, "--", mode, url, directory]
-        if mode == "portable":
-            args.insert(1, f"--log-net-log={directory / 'network.json'}")
         env = dict(os.environ, CEF_PINVOKE_TEST_CYCLES=str(cycles))
         browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
         try:
-            if mode == "portable":
-                observed = {}
-                for _ in range(25):
-                    if browser.poll() is not None:
-                        break
-                    observed.update((child["pid"], child) for child in process_tree(browser.pid) if child["role"])
-                    time.sleep(0.2)
-                report["children"] = list(observed.values())
-                print(f"{name} children: {json.dumps(report['children'])}", flush=True)
             if mode in ("sandboxed", "unsandboxed", "scaled", "popup", "nested-loop"):
                 ready = directory / "ready.json"
                 while browser.poll() is None and not ready.is_file() and time.monotonic() - started < 45:
@@ -218,16 +199,6 @@ def run_case(run, app, url, mode, name=None, cycles=3):
             path = directory / name
             if path.is_file():
                 print(path.read_text(errors="replace")[-3500:], flush=True)
-        network = directory / "network.json"
-        if network.is_file():
-            try:
-                log = json.loads(network.read_text())
-                types = {value: name for name, value in log["constants"]["logEventTypes"].items()}
-                probe_host = url.split("/")[2]
-                sources = {event["source"]["id"] for event in log["events"] if probe_host in str(event.get("params", {}))}
-                print(f"{name} fixture network events: {[types.get(event['type']) for event in log['events'] if event['source']['id'] in sources][:40]}", flush=True)
-            except (ValueError, KeyError):
-                print(f"{name} network log was incomplete.", flush=True)
     return report
 
 
@@ -244,7 +215,7 @@ def main():
     run.mkdir(parents=True)
     print(f"Integration results in {run}", flush=True)
     versions = json.loads((REPO / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))
-    app, portable, inputs = publish(run, versions, REPO / "artifacts/cef-cache", args.configuration)
+    app = publish(run, versions, REPO / "artifacts/cef-cache", args.configuration)
     if args.build_only:
         return 0
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=PROJECT / "fixture")) as server:
@@ -254,15 +225,7 @@ def main():
             url = f"http://127.0.0.1:{server.server_port}/index.html"
             reports = [run_case(run, app, url, mode) for mode in ("unsandboxed", "sandboxed", "scaled", "popup", "nested-loop",
                                                                  "missing-helper", "protocol-mismatch")]
-            portable_report = run_case(run, portable, url, "portable")
-            reports.append(portable_report)
-            if portable_report["outcome"] == "Failed":
-                control_root = run / "portable-control-bundle"
-                control_root.mkdir()
-                control = assemble_bundle(control_root, *inputs, "BrowserLifecycle", name="OffScreen")
-                comparison = run_case(run, control, url, "sandboxed", name="portable-bundle-control")
-                comparison["experimental"] = True
-                reports.append(comparison)
+            reports.append(run_case(run, app, url, "portable"))
             reports.append(run_case(run, app, url, "repeated", cycles=100 if args.stability else 3))
             if args.stability:
                 reports.extend(run_case(run, app, url, "sandboxed", name=f"cold-{number:02}") for number in range(1, 21))

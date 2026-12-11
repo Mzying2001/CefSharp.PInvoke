@@ -12,4 +12,12 @@
   <ItemGroup>
     <ProjectReference Include="../../../src/Backend.Platform/Backend.Platform.csproj" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(CefRid)' == 'osx-arm64'">
+    <DefineConstants>$(DefineConstants);CEF_MAC</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CefRid)' == 'osx-arm64'">
+    <ProjectReference Include="../../../hosts/OffScreen.Portable/OffScreen.Portable.csproj" />
+    <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
+    <Compile Include="../PortableOffScreenSmoke/PortableBrowserFixture.cs" Link="PortableBrowserFixture.cs" />
+  </ItemGroup>
 </Project>
