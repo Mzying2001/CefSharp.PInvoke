@@ -46,6 +46,9 @@ jobs:
       - name: Verify Linux CEF browser lifecycle
         if: runner.os == 'Linux'
         run: python3 ./eng/pinvoke/verify_linux_integration.py --stability
+      - name: Verify macOS CEF app bundle
+        if: runner.os == 'macOS'
+        run: python3 ./eng/pinvoke/verify_macos_integration.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -74,3 +77,13 @@ jobs:
             artifacts/linux-x64/integration/*/*/*.png
             artifacts/linux-x64/integration/*/*/cycles.json
             artifacts/linux-x64/integration/*/*/failure-tree.json
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'macOS'
+        with:
+          name: browser-lifecycle-osx-arm64
+          path: |
+            artifacts/osx-arm64/integration/*/integration.trx
+            artifacts/osx-arm64/integration/*/processes.json
+            artifacts/osx-arm64/integration/*/*/*.log
+            artifacts/osx-arm64/integration/*/*/*.png
+            artifacts/osx-arm64/integration/*/*/failure-tree.json

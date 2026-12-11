@@ -30,6 +30,8 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Integration` with .NET 8 
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid linux-x64 -Suite Integration` with .NET 8, Python 3.12, Clang, Xvfb and xauth. See [Linux CEF OffScreen](docs/linux-offscreen.md) for the display and subprocess configurations.
 
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Integration` on macOS arm64 with .NET 8, Python 3.12 and Xcode command-line tools. The suite builds and runs a CEF `.app` bundle.
+
 ## Project Structure
 
 - **adapters/** — CefSharp compatibility adapters.
@@ -59,7 +61,7 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid linux-x64 -Suite Integration` with .NET 
     - **TestRuntime/** — Binding probe implementation.
   - **Gui/** — Desktop host and control behavior tests.
   - **Integration/** — Browser lifecycle and runtime behavior tests.
-    - **BrowserLifecycle/** — Windows and Linux CPU OffScreen and helper lifecycle fixture.
+    - **BrowserLifecycle/** — CPU OffScreen and helper lifecycle fixture for Windows, Linux, and macOS.
     - **CoreSmoke/** — Published consumer of the independent core package.
     - **PortableOffScreenSmoke/** — Linux consumer of the portable CefSharp OffScreen subset.
   - **Packaging/** — NuGet installation, asset selection, and publish checks.

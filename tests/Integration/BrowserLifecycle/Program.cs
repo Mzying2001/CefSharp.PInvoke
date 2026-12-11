@@ -66,6 +66,7 @@ namespace BrowserLifecycle
                     case "scaled":
                     case "popup":
                     case "sandboxed":
+                    case "unsandboxed":
                     case "repeated":
                         return RunBrowser(mode, args[1], directory);
                     default:
@@ -81,6 +82,11 @@ namespace BrowserLifecycle
 
         private static int RunBrowser(string mode, string url, string directory)
         {
+            if (OperatingSystem.IsMacOS())
+            {
+                MacMessageLoop.Run(loop => ExerciseAsync(loop.Dispatch, loop));
+                return 0;
+            }
 #if WINDOWS
             Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
             int exitCode = 1;
@@ -114,11 +120,12 @@ namespace BrowserLifecycle
             return 0;
 #endif
 
-            Task ExerciseAsync(Action<Action> dispatchToOwner) => mode == "repeated" ?
-                BrowserCycles.ExerciseAsync(dispatchToOwner, url, directory) : ExerciseBrowserAsync(dispatchToOwner, mode, url, directory);
+            Task ExerciseAsync(Action<Action> dispatchToOwner, MacMessageLoop? macLoop = null) => mode == "repeated" ?
+                BrowserCycles.ExerciseAsync(dispatchToOwner, url, directory, macLoop) : ExerciseBrowserAsync(dispatchToOwner, mode, url, directory, macLoop);
         }
 
-        private static async Task ExerciseBrowserAsync(Action<Action> dispatchToOwner, string mode, string url, string directory)
+        private static async Task ExerciseBrowserAsync(Action<Action> dispatchToOwner, string mode, string url, string directory,
+            MacMessageLoop? macLoop)
         {
             var navigation = Completion<CefNavigation>();
             var renderer = Completion<RendererReady>();
@@ -184,16 +191,17 @@ namespace BrowserLifecycle
             };
 
             string helperName = OperatingSystem.IsWindows() ? "Backend.Subprocess.exe" : "Backend.Subprocess";
-            string? helper = mode == "same-entry" ? null : Path.Combine(AppContext.BaseDirectory, helperName);
+            string? helper = mode == "same-entry" || macLoop != null ? null : Path.Combine(AppContext.BaseDirectory, helperName);
             var cef = OffScreenSession.Initialize(host, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
-                helper, info => renderer.TrySetResult(info), error => renderer.TrySetException(error), noSandbox: mode != "sandboxed");
+                helper, info => renderer.TrySetResult(info), error => renderer.TrySetException(error),
+                noSandbox: macLoop != null ? mode == "unsandboxed" : mode != "sandboxed", macLoop: macLoop);
             CefPaintFrame frame;
             int browserId;
             ulong uiThread;
             try
             {
                 uiThread = await cef.UiReady.WaitAsync(Timeout);
-                Require(uiThread != ownerThread, "CEF UI must run on a separate thread.");
+                Require((uiThread == ownerThread) == (macLoop != null), "CEF UI thread differs from the selected host loop.");
                 browserId = await cef.CreateOffScreenBrowserAsync(url).WaitAsync(Timeout);
                 try
                 {
@@ -283,6 +291,7 @@ namespace BrowserLifecycle
 
         private static void CheckProtocolMismatch()
         {
+            CefRuntime.Load(CefProcess.InstallationRoot);
             using var message = RendererReadyMessage.Create(RendererReadyMessage.Version + 1, Environment.ProcessId);
             try
             {

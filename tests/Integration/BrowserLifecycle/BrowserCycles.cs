@@ -23,7 +23,7 @@ namespace BrowserLifecycle
             internal TaskCompletionSource<(Task<byte[]> Capture, Task Close)> Race { get; } = Completion<(Task<byte[]>, Task)>();
         }
 
-        internal static async Task ExerciseAsync(Action<Action> dispatchToOwner, string url, string directory)
+        internal static async Task ExerciseAsync(Action<Action> dispatchToOwner, string url, string directory, MacMessageLoop? macLoop = null)
         {
             int cycles = int.Parse(Environment.GetEnvironmentVariable("CEF_PINVOKE_TEST_CYCLES") ?? "3");
             Iteration? current = null;
@@ -78,16 +78,17 @@ namespace BrowserLifecycle
                 BrowserClosed = id => Volatile.Read(ref current)?.Close.TrySetResult(id)
             };
             string helperName = OperatingSystem.IsWindows() ? "Backend.Subprocess.exe" : "Backend.Subprocess";
+            string? helper = macLoop == null ? Path.Combine(AppContext.BaseDirectory, helperName) : null;
             var cef = OffScreenSession.Initialize(callbacks, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
-                Path.Combine(AppContext.BaseDirectory, helperName), info => Volatile.Read(ref current)?.Renderer.TrySetResult(info),
-                error => Volatile.Read(ref current)?.Renderer.TrySetException(error));
+                helper, info => Volatile.Read(ref current)?.Renderer.TrySetResult(info),
+                error => Volatile.Read(ref current)?.Renderer.TrySetException(error), macLoop: macLoop);
             session = cef;
             string? screenshotRace = null;
             string? shutdownTimeout = null;
             try
             {
                 ulong uiThread = await cef.UiReady.WaitAsync(Timeout);
-                Require(uiThread != ownerThread, "CEF did not start a separate UI thread.");
+                Require((uiThread == ownerThread) == (macLoop != null), "CEF UI thread differs from the selected host loop.");
                 for (int number = 1; number <= cycles; number++)
                 {
                     var timer = Stopwatch.StartNew();
