@@ -201,8 +201,15 @@ namespace Backend.Platform
             {
                 CefCallbackObject.Invoke<CefScreenshotRequest, int>(self, "on_dev_tools_agent_detached", browser, request =>
                 {
-                    request.Detach();
-                    request.completion.TrySetException(new InvalidOperationException("The DevTools agent detached before the screenshot returned."));
+                    if (request.browser?.IsClosing == true)
+                    {
+                        request.Cancel();
+                    }
+                    else
+                    {
+                        request.Detach();
+                        request.completion.TrySetException(new InvalidOperationException("The DevTools agent detached before the screenshot returned."));
+                    }
                     return 0;
                 }, 0);
             }

@@ -1,11 +1,13 @@
 using Backend.Cef.Interop;
 using System;
+using System.Threading;
 
 namespace Backend.Cef
 {
     internal sealed unsafe class CefBrowser : IDisposable
     {
         private readonly CefReference reference;
+        private int closing;
 
         private CefBrowser(CefReference reference)
         {
@@ -17,6 +19,7 @@ namespace Backend.Cef
         internal static int Identifier(nint browser) => ((cef_browser_t*)browser)->get_identifier_fn(browser);
 
         internal event Action? Closed;
+        internal bool IsClosing => Volatile.Read(ref closing) != 0;
 
         internal TResult Use<TResult>(Func<nint, TResult> operation) => reference.Use(operation);
 
@@ -51,6 +54,7 @@ namespace Backend.Cef
             if (host != 0)
             {
                 using var ownedHost = CefReference.Take(host);
+                Volatile.Write(ref closing, 1);
                 ((cef_browser_host_t*)host)->close_browser_fn(host, 1);
             }
             return 0;
