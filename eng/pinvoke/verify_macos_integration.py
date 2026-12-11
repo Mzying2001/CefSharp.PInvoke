@@ -101,7 +101,9 @@ def publish(run, versions, cache, configuration):
     apps = run / "浏览器 发布"
     apps.mkdir()
     app = assemble_bundle(apps, native, main, helper, "BrowserLifecycle")
-    portable_app = assemble_bundle(apps, native, portable, helper, "PortableOffScreenSmoke", name="OffScreen")
+    portable_apps = run / "可移植 发布"
+    portable_apps.mkdir()
+    portable_app = assemble_bundle(portable_apps, native, portable, helper, "BrowserLifecycle")
     return app, portable_app, (native, main, helper)
 
 
