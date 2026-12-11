@@ -1,4 +1,5 @@
 using Backend.Cef;
+using Backend.Cef.Interop;
 using Backend.Ipc;
 using Backend.Platform;
 using System;
@@ -338,12 +339,12 @@ namespace BrowserLifecycle
         private static void CheckProtocolMismatch()
         {
             CefRuntime.Load(CefProcess.InstallationRoot);
-            using var message = RendererReadyMessage.Create(RendererReadyMessage.Version + 1, Environment.ProcessId);
+            using var message = RendererReadyMessage.Create(1, Environment.ProcessId, 1, "frame");
             try
             {
-                message.Use(pointer => RendererReadyMessage.TryRead(pointer, out _));
+                message.Use(pointer => RendererReadyMessage.TryReadFromRenderer(0, 0, cef_process_id_t.PID_RENDERER, pointer, out _));
             }
-            catch (InvalidOperationException error) when (error.Message.Contains("Renderer protocol version mismatch", StringComparison.Ordinal))
+            catch (InvalidOperationException error) when (error.Message.Contains("Expected 2, got 1.", StringComparison.Ordinal))
             {
                 Console.WriteLine(error.Message);
                 return;
