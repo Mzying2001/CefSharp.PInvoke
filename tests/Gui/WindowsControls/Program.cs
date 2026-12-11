@@ -75,6 +75,7 @@ namespace CefSharp.PInvoke.WindowsControls
         private static async Task VerifyAsync(Window window, string url, string output, IDictionary<string, object> report, bool officialJavascript)
         {
             CefSharpSettings.WcfEnabled = false;
+            CefSharpSettings.ConcurrentTaskExecution = true;
             CefSharpSettings.ShutdownOnExit = false;
             using (var settings = new CefSettings
             {
@@ -93,6 +94,10 @@ namespace CefSharp.PInvoke.WindowsControls
             var loaded = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var browser = new ChromiumWebBrowser(url) { Width = 320, Height = 240 };
             using var other = new ChromiumWebBrowser(url + "?second=1") { Width = 160, Height = 120 };
+            var binding = new JavascriptBindingFixture("first");
+            binding.Configure(browser.JavascriptObjectRepository);
+            var otherBinding = new JavascriptBindingFixture("second");
+            otherBinding.Configure(other.JavascriptObjectRepository, "FixtureBridge");
             browser.Paint += (_, frame) =>
             {
                 if (!frame.IsPopup && frame.Width >= 320 && frame.Height >= 240 &&
@@ -156,6 +161,17 @@ namespace CefSharp.PInvoke.WindowsControls
                 report["iframePromise"] = childPromise.Result;
             }
 
+            report["binding"] = await binding.VerifyAsync((code, timeout) => browser.EvaluateScriptAsPromiseAsync(code, timeout));
+            using var callback = binding.TakeCallback();
+            var retained = await callback.ExecuteWithTimeoutAsync(TimeSpan.FromSeconds(5), "retained");
+            Require(callback.CanExecute && retained.Success && retained.Result is "retained", "retained callback execution");
+            callback.Dispose();
+            Require(callback.IsDisposed && !callback.CanExecute, "disposed callback state");
+
+            await WaitForVisualAsync(other, 160, 120);
+            report["otherBinding"] = await otherBinding.VerifyAsync((code, timeout) => other.EvaluateScriptAsPromiseAsync(code, timeout),
+                "FixtureBridge", pascalCase: true);
+            using var otherCallback = otherBinding.TakeCallback();
             if (officialJavascript) { return; }
 
             var bitmap = await WaitForVisualAsync(browser);

@@ -21,5 +21,6 @@
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
     <Compile Include="../PortableOffScreenSmoke/PortableBrowserFixture.cs" Link="PortableBrowserFixture.cs" />
+    <Compile Include="../PortableOffScreenSmoke/JavascriptBindingFixture.cs" Link="JavascriptBindingFixture.cs" />
   </ItemGroup>
 </Project>

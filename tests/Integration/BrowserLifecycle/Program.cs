@@ -234,7 +234,8 @@ namespace BrowserLifecycle
                     SchemeFixture.Register();
                     schemeRegistered = true;
                 }
-                browserId = await cef.CreateOffScreenBrowserAsync(url).WaitAsync(Timeout);
+                var binding = mode == "script-lifecycle" ? new BindingFixture() : null;
+                browserId = await cef.CreateOffScreenBrowserAsync(url, binding: binding).WaitAsync(Timeout);
                 try
                 {
                     await Task.WhenAll(navigation.Task, renderer.Task, painted.Task).WaitAsync(Timeout);
@@ -259,7 +260,7 @@ namespace BrowserLifecycle
                 if (mode == "script-lifecycle")
                 {
                     ready = await CheckScriptLifetimeAsync(cef, ready, url, currentRenderers, laterNavigations,
-                        rendererTerminated.Task, directory);
+                        rendererTerminated.Task, directory, binding!);
                 }
                 byte[] screenshot = await cef.CaptureScreenshotAsync(browserId, "png").WaitAsync(Timeout);
                 CheckPng(screenshot, pixelWidth, pixelHeight);
@@ -390,7 +391,7 @@ namespace BrowserLifecycle
         private static async Task<RendererReady> CheckScriptLifetimeAsync(OffScreenSession cef, RendererReady ready,
             string url, ConcurrentDictionary<int, RendererReady> currentRenderers,
             ConcurrentDictionary<string, TaskCompletionSource<CefNavigation>> laterNavigations,
-            Task<int> rendererTerminated, string directory)
+            Task<int> rendererTerminated, string directory, BindingFixture binding)
         {
             int browserId = ready.BrowserId;
             var timed = cef.EvaluateAsync(browserId,
@@ -424,7 +425,8 @@ namespace BrowserLifecycle
 
             string otherUrl = url + "?instance=second";
             var otherNavigation = RegisterNavigation(otherUrl);
-            int other = await cef.CreateOffScreenBrowserAsync(otherUrl).WaitAsync(Timeout);
+            var otherBinding = new BindingFixture();
+            int other = await cef.CreateOffScreenBrowserAsync(otherUrl, binding: otherBinding).WaitAsync(Timeout);
             await RequireNavigationAsync(otherNavigation);
             await GetRendererAsync(other);
             var isolated = await Task.WhenAll(Enumerable.Range(0, 6).SelectMany(index => new[]
@@ -438,15 +440,17 @@ namespace BrowserLifecycle
                 Require(isolated[i].Success && Equals(isolated[i].Result, $"{query}:{i / 2}"),
                     "A concurrent script response crossed browser or request identities.");
             }
-            var closing = cef.EvaluateAsync(other,
-                "const closeUntil = performance.now() + 4000; while (performance.now() < closeUntil) {} 0;", null, false);
+            using var closeCallback = await BindCallbackAsync(other, otherBinding);
+            var closing = closeCallback.ExecuteAsync(null, new object?[] { "wait" });
             Require(cef.PendingScriptCount == 1, "Expected one pending script before closing the second browser.");
             await cef.CloseBrowserAsync(other).WaitAsync(Timeout);
             await RequireCanceledAsync(closing, "Browser close");
+            Require(!closeCallback.CanExecute, "The closed browser left a live JavaScript callback.");
             Require(cef.PendingScriptCount == 0, "Browser close left a script request registered.");
 
             ready = await GetRendererAsync(browserId);
             using var renderer = Process.GetProcessById(ready.ProcessId);
+            using var retiredCallback = await BindCallbackAsync(browserId, binding);
             var pending = cef.EvaluateAsync(browserId,
                 "const until = performance.now() + 4000; while (performance.now() < until) {} 42;", null, false);
             await Task.Delay(150);
@@ -456,19 +460,33 @@ namespace BrowserLifecycle
             Require(await rendererTerminated.WaitAsync(Timeout) == browserId, "CEF reported termination for a different browser.");
             await RequireCanceledAsync(pending, "Renderer termination");
             Require(cef.PendingScriptCount == 0, "Renderer termination left a script request registered.");
+            Require(!retiredCallback.CanExecute, "The terminated renderer left a live JavaScript callback.");
 
             await LoadAsync(browserId, "?renderer=restarted");
             RendererReady replacement = await GetRendererAsync(browserId, ready.ProcessId);
             var evaluated = await cef.EvaluateAsync(browserId, "window.fixtureResult.count", Timeout, false);
             Require(evaluated.Success && evaluated.Result is 42, "The replacement renderer did not evaluate JavaScript.");
+            using var rebound = await BindCallbackAsync(browserId, binding);
+            retiredCallback.Dispose();
+            var reply = await rebound.ExecuteAsync(Timeout, new object?[] { "restarted" }).WaitAsync(Timeout);
+            Require(reply.Success && reply.Result is "restarted", "The new renderer callback did not survive release of the old callback.");
             WriteReport(directory, "script-lifecycle.json", new
             {
                 browserId, terminated = ready.ProcessId, replacement = replacement.ProcessId, concurrent = isolated.Length,
                 timeoutCanceled = timed.IsCanceled, callerCanceled = canceled.IsCanceled, closeCanceled = closing.IsCanceled,
                 terminationCanceled = pending.IsCanceled, promiseTimedOut = endless.IsCanceled,
-                promiseNavigationCanceled = navigating.IsCanceled, returned = evaluated.Result, pending = cef.PendingScriptCount
+                promiseNavigationCanceled = navigating.IsCanceled, returned = evaluated.Result, pending = cef.PendingScriptCount,
+                callbackAfterRestart = reply.Result, callbackCanceledOnClose = closing.IsCanceled
             });
             return replacement;
+
+            async Task<ScriptCallback> BindCallbackAsync(int id, BindingFixture fixture)
+            {
+                var result = await cef.EvaluateAsync(id, "(async () => { await cefSharp.bindObjectAsync('fixture'); " +
+                    "return await fixture.remember(value => value === 'wait' ? new Promise(() => {}) : value); })()", Timeout, false);
+                Require(result.Success && Equals(result.Result, id), $"JavaScript did not bind to browser {id}. {result.Message}");
+                return fixture.Callback ?? throw new InvalidOperationException("The fixture callback was not registered.");
+            }
 
             Task<CefNavigation> RegisterNavigation(string targetUrl)
             {
@@ -535,12 +553,13 @@ namespace BrowserLifecycle
         private static void CheckProtocolMismatch()
         {
             CefRuntime.Load(CefProcess.InstallationRoot);
-            using var message = RendererReadyMessage.Create(1, Environment.ProcessId, 1, "frame");
+            const int previousProtocol = 2;
+            using var message = RendererReadyMessage.Create(previousProtocol, Environment.ProcessId, 1, "frame");
             try
             {
                 message.Use(pointer => RendererReadyMessage.TryReadFromRenderer(0, 0, cef_process_id_t.PID_RENDERER, pointer, out _));
             }
-            catch (InvalidOperationException error) when (error.Message.Contains($"Expected {RendererReadyMessage.Version}, got 1.", StringComparison.Ordinal))
+            catch (InvalidOperationException error) when (error.Message.Contains($"Expected {RendererReadyMessage.Version}, got {previousProtocol}.", StringComparison.Ordinal))
             {
                 Console.WriteLine(error.Message);
                 return;

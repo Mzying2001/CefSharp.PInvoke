@@ -120,6 +120,11 @@ try {
         $officialJavascript.iframePromise -cne $report.iframePromise) {
         throw 'Promise behavior differs from the official Windows backend.'
     }
+    foreach ($field in 'binding', 'otherBinding') {
+        if (($officialJavascript[$field] | ConvertTo-Json -Depth 5 -Compress) -cne ($report[$field] | ConvertTo-Json -Depth 5 -Compress)) {
+            throw "JavaScript object binding differs from the official Windows backend ($field)."
+        }
+    }
     [ordered]@{
         scenario = 'javascript-round-trip'
         rid = 'win-x64'
@@ -129,6 +134,7 @@ try {
         official = $official.javascript
         replacement = $report.javascript
         promise = @{ official = $officialJavascript.promise; replacement = $report.promise; iframe = $report.iframePromise }
+        binding = @{ official = $officialJavascript.binding; replacement = $report.binding; secondBrowser = $report.otherBinding }
         passed = $true
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$results/contracts.json" -Encoding utf8
     Write-Host 'Official WPF rendering and JavaScript, OffScreen Bitmap and DevTools PNG, and child HWND passed.'

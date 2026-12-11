@@ -1,4 +1,5 @@
 using CefSharp.DevTools.Page;
+using CefSharp;
 using CefSharp.OffScreen;
 using System;
 using System.IO;
@@ -11,7 +12,10 @@ internal static class PortableBrowserFixture
     internal static int Run(string url, string directory, bool inspectProcesses = false) => OffScreenHost.Run(
         Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"), async () =>
         {
-            await using var browser = new ChromiumWebBrowser(url);
+            CefSharpSettings.ConcurrentTaskExecution = true;
+            var binding = new JavascriptBindingFixture("portable");
+            string origin = new Uri(url).GetLeftPart(UriPartial.Authority);
+            await using var browser = new ChromiumWebBrowser(url, repository => binding.Configure(repository, origins: new[] { origin }));
             try
             {
                 await browser.InitialLoad.WaitAsync(TimeSpan.FromSeconds(15));
@@ -36,6 +40,19 @@ internal static class PortableBrowserFixture
             {
                 throw new InvalidOperationException($"Portable OffScreen Promise evaluation failed. {promise.Message}");
             }
+            var bindingReport = await binding.VerifyAsync(browser.EvaluateScriptAsPromiseAsync);
+            using var callback = binding.TakeCallback();
+            var retained = await callback.ExecuteAsync("retained");
+            if (!retained.Success || retained.Result is not "retained")
+            {
+                throw new InvalidOperationException("The portable browser did not execute a retained callback.");
+            }
+            var timeoutResult = await browser.EvaluateScriptAsync("() => new Promise(() => {})", TimeSpan.FromSeconds(5));
+            using var endless = (IJavascriptCallback)timeoutResult.Result!;
+            var timedOut = endless.ExecuteWithTimeoutAsync(TimeSpan.FromMilliseconds(200));
+            try { await timedOut.WaitAsync(TimeSpan.FromSeconds(5)); }
+            catch (OperationCanceledException) when (timedOut.IsCanceled) { }
+            if (!timedOut.IsCanceled) { throw new InvalidOperationException("The pending callback did not time out."); }
 
             await File.WriteAllBytesAsync(Path.Combine(directory, "screenshot.png"), await browser.CaptureScreenshotAsync());
             var viewport = new Viewport { X = 12, Y = 8, Width = 64, Height = 40, Scale = 1 };
@@ -47,7 +64,27 @@ internal static class PortableBrowserFixture
             {
                 throw new InvalidOperationException("The portable browser did not navigate again.");
             }
-
+            if (callback.CanExecute || endless.CanExecute)
+            {
+                throw new InvalidOperationException("A callback survived the document that created it.");
+            }
+            var rebound = await browser.EvaluateScriptAsPromiseAsync(
+                "const cached = cefSharp.isObjectCached('bridge'); await cefSharp.bindObjectAsync('bridge'); " +
+                "return cached && await bridge.readValue() === 'portable';", TimeSpan.FromSeconds(5));
+            if (!rebound.Success || rebound.Result is not true)
+            {
+                throw new InvalidOperationException($"The portable browser could not bind after navigation. {rebound.Message}");
+            }
+            if (!browser.JavascriptObjectRepository.UnRegister("bridge") || browser.JavascriptObjectRepository.IsBound("bridge"))
+            {
+                throw new InvalidOperationException("The managed browser repository did not unregister its binding.");
+            }
+            var registeredAgain = await browser.EvaluateScriptAsPromiseAsync(
+                "await cefSharp.bindObjectAsync({ ignoreCache: true }, 'bridge'); return await bridge.readValue();", TimeSpan.FromSeconds(5));
+            if (!registeredAgain.Success || registeredAgain.Result is not "portable")
+            {
+                throw new InvalidOperationException($"The portable browser did not resolve the unregistered object again. {registeredAgain.Message}");
+            }
             if (inspectProcesses)
             {
                 var readyPath = Path.Combine(directory, "portable-ready.json");
@@ -64,5 +101,19 @@ internal static class PortableBrowserFixture
                     await Task.Delay(50, timeout.Token);
                 }
             }
+
+            await using var second = new ChromiumWebBrowser(url, repository =>
+                repository.Settings.JavascriptBindingApiAllowOrigins = new[] { "https://fixture.invalid" });
+            await second.InitialLoad.WaitAsync(TimeSpan.FromSeconds(15));
+            var denied = await second.EvaluateScriptAsync("typeof cefSharp + ',' + typeof CefSharp", TimeSpan.FromSeconds(5));
+            if (!denied.Success || denied.Result is not "undefined,undefined")
+            {
+                throw new InvalidOperationException("The binding API was exposed to a denied origin.");
+            }
+            await File.WriteAllTextAsync(Path.Combine(directory, "binding.json"), JsonSerializer.Serialize(new
+            {
+                binding = bindingReport, retained = retained.Result, timedOut = timedOut.IsCanceled,
+                navigationInvalidated = !callback.CanExecute, rebound = rebound.Result, originDenied = true
+            }));
         }, headless: true, width: 320, height: 240);
 }
