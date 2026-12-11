@@ -10,7 +10,7 @@ Build the CefSharp API contract extractor with `dotnet build tools/ContractExtra
 
 Build the Windows fixture with `dotnet build tests/Switch/OfficialFixture -c Release -p:Platform=x64` using the .NET Framework 4.6.2 Developer Pack.
 
-Build the independent backend with `pwsh ./eng/pinvoke/build.ps1 -Rid <rid> -Configuration Release`. On win-x64 this also builds and verifies the strong name of the replacement Runtime.
+Build the independent backend with `pwsh ./eng/pinvoke/build.ps1 -Rid <rid> -Configuration Release`. On win-x64 this also builds the subprocess apphost and verifies the strong name of the replacement Runtime.
 
 Pack the independent core into a local feed with `pwsh ./eng/pinvoke/pack.ps1 -Rid <rid> -Configuration Release -Core`.
 
