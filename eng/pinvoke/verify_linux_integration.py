@@ -174,6 +174,8 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
         env.update(display)
     if mode == "repeated":
         env["CEF_PINVOKE_TEST_CYCLES"] = str(cycles)
+    if mode == "popup":
+        url = url.removesuffix("index.html") + "popup.html"
     args = ([install / "PortableOffScreenSmoke", url, directory] if mode == "portable" else
             [install / "BrowserLifecycle", *switches, "--", mode, url, directory])
     report = dict(name=name, experimental=experimental, display=env.get("DISPLAY"), switches=switches,
@@ -185,7 +187,7 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
         report["browserPid"] = browser.pid
         try:
             ready = directory / "ready.json"
-            expects_browser = mode in ("dedicated-helper", "same-entry", "scaled", "sandboxed")
+            expects_browser = mode in ("dedicated-helper", "same-entry", "scaled", "sandboxed", "popup")
             wait_limit = 180 if mode == "repeated" else 45
             while browser.poll() is None and not ready.is_file() and time.monotonic() - start < wait_limit:
                 if experimental:
@@ -204,7 +206,7 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
             if expects_browser:
                 report["shutdown"] = json.loads((directory / "closed.json").read_text())
             if expects_browser or mode == "portable":
-                scale = 2 if mode == "scaled" else 1
+                scale = 2 if mode in ("scaled", "popup") else 1
                 report["screenshotBytes"] = check_png(directory / "screenshot.png", 320 * scale, 240 * scale,
                                                       [(80 * scale, 120 * scale, b"\xdb\x34\x12"),
                                                        (240 * scale, 120 * scale, b"\x24\x68\xbc")])
@@ -287,9 +289,11 @@ def main():
                 x11 = ["--no-zygote", "--ozone-platform=x11"]
                 reports = [run_case(mode, mode, display, x11) for mode in ("dedicated-helper", "same-entry")]
                 reports.append(run_case("scale-two", "scaled", display, x11))
+                reports.append(run_case("popup", "popup", display, x11))
                 reports.append(run_case("headless", "dedicated-helper", None, ["--no-zygote", "--ozone-platform=headless"]))
                 reports.append(run_case("portable", "portable", None, []))
                 reports.extend(run_case(mode, mode, None, x11) for mode in ("missing-helper", "protocol-mismatch"))
+                reports.append(run_case("utf8-argv", "utf8-argv", None, ["--probe=中文 空格", ""]))
                 reports.append(run_case("repeated", "repeated", display, x11, cycles=100 if args.stability else 3))
                 if args.stability:
                     reports.extend(run_case(f"cold-{number:02}", "dedicated-helper", display, x11) for number in range(1, 21))

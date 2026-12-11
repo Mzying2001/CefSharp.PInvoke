@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using System.Windows.Threading;
 #else
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 #endif
 
 namespace BrowserLifecycle
@@ -49,6 +50,11 @@ namespace BrowserLifecycle
                 string directory = args[2];
                 switch (mode)
                 {
+#if !WINDOWS
+                    case "utf8-argv":
+                        CheckLinuxArguments();
+                        return 0;
+#endif
                     case "protocol-mismatch":
                         CheckProtocolMismatch();
                         return 0;
@@ -58,6 +64,7 @@ namespace BrowserLifecycle
                     case "same-entry":
                     case "dedicated-helper":
                     case "scaled":
+                    case "popup":
                     case "sandboxed":
                     case "repeated":
                         return RunBrowser(mode, args[1], directory);
@@ -116,13 +123,18 @@ namespace BrowserLifecycle
             var navigation = Completion<CefNavigation>();
             var renderer = Completion<RendererReady>();
             var painted = Completion<CefPaintFrame>();
+            var popupShown = Completion<int>();
+            var popupHidden = Completion<int>();
+            var popupBounds = Completion<CefPopupChange>();
+            var popupPixels = Completion<CefPaintFrame>();
             int closedId = 0;
             int closes = 0;
             ulong closeThread = 0;
             ulong ownerThread = CefThreads.ThreadId;
             ulong shutdownThread = 0;
             int initialRoots = CefCallbackObject.LiveCount;
-            int scale = mode == "scaled" ? 2 : 1;
+            bool testPopup = mode == "popup";
+            int scale = mode is "scaled" or "popup" ? 2 : 1;
             int pixelWidth = Width * scale;
             int pixelHeight = Height * scale;
             var host = new CefHostCallbacks(action => dispatchToOwner(() =>
@@ -136,9 +148,19 @@ namespace BrowserLifecycle
                     {
                         painted.TrySetResult(frame);
                     }
+                    if (testPopup && frame.Popup)
+                    {
+                        popupPixels.TrySetResult(frame);
+                    }
                 })
             {
                 ScaleFactor = scale,
+                Popup = testPopup ? change =>
+                {
+                    if (change.Visible == true) { popupShown.TrySetResult(change.BrowserId); }
+                    if (change.Visible == false) { popupHidden.TrySetResult(change.BrowserId); }
+                    if (change.Bounds.HasValue) { popupBounds.TrySetResult(change); }
+                } : null,
                 Navigation = result =>
                 {
                     if (result.Url == url)
@@ -193,13 +215,30 @@ namespace BrowserLifecycle
                 byte[] screenshot = await cef.CaptureScreenshotAsync(browserId, "png").WaitAsync(Timeout);
                 CheckPng(screenshot, pixelWidth, pixelHeight);
                 File.WriteAllBytes(Path.Combine(directory, "screenshot.png"), screenshot);
+                object? popup = null;
+                if (testPopup)
+                {
+                    await cef.ClickAsync(browserId, 45, 34).WaitAsync(Timeout);
+                    await Task.WhenAll(popupShown.Task, popupBounds.Task, popupPixels.Task).WaitAsync(Timeout);
+                    CefPopupChange geometry = await popupBounds.Task;
+                    var bounds = geometry.Bounds.GetValueOrDefault();
+                    CefPaintFrame pixels = await popupPixels.Task;
+                    Require(await popupShown.Task == browserId && geometry.BrowserId == browserId && pixels.BrowserId == browserId &&
+                        bounds.width > 0 && bounds.height > 0 && pixels.Width == bounds.width * scale && pixels.Height == bounds.height * scale &&
+                        pixels.Stride == pixels.Width * 4 && pixels.Pixels.Length == pixels.Stride * pixels.Height && pixels.DirtyRects.Length > 0,
+                        "Popup geometry or scaled BGRA buffer did not match the host view.");
+                    await cef.ClickAsync(browserId, 300, 220).WaitAsync(Timeout);
+                    Require(await popupHidden.Task.WaitAsync(Timeout) == browserId, "The popup did not hide after a click outside it.");
+                    popup = new { x = bounds.x, y = bounds.y, dipWidth = bounds.width, dipHeight = bounds.height,
+                        pixelWidth = pixels.Width, pixelHeight = pixels.Height, hidden = true };
+                }
 
                 WriteReport(directory, "ready.json", new
                 {
                     browserId, ownerThread, uiThread, processId = Environment.ProcessId, rendererPid = ready.ProcessId,
                     ready.FrameId, loaded.Url, loaded.StatusCode, frame.Width, frame.Height, frame.Stride,
                     dirtyRectCount = frame.DirtyRects.Length, leftBgra = $"{Pixel(frame, pixelWidth / 4, pixelHeight / 2):x8}",
-                    rightBgra = $"{Pixel(frame, pixelWidth * 3 / 4, pixelHeight / 2):x8}", screenshotBytes = screenshot.Length
+                    rightBgra = $"{Pixel(frame, pixelWidth * 3 / 4, pixelHeight / 2):x8}", screenshotBytes = screenshot.Length, popup
                 });
                 // Keep the renderer alive while the verifier records the executable and process handles.
                 await WaitForInspectionAsync(directory).WaitAsync(Timeout);
@@ -256,6 +295,19 @@ namespace BrowserLifecycle
             }
             throw new InvalidOperationException("CEF accepted an incompatible renderer handshake.");
         }
+
+#if !WINDOWS
+        private static void CheckLinuxArguments()
+        {
+            using var startup = new CefMainArgs();
+            var native = startup.Arguments;
+            Require(native.argc == 7 && Marshal.ReadIntPtr(native.argv, native.argc * IntPtr.Size) == 0,
+                "The native argc or argv terminator differs.");
+            string? Read(int index) => Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(native.argv, index * IntPtr.Size));
+            Require(Read(0) == Environment.ProcessPath && Read(1) == "--probe=中文 空格" && Read(2) == string.Empty && Read(3) == "--",
+                "CEF's native argv did not preserve the executable and UTF-8 argument bytes.");
+        }
+#endif
 
         private static void WriteReport(string directory, string name, object value)
         {
