@@ -98,26 +98,23 @@ namespace Backend.Platform
 
             bool OnProcessMessage(nint browser, nint frame, cef_process_id_t source, nint message)
             {
-                if (source != cef_process_id_t.PID_RENDERER || ((cef_frame_t*)frame)->is_main_fn(frame) == 0)
-                {
-                    return false;
-                }
                 try
                 {
-                    if (!RendererReadyMessage.TryRead(message, out int processId))
+                    if (!RendererReadyMessage.TryReadFromRenderer(browser, frame, source, message, out int processId))
                     {
                         return false;
                     }
-                    string frameId = CefStrings.TakeUserFree(((cef_frame_t*)frame)->get_identifier_fn(frame)) ?? string.Empty;
-                    if (frameId.Length == 0 || processId == Environment.ProcessId)
+                    if (processId == Environment.ProcessId)
                     {
                         throw new InvalidOperationException("The CEF renderer handshake has an invalid frame or renderer process.");
                     }
-                    onRendererReady(new RendererReady(CefBrowser.Identifier(browser), frameId, processId));
+                    onRendererReady(new RendererReady(CefBrowser.Identifier(browser),
+                        RendererReadyMessage.FrameIdentifier(frame)!, processId));
                 }
                 catch (InvalidOperationException error)
                 {
-                    onRendererError(error);
+                    onRendererError(new InvalidOperationException(
+                        $"CEF renderer at '{helperPath ?? root}' ({NativeMethods.Rid}): {error.Message}", error));
                 }
                 return true;
             }

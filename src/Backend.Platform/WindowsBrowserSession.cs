@@ -3,6 +3,7 @@ using Backend.Cef.Interop;
 using Backend.Ipc;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -11,11 +12,13 @@ namespace Backend.Platform
     internal sealed class WindowsBrowserSession
     {
         private readonly CefSession session;
+        private readonly string helperPath;
         private long nextRequest;
 
-        private WindowsBrowserSession(CefSession session, Task<ulong> ready)
+        private WindowsBrowserSession(CefSession session, Task<ulong> ready, string helperPath)
         {
             this.session = session;
+            this.helperPath = helperPath;
             Ready = ready;
         }
 
@@ -31,7 +34,10 @@ namespace Backend.Platform
             using var app = CefApplication.CreateForBrowser(ready, switches, null);
             var host = new CefHostCallbacks(dispatch, () => Array.Empty<int>(), 0, 0, null);
             var session = CefSession.Initialize(root, ref args, ref settings, host, app);
-            return new WindowsBrowserSession(session, ready.Task);
+            fixed (cef_settings_t* native = &settings)
+            {
+                return new WindowsBrowserSession(session, ready.Task, CefStrings.Read(&native->browser_subprocess_path));
+            }
         }
 
         internal async Task CreateAsync(cef_window_info_t window, cef_browser_settings_t settings, string url,
@@ -52,12 +58,18 @@ namespace Backend.Platform
                 }
                 session.CreateBrowser(ref window, ref settings, url, callbacks, (browser, frame, source, message) =>
                 {
-                    if (source != cef_process_id_t.PID_RENDERER || ((cef_frame_t*)frame)->is_main_fn(frame) == 0 ||
-                        !RendererReadyMessage.TryRead(message, out int pid))
+                    try
                     {
-                        return false;
+                        if (!RendererReadyMessage.TryReadFromRenderer(browser, frame, source, message, out int pid))
+                        {
+                            return false;
+                        }
+                        rendererReady(CefBrowser.Identifier(browser), pid);
                     }
-                    rendererReady(CefBrowser.Identifier(browser), pid);
+                    catch (InvalidOperationException error)
+                    {
+                        Trace.TraceError("CEF renderer at '{0}' ({1}): {2}", helperPath, NativeMethods.Rid, error.Message);
+                    }
                     return true;
                 });
             }

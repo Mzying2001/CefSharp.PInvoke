@@ -39,7 +39,10 @@ namespace Backend.Renderer
                     var mainFrame = (cef_frame_t*)frame;
                     if (mainFrame->is_main_fn(frame) != 0)
                     {
-                        using var message = RendererReadyMessage.Create(RendererReadyMessage.Version, Environment.ProcessId);
+                        var frameId = RendererReadyMessage.FrameIdentifier(frame) ??
+                            throw new InvalidOperationException("The CEF renderer frame has no identifier.");
+                        using var message = RendererReadyMessage.Create(RendererReadyMessage.Version, Environment.ProcessId,
+                            CefBrowser.Identifier(browser), frameId);
                         message.Use(pointer =>
                         {
                             CefReference.AddRef(pointer);

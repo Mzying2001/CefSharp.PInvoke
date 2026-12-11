@@ -7,9 +7,9 @@ namespace Backend.Ipc
     internal static unsafe class RendererReadyMessage
     {
         private const string Name = "Backend.Renderer.Ready";
-        internal const int Version = 1;
+        internal const int Version = 2;
 
-        internal static CefReference Create(int version, int processId)
+        internal static CefReference Create(int version, int processId, int browserId, string frameId)
         {
             CefReference message;
             fixed (char* buffer = Name)
@@ -26,10 +26,15 @@ namespace Backend.Ipc
                     return arguments.Use(list =>
                     {
                         var values = (cef_list_value_t*)list;
-                        if (values->set_size_fn(list, 2) == 0 || values->set_int_fn(list, 0, version) == 0 ||
-                            values->set_int_fn(list, 1, processId) == 0)
+                        fixed (char* buffer = frameId)
                         {
-                            throw new InvalidOperationException("CEF could not write the renderer handshake.");
+                            var frame = CefStrings.Borrow(buffer, frameId.Length);
+                            if (values->set_size_fn(list, 4) == 0 || values->set_int_fn(list, 0, version) == 0 ||
+                                values->set_int_fn(list, 1, processId) == 0 || values->set_int_fn(list, 2, browserId) == 0 ||
+                                values->set_string_fn(list, 3, (nint)(&frame)) == 0)
+                            {
+                                throw new InvalidOperationException("CEF could not write the renderer handshake.");
+                            }
                         }
                         return 0;
                     });
@@ -43,10 +48,11 @@ namespace Backend.Ipc
             }
         }
 
-        internal static bool TryRead(nint message, out int processId)
+        internal static bool TryReadFromRenderer(nint browser, nint frame, cef_process_id_t source, nint message, out int processId)
         {
             processId = 0;
-            if (CefStrings.TakeUserFree(((cef_process_message_t*)message)->get_name_fn(message)) != Name)
+            if (source != cef_process_id_t.PID_RENDERER ||
+                CefStrings.TakeUserFree(((cef_process_message_t*)message)->get_name_fn(message)) != Name)
             {
                 return false;
             }
@@ -55,8 +61,7 @@ namespace Backend.Ipc
             processId = arguments.Use(list =>
             {
                 var values = (cef_list_value_t*)list;
-                if (values->get_size_fn(list) != 2 || values->get_type_fn(list, 0) != cef_value_type_t.VTYPE_INT ||
-                    values->get_type_fn(list, 1) != cef_value_type_t.VTYPE_INT)
+                if (values->get_size_fn(list) == 0 || values->get_type_fn(list, 0) != cef_value_type_t.VTYPE_INT)
                 {
                     throw new InvalidOperationException("Invalid CEF renderer handshake arguments.");
                 }
@@ -65,13 +70,30 @@ namespace Backend.Ipc
                 {
                     throw new InvalidOperationException($"Renderer protocol version mismatch. Expected {Version}, got {actualVersion}.");
                 }
+                if (values->get_size_fn(list) != 4 || values->get_type_fn(list, 1) != cef_value_type_t.VTYPE_INT ||
+                    values->get_type_fn(list, 2) != cef_value_type_t.VTYPE_INT ||
+                    values->get_type_fn(list, 3) != cef_value_type_t.VTYPE_STRING)
+                {
+                    throw new InvalidOperationException("Invalid CEF renderer handshake arguments.");
+                }
+                string? frameId = CefStrings.TakeUserFree(values->get_string_fn(list, 3));
+                int browserId = values->get_int_fn(list, 2);
                 int pid = values->get_int_fn(list, 1);
-                return pid > 0 ? pid : throw new InvalidOperationException("Invalid PID in the CEF renderer handshake.");
+                if (pid <= 0 || string.IsNullOrEmpty(frameId) || browser == 0 || frame == 0 ||
+                    browserId != CefBrowser.Identifier(browser) || frameId != FrameIdentifier(frame) ||
+                    ((cef_frame_t*)frame)->is_main_fn(frame) == 0)
+                {
+                    throw new InvalidOperationException("CEF renderer handshake does not match the originating browser and main frame.");
+                }
+                return pid;
             });
             return true;
         }
 
-        private static CefReference GetArguments(nint message)
+        internal static string? FrameIdentifier(nint frame) =>
+            CefStrings.TakeUserFree(((cef_frame_t*)frame)->get_identifier_fn(frame));
+
+        internal static CefReference GetArguments(nint message)
         {
             nint list = ((cef_process_message_t*)message)->get_argument_list_fn(message);
             return list != 0 ? CefReference.Take(list) :
