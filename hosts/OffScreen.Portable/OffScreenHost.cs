@@ -123,6 +123,7 @@ namespace CefSharp.OffScreen
                     try
                     {
                         await owner.session.StopAsync(Timeout).ConfigureAwait(false);
+                        Trace.TraceInformation("CEF Shutdown completed with {0} callback roots.", CefCallbackObject.LiveCount);
                     }
                     finally
                     {
