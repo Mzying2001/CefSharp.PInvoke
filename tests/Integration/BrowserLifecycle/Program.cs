@@ -403,7 +403,6 @@ namespace BrowserLifecycle
             var endless = cef.EvaluateAsync(browserId, "new Promise(() => {});", TimeSpan.FromMilliseconds(300), false);
             await RequireCanceledAsync(endless, "Pending Promise timeout");
             Require(cef.PendingScriptCount == 0, "A timed-out Promise remained pending.");
-            var navigating = cef.EvaluateAsync(browserId, "new Promise(() => {});", null, false);
 
             using var cancellation = new CancellationTokenSource();
             var canceled = cef.EvaluateAsync(browserId,
@@ -416,6 +415,7 @@ namespace BrowserLifecycle
             var sameDocument = await cef.EvaluateAsync(browserId,
                 "history.pushState(null, '', '#same-document'); window.lateResult", Timeout, false);
             Require(sameDocument.Success && sameDocument.Result is 17, "Same-document navigation lost the live context.");
+            var navigating = cef.EvaluateAsync(browserId, "new Promise(() => {});", null, false);
             await LoadAsync(browserId, "?navigation=new-document");
             await RequireCanceledAsync(navigating, "Pending Promise across navigation");
             var differentDocument = await cef.EvaluateAsync(browserId, "typeof window.lateResult", Timeout, false);
