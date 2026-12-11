@@ -85,6 +85,8 @@ jobs:
           path: |
             artifacts/osx-arm64/integration/*/integration.trx
             artifacts/osx-arm64/integration/*/processes.json
+            artifacts/osx-arm64/integration/*/*/bundle-identities.json
+            artifacts/osx-arm64/integration/*/*/portable-ready.json
             artifacts/osx-arm64/integration/*/*/*.log
             artifacts/osx-arm64/integration/*/*/*.png
             artifacts/osx-arm64/integration/*/*/cycles.json

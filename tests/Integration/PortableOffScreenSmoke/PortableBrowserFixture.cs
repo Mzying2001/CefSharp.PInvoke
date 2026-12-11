@@ -2,11 +2,13 @@ using CefSharp.DevTools.Page;
 using CefSharp.OffScreen;
 using System;
 using System.IO;
+using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 internal static class PortableBrowserFixture
 {
-    internal static int Run(string url, string directory) => OffScreenHost.Run(
+    internal static int Run(string url, string directory, bool inspectProcesses = false) => OffScreenHost.Run(
         Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"), async () =>
         {
             await using var browser = new ChromiumWebBrowser(url);
@@ -32,6 +34,23 @@ internal static class PortableBrowserFixture
             if (!browser.Address.EndsWith("?reload=1", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException("The portable browser did not navigate again.");
+            }
+
+            if (inspectProcesses)
+            {
+                var readyPath = Path.Combine(directory, "portable-ready.json");
+                await File.WriteAllTextAsync(readyPath + ".tmp", JsonSerializer.Serialize(new
+                {
+                    processId = Environment.ProcessId,
+                    initialUrl = url,
+                    finalUrl = browser.Address
+                }));
+                File.Move(readyPath + ".tmp", readyPath);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                while (!File.Exists(Path.Combine(directory, "processes-inspected")))
+                {
+                    await Task.Delay(50, timeout.Token);
+                }
             }
         }, headless: true, width: 320, height: 240);
 }
