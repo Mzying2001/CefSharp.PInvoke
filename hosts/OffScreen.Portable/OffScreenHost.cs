@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 
 namespace CefSharp.OffScreen
 {
-    /// <summary>Owns the Linux CEF process lifecycle for the portable OffScreen subset.</summary>
+    /// <summary>Owns the CEF process lifecycle for the portable OffScreen subset.</summary>
     public sealed class OffScreenHost
     {
         private static OffScreenHost? active;
@@ -20,7 +20,8 @@ namespace CefSharp.OffScreen
         private readonly ConcurrentDictionary<int, ChromiumWebBrowser> browsers = new();
         private readonly OffScreenSession session;
 
-        private OffScreenHost(Action<Action> dispatch, string profilePath, string logPath, bool headless, int width, int height)
+        private OffScreenHost(Action<Action> dispatch, string profilePath, string logPath, bool headless, int width, int height,
+            MacMessageLoop? macLoop = null)
         {
             Width = width;
             Height = height;
@@ -37,10 +38,11 @@ namespace CefSharp.OffScreen
                 },
                 BrowserClosed = id => browsers.TryRemove(id, out _)
             };
-            string helper = Path.Combine(AppContext.BaseDirectory, "Backend.Subprocess");
+            string? helper = macLoop == null ? Path.Combine(AppContext.BaseDirectory, "Backend.Subprocess") : null;
             session = OffScreenSession.Initialize(callbacks, profilePath, logPath, helper,
                 ready => helperPids.TryAdd(ready.ProcessId, 0), error => System.Diagnostics.Trace.TraceError("{0}", error),
-                switches: new (string, string?)[] { ("no-zygote", null), ("ozone-platform", headless ? "headless" : "x11") });
+                switches: macLoop == null ? new (string, string?)[] { ("no-zygote", null), ("ozone-platform", headless ? "headless" : "x11") } : null,
+                macLoop: macLoop);
         }
 
         internal int Width { get; }
@@ -50,9 +52,11 @@ namespace CefSharp.OffScreen
         public static int Run(string profilePath, string logPath, Func<Task> application, bool headless = false,
             int width = 1366, int height = 768)
         {
-            if (!OperatingSystem.IsLinux() || RuntimeInformation.ProcessArchitecture != Architecture.X64)
+            bool mac = OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64;
+            bool linux = OperatingSystem.IsLinux() && RuntimeInformation.ProcessArchitecture == Architecture.X64;
+            if (!linux && !mac)
             {
-                throw new PlatformNotSupportedException("This OffScreen host requires Linux x64.");
+                throw new PlatformNotSupportedException("This OffScreen host requires Linux x64 or macOS arm64.");
             }
             int exitCode = CefProcess.ExecuteProcess();
             if (exitCode != CefProcess.BrowserProcess)
@@ -66,36 +70,42 @@ namespace CefSharp.OffScreen
             {
                 throw new InvalidOperationException("An OffScreen host already runs in this process.");
             }
+            if (mac)
+            {
+                MacMessageLoop.Run(loop => RunApplicationAsync(new OffScreenHost(loop.Dispatch, profilePath, logPath,
+                    headless, width, height, loop)));
+                return 0;
+            }
 
             using var queue = new BlockingCollection<Action>();
             var host = new OffScreenHost(queue.Add, profilePath, logPath, headless, width, height);
-            Volatile.Write(ref active, host);
-            try
+            Task run = RunApplicationAsync(host);
+            _ = run.ContinueWith(_ => queue.CompleteAdding(), TaskScheduler.Default);
+            foreach (Action action in queue.GetConsumingEnumerable())
             {
-                Task run = RunApplicationAsync();
-                _ = run.ContinueWith(_ => queue.CompleteAdding(), TaskScheduler.Default);
-                foreach (Action action in queue.GetConsumingEnumerable())
-                {
-                    action();
-                }
-                run.GetAwaiter().GetResult();
-                return 0;
+                action();
             }
-            finally
-            {
-                Volatile.Write(ref active, null);
-            }
+            run.GetAwaiter().GetResult();
+            return 0;
 
-            async Task RunApplicationAsync()
+            async Task RunApplicationAsync(OffScreenHost owner)
             {
+                Volatile.Write(ref active, owner);
                 try
                 {
-                    await host.session.UiReady.WaitAsync(Timeout).ConfigureAwait(false);
+                    await owner.session.UiReady.WaitAsync(Timeout).ConfigureAwait(false);
                     await application().ConfigureAwait(false);
                 }
                 finally
                 {
-                    await host.session.StopAsync(Timeout).ConfigureAwait(false);
+                    try
+                    {
+                        await owner.session.StopAsync(Timeout).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        Volatile.Write(ref active, null);
+                    }
                 }
             }
         }
