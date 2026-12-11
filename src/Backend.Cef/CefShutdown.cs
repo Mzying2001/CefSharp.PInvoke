@@ -23,9 +23,13 @@ namespace Backend.Cef
         private Task? shutdown;
         private bool closingBrowsers;
 
-        internal CefShutdown(Action<Action> dispatchToOwner, Action releaseRoots, Func<IEnumerable<int>> helperPids)
+        internal CefShutdown(Action<Action> dispatchToOwner, Action releaseRoots, Func<IEnumerable<int>> helperPids, Action? afterShutdown)
             : this(action => CefThreads.Post(cef_thread_id_t.TID_UI, action), dispatchToOwner,
-                releaseRoots, NativeMethods.cef_shutdown, helperPids)
+                releaseRoots, () =>
+                {
+                    NativeMethods.cef_shutdown();
+                    afterShutdown?.Invoke();
+                }, helperPids)
         {
         }
 

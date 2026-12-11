@@ -10,12 +10,12 @@ namespace Backend.Platform
 {
     internal readonly record struct RendererReady(int BrowserId, string FrameId, int ProcessId);
 
-    internal sealed class WindowsCefBrowser
+    internal sealed class OffScreenSession
     {
         private readonly CefSession session;
         private long nextRequest;
 
-        private WindowsCefBrowser(CefSession session, Task<ulong> ready)
+        private OffScreenSession(CefSession session, Task<ulong> ready)
         {
             this.session = session;
             UiReady = ready;
@@ -23,23 +23,24 @@ namespace Backend.Platform
 
         internal Task<ulong> UiReady { get; }
 
-        internal static unsafe WindowsCefBrowser InitializeUnsandboxed(CefHostCallbacks host, string profilePath,
+        internal static unsafe OffScreenSession InitializeUnsandboxed(CefHostCallbacks host, string profilePath,
             string logPath, string? helperPath, Action<RendererReady> onRendererReady, Action<Exception> onRendererError)
         {
-            string root = WindowsCefProcess.InstallationRoot;
+            string root = CefProcess.InstallationRoot;
             if (helperPath != null)
             {
                 helperPath = Path.GetFullPath(helperPath);
                 if (!File.Exists(helperPath))
                 {
-                    throw new FileNotFoundException($"The win-x64 CEF subprocess apphost is missing: '{helperPath}'.", helperPath);
+                    throw new FileNotFoundException($"The {NativeMethods.Rid} CEF subprocess apphost is missing: '{helperPath}'.", helperPath);
                 }
             }
 
             CefLibrary.Load(root);
             var ready = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var app = CefApplication.CreateForBrowser(ready);
-            var args = WindowsCefProcess.GetMainArgs();
+            var startup = new CefMainArgs();
+            var args = startup.Arguments;
             var settings = new cef_settings_t
             {
                 no_sandbox = 1,
@@ -57,8 +58,14 @@ namespace Backend.Platform
                 CefStrings.CopyTo(Path.GetFullPath(profilePath), &settings.root_cache_path);
                 CefStrings.CopyTo(Path.GetFullPath(logPath), &settings.log_file);
 
-                var session = CefSession.Initialize(root, ref args, ref settings, host, app, message: OnProcessMessage);
-                return new WindowsCefBrowser(session, ready.Task);
+                var session = CefSession.Initialize(root, ref args, ref settings, host, app, message: OnProcessMessage,
+                    afterShutdown: startup.Dispose);
+                return new OffScreenSession(session, ready.Task);
+            }
+            catch
+            {
+                startup.Dispose();
+                throw;
             }
             finally
             {

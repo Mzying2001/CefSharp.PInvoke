@@ -14,9 +14,17 @@ if ($LASTEXITCODE -ne 0) {
     throw "Backend build failed for $Rid (exit code $LASTEXITCODE)."
 }
 
-if ($Rid -ne 'win-x64') {
-    return
+if ($Rid -in 'win-x64', 'linux-x64') {
+    $repo = (Resolve-Path "$PSScriptRoot/../..").Path
+    $bindings = Join-Path $repo "artifacts/$Rid/generated"
+    $helperOutput = Join-Path $repo "artifacts/runtime/$Rid/$Configuration/subprocess"
+    & dotnet publish (Join-Path $repo 'src/Backend.Subprocess') -c $Configuration -o $helperOutput "-p:CefRid=$Rid" "-p:CefBindings=$bindings"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Subprocess publish failed for $Rid (exit code $LASTEXITCODE)."
+    }
 }
+
+if ($Rid -ne 'win-x64') { return }
 
 . "$PSScriptRoot/runtime-inputs.ps1"
 
@@ -24,7 +32,3 @@ Initialize-RuntimeInputs
 $runtimeOutput = Join-Path $runtimeArtifacts "$Rid/$Configuration/runtime"
 Invoke-Dotnet build $runtimeProject -c $Configuration -o $runtimeOutput
 Assert-RuntimeIdentity (Join-Path $runtimeOutput $runtimeName)
-
-$bindings = Join-Path $repoRoot "artifacts/$Rid/generated"
-$helperOutput = Join-Path $runtimeArtifacts "$Rid/$Configuration/subprocess"
-Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c $Configuration -o $helperOutput "-p:CefRid=$Rid" "-p:CefBindings=$bindings"

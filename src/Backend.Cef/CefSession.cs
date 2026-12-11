@@ -13,9 +13,9 @@ namespace Backend.Cef
         private readonly CefShutdown shutdown;
         private readonly CefReference client;
 
-        private CefSession(CefHostCallbacks host, CefMessageHandler? message)
+        private CefSession(CefHostCallbacks host, CefMessageHandler? message, Action? afterShutdown)
         {
-            shutdown = new CefShutdown(host.DispatchToOwner, ReleaseClient, host.HelperPids);
+            shutdown = new CefShutdown(host.DispatchToOwner, ReleaseClient, host.HelperPids, afterShutdown);
             client = CefClient.Create(shutdown.BrowserOpened, browser =>
             {
                 shutdown.BrowserClosed(browser);
@@ -26,10 +26,10 @@ namespace Backend.Cef
         private void ReleaseClient() => client.Dispose();
 
         internal static CefSession Initialize(string installationRoot, ref cef_main_args_t args, ref cef_settings_t settings,
-            CefHostCallbacks host, CefReference? app, nint sandbox = 0, CefMessageHandler? message = null)
+            CefHostCallbacks host, CefReference? app, nint sandbox = 0, CefMessageHandler? message = null, Action? afterShutdown = null)
         {
             CefLibrary.Load(installationRoot);
-            var session = new CefSession(host, message);
+            var session = new CefSession(host, message, afterShutdown);
             try
             {
                 if (Interlocked.Exchange(ref initializeAttempted, 1) != 0)

@@ -26,8 +26,8 @@ namespace BrowserLifecycle
             Trace.AutoFlush = true;
             try
             {
-                int childCode = WindowsCefProcess.ExecuteProcess();
-                if (childCode != WindowsCefProcess.BrowserProcess)
+                int childCode = CefProcess.ExecuteProcess();
+                if (childCode != CefProcess.BrowserProcess)
                 {
                     return childCode;
                 }
@@ -131,7 +131,7 @@ namespace BrowserLifecycle
             };
 
             string? helper = mode == "dedicated-helper" ? Path.Combine(AppContext.BaseDirectory, "Backend.Subprocess.exe") : null;
-            var cef = WindowsCefBrowser.InitializeUnsandboxed(host, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
+            var cef = OffScreenSession.InitializeUnsandboxed(host, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
                 helper, info => renderer.TrySetResult(info), error => renderer.TrySetException(error));
             CefPaintFrame frame;
             int browserId;
@@ -197,7 +197,7 @@ namespace BrowserLifecycle
             var host = new CefHostCallbacks(_ => { }, () => Array.Empty<int>(), Width, Height, null);
             try
             {
-                WindowsCefBrowser.InitializeUnsandboxed(host, directory, Path.Combine(directory, "cef.log"), missing, _ => { }, _ => { });
+                OffScreenSession.InitializeUnsandboxed(host, directory, Path.Combine(directory, "cef.log"), missing, _ => { }, _ => { });
             }
             catch (FileNotFoundException error) when (error.FileName == missing)
             {

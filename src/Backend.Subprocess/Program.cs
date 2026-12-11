@@ -3,8 +3,8 @@ using System;
 
 try
 {
-    int exitCode = WindowsCefProcess.ExecuteProcess();
-    if (exitCode != WindowsCefProcess.BrowserProcess)
+    int exitCode = CefProcess.ExecuteProcess();
+    if (exitCode != CefProcess.BrowserProcess)
     {
         return exitCode;
     }
