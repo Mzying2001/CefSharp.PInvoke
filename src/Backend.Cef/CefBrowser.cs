@@ -83,6 +83,8 @@ namespace Backend.Cef
             this.reference = reference;
         }
 
+        internal TResult Use<TResult>(Func<nint, TResult> operation) => reference.Use(operation);
+
         internal bool TryGetIdentifier(out string? identifier)
         {
             identifier = reference.Use(pointer =>

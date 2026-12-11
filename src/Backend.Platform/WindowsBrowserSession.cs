@@ -13,6 +13,7 @@ namespace Backend.Platform
     {
         private readonly CefSession session;
         private readonly string helperPath;
+        private readonly ScriptRequests scripts = new ScriptRequests();
         private long nextRequest;
 
         private WindowsBrowserSession(CefSession session, Task<ulong> ready, string helperPath)
@@ -41,14 +42,16 @@ namespace Backend.Platform
         }
 
         internal async Task CreateAsync(cef_window_info_t window, cef_browser_settings_t settings, string url,
-            string windowName, CefBrowserCallbacks callbacks, Action<int, int> rendererReady)
+            string windowName, CefBrowserCallbacks callbacks, Action<int, int> rendererReady,
+            Action<string, bool> mainContextChanged)
         {
             await Ready.ConfigureAwait(false);
-            await Post(() => Create(window, settings, url, windowName, callbacks, rendererReady)).ConfigureAwait(false);
+            await Post(() => Create(window, settings, url, windowName, callbacks, rendererReady, mainContextChanged))
+                .ConfigureAwait(false);
         }
 
         private unsafe void Create(cef_window_info_t window, cef_browser_settings_t settings, string url, string windowName,
-            CefBrowserCallbacks callbacks, Action<int, int> rendererReady)
+            CefBrowserCallbacks callbacks, Action<int, int> rendererReady, Action<string, bool> mainContextChanged)
         {
             try
             {
@@ -56,13 +59,19 @@ namespace Backend.Platform
                 {
                     CefStrings.CopyTo(windowName, &window.window_name);
                 }
+                var closed = callbacks.Closed;
+                callbacks.Closed = id =>
+                {
+                    scripts.CloseBrowser(id);
+                    closed?.Invoke(id);
+                };
                 session.CreateBrowser(ref window, ref settings, url, callbacks, (browser, frame, source, message) =>
                 {
                     try
                     {
                         if (!RendererReadyMessage.TryReadFromRenderer(browser, frame, source, message, out int pid))
                         {
-                            return false;
+                            return scripts.OnMessage(browser, frame, source, message, mainContextChanged);
                         }
                         rendererReady(CefBrowser.Identifier(browser), pid);
                     }
@@ -80,6 +89,10 @@ namespace Backend.Platform
         }
 
         internal CefBrowser GetBrowser(int id) => session.GetBrowser(id);
+        internal Task<ScriptEvaluation> EvaluateAsync(int browserId, CefFrame frame, string script, string scriptUrl,
+            int startLine, TimeSpan? timeout, bool useIife) =>
+            scripts.EvaluateAsync(Post, browserId, () => null, frame, script, scriptUrl, startLine, timeout, useIife);
+
         internal Task CloseAsync(int id) => session.CloseBrowserAsync(id);
         internal Task StopAsync(TimeSpan timeout) => session.StopAsync(timeout);
 

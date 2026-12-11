@@ -1,5 +1,6 @@
 using Backend.Cef;
 using Backend.Cef.Interop;
+using Backend.Platform;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -60,12 +61,35 @@ namespace CefSharp.Core
         public void LoadRequest(IRequest request) => throw new NotSupportedException();
         public void ExecuteJavaScriptAsync(string code, string scriptUrl, int startLine) => throw new NotSupportedException();
         public Task<JavascriptResponse> EvaluateScriptAsync(string script, string scriptUrl, int startLine,
-            TimeSpan? timeout, bool useImmediatelyInvokedFuncExpression) => throw new NotSupportedException();
+            TimeSpan? timeout, bool useImmediatelyInvokedFuncExpression)
+        {
+            var source = reference ?? throw new ObjectDisposedException(nameof(RuntimeFrame));
+            var frame = source.Use(pointer =>
+            {
+                if (((cef_frame_t*)pointer)->is_valid_fn(pointer) == 0)
+                {
+                    throw new InvalidOperationException("The CEF frame is no longer valid.");
+                }
+                return new CefFrame(CefReference.Retain(pointer));
+            });
+            return RuntimeScriptResponse.MapAsync(browser.EvaluateAsync(frame, script ?? string.Empty, scriptUrl ?? string.Empty, startLine,
+                timeout, useImmediatelyInvokedFuncExpression));
+        }
+
         public IRequest CreateRequest(bool initializePostData) => throw new NotSupportedException();
         public IUrlRequest CreateUrlRequest(IRequest request, IUrlRequestClient client) => throw new NotSupportedException();
 
         private delegate T FrameRead<T>(cef_frame_t* frame, nint self);
         private T Read<T>(FrameRead<T> read) => (reference ?? throw new ObjectDisposedException(nameof(RuntimeFrame)))
             .Use(pointer => read((cef_frame_t*)pointer, pointer));
+    }
+
+    internal static class RuntimeScriptResponse
+    {
+        internal static async Task<JavascriptResponse> MapAsync(Task<ScriptEvaluation> operation)
+        {
+            var response = await operation.ConfigureAwait(false);
+            return new JavascriptResponse { Success = response.Success, Message = response.Message, Result = response.Result };
+        }
     }
 }

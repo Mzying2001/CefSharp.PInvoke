@@ -138,6 +138,9 @@ namespace CefSharp.OffScreen
 
         internal Task NavigateAsync(int id, string url) => session.LoadAsync(id, url);
 
+        internal Task<ScriptEvaluation> EvaluateAsync(int id, string script, TimeSpan? timeout, bool useIife,
+            CancellationToken token) => session.EvaluateAsync(id, script, timeout, useIife, token);
+
         internal Task<byte[]> CaptureAsync(int id, string format, int? quality, ScreenshotClip? clip, CancellationToken token) =>
             session.CaptureScreenshotAsync(id, format, quality, clip, token);
 

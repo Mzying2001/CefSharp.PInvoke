@@ -15,3 +15,9 @@ The independent macOS app passed signature and framework checks, launched the re
 The local Windows desktop run verified the original WPF and OffScreen assemblies against the signed replacement Runtime. It checked two WPF instances, the Bitmap and PNG capture paths, and native child HWND resizing and destruction. `OnBeforeClose` ran on the CEF UI thread and Shutdown returned to the initialization STA with zero callback roots. [Windows control verification](runtime-binding.md#acceptance)
 
 Real macOS desktop dragging is part of desktop host acceptance. Windows and Linux production sandbox configurations are part of release acceptance.
+
+## JavaScript evaluation
+
+Use `EvaluateScriptAsync` on the original Windows CefSharp browser or on the portable OffScreen browser. The renderer evaluates in the target V8 context. The response carries the script result or a JavaScript error with source location. An explicit timeout cancels the managed task. Promise and JavaScript function results require the binding implementation.
+
+The lifecycle suite writes `dedicated-helper/contracts.json` for the script round trip with the real renderer. The Windows controls suite writes `results/contracts.json` with the original WPF facade's result and exception alongside the frozen official baseline for the same CEF API hash. The fixture also checks a named iframe, IIFE return values and script source location.

@@ -68,7 +68,8 @@ namespace CefSharp.Core
                 };
             }
             Cef.Observe(session.CreateAsync(window, settings, string.IsNullOrWhiteSpace(address) ? "about:blank" : address,
-                windowInfo.WindowName, callbacks, (id, pid) => Trace.TraceInformation("CEF renderer {0} for browser {1}.", pid, id)));
+                windowInfo.WindowName, callbacks, (id, pid) => Trace.TraceInformation("CEF renderer {0} for browser {1}.", pid, id),
+                (frameId, available) => control.SetCanExecuteJavascriptOnMainFrame(frameId, available)));
         }
 
         public void Resize(int width, int height) => Volatile.Read(ref browser)?.GetHost().WasResized();

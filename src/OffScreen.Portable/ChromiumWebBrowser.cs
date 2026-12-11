@@ -90,6 +90,20 @@ namespace CefSharp.OffScreen
             }
         }
 
+        /// <summary>Evaluates JavaScript in the browser's main frame.</summary>
+        public async Task<JavascriptResponse> EvaluateScriptAsync(string script, TimeSpan? timeout = null,
+            bool useImmediatelyInvokedFuncExpression = false)
+        {
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+            if (!IsBrowserInitialized)
+            {
+                throw new InvalidOperationException("The browser has not been initialized.");
+            }
+            var response = await host.EvaluateAsync(browserId, script ?? string.Empty, timeout,
+                useImmediatelyInvokedFuncExpression, lifetime).ConfigureAwait(false);
+            return new JavascriptResponse { Success = response.Success, Message = response.Message, Result = response.Result };
+        }
+
         public Task<byte[]> CaptureScreenshotAsync(CaptureScreenshotFormat? format = null, int? quality = null, Viewport? viewport = null)
         {
             ObjectDisposedException.ThrowIf(IsDisposed, this);

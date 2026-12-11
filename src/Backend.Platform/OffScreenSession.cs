@@ -14,11 +14,13 @@ namespace Backend.Platform
     internal sealed class OffScreenSession
     {
         private readonly CefSession session;
+        private readonly ScriptRequests scripts;
         private long nextRequest;
 
-        private OffScreenSession(CefSession session, Task<ulong> ready)
+        private OffScreenSession(CefSession session, Task<ulong> ready, ScriptRequests scripts)
         {
             this.session = session;
+            this.scripts = scripts;
             UiReady = ready;
         }
 
@@ -41,6 +43,7 @@ namespace Backend.Platform
             }
 
             CefLibrary.Load(root);
+            var scripts = new ScriptRequests();
             var ready = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var app = CefApplication.CreateForBrowser(ready, switches, macLoop == null ? null : macLoop.Schedule, schemes);
             var startup = new CefMainArgs();
@@ -71,6 +74,12 @@ namespace Backend.Platform
                 CefStrings.CopyTo(Path.GetFullPath(profilePath), &settings.root_cache_path);
                 CefStrings.CopyTo(Path.GetFullPath(logPath), &settings.log_file);
 
+                var closed = host.BrowserClosed;
+                host.BrowserClosed = id =>
+                {
+                    scripts.CloseBrowser(id);
+                    closed?.Invoke(id);
+                };
                 var session = CefSession.Initialize(root, ref args, ref settings, host, app, message: OnProcessMessage,
                     afterShutdown: () =>
                     {
@@ -78,7 +87,7 @@ namespace Backend.Platform
                         startup.Dispose();
                     });
                 macLoop?.Start();
-                return new OffScreenSession(session, ready.Task);
+                return new OffScreenSession(session, ready.Task, scripts);
             }
             catch
             {
@@ -102,7 +111,7 @@ namespace Backend.Platform
                 {
                     if (!RendererReadyMessage.TryReadFromRenderer(browser, frame, source, message, out int processId))
                     {
-                        return false;
+                        return scripts.OnMessage(browser, frame, source, message);
                     }
                     if (processId == Environment.ProcessId)
                     {
@@ -137,6 +146,11 @@ namespace Backend.Platform
         internal Task StopAsync(TimeSpan timeout) => session.StopAsync(timeout);
 
         internal Task CloseBrowserAsync(int browserId) => session.CloseBrowserAsync(browserId);
+
+        internal Task<ScriptEvaluation> EvaluateAsync(int browserId, string script, TimeSpan? timeout,
+            bool useIife, CancellationToken cancellationToken = default) =>
+            scripts.EvaluateAsync(Post, browserId, () => session.GetBrowser(browserId).GetMainFrame(),
+                null, script, "about:blank", 1, timeout, useIife, cancellationToken);
 
         internal unsafe Task ClickAsync(int browserId, int x, int y) => Post(() => session.GetBrowser(browserId).UseHost(host =>
         {

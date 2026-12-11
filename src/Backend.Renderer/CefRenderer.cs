@@ -2,6 +2,7 @@ using Backend.Cef;
 using Backend.Cef.Interop;
 using Backend.Ipc;
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 #if CEF_WINDOWS
 using CefCallConv = System.Runtime.CompilerServices.CallConvStdcall;
@@ -11,19 +12,28 @@ using CefCallConv = System.Runtime.CompilerServices.CallConvCdecl;
 
 namespace Backend.Renderer
 {
-    internal static unsafe class CefRenderer
+    internal sealed unsafe class CefRenderer
     {
-        private static readonly object HandlerState = new object();
+        private readonly Dictionary<(int Browser, string Frame), (Guid Generation, CefReference Reference)> contexts = new();
 
         internal static CefReference CreateHandler()
         {
-            nint handler = CefCallbackObject.Create<cef_render_process_handler_t>(HandlerState);
+            nint handler = CefCallbackObject.Create<cef_render_process_handler_t>(new CefRenderer());
+            var callbacks = (cef_render_process_handler_t*)handler;
 #if CEF_WINDOWS
-            ((cef_render_process_handler_t*)handler)->on_context_created =
+            callbacks->on_context_created =
                 (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, nint, void>)&OnContextCreated;
+            callbacks->on_context_released =
+                (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, nint, void>)&OnContextReleased;
+            callbacks->on_process_message_received =
+                (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, cef_process_id_t, nint, int>)&OnMessage;
 #else
-            ((cef_render_process_handler_t*)handler)->on_context_created =
+            callbacks->on_context_created =
                 (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, nint, void>)&OnContextCreated;
+            callbacks->on_context_released =
+                (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, nint, void>)&OnContextReleased;
+            callbacks->on_process_message_received =
+                (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, cef_process_id_t, nint, int>)&OnMessage;
 #endif
             return CefReference.Take(handler);
         }
@@ -33,16 +43,25 @@ namespace Backend.Renderer
         {
             try
             {
-                CefCallbackObject.Invoke<object, int>(self, "on_context_created", browser, _ =>
+                CefCallbackObject.Invoke<CefRenderer, int>(self, "on_context_created", browser, state =>
                 {
                     CefThreads.Require(cef_thread_id_t.TID_RENDERER);
+                    int browserId = CefBrowser.Identifier(browser);
+                    string frameId = FrameId(frame);
+                    var key = (browserId, frameId);
+                    if (state.contexts.Remove(key, out var previous))
+                    {
+                        previous.Reference.Dispose();
+                    }
+                    var generation = Guid.NewGuid();
+                    state.contexts.Add(key, (generation, CefReference.Retain(context)));
+                    ScriptMessage.Send(frame, cef_process_id_t.PID_BROWSER, ScriptMessageKind.ContextCreated,
+                        new ScriptContext(browserId, frameId, generation));
                     var mainFrame = (cef_frame_t*)frame;
                     if (mainFrame->is_main_fn(frame) != 0)
                     {
-                        var frameId = RendererReadyMessage.FrameIdentifier(frame) ??
-                            throw new InvalidOperationException("The CEF renderer frame has no identifier.");
                         using var message = RendererReadyMessage.Create(RendererReadyMessage.Version, Environment.ProcessId,
-                            CefBrowser.Identifier(browser), frameId);
+                            browserId, frameId);
                         message.Use(pointer =>
                         {
                             CefReference.AddRef(pointer);
@@ -60,5 +79,151 @@ namespace Backend.Renderer
                 CefReference.Release(browser);
             }
         }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static void OnContextReleased(nint self, nint browser, nint frame, nint context)
+        {
+            try
+            {
+                CefCallbackObject.Invoke<CefRenderer, int>(self, "on_context_released", browser, state =>
+                {
+                    CefThreads.Require(cef_thread_id_t.TID_RENDERER);
+                    int browserId = CefBrowser.Identifier(browser);
+                    string frameId = FrameId(frame);
+                    var key = (browserId, frameId);
+                    if (state.contexts.TryGetValue(key, out var current) && current.Reference.Use(pointer =>
+                    {
+                        CefReference.AddRef(context);
+                        return ((cef_v8_context_t*)pointer)->is_same_fn(pointer, context) != 0;
+                    }))
+                    {
+                        state.contexts.Remove(key);
+                        current.Reference.Dispose();
+                        ScriptMessage.Send(frame, cef_process_id_t.PID_BROWSER, ScriptMessageKind.ContextReleased,
+                            new ScriptContext(browserId, frameId, current.Generation));
+                    }
+                    return 0;
+                }, 0);
+            }
+            finally
+            {
+                CefReference.Release(context);
+                CefReference.Release(frame);
+                CefReference.Release(browser);
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static int OnMessage(nint self, nint browser, nint frame, cef_process_id_t source, nint message)
+        {
+            try
+            {
+                return CefCallbackObject.Invoke<CefRenderer, int>(self, "on_process_message_received", browser, state =>
+                {
+                    CefThreads.Require(cef_thread_id_t.TID_RENDERER);
+                    return source == cef_process_id_t.PID_BROWSER && ScriptMessage.TryRead(browser, frame, message,
+                        (kind, context, arguments) => state.Evaluate(frame, kind, context, arguments)) ? 1 : 0;
+                }, 0);
+            }
+            finally
+            {
+                CefReference.Release(message);
+                CefReference.Release(frame);
+                CefReference.Release(browser);
+            }
+        }
+
+        private void Evaluate(nint frame, ScriptMessageKind kind, ScriptContext address, MessageList arguments)
+        {
+            if (kind != ScriptMessageKind.Evaluate || arguments.Count != ScriptMessage.HeaderSize + 4)
+            {
+                throw new InvalidOperationException("Invalid CEF script evaluation request.");
+            }
+            long requestId = ScriptMessage.ReadRequestId(arguments);
+            string script = arguments.String(ScriptMessage.HeaderSize + 1);
+            string scriptUrl = arguments.String(ScriptMessage.HeaderSize + 2);
+            int startLine = arguments.Int(ScriptMessage.HeaderSize + 3);
+
+            try
+            {
+                if (((cef_frame_t*)frame)->is_valid_fn(frame) == 0 ||
+                    !contexts.TryGetValue((address.BrowserId, address.FrameId), out var current) ||
+                    current.Generation != address.Generation)
+                {
+                    SendResult(frame, address, requestId, false, "The JavaScript context is no longer available.");
+                    return;
+                }
+                current.Reference.Use(pointer =>
+                {
+                    EvaluateInContext(pointer, frame, address, requestId, script, scriptUrl, startLine);
+                    return 0;
+                });
+            }
+            catch (Exception error)
+            {
+                SendResult(frame, address, requestId, false, error.Message);
+            }
+        }
+
+        private static void EvaluateInContext(nint pointer, nint frame, ScriptContext address, long requestId,
+            string script, string scriptUrl, int startLine)
+        {
+            var context = (cef_v8_context_t*)pointer;
+            if (context->is_valid_fn(pointer) == 0 || context->enter_fn(pointer) == 0)
+            {
+                SendResult(frame, address, requestId, false, "Unable to Enter Context");
+                return;
+            }
+            nint result = 0;
+            nint exception = 0;
+            try
+            {
+                fixed (char* code = script, resource = scriptUrl)
+                {
+                    var nativeScript = CefStrings.Borrow(code, script.Length);
+                    var nativeUrl = CefStrings.Borrow(resource, scriptUrl.Length);
+                    bool success = context->eval_fn(pointer, (nint)(&nativeScript), (nint)(&nativeUrl), startLine,
+                        (nint)(&result), (nint)(&exception)) != 0;
+                    SendResult(frame, address, requestId, success, success ? null : DescribeException(exception), result);
+                }
+            }
+            finally
+            {
+                if (result != 0) { CefReference.Release(result); }
+                if (exception != 0) { CefReference.Release(exception); }
+                context->exit_fn(pointer);
+            }
+        }
+
+        private static void SendResult(nint frame, ScriptContext address, long id, bool success, string? error, nint result = 0) =>
+            ScriptMessage.Send(frame, cef_process_id_t.PID_BROWSER, ScriptMessageKind.Result, address, 3, list =>
+            {
+                ScriptMessage.WriteRequestId(list, id);
+                list.SetBool(ScriptMessage.HeaderSize + 1, success);
+                if (success)
+                {
+                    V8ScriptValue.Write(result, list, ScriptMessage.HeaderSize + 2);
+                }
+                else
+                {
+                    list.SetString(ScriptMessage.HeaderSize + 2, error!);
+                }
+            });
+
+        private static string DescribeException(nint pointer)
+        {
+            if (pointer == 0)
+            {
+                return "Exception occured but the Cef V8 exception is null";
+            }
+            var exception = (cef_v8_exception_t*)pointer;
+            string? message = CefStrings.TakeUserFree(exception->get_message_fn(pointer));
+            string? resource = CefStrings.TakeUserFree(exception->get_script_resource_name_fn(pointer));
+            return FormattableString.Invariant(
+                $"{message}\n@ {resource}:{exception->get_line_number_fn(pointer)}:{exception->get_start_column_fn(pointer)}");
+        }
+
+        private static string FrameId(nint frame) => RendererReadyMessage.FrameIdentifier(frame) ??
+            throw new InvalidOperationException("The CEF renderer frame has no identifier.");
     }
 }
