@@ -110,7 +110,7 @@ function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int
     $handles = @{}
     $process = $null
     $started = Get-Date
-    $checksRenderer = $Mode -in 'dedicated-helper', 'same-entry'
+    $checksRenderer = $Mode -in 'dedicated-helper', 'same-entry', 'custom-scheme'
     $report = [ordered]@{
         name = $Name; mode = $Mode; outcome = 'Failed'; directory = $directory; duration = $null; error = $null
         browserPid = $null; browserExitCode = $null; children = @(); readiness = $null; shutdown = $null
@@ -260,7 +260,7 @@ try {
     } until ($port)
     $url = "http://127.0.0.1:$port/index.html"
     $reports = @(
-        foreach ($mode in 'dedicated-helper', 'same-entry', 'missing-helper', 'protocol-mismatch') {
+        foreach ($mode in 'dedicated-helper', 'same-entry', 'custom-scheme', 'missing-helper', 'protocol-mismatch') {
             Invoke-Case $mode $url
         }
         Invoke-Case repeated $url -Cycles $(if ($Stability) { 100 } else { 3 })

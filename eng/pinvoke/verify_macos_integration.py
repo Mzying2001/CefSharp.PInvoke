@@ -144,7 +144,7 @@ def run_case(run, app, url, mode, name=None, cycles=3):
         browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
         try:
-            if mode in ("sandboxed", "unsandboxed", "scaled", "popup", "nested-loop"):
+            if mode in ("sandboxed", "unsandboxed", "scaled", "popup", "nested-loop", "custom-scheme"):
                 ready = directory / "ready.json"
                 while browser.poll() is None and not ready.is_file() and time.monotonic() - started < 45:
                     time.sleep(0.1)
@@ -223,7 +223,7 @@ def main():
         worker.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/index.html"
-            reports = [run_case(run, app, url, mode) for mode in ("unsandboxed", "sandboxed", "scaled", "popup", "nested-loop",
+            reports = [run_case(run, app, url, mode) for mode in ("unsandboxed", "sandboxed", "scaled", "popup", "nested-loop", "custom-scheme",
                                                                  "missing-helper", "protocol-mismatch")]
             reports.append(run_case(run, app, url, "portable"))
             reports.append(run_case(run, app, url, "repeated", cycles=100 if args.stability else 3))

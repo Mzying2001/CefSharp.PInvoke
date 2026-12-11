@@ -7,6 +7,7 @@
     <SelfContained>false</SelfContained>
     <UseWPF Condition="'$(CefRid)' == 'win-x64'">true</UseWPF>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest Condition="'$(CefRid)' == 'win-x64'">../../../src/Backend.Subprocess/Windows.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>

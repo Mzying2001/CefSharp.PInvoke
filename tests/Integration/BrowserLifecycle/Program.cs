@@ -67,6 +67,7 @@ namespace BrowserLifecycle
                         return 0;
                     case "same-entry":
                     case "dedicated-helper":
+                    case "custom-scheme":
                     case "scaled":
                     case "popup":
                     case "nested-loop":
@@ -132,6 +133,8 @@ namespace BrowserLifecycle
         private static async Task ExerciseBrowserAsync(Action<Action> dispatchToOwner, string mode, string url, string directory,
             MacMessageLoop? macLoop)
         {
+            bool customScheme = mode == "custom-scheme";
+            if (customScheme) { url = SchemeFixture.Url; }
             var navigation = Completion<CefNavigation>();
             var renderer = Completion<RendererReady>();
             var painted = Completion<CefPaintFrame>();
@@ -199,14 +202,21 @@ namespace BrowserLifecycle
             string? helper = mode == "same-entry" || macLoop != null ? null : Path.Combine(AppContext.BaseDirectory, helperName);
             var cef = OffScreenSession.Initialize(host, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
                 helper, info => renderer.TrySetResult(info), error => renderer.TrySetException(error),
-                noSandbox: macLoop != null ? mode == "unsandboxed" : mode != "sandboxed", macLoop: macLoop);
+                noSandbox: macLoop != null ? mode == "unsandboxed" : mode != "sandboxed", macLoop: macLoop,
+                schemes: customScheme ? SchemeFixture.Schemes : null);
             CefPaintFrame frame;
             int browserId;
             ulong uiThread;
+            bool schemeRegistered = false;
             try
             {
                 uiThread = await cef.UiReady.WaitAsync(Timeout);
                 Require((uiThread == ownerThread) == (macLoop != null), "CEF UI thread differs from the selected host loop.");
+                if (customScheme)
+                {
+                    SchemeFixture.Register();
+                    schemeRegistered = true;
+                }
                 browserId = await cef.CreateOffScreenBrowserAsync(url).WaitAsync(Timeout);
                 try
                 {
@@ -284,13 +294,18 @@ namespace BrowserLifecycle
             }
             finally
             {
-                await Task.Run(() => cef.StopAsync(Timeout));
+                try
+                {
+                    if (schemeRegistered) { SchemeFixture.Unregister(); }
+                }
+                finally { await Task.Run(() => cef.StopAsync(Timeout)); }
             }
 
             int finalRoots = CefCallbackObject.LiveCount;
             Require(closes == 1 && closedId == browserId && closeThread == uiThread && shutdownThread == ownerThread,
                 "Unexpected browser close or shutdown thread.");
-            Require(finalRoots == initialRoots && HasFixtureColors(frame), "CEF callback roots or copied pixels changed after shutdown.");
+            Require(finalRoots == initialRoots && HasFixtureColors(frame),
+                $"CEF callback roots ({initialRoots} to {finalRoots}) or copied pixels changed after shutdown.");
             WriteReport(directory, "closed.json", new { closedId, closes, closeThread, shutdownThread, initialRoots, finalRoots });
         }
 
