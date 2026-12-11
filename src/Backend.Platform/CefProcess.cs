@@ -30,7 +30,10 @@ namespace Backend.Platform
 #endif
             CefLibrary.Load(root);
             nint mainArgs = (nint)(&args);
-            using var app = NeedsRendererHandler() ? CefApplication.CreateForRenderer() : null;
+            string[] arguments = Environment.GetCommandLineArgs();
+            bool renderer = NeedsRendererHandler(arguments);
+            var schemes = CefCustomSchemes.FromChildArguments(arguments);
+            using var app = renderer || schemes != null ? CefApplication.CreateForChild(renderer, schemes) : null;
             return app == null ? NativeMethods.cef_execute_process(mainArgs, 0, 0) : app.Use(pointer =>
             {
                 CefReference.AddRef(pointer);
@@ -38,9 +41,9 @@ namespace Backend.Platform
             });
         }
 
-        private static bool NeedsRendererHandler()
+        private static bool NeedsRendererHandler(string[] arguments)
         {
-            foreach (string argument in Environment.GetCommandLineArgs())
+            foreach (string argument in arguments)
             {
                 if (argument == "--") { break; }
                 if (argument == "--type=renderer") { return true; }

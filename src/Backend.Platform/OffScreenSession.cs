@@ -26,7 +26,8 @@ namespace Backend.Platform
 
         internal static unsafe OffScreenSession Initialize(CefHostCallbacks host, string profilePath,
             string logPath, string? helperPath, Action<RendererReady> onRendererReady, Action<Exception> onRendererError,
-            IReadOnlyDictionary<string, string?>? switches = null, bool? noSandbox = null, MacMessageLoop? macLoop = null)
+            IReadOnlyDictionary<string, string?>? switches = null, bool? noSandbox = null, MacMessageLoop? macLoop = null,
+            IReadOnlyDictionary<string, cef_scheme_options_t>? schemes = null)
         {
             bool mac = OperatingSystem.IsMacOS();
             string root = CefProcess.InstallationRoot;
@@ -41,7 +42,7 @@ namespace Backend.Platform
 
             CefLibrary.Load(root);
             var ready = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var app = CefApplication.CreateForBrowser(ready, switches, macLoop == null ? null : macLoop.Schedule);
+            using var app = CefApplication.CreateForBrowser(ready, switches, macLoop == null ? null : macLoop.Schedule, schemes);
             var startup = new CefMainArgs();
             var args = startup.Arguments;
             var settings = new cef_settings_t

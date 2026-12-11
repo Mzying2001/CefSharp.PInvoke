@@ -18,23 +18,33 @@ namespace Backend.Platform
 {
     internal static unsafe class CefApplication
     {
-        private sealed class ProcessHandlers(CefReference handler, IReadOnlyDictionary<string, string?>? switches) : IDisposable
+        private sealed class ProcessHandlers(CefReference? handler, IReadOnlyDictionary<string, string?>? switches,
+            IReadOnlyDictionary<string, cef_scheme_options_t>? schemes) : IDisposable
         {
-            internal CefReference Handler { get; } = handler;
+            internal CefReference? Handler { get; } = handler;
             internal IReadOnlyDictionary<string, string?>? Switches { get; } = switches;
-            public void Dispose() => Handler.Dispose();
+            internal IReadOnlyDictionary<string, cef_scheme_options_t>? Schemes { get; } = schemes;
+            public void Dispose() => Handler?.Dispose();
         }
 
-        private sealed class BrowserCallbacks(TaskCompletionSource<ulong> ready, Action<long>? schedule)
+        private sealed class BrowserCallbacks(TaskCompletionSource<ulong> ready, Action<long>? schedule,
+            IReadOnlyDictionary<string, cef_scheme_options_t>? schemes)
         {
             internal TaskCompletionSource<ulong> Ready { get; } = ready;
             internal Action<long>? Schedule { get; } = schedule;
+            internal IReadOnlyDictionary<string, cef_scheme_options_t>? Schemes { get; } = schemes;
         }
 
         internal static CefReference CreateForBrowser(TaskCompletionSource<ulong> ready, IReadOnlyDictionary<string, string?>? switches,
-            Action<long>? schedule)
+            Action<long>? schedule, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes = null)
         {
-            nint handler = CefCallbackObject.Create<cef_browser_process_handler_t>(new BrowserCallbacks(ready, schedule));
+            var registered = CefCustomSchemes.Snapshot(schemes);
+            nint handler = CefCallbackObject.Create<cef_browser_process_handler_t>(new BrowserCallbacks(ready, schedule, registered));
+            if (registered != null)
+            {
+                ((cef_browser_process_handler_t*)handler)->on_before_child_process_launch =
+                    Marshal.GetFunctionPointerForDelegate(ChildLaunchCallback);
+            }
             ((cef_browser_process_handler_t*)handler)->on_context_initialized =
 #if !NET8_0_OR_GREATER
                 Marshal.GetFunctionPointerForDelegate(ContextInitializedCallback);
@@ -54,21 +64,28 @@ namespace Backend.Platform
                     (nint)(delegate* unmanaged[Cdecl]<nint, long, void>)&OnScheduleMessagePumpWork;
 #endif
             }
-            return Create(CefReference.Take(handler), renderer: false, switches);
+            return Create(CefReference.Take(handler), renderer: false, switches, registered);
         }
 
 #if NET8_0_OR_GREATER
-        internal static CefReference CreateForRenderer() => Create(CefRenderer.CreateHandler(), renderer: true);
+        internal static CefReference CreateForChild(bool renderer, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes)
+        {
+            var registered = CefCustomSchemes.Snapshot(schemes);
+            return Create(renderer ? CefRenderer.CreateHandler() : null, renderer, null, registered);
+        }
 #endif
 
-        private static CefReference Create(CefReference handler, bool renderer,
-            IReadOnlyDictionary<string, string?>? switches = null)
+        private static CefReference Create(CefReference? handler, bool renderer,
+            IReadOnlyDictionary<string, string?>? switches, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes)
         {
             try
             {
-                // The current host uses only built-in schemes in both processes.
-                nint application = CefCallbackObject.Create<cef_app_t>(new ProcessHandlers(handler, switches));
+                nint application = CefCallbackObject.Create<cef_app_t>(new ProcessHandlers(handler, switches, schemes));
                 var app = (cef_app_t*)application;
+                if (schemes != null)
+                {
+                    app->on_register_custom_schemes = Marshal.GetFunctionPointerForDelegate(RegisterSchemesCallback);
+                }
 #if !NET8_0_OR_GREATER
                 nint getHandler = Marshal.GetFunctionPointerForDelegate(GetHandlerCallback);
 #elif CEF_WINDOWS
@@ -80,7 +97,7 @@ namespace Backend.Platform
                 {
                     app->get_render_process_handler = getHandler;
                 }
-                else
+                else if (handler != null)
                 {
                     app->get_browser_process_handler = getHandler;
                     if (switches != null)
@@ -98,7 +115,7 @@ namespace Backend.Platform
             }
             catch
             {
-                handler.Dispose();
+                handler?.Dispose();
                 throw;
             }
         }
@@ -121,7 +138,7 @@ namespace Backend.Platform
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
 #endif
         private static nint GetHandler(nint self) => CefCallbackObject.Invoke<ProcessHandlers, nint>(self, "get_process_handler", 0,
-            handlers => handlers.Handler.Use(pointer =>
+            handlers => handlers.Handler!.Use(pointer =>
             {
                 CefReference.AddRef(pointer);
                 return pointer;
@@ -187,5 +204,28 @@ namespace Backend.Platform
                 callbacks.Schedule!(delay);
                 return 0;
             }, 0);
+
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        private delegate void SchemeCallback(nint self, nint value);
+
+        private static readonly SchemeCallback RegisterSchemesCallback = (self, registrar) =>
+            CefCallbackObject.Invoke<ProcessHandlers, int>(self, "on_register_custom_schemes", 0, handlers =>
+            {
+                CefCustomSchemes.Register(registrar, handlers.Schemes!);
+                return 0;
+            }, 0);
+
+        private static readonly SchemeCallback ChildLaunchCallback = (self, command) =>
+        {
+            try
+            {
+                CefCallbackObject.Invoke<BrowserCallbacks, int>(self, "on_before_child_process_launch", 0, callbacks =>
+                {
+                    CefCustomSchemes.AppendToChild(command, callbacks.Schemes!);
+                    return 0;
+                }, 0);
+            }
+            finally { CefReference.Release(command); }
+        };
     }
 }

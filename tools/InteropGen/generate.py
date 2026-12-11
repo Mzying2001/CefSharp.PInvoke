@@ -22,6 +22,7 @@ RECORDS = (
     "cef_browser_process_handler_t", "cef_render_process_handler_t", "cef_load_handler_t",
     "cef_process_message_t", "cef_list_value_t", "cef_screen_info_t",
     "cef_command_line_t", "cef_dev_tools_message_observer_t", "cef_dictionary_value_t", "cef_mouse_event_t",
+    "cef_scheme_registrar_t", "cef_scheme_handler_factory_t", "cef_resource_handler_t", "cef_request_t", "cef_response_t",
 )
 FUNCTIONS = (
     "cef_api_hash", "cef_api_version", "cef_version_info", "cef_execute_process",
@@ -30,6 +31,7 @@ FUNCTIONS = (
     "cef_post_delayed_task", "cef_task_runner_get_for_current_thread", "cef_task_runner_get_for_thread",
     "cef_browser_host_create_browser_sync", "cef_process_message_create",
     "cef_dictionary_value_create",
+    "cef_register_scheme_handler_factory",
 )
 STRING_PREFIXES = (
     "cef_string_list_", "cef_string_map_", "cef_string_multimap_",
@@ -195,6 +197,7 @@ def generate(rid, cef, distribution, output):
         entries[f"{c_type}.sizeof"] = (f"sizeof({c_type})", f"sizeof({managed_name})")
         entries[f"{c_type}.alignof"] = (f"_Alignof({c_type})", f"Alignment<{managed_name}>()")
 
+    managed_type("cef_scheme_options_t")
     for name, enum in sorted(used_enums.items()):
         values = {}
         value = -1
