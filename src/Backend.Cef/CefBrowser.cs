@@ -16,6 +16,20 @@ namespace Backend.Cef
 
         internal static int Identifier(nint browser) => ((cef_browser_t*)browser)->get_identifier_fn(browser);
 
+        internal event Action? Closed;
+
+        internal TResult UseHost<TResult>(Func<nint, TResult> operation) => reference.Use(pointer =>
+        {
+            var browser = (cef_browser_t*)pointer;
+            nint host = browser->get_host_fn(pointer);
+            if (host == 0)
+            {
+                throw new InvalidOperationException("The CEF browser host is unavailable.");
+            }
+            using var ownedHost = CefReference.Take(host);
+            return operation(host);
+        });
+
         internal CefFrame? GetMainFrame() => reference.Use(pointer =>
         {
             var browser = (cef_browser_t*)pointer;
@@ -40,7 +54,18 @@ namespace Backend.Cef
             return 0;
         }, out _);
 
-        public void Dispose() => reference.Dispose();
+        public void Dispose()
+        {
+            try
+            {
+                Closed?.Invoke();
+            }
+            finally
+            {
+                Closed = null;
+                reference.Dispose();
+            }
+        }
     }
 
     internal sealed unsafe class CefFrame : IDisposable
@@ -62,6 +87,21 @@ namespace Backend.Cef
             });
             return identifier != null;
         }
+
+        internal void Load(string url) => reference.Use(pointer =>
+        {
+            var frame = (cef_frame_t*)pointer;
+            if (frame->is_valid_fn(pointer) == 0)
+            {
+                throw new InvalidOperationException("The CEF frame is no longer valid.");
+            }
+            fixed (char* text = url)
+            {
+                var nativeUrl = CefStrings.Borrow(text, url.Length);
+                frame->load_url_fn(pointer, (nint)(&nativeUrl));
+            }
+            return 0;
+        });
 
         public void Dispose() => reference.Dispose();
     }

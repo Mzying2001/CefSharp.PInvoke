@@ -13,5 +13,6 @@
     <ProjectReference Include="../Backend.Renderer/Backend.Renderer.csproj" />
     <InternalsVisibleTo Include="Backend.Subprocess" />
     <InternalsVisibleTo Include="BrowserLifecycle" />
+    <InternalsVisibleTo Include="CefSharp.OffScreen.Portable" />
   </ItemGroup>
 </Project>

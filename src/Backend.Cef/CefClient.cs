@@ -75,10 +75,10 @@ namespace Backend.Cef
         private sealed class Paint
         {
             internal readonly cef_rect_t Bounds;
-            internal readonly Action<CefPaintFrame> Deliver;
+            internal readonly Action<CefPaintFrame>? Deliver;
             internal readonly float? ScaleFactor;
 
-            internal Paint(cef_rect_t bounds, Action<CefPaintFrame> deliver, float? scaleFactor)
+            internal Paint(cef_rect_t bounds, Action<CefPaintFrame>? deliver, float? scaleFactor)
             {
                 Bounds = bounds;
                 Deliver = deliver;
@@ -90,7 +90,8 @@ namespace Backend.Cef
             Action<CefPaintFrame>? paint = null, float? scaleFactor = null, Action<CefNavigation>? navigation = null,
             CefMessageHandler? message = null)
         {
-            if (paint != null && (width <= 0 || height <= 0))
+            bool windowless = paint != null || scaleFactor.HasValue;
+            if (windowless && (width <= 0 || height <= 0))
             {
                 throw new ArgumentOutOfRangeException(nameof(width), "CEF view dimensions must be positive.");
             }
@@ -106,7 +107,7 @@ namespace Backend.Cef
                 var life = (cef_life_span_handler_t*)handlers.LifeSpan;
                 life->on_after_created = AfterCreatedAddress;
                 life->on_before_close = BeforeCloseAddress;
-                if (paint != null)
+                if (windowless)
                 {
                     var bounds = new cef_rect_t { width = width, height = height };
                     handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint, scaleFactor));
@@ -116,7 +117,10 @@ namespace Backend.Cef
                     {
                         render->get_screen_info = GetScreenInfoAddress;
                     }
-                    render->on_paint = OnPaintAddress;
+                    if (paint != null)
+                    {
+                        render->on_paint = OnPaintAddress;
+                    }
                 }
                 if (navigation != null)
                 {
@@ -233,7 +237,7 @@ namespace Backend.Cef
                         }
                         dirty[index] = rect;
                     }
-                    state.Deliver(new CefPaintFrame(CefBrowser.Identifier(browser), width, height, stride,
+                    state.Deliver!(new CefPaintFrame(CefBrowser.Identifier(browser), width, height, stride,
                         type == cef_paint_element_type_t.PET_POPUP, dirty, copy));
                     return 0;
                 }, 0);

@@ -93,6 +93,14 @@ namespace Backend.Cef
 
         internal Task Post(long requestId, cef_thread_id_t thread, Action action) => shutdown.Submit(requestId, thread, action);
 
+        internal CefBrowser GetBrowser(int id)
+        {
+            CefThreads.Require(cef_thread_id_t.TID_UI);
+            return shutdown.GetBrowser(id);
+        }
+
+        internal Task CloseBrowserAsync(int id) => shutdown.CloseBrowserAsync(id);
+
         internal Task StopAsync(TimeSpan timeout) => shutdown.StopAsync(timeout);
     }
 

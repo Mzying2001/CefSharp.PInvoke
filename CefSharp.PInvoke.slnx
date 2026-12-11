@@ -2,6 +2,9 @@
   <Folder Name="/adapters/">
     <Project Path="adapters/CefSharp.Runtime/CefSharp.Runtime.csproj" />
   </Folder>
+  <Folder Name="/hosts/">
+    <Project Path="hosts/OffScreen.Portable/OffScreen.Portable.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Backend.Cef/Backend.Cef.csproj" />
     <Project Path="src/Backend.Cef.Interop/Backend.Cef.Interop.csproj" />

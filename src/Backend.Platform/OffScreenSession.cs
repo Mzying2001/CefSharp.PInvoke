@@ -2,6 +2,7 @@ using Backend.Cef;
 using Backend.Cef.Interop;
 using Backend.Ipc;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,8 +24,9 @@ namespace Backend.Platform
 
         internal Task<ulong> UiReady { get; }
 
-        internal static unsafe OffScreenSession InitializeUnsandboxed(CefHostCallbacks host, string profilePath,
-            string logPath, string? helperPath, Action<RendererReady> onRendererReady, Action<Exception> onRendererError)
+        internal static unsafe OffScreenSession Initialize(CefHostCallbacks host, string profilePath,
+            string logPath, string? helperPath, Action<RendererReady> onRendererReady, Action<Exception> onRendererError,
+            IReadOnlyList<(string Name, string? Value)>? switches = null, bool noSandbox = true)
         {
             string root = CefProcess.InstallationRoot;
             if (helperPath != null)
@@ -38,12 +40,12 @@ namespace Backend.Platform
 
             CefLibrary.Load(root);
             var ready = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var app = CefApplication.CreateForBrowser(ready);
+            using var app = CefApplication.CreateForBrowser(ready, switches);
             var startup = new CefMainArgs();
             var args = startup.Arguments;
             var settings = new cef_settings_t
             {
-                no_sandbox = 1,
+                no_sandbox = noSandbox ? 1 : 0,
                 multi_threaded_message_loop = 1,
                 windowless_rendering_enabled = 1
             };
@@ -117,5 +119,43 @@ namespace Backend.Platform
         }
 
         internal Task StopAsync(TimeSpan timeout) => session.StopAsync(timeout);
+
+        internal Task CloseBrowserAsync(int browserId) => session.CloseBrowserAsync(browserId);
+
+        internal Task LoadAsync(int browserId, string url) => Post(() =>
+        {
+            using var frame = session.GetBrowser(browserId).GetMainFrame();
+            if (frame == null)
+            {
+                throw new InvalidOperationException("The browser has no main frame.");
+            }
+            frame.Load(url);
+        });
+
+        internal async Task<byte[]> CaptureScreenshotAsync(int browserId, string format, int? quality = null,
+            ScreenshotClip? clip = null, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var request = new CefScreenshotRequest();
+            await Post(() => request.Start(session.GetBrowser(browserId), format, quality, clip)).ConfigureAwait(false);
+            try
+            {
+                return await request.Result.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is TimeoutException || error is OperationCanceledException)
+            {
+                try
+                {
+                    await Post(request.Cancel).ConfigureAwait(false);
+                }
+                catch (InvalidOperationException)
+                {
+                    // During shutdown the browser's close callback releases the observer.
+                }
+                throw;
+            }
+        }
+
+        private Task Post(Action action) => session.Post(Interlocked.Increment(ref nextRequest), cef_thread_id_t.TID_UI, action);
     }
 }

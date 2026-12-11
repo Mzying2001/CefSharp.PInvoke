@@ -6,6 +6,12 @@ The loopback fixture uses the unsandboxed `--no-zygote` process model. Both dedi
 
 On WSL2 Ubuntu 24.04 x64, the non-root user could create user, PID and network namespaces, and the kernel supported seccomp filters. In the unsandboxed zygote comparison, Chromium started zygote processes but failed to receive the child ping and exited after GPU process launch failures. No managed renderer handshake was observed in that comparison, so the forked CLR and GC path remains unverified.
 
+## Portable browser
+
+`CefSharp.OffScreen.Portable` provides `CefSharp.OffScreen.ChromiumWebBrowser` for Linux x64. Start the process with `OffScreenHost.Run`, which locates the companion helper and selects X11 or headless Ozone. The browser supports URL navigation, async disposal, and `CaptureScreenshotAsync(CaptureScreenshotFormat?, int?, Viewport?)`. The screenshot signature uses the locked official CefSharp types. Viewport clipping is supported within the host's fixed bounds at scale 1. The portable host uses the unsandboxed apphost configuration described above.
+
+`CaptureScreenshotAsync` obtains encoded bytes through DevTools `Page.captureScreenshot`. The standalone host checks the returned image separately from CPU BGRA delivered through `OnPaint`. The screenshot observer is released on completion, cancellation or browser close.
+
 ## Verification
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid linux-x64 -Suite Integration` with the .NET 8 SDK, Clang, Python 3.12, Xvfb, xauth and the CEF shared-library dependencies listed in the Linux CI job. Without PowerShell, run `python3 eng/pinvoke/verify_linux_integration.py`. Add `--experiments` to record the zygote and X11-without-display comparisons. Under WSL2, `--output` can point to the Linux filesystem for the installation and profiles.

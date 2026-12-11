@@ -1,0 +1,145 @@
+using Backend.Cef;
+using Backend.Platform;
+using CefSharp.DevTools.Page;
+using System;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace CefSharp.OffScreen
+{
+    /// <summary>A portable OffScreen browser with navigation and DevTools byte screenshots.</summary>
+    public sealed class ChromiumWebBrowser : IDisposable, IAsyncDisposable
+    {
+        private readonly OffScreenHost host = OffScreenHost.Current;
+        private readonly object gate = new();
+        private readonly SemaphoreSlim navigationGate = new(1);
+        private readonly CancellationTokenSource closing = new();
+        private readonly CancellationToken lifetime;
+        private Task? disposal;
+        private PendingNavigation? pending;
+        private int browserId;
+        private string address = string.Empty;
+
+        private sealed record PendingNavigation(string Url)
+        {
+            internal TaskCompletionSource<CefNavigation> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        public ChromiumWebBrowser(string address = "")
+        {
+            lifetime = closing.Token;
+            InitialLoad = string.IsNullOrEmpty(address) ? Task.CompletedTask : LoadAsync(address);
+        }
+
+        public Task InitialLoad { get; }
+
+        public bool IsBrowserInitialized => Volatile.Read(ref browserId) != 0 && !IsDisposed;
+
+        public bool IsDisposed => lifetime.IsCancellationRequested;
+
+        public string Address => Volatile.Read(ref address);
+
+        public void Load(string url)
+        {
+            if (!IsDisposed)
+            {
+                _ = LoadAsync(url).ContinueWith(task => Trace.TraceError("{0}", task.Exception),
+                    CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            }
+        }
+
+        public async Task LoadAsync(string url)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(url);
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+            await navigationGate.WaitAsync(lifetime).ConfigureAwait(false);
+            try
+            {
+                if (browserId == 0)
+                {
+                    Volatile.Write(ref browserId, await host.OpenAsync(this).ConfigureAwait(false));
+                }
+                lifetime.ThrowIfCancellationRequested();
+                var loaded = new PendingNavigation(url);
+                Volatile.Write(ref pending, loaded);
+                await host.NavigateAsync(browserId, url).ConfigureAwait(false);
+                var navigation = await loaded.Completion.Task.WaitAsync(OffScreenHost.Timeout, lifetime).ConfigureAwait(false);
+                if (navigation.Error != null)
+                {
+                    throw new InvalidOperationException($"Navigation to '{navigation.Url}' failed. {navigation.Error}");
+                }
+                Volatile.Write(ref address, navigation.Url);
+            }
+            finally
+            {
+                Volatile.Write(ref pending, null);
+                navigationGate.Release();
+            }
+        }
+
+        internal void OnNavigation(CefNavigation navigation)
+        {
+            var request = Volatile.Read(ref pending);
+            if (request != null && (navigation.Url != "about:blank" || request.Url == "about:blank"))
+            {
+                request.Completion.TrySetResult(navigation);
+            }
+        }
+
+        public Task<byte[]> CaptureScreenshotAsync(CaptureScreenshotFormat? format = null, int? quality = null, Viewport? viewport = null)
+        {
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+            if (!IsBrowserInitialized)
+            {
+                throw new InvalidOperationException("The browser has not been initialized.");
+            }
+            string encoding = format switch
+            {
+                null or CaptureScreenshotFormat.Png => "png",
+                CaptureScreenshotFormat.Jpeg => "jpeg",
+                CaptureScreenshotFormat.Webp => "webp",
+                _ => throw new ArgumentOutOfRangeException(nameof(format))
+            };
+            ScreenshotClip? clip = null;
+            if (viewport != null)
+            {
+                if (!(viewport.X >= 0 && viewport.Y >= 0 && viewport.Width > 0 && viewport.Height > 0 &&
+                    viewport.X + viewport.Width <= host.Width && viewport.Y + viewport.Height <= host.Height && viewport.Scale == 1))
+                {
+                    throw new ArgumentOutOfRangeException(nameof(viewport), "The viewport must fit within the host bounds at scale 1.");
+                }
+                clip = new ScreenshotClip(viewport.X, viewport.Y, viewport.Width, viewport.Height, viewport.Scale);
+            }
+            return host.CaptureAsync(browserId, encoding, quality, clip, lifetime);
+        }
+
+        public void Dispose() => _ = DisposeAsync();
+
+        public ValueTask DisposeAsync()
+        {
+            lock (gate)
+            {
+                return new ValueTask(disposal ??= CloseAsync());
+            }
+        }
+
+        private async Task CloseAsync()
+        {
+            closing.Cancel();
+            await navigationGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (browserId != 0)
+                {
+                    await host.CloseAsync(browserId).WaitAsync(OffScreenHost.Timeout).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                navigationGate.Release();
+                closing.Dispose();
+            }
+        }
+    }
+}

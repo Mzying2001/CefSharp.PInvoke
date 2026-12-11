@@ -10,7 +10,7 @@ namespace Backend.Cef
     internal sealed class CefShutdown
     {
         private readonly object gate = new object();
-        private readonly Dictionary<int, CefBrowser> browsers = new Dictionary<int, CefBrowser>();
+        private readonly Dictionary<int, BrowserState> browsers = new Dictionary<int, BrowserState>();
         private readonly Dictionary<long, Task> requests = new Dictionary<long, Task>();
         private readonly CancellationTokenSource stopping = new CancellationTokenSource();
         private readonly TaskCompletionSource<bool> lastClose = Completion();
@@ -22,6 +22,14 @@ namespace Backend.Cef
         private readonly ulong ownerThread;
         private Task? shutdown;
         private bool closingBrowsers;
+
+        private sealed class BrowserState
+        {
+            internal BrowserState(CefBrowser browser) => Browser = browser;
+            internal CefBrowser Browser { get; }
+            internal TaskCompletionSource<bool> Closed { get; } = Completion();
+            internal Task? CloseRequest { get; set; }
+        }
 
         internal CefShutdown(Action<Action> dispatchToOwner, Action releaseRoots, Func<IEnumerable<int>> helperPids, Action? afterShutdown)
             : this(action => CefThreads.Post(cef_thread_id_t.TID_UI, action), dispatchToOwner,
@@ -55,7 +63,7 @@ namespace Backend.Cef
                 }
                 if (!browsers.ContainsKey(id))
                 {
-                    browsers.Add(id, CefBrowser.Retain(browser));
+                    browsers.Add(id, new BrowserState(CefBrowser.Retain(browser)));
                 }
             }
         }
@@ -79,10 +87,38 @@ namespace Backend.Cef
                 if (browsers.TryGetValue(id, out var closed))
                 {
                     browsers.Remove(id);
-                    closed.Dispose();
+                    closed.Browser.Dispose();
+                    closed.Closed.TrySetResult(true);
                 }
                 SignalLastClose();
             }
+        }
+
+        internal CefBrowser GetBrowser(int id)
+        {
+            lock (gate)
+            {
+                return browsers.TryGetValue(id, out var state) ? state.Browser :
+                    throw new InvalidOperationException($"CEF browser {id} is closed.");
+            }
+        }
+
+        internal Task CloseBrowserAsync(int id)
+        {
+            lock (gate)
+            {
+                if (!browsers.TryGetValue(id, out var state))
+                {
+                    return Task.CompletedTask;
+                }
+                return shutdown != null ? state.Closed.Task : state.CloseRequest ??= RequestCloseAsync(state);
+            }
+        }
+
+        private async Task RequestCloseAsync(BrowserState state)
+        {
+            await postToCefUi(state.Browser.Close).ConfigureAwait(false);
+            await state.Closed.Task.ConfigureAwait(false);
         }
 
         internal Task Submit(long id, cef_thread_id_t thread, Action action)
@@ -144,7 +180,7 @@ namespace Backend.Cef
                 lock (gate)
                 {
                     closingBrowsers = true;
-                    snapshot = browsers.Values.ToArray();
+                    snapshot = browsers.Values.Select(state => state.Browser).ToArray();
                     SignalLastClose();
                 }
                 foreach (CefBrowser browser in snapshot)
