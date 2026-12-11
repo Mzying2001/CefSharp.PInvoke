@@ -7,7 +7,11 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+#if WINDOWS
 using System.Windows.Threading;
+#else
+using System.Collections.Concurrent;
+#endif
 
 namespace BrowserLifecycle
 {
@@ -30,6 +34,11 @@ namespace BrowserLifecycle
                 if (childCode != CefProcess.BrowserProcess)
                 {
                     return childCode;
+                }
+                int separator = Array.IndexOf(args, "--");
+                if (separator >= 0)
+                {
+                    args = args[(separator + 1)..];
                 }
                 if (args.Length != 3)
                 {
@@ -61,13 +70,14 @@ namespace BrowserLifecycle
 
         private static int RunBrowser(string mode, string url, string directory)
         {
+#if WINDOWS
             Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
             int exitCode = 1;
             _ = dispatcher.InvokeAsync(async () =>
             {
                 try
                 {
-                    await ExerciseBrowserAsync(dispatcher, mode, url, directory);
+                    await ExerciseBrowserAsync(action => dispatcher.BeginInvoke(action), mode, url, directory);
                     exitCode = 0;
                 }
                 catch (Exception error)
@@ -81,9 +91,20 @@ namespace BrowserLifecycle
             });
             Dispatcher.Run();
             return exitCode;
+#else
+            using var dispatch = new BlockingCollection<Action>();
+            Task run = ExerciseBrowserAsync(dispatch.Add, mode, url, directory);
+            _ = run.ContinueWith(_ => dispatch.CompleteAdding(), TaskScheduler.Default);
+            foreach (Action action in dispatch.GetConsumingEnumerable())
+            {
+                action();
+            }
+            run.GetAwaiter().GetResult();
+            return 0;
+#endif
         }
 
-        private static async Task ExerciseBrowserAsync(Dispatcher dispatcher, string mode, string url, string directory)
+        private static async Task ExerciseBrowserAsync(Action<Action> dispatchToOwner, string mode, string url, string directory)
         {
             var navigation = Completion<CefNavigation>();
             var renderer = Completion<RendererReady>();
@@ -94,7 +115,7 @@ namespace BrowserLifecycle
             ulong ownerThread = CefThreads.ThreadId;
             ulong shutdownThread = 0;
             int initialRoots = CefCallbackObject.LiveCount;
-            var host = new CefHostCallbacks(action => dispatcher.BeginInvoke(() =>
+            var host = new CefHostCallbacks(action => dispatchToOwner(() =>
             {
                 shutdownThread = CefThreads.ThreadId;
                 action();
@@ -130,7 +151,8 @@ namespace BrowserLifecycle
                 }
             };
 
-            string? helper = mode == "dedicated-helper" ? Path.Combine(AppContext.BaseDirectory, "Backend.Subprocess.exe") : null;
+            string helperName = OperatingSystem.IsWindows() ? "Backend.Subprocess.exe" : "Backend.Subprocess";
+            string? helper = mode == "dedicated-helper" ? Path.Combine(AppContext.BaseDirectory, helperName) : null;
             var cef = OffScreenSession.InitializeUnsandboxed(host, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
                 helper, info => renderer.TrySetResult(info), error => renderer.TrySetException(error));
             CefPaintFrame frame;

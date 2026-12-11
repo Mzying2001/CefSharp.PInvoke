@@ -20,8 +20,13 @@ if ($Suite -eq 'Abi') {
 
 if ($Suite -eq 'Integration') {
     $ErrorActionPreference = 'Stop'
+    if ($IsLinux -and $Rid -eq 'linux-x64') {
+        & python3 "$PSScriptRoot/verify_linux_integration.py"
+        if ($LASTEXITCODE -ne 0) { throw "Linux CEF integration failed (exit code $LASTEXITCODE)." }
+        return
+    }
     if (-not $IsWindows -or $Rid -ne 'win-x64') {
-        throw 'The browser lifecycle integration suite currently requires Windows x64.'
+        throw 'The browser lifecycle integration suite requires a matching Windows x64 or Linux x64 host.'
     }
     & "$PSScriptRoot/verify-integration.ps1"
     return

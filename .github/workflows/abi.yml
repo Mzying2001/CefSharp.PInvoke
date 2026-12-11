@@ -27,7 +27,7 @@ jobs:
           python-version: '3.12'
       - name: Install Linux CEF dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y clang libnss3 libatk-bridge2.0-0t64 libgtk-3-0t64 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64
+        run: sudo apt-get update && sudo apt-get install -y clang libnss3 libatk-bridge2.0-0t64 libgtk-3-0t64 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 xvfb xauth
       - name: Compare native and managed ABIs
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Abi
@@ -43,6 +43,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Integration
+      - name: Verify Linux CEF browser lifecycle
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: ./eng/pinvoke/verify.ps1 -Rid linux-x64 -Suite Integration
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -58,3 +62,13 @@ jobs:
             artifacts/win-x64/integration/*/http*.log
             artifacts/win-x64/integration/*/*/*.log
             artifacts/win-x64/integration/*/*/failure-tree.json
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: browser-lifecycle-linux-x64
+          path: |
+            artifacts/linux-x64/integration/*/integration.trx
+            artifacts/linux-x64/integration/*/processes.json
+            artifacts/linux-x64/integration/*/xvfb.log
+            artifacts/linux-x64/integration/*/*/*.log
+            artifacts/linux-x64/integration/*/*/failure-tree.json

@@ -1,12 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework Condition="'$(CefRid)' == 'win-x64'">net8.0-windows</TargetFramework>
+    <RuntimeIdentifier>$(CefRid)</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
-    <UseWPF>true</UseWPF>
+    <UseWPF Condition="'$(CefRid)' == 'win-x64'">true</UseWPF>
     <Nullable>enable</Nullable>
-    <ApplicationManifest>../../../src/Backend.Subprocess/Windows.manifest</ApplicationManifest>
+    <ApplicationManifest Condition="'$(CefRid)' == 'win-x64'">../../../src/Backend.Subprocess/Windows.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/Backend.Platform/Backend.Platform.csproj" />
