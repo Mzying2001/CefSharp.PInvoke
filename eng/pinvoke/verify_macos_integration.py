@@ -184,7 +184,7 @@ def run_case(run, app, url, mode, name=None, cycles=3):
         browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
         try:
-            if mode in ("sandboxed", "unsandboxed", "scaled", "popup", "nested-loop", "custom-scheme", "portable-app"):
+            if mode in ("sandboxed", "unsandboxed", "scaled", "popup", "nested-loop", "custom-scheme", "portable-app", "script-lifecycle"):
                 ready = directory / ("portable-ready.json" if mode == "portable-app" else "ready.json")
                 while browser.poll() is None and not ready.is_file() and time.monotonic() - started < 45:
                     time.sleep(0.1)
@@ -278,7 +278,7 @@ def main():
                 reports = [run_case(run, app, url, "portable-app")]
             else:
                 reports = [run_case(run, app, url, mode) for mode in ("unsandboxed", "sandboxed", "scaled", "popup", "nested-loop",
-                                                                     "custom-scheme", "missing-helper", "protocol-mismatch")]
+                                                                     "custom-scheme", "script-lifecycle", "missing-helper", "protocol-mismatch")]
                 reports.append(run_case(run, app, url, "portable"))
                 reports.append(run_case(run, app, url, "repeated", cycles=100 if args.stability else 3))
                 if args.stability and all(report["outcome"] == "Passed" for report in reports):

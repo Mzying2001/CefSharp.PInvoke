@@ -66,6 +66,7 @@ jobs:
             artifacts/win-x64/integration/*/*/screenshot.png
             artifacts/win-x64/integration/*/*/cycles.json
             artifacts/win-x64/integration/*/*/contracts.json
+            artifacts/win-x64/integration/*/*/script-lifecycle.json
             artifacts/win-x64/integration/*/*/failure-tree.json
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
@@ -79,6 +80,7 @@ jobs:
             artifacts/linux-x64/integration/*/*/*.png
             artifacts/linux-x64/integration/*/*/cycles.json
             artifacts/linux-x64/integration/*/*/contracts.json
+            artifacts/linux-x64/integration/*/*/script-lifecycle.json
             artifacts/linux-x64/integration/*/*/failure-tree.json
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'macOS'
@@ -91,6 +93,7 @@ jobs:
             artifacts/osx-arm64/integration/*/*/*.png
             artifacts/osx-arm64/integration/*/*/cycles.json
             artifacts/osx-arm64/integration/*/*/contracts.json
+            artifacts/osx-arm64/integration/*/*/script-lifecycle.json
             artifacts/osx-arm64/integration/*/*/failure-tree.json
   macos-portable:
     runs-on: macos-15

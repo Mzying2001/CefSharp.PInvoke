@@ -4,15 +4,16 @@ using Backend.Ipc;
 using Backend.Platform;
 using System;
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 #if WINDOWS
 using System.Windows.Threading;
 #else
-using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 #endif
 
@@ -73,6 +74,7 @@ namespace BrowserLifecycle
                     case "popup":
                     case "nested-loop":
                     case "sandboxed":
+                    case "script-lifecycle":
                     case "unsandboxed":
                     case "repeated":
                         return RunBrowser(mode, args[1], directory);
@@ -138,6 +140,9 @@ namespace BrowserLifecycle
             if (customScheme) { url = SchemeFixture.Url; }
             var navigation = Completion<CefNavigation>();
             var renderer = Completion<RendererReady>();
+            var rendererTerminated = Completion<int>();
+            var currentRenderers = new ConcurrentDictionary<int, RendererReady>();
+            var laterNavigations = new ConcurrentDictionary<string, TaskCompletionSource<CefNavigation>>();
             var painted = Completion<CefPaintFrame>();
             var popupShown = Completion<int>();
             var popupHidden = Completion<int>();
@@ -179,6 +184,12 @@ namespace BrowserLifecycle
                 } : null,
                 Navigation = result =>
                 {
+                    // The old main frame may report an aborted load while CEF swaps in a replacement.
+                    if (laterNavigations.TryGetValue(result.Url, out var completed) &&
+                        result.StatusCode != (int)cef_errorcode_t.ERR_ABORTED && result.StatusCode != 0)
+                    {
+                        completed.TrySetResult(result);
+                    }
                     if (result.Url == url)
                     {
                         if (result.Error != null || result.StatusCode != 200)
@@ -191,6 +202,7 @@ namespace BrowserLifecycle
                         }
                     }
                 },
+                RendererTerminated = (browser, _, _, _) => rendererTerminated.TrySetResult(CefBrowser.Identifier(browser)),
                 BrowserClosed = id =>
                 {
                     closedId = id;
@@ -202,7 +214,11 @@ namespace BrowserLifecycle
             string helperName = OperatingSystem.IsWindows() ? "Backend.Subprocess.exe" : "Backend.Subprocess";
             string? helper = mode == "same-entry" || macLoop != null ? null : Path.Combine(AppContext.BaseDirectory, helperName);
             var cef = OffScreenSession.Initialize(host, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
-                helper, info => renderer.TrySetResult(info), error => renderer.TrySetException(error),
+                helper, info =>
+                {
+                    currentRenderers[info.BrowserId] = info;
+                    renderer.TrySetResult(info);
+                }, error => renderer.TrySetException(error),
                 noSandbox: macLoop != null ? mode == "unsandboxed" : mode != "sandboxed", macLoop: macLoop,
                 schemes: customScheme ? SchemeFixture.Schemes : null);
             CefPaintFrame frame;
@@ -236,9 +252,14 @@ namespace BrowserLifecycle
                     ready.FrameId == loaded.FrameId, "The renderer, navigation and paint must belong to the same browser and main frame.");
                 Require(frame.DirtyRects.Length > 0 && frame.Stride == pixelWidth * 4 && frame.Pixels.Length == frame.Stride * pixelHeight,
                     "Unexpected paint buffer layout.");
-                if (mode == "dedicated-helper")
+                if (mode is "dedicated-helper" or "script-lifecycle")
                 {
                     await CheckScriptEvaluationAsync(cef, browserId, directory);
+                }
+                if (mode == "script-lifecycle")
+                {
+                    ready = await CheckScriptLifetimeAsync(cef, ready, url, currentRenderers, laterNavigations,
+                        rendererTerminated.Task, directory);
                 }
                 byte[] screenshot = await cef.CaptureScreenshotAsync(browserId, "png").WaitAsync(Timeout);
                 CheckPng(screenshot, pixelWidth, pixelHeight);
@@ -307,11 +328,13 @@ namespace BrowserLifecycle
             }
 
             int finalRoots = CefCallbackObject.LiveCount;
-            Require(closes == 1 && closedId == browserId && closeThread == uiThread && shutdownThread == ownerThread,
+            int expectedCloses = mode == "script-lifecycle" ? 2 : 1;
+            Require(closes == expectedCloses && closedId == browserId && closeThread == uiThread && shutdownThread == ownerThread,
                 "Unexpected browser close or shutdown thread.");
-            Require(finalRoots == initialRoots && HasFixtureColors(frame),
+            int pendingScripts = cef.PendingScriptCount;
+            Require(finalRoots == initialRoots && pendingScripts == 0 && HasFixtureColors(frame),
                 $"CEF callback roots ({initialRoots} to {finalRoots}) or copied pixels changed after shutdown.");
-            WriteReport(directory, "closed.json", new { closedId, closes, closeThread, shutdownThread, initialRoots, finalRoots });
+            WriteReport(directory, "closed.json", new { closedId, closes, closeThread, shutdownThread, initialRoots, finalRoots, pendingScripts });
         }
 
         private static async Task WaitForInspectionAsync(string directory)
@@ -350,6 +373,128 @@ namespace BrowserLifecycle
                 evaluation.Success, evaluation.Result, exception = error.Message,
                 nestedTypes = typed.Success, cycleError = cycle.Message
             });
+        }
+
+        private static async Task<RendererReady> CheckScriptLifetimeAsync(OffScreenSession cef, RendererReady ready,
+            string url, ConcurrentDictionary<int, RendererReady> currentRenderers,
+            ConcurrentDictionary<string, TaskCompletionSource<CefNavigation>> laterNavigations,
+            Task<int> rendererTerminated, string directory)
+        {
+            int browserId = ready.BrowserId;
+            var timed = cef.EvaluateAsync(browserId,
+                "const until = performance.now() + 900; while (performance.now() < until) {} window.lateResult = 17;",
+                TimeSpan.FromMilliseconds(300), false);
+            await RequireCanceledAsync(timed, "Explicit timeout");
+            var late = await cef.EvaluateAsync(browserId, "window.lateResult", Timeout, false);
+            Require(late.Success && late.Result is 17 && timed.IsCanceled, "A late response altered a canceled task.");
+
+            using var cancellation = new CancellationTokenSource();
+            var canceled = cef.EvaluateAsync(browserId,
+                "const cancelUntil = performance.now() + 600; while (performance.now() < cancelUntil) {} 1;",
+                null, false, cancellation.Token);
+            Require(cef.PendingScriptCount == 1, "Expected one registered request before cancellation.");
+            cancellation.Cancel();
+            await RequireCanceledAsync(canceled, "Caller cancellation");
+
+            var sameDocument = await cef.EvaluateAsync(browserId,
+                "history.pushState(null, '', '#same-document'); window.lateResult", Timeout, false);
+            Require(sameDocument.Success && sameDocument.Result is 17, "Same-document navigation lost the live context.");
+            await LoadAsync(browserId, "?navigation=new-document");
+            var differentDocument = await cef.EvaluateAsync(browserId, "typeof window.lateResult", Timeout, false);
+            Require(differentDocument.Success && differentDocument.Result is "undefined",
+                "Cross-document navigation retained state from the previous V8 context.");
+
+            string otherUrl = url + "?instance=second";
+            var otherNavigation = RegisterNavigation(otherUrl);
+            int other = await cef.CreateOffScreenBrowserAsync(otherUrl).WaitAsync(Timeout);
+            await RequireNavigationAsync(otherNavigation);
+            await GetRendererAsync(other);
+            var isolated = await Task.WhenAll(Enumerable.Range(0, 6).SelectMany(index => new[]
+            {
+                cef.EvaluateAsync(browserId, $"location.search + ':{index}'", Timeout, false),
+                cef.EvaluateAsync(other, $"location.search + ':{index}'", Timeout, false)
+            })).WaitAsync(Timeout);
+            for (int i = 0; i < isolated.Length; i++)
+            {
+                string query = i % 2 == 0 ? "?navigation=new-document" : "?instance=second";
+                Require(isolated[i].Success && Equals(isolated[i].Result, $"{query}:{i / 2}"),
+                    "A concurrent script response crossed browser or request identities.");
+            }
+            var closing = cef.EvaluateAsync(other,
+                "const closeUntil = performance.now() + 4000; while (performance.now() < closeUntil) {} 0;", null, false);
+            Require(cef.PendingScriptCount == 1, "Expected one pending script before closing the second browser.");
+            await cef.CloseBrowserAsync(other).WaitAsync(Timeout);
+            await RequireCanceledAsync(closing, "Browser close");
+            Require(cef.PendingScriptCount == 0, "Browser close left a script request registered.");
+
+            ready = await GetRendererAsync(browserId);
+            using var renderer = Process.GetProcessById(ready.ProcessId);
+            var pending = cef.EvaluateAsync(browserId,
+                "const until = performance.now() + 4000; while (performance.now() < until) {} 42;", null, false);
+            await Task.Delay(150);
+            Require(!pending.IsCompleted, "The crash fixture needs a pending script.");
+            renderer.Kill();
+            await renderer.WaitForExitAsync().WaitAsync(Timeout);
+            Require(await rendererTerminated.WaitAsync(Timeout) == browserId, "CEF reported termination for a different browser.");
+            await RequireCanceledAsync(pending, "Renderer termination");
+            Require(cef.PendingScriptCount == 0, "Renderer termination left a script request registered.");
+
+            await LoadAsync(browserId, "?renderer=restarted");
+            RendererReady replacement = await GetRendererAsync(browserId, ready.ProcessId);
+            var evaluated = await cef.EvaluateAsync(browserId, "window.fixtureResult.count", Timeout, false);
+            Require(evaluated.Success && evaluated.Result is 42, "The replacement renderer did not evaluate JavaScript.");
+            WriteReport(directory, "script-lifecycle.json", new
+            {
+                browserId, terminated = ready.ProcessId, replacement = replacement.ProcessId, concurrent = isolated.Length,
+                timeoutCanceled = timed.IsCanceled, callerCanceled = canceled.IsCanceled, closeCanceled = closing.IsCanceled,
+                terminationCanceled = pending.IsCanceled, returned = evaluated.Result, pending = cef.PendingScriptCount
+            });
+            return replacement;
+
+            Task<CefNavigation> RegisterNavigation(string targetUrl)
+            {
+                var next = Completion<CefNavigation>();
+                Require(laterNavigations.TryAdd(targetUrl, next), $"Already waiting for navigation to '{targetUrl}'.");
+                return next.Task;
+            }
+
+            async Task LoadAsync(int id, string query)
+            {
+                string target = url + query;
+                var next = RegisterNavigation(target);
+                await cef.LoadAsync(id, target).WaitAsync(Timeout);
+                await RequireNavigationAsync(next);
+            }
+
+            static async Task RequireNavigationAsync(Task<CefNavigation> next)
+            {
+                var loaded = await next.WaitAsync(Timeout);
+                Require(loaded.Error == null && loaded.StatusCode == 200,
+                    $"Navigation to '{loaded.Url}' failed. HTTP {loaded.StatusCode}. {loaded.Error}");
+            }
+
+            async Task<RendererReady> GetRendererAsync(int id, int previousPid = 0)
+            {
+                using var deadline = new CancellationTokenSource(Timeout);
+                while (!currentRenderers.TryGetValue(id, out var rendererReady) || rendererReady.ProcessId == previousPid)
+                {
+                    await Task.Delay(20, deadline.Token);
+                }
+                return currentRenderers[id];
+            }
+        }
+
+        private static async Task RequireCanceledAsync(Task operation, string description)
+        {
+            try
+            {
+                await operation.WaitAsync(TimeSpan.FromSeconds(6));
+            }
+            catch (OperationCanceledException) when (operation.IsCanceled)
+            {
+                return;
+            }
+            throw new InvalidOperationException($"{description} did not cancel the pending script.");
         }
 
         private static void CheckMissingHelper(string directory)

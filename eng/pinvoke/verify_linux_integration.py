@@ -187,7 +187,7 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
         report["browserPid"] = browser.pid
         try:
             ready = directory / "ready.json"
-            expects_browser = mode in ("dedicated-helper", "same-entry", "scaled", "sandboxed", "popup", "custom-scheme")
+            expects_browser = mode in ("dedicated-helper", "same-entry", "scaled", "sandboxed", "popup", "custom-scheme", "script-lifecycle")
             wait_limit = 180 if mode == "repeated" else 45
             while browser.poll() is None and not ready.is_file() and time.monotonic() - start < wait_limit:
                 if experimental:
@@ -287,7 +287,7 @@ def main():
         try:
             with virtual_display(run) as display:
                 x11 = ["--no-zygote", "--ozone-platform=x11"]
-                reports = [run_case(mode, mode, display, x11) for mode in ("dedicated-helper", "same-entry")]
+                reports = [run_case(mode, mode, display, x11) for mode in ("dedicated-helper", "same-entry", "script-lifecycle")]
                 reports.append(run_case("custom-scheme", "custom-scheme", display, x11))
                 reports.append(run_case("scale-two", "scaled", display, x11))
                 reports.append(run_case("popup", "popup", display, x11))
