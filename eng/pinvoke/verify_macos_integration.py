@@ -19,7 +19,7 @@ import time
 import uuid
 
 sys.dont_write_bytecode = True
-from verify_linux_integration import REPO, PROJECT, check_png, generate, get_distribution, host_rid, write_trx
+from verify_linux_integration import REPO, PROJECT, check_png, generate, get_distribution, host_rid, official_contract, write_trx
 
 
 RID = "osx-arm64"
@@ -77,17 +77,22 @@ def assemble_bundle(run, native, main_publish, helper_publish, name):
     return main / name
 
 
-def publish(run, versions, cache):
+def publish(run, versions, cache, configuration):
     native = get_distribution(RID, versions["cef"], cache)
     generated = run / "generated"
     generate(RID, versions["cef"], native, generated)
-    main, helper = run / "host", run / "helper"
-    for project, output in ((PROJECT, main), (REPO / "src/Backend.Subprocess", helper)):
-        subprocess.run(["dotnet", "publish", project, "-c", "Release", "-o", output,
-                        "--artifacts-path", run / "build", f"-p:CefRid={RID}", f"-p:CefBindings={generated}"], check=True)
+    main, helper, portable = run / "host", run / "helper", run / "portable-host"
+    contract = official_contract(run, versions)
+    for project, output in ((PROJECT, main), (REPO / "src/Backend.Subprocess", helper),
+                            (PROJECT.parent / "PortableOffScreenSmoke", portable)):
+        subprocess.run(["dotnet", "publish", project, "-c", configuration, "-o", output,
+                        "--artifacts-path", run / "build", f"-p:CefRid={RID}", f"-p:CefBindings={generated}",
+                        f"-p:CefSharpRuntimeInputs={contract}", "-p:PublishSingleFile=true", "-p:DebugType=embedded"], check=True)
     apps = run / "浏览器 发布"
     apps.mkdir()
-    return assemble_bundle(apps, native, main, helper, "BrowserLifecycle")
+    app = assemble_bundle(apps, native, main, helper, "BrowserLifecycle")
+    portable_app = assemble_bundle(apps, native, portable, helper, "PortableOffScreenSmoke")
+    return app, portable_app
 
 
 def executable(pid):
@@ -120,34 +125,50 @@ def process_tree(root):
     return report
 
 
-def run_case(run, app, url, mode):
-    directory = run / mode
+def run_case(run, app, url, mode, name=None, cycles=3):
+    name = name or mode
+    directory = run / name
     directory.mkdir()
-    report = dict(name=mode, experimental=False, forcedCleanup=False, children=[])
+    if mode == "popup":
+        url = url.removesuffix("index.html") + "popup.html"
+    report = dict(name=name, mode=mode, sandboxEnabled=mode != "unsandboxed", experimental=False,
+                  forcedCleanup=False, children=[])
     started = time.monotonic()
     with (directory / "stdout.log").open("wb") as stdout, (directory / "stderr.log").open("wb") as stderr:
-        browser = subprocess.Popen([app, "--", mode, url, directory], cwd=app.parent,
-                                   stdout=stdout, stderr=stderr, start_new_session=True)
+        args = [app, url, directory] if mode == "portable" else [app, "--", mode, url, directory]
+        env = dict(os.environ, CEF_PINVOKE_TEST_CYCLES=str(cycles))
+        browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
         try:
-            ready = directory / "ready.json"
-            while browser.poll() is None and not ready.is_file() and time.monotonic() - started < 45:
-                time.sleep(0.1)
-            if not ready.is_file():
-                raise RuntimeError(f"CEF app did not produce a renderer handshake and first frame (exit {browser.poll()}).")
-            report["readiness"] = json.loads(ready.read_text())
-            report["children"] = process_tree(browser.pid)
-            renderer_pid = report["readiness"]["rendererPid"]
-            renderer_name = f"{app.name} Helper (Renderer)"
-            renderer = next((child for child in report["children"] if child["pid"] == renderer_pid), None)
-            if not renderer or renderer["role"] != "renderer" or Path(renderer["executable"] or "").name != renderer_name:
-                raise RuntimeError(f"CEF handshake PID {renderer_pid} did not identify {renderer_name}.")
-            (directory / "processes-inspected").touch()
-            if browser.wait(timeout=35) != 0:
+            if mode in ("sandboxed", "unsandboxed", "scaled", "popup"):
+                ready = directory / "ready.json"
+                while browser.poll() is None and not ready.is_file() and time.monotonic() - started < 45:
+                    time.sleep(0.1)
+                if not ready.is_file():
+                    raise RuntimeError(f"CEF app did not produce a renderer handshake and first frame (exit {browser.poll()}).")
+                report["readiness"] = json.loads(ready.read_text())
+                report["children"] = process_tree(browser.pid)
+                renderer_pid = report["readiness"]["rendererPid"]
+                renderer_name = f"{app.name} Helper (Renderer)"
+                renderer = next((child for child in report["children"] if child["pid"] == renderer_pid), None)
+                if not renderer or renderer["role"] != "renderer" or Path(renderer["executable"] or "").name != renderer_name:
+                    raise RuntimeError(f"CEF handshake PID {renderer_pid} did not identify {renderer_name}.")
+                (directory / "processes-inspected").touch()
+            if browser.wait(timeout=180 if mode == "repeated" else 35) != 0:
                 raise RuntimeError(f"CEF app exited with code {browser.returncode}.")
-            report["shutdown"] = json.loads((directory / "closed.json").read_text())
-            report["screenshotBytes"] = check_png(directory / "screenshot.png", 320, 240,
-                                                   [(80, 120, b"\xdb\x34\x12"), (240, 120, b"\x24\x68\xbc")])
+            if "readiness" in report:
+                report["shutdown"] = json.loads((directory / "closed.json").read_text())
+            if "readiness" in report or mode == "portable":
+                scale = 2 if mode in ("scaled", "popup") else 1
+                report["screenshotBytes"] = check_png(directory / "screenshot.png", 320 * scale, 240 * scale,
+                                                       [(80 * scale, 120 * scale, b"\xdb\x34\x12"),
+                                                        (240 * scale, 120 * scale, b"\x24\x68\xbc")])
+            if mode == "portable":
+                report["clipBytes"] = check_png(directory / "clip.png", 64, 40, [(32, 20, b"\xdb\x34\x12")])
+            if mode == "repeated":
+                report["cycles"] = json.loads((directory / "cycles.json").read_text())
+                if len(report["cycles"]["samples"]) != cycles:
+                    raise ValueError(f"Expected {cycles} create/close cycles")
             deadline = time.monotonic() + 5
             while remaining := process_tree(browser.pid):
                 if time.monotonic() >= deadline:
@@ -166,7 +187,7 @@ def run_case(run, app, url, mode):
                     pass
                 browser.wait(timeout=5)
         report["browserExitCode"] = browser.returncode
-    print(f"{mode}: {report['outcome']} ({report.get('error', 'exit 0')})", flush=True)
+    print(f"{name}: {report['outcome']} ({report.get('error', 'exit 0')})", flush=True)
     if report["outcome"] == "Failed":
         for name in ("stderr.log", "cef.log"):
             path = directory / name
@@ -178,6 +199,9 @@ def run_case(run, app, url, mode):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=REPO / "artifacts" / RID / "integration")
+    parser.add_argument("--configuration", choices=("Release", "Debug"), default="Release")
+    parser.add_argument("--build-only", action="store_true", help="Assemble the app bundles without running them")
+    parser.add_argument("--stability", action="store_true", help="Run 20 cold starts and 100 create/close cycles")
     args = parser.parse_args()
     if host_rid() != RID:
         parser.error(f"{RID} requires a macOS arm64 host")
@@ -185,20 +209,27 @@ def main():
     run.mkdir(parents=True)
     print(f"Integration results in {run}", flush=True)
     versions = json.loads((REPO / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))
-    app = publish(run, versions, REPO / "artifacts/cef-cache")
+    app, portable = publish(run, versions, REPO / "artifacts/cef-cache", args.configuration)
+    if args.build_only:
+        return 0
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=PROJECT / "fixture")) as server:
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/index.html"
-            reports = [run_case(run, app, url, mode) for mode in ("unsandboxed", "sandboxed")]
+            reports = [run_case(run, app, url, mode) for mode in ("unsandboxed", "sandboxed", "scaled", "popup",
+                                                                 "missing-helper", "protocol-mismatch")]
+            reports.append(run_case(run, portable, url, "portable"))
+            reports.append(run_case(run, app, url, "repeated", cycles=100 if args.stability else 3))
+            if args.stability:
+                reports.extend(run_case(run, app, url, "sandboxed", name=f"cold-{number:02}") for number in range(1, 21))
         finally:
             server.shutdown()
             worker.join()
     info = dict(rid=RID, os=platform.platform(), app=str(app), upstreamCommit=versions["upstreamCommit"],
                 cefVersion=versions["cef"]["version"], cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
     (run / "processes.json").write_text(json.dumps(info, indent=2) + "\n")
-    return 0 if write_trx(run / "integration.trx", reports) else 1
+    return 0 if write_trx(run / "integration.trx", reports, name="macOS CEF OffScreen") else 1
 
 
 if __name__ == "__main__":

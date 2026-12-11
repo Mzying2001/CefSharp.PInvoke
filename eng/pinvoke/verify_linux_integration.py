@@ -241,10 +241,10 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
     return report
 
 
-def write_trx(path, reports):
+def write_trx(path, reports, name="Linux CEF OffScreen"):
     tests = [report for report in reports if not report["experimental"]]
     root = ET.Element("TestRun", xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010",
-                      id=str(uuid.uuid4()), name="Linux CEF OffScreen")
+                      id=str(uuid.uuid4()), name=name)
     results = ET.SubElement(root, "Results")
     definitions = ET.SubElement(root, "TestDefinitions")
     for report in tests:

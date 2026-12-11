@@ -9,6 +9,11 @@ param(
 )
 
 $python = if ($IsWindows) { 'python' } else { 'python3' }
+if ($Rid -eq 'osx-arm64') {
+    & $python "$PSScriptRoot/verify_macos_integration.py" --build-only --configuration $Configuration
+    if ($LASTEXITCODE -ne 0) { throw "macOS app bundle build failed (exit code $LASTEXITCODE)." }
+    return
+}
 & $python "$PSScriptRoot/../../tools/AbiProbe/verify.py" $Rid --configuration $Configuration --build-only
 if ($LASTEXITCODE -ne 0) {
     throw "Backend build failed for $Rid (exit code $LASTEXITCODE)."
