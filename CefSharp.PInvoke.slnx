@@ -2,7 +2,10 @@
   <Folder Name="/adapters/">
     <Project Path="adapters/CefSharp.Runtime/CefSharp.Runtime.csproj" />
   </Folder>
-  <Folder Name="/tests/" />
+  <Folder Name="/src/">
+    <Project Path="src/Backend.Cef/Backend.Cef.csproj" />
+    <Project Path="src/Backend.Cef.Interop/Backend.Cef.Interop.csproj" />
+  </Folder>
   <Folder Name="/tests/Contracts/">
     <Project Path="tests/Contracts/BindingProbe/BindingProbe.csproj" />
     <Project Path="tests/Contracts/TestRuntime/TestRuntime.csproj" />
