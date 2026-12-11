@@ -367,11 +367,23 @@ namespace BrowserLifecycle
                 "The renderer did not preserve the nested CefSharp result types.");
             var cycle = await cef.EvaluateAsync(browserId, "let cycle = {}; cycle.self = cycle; cycle;", Timeout, false);
             Require(!cycle.Success && cycle.Message == "Cycle found", "A cyclic object did not report its serialization error.");
+            var promised = await cef.EvaluateAsync(browserId,
+                "new Promise(resolve => setTimeout(() => resolve({entries:[null,42,'\\u6d4b\\u8bd5']}), 20))", Timeout, false);
+            Require(promised.Success && promised.Result is System.Collections.Generic.IDictionary<string, object?> values &&
+                values["entries"] is System.Collections.Generic.List<object?> promiseEntries &&
+                promiseEntries.SequenceEqual(new object?[] { null, 42, "\u6d4b\u8bd5" }), "The Promise result lost its nested values.");
+            var rejected = await cef.EvaluateAsync(browserId, "Promise.reject(new Error('fixture-rejected'))", Timeout, false);
+            Require(!rejected.Success && rejected.Message == "Error: fixture-rejected", "The Promise rejection message changed.");
+            var deferred = await cef.EvaluateAsync(browserId,
+                "setTimeout(() => cefSharp.sendEvalScriptResponse(cefSharpInternalCallbackId, true, 17, false), 20); " +
+                "return 'CefSharpDefEvalScriptRes';", Timeout, true);
+            Require(deferred.Success && deferred.Result is 17, "The CefSharp Promise wrapper did not complete.");
             WriteReport(directory, "contracts.json", new
             {
                 scenario = "javascript-round-trip",
                 evaluation.Success, evaluation.Result, exception = error.Message,
-                nestedTypes = typed.Success, cycleError = cycle.Message
+                nestedTypes = typed.Success, cycleError = cycle.Message,
+                promise = promised.Result, rejection = rejected.Message, deferred = deferred.Result
             });
         }
 
@@ -388,6 +400,11 @@ namespace BrowserLifecycle
             var late = await cef.EvaluateAsync(browserId, "window.lateResult", Timeout, false);
             Require(late.Success && late.Result is 17 && timed.IsCanceled, "A late response altered a canceled task.");
 
+            var endless = cef.EvaluateAsync(browserId, "new Promise(() => {});", TimeSpan.FromMilliseconds(300), false);
+            await RequireCanceledAsync(endless, "Pending Promise timeout");
+            Require(cef.PendingScriptCount == 0, "A timed-out Promise remained pending.");
+            var navigating = cef.EvaluateAsync(browserId, "new Promise(() => {});", null, false);
+
             using var cancellation = new CancellationTokenSource();
             var canceled = cef.EvaluateAsync(browserId,
                 "const cancelUntil = performance.now() + 600; while (performance.now() < cancelUntil) {} 1;",
@@ -400,6 +417,7 @@ namespace BrowserLifecycle
                 "history.pushState(null, '', '#same-document'); window.lateResult", Timeout, false);
             Require(sameDocument.Success && sameDocument.Result is 17, "Same-document navigation lost the live context.");
             await LoadAsync(browserId, "?navigation=new-document");
+            await RequireCanceledAsync(navigating, "Pending Promise across navigation");
             var differentDocument = await cef.EvaluateAsync(browserId, "typeof window.lateResult", Timeout, false);
             Require(differentDocument.Success && differentDocument.Result is "undefined",
                 "Cross-document navigation retained state from the previous V8 context.");
@@ -447,7 +465,8 @@ namespace BrowserLifecycle
             {
                 browserId, terminated = ready.ProcessId, replacement = replacement.ProcessId, concurrent = isolated.Length,
                 timeoutCanceled = timed.IsCanceled, callerCanceled = canceled.IsCanceled, closeCanceled = closing.IsCanceled,
-                terminationCanceled = pending.IsCanceled, returned = evaluated.Result, pending = cef.PendingScriptCount
+                terminationCanceled = pending.IsCanceled, promiseTimedOut = endless.IsCanceled,
+                promiseNavigationCanceled = navigating.IsCanceled, returned = evaluated.Result, pending = cef.PendingScriptCount
             });
             return replacement;
 
@@ -521,7 +540,7 @@ namespace BrowserLifecycle
             {
                 message.Use(pointer => RendererReadyMessage.TryReadFromRenderer(0, 0, cef_process_id_t.PID_RENDERER, pointer, out _));
             }
-            catch (InvalidOperationException error) when (error.Message.Contains("Expected 2, got 1.", StringComparison.Ordinal))
+            catch (InvalidOperationException error) when (error.Message.Contains($"Expected {RendererReadyMessage.Version}, got 1.", StringComparison.Ordinal))
             {
                 Console.WriteLine(error.Message);
                 return;

@@ -41,7 +41,7 @@ namespace CefSharp.PInvoke.WindowsControls
             {
                 try
                 {
-                    await VerifyAsync(window, url, output, report);
+                    await VerifyAsync(window, url, output, report, args.Length > 2 && args[2] == "official-javascript");
                     exit = 0;
                 }
                 catch (Exception error)
@@ -72,7 +72,7 @@ namespace CefSharp.PInvoke.WindowsControls
             return app.Run(window);
         }
 
-        private static async Task VerifyAsync(Window window, string url, string output, IDictionary<string, object> report)
+        private static async Task VerifyAsync(Window window, string url, string output, IDictionary<string, object> report, bool officialJavascript)
         {
             CefSharpSettings.WcfEnabled = false;
             CefSharpSettings.ShutdownOnExit = false;
@@ -82,6 +82,10 @@ namespace CefSharp.PInvoke.WindowsControls
                 LogFile = Path.Combine(output, "cef.log")
             })
             {
+                if (officialJavascript)
+                {
+                    settings.BrowserSubprocessPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CefSharp.BrowserSubprocess.exe");
+                }
                 Require(Cef.Initialize(settings), "Cef.Initialize");
             }
 
@@ -124,6 +128,17 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(!failure.Success && failure.Message == "Uncaught Error: fixture-js-error\n@ about:blank:1:0",
                 "frozen JavaScript error message");
             report["javascript"] = new { javascript.Result, exception = failure.Message };
+            var resolved = await browser.EvaluateScriptAsync("new Promise(resolve => setTimeout(() => resolve(42), 20))",
+                timeout: TimeSpan.FromSeconds(5));
+            var rejected = await browser.EvaluateScriptAsPromiseAsync("await Promise.resolve(); throw new Error('fixture-rejected');",
+                TimeSpan.FromSeconds(5));
+            var wrapped = await browser.EvaluateScriptAsPromiseAsync("return await Promise.resolve('wrapped');", TimeSpan.FromSeconds(5));
+            var timedOut = browser.EvaluateScriptAsPromiseAsync("await new Promise(() => {});", TimeSpan.FromMilliseconds(300));
+            try { await Within(timedOut, "Promise timeout"); }
+            catch (OperationCanceledException) { }
+            Require(resolved.Success && resolved.Result is 42 && wrapped.Success && wrapped.Result is "wrapped" &&
+                !rejected.Success && rejected.Message == "Error: fixture-rejected" && timedOut.IsCanceled, "Promise evaluation, rejection and timeout");
+            report["promise"] = new { direct = resolved.Result, wrapped = wrapped.Result, rejection = rejected.Message, timeoutCanceled = timedOut.IsCanceled };
             using (var frame = browser.GetBrowser().GetFrameByName("script-frame"))
             {
                 Require(frame != null, "script iframe is available");
@@ -136,7 +151,12 @@ namespace CefSharp.PInvoke.WindowsControls
                 await Within(childError, "iframe script error");
                 Require((await childError).Message == "Uncaught Error: frame-error\n@ https://fixture.invalid/child.js:10:0",
                     "script error preserves resource name and line");
+                var childPromise = await frame.EvaluateScriptAsPromiseAsync("return await Promise.resolve(window.scope);", TimeSpan.FromSeconds(5));
+                Require(childPromise.Success && childPromise.Result is "child", "Promise executed in the named iframe");
+                report["iframePromise"] = childPromise.Result;
             }
+
+            if (officialJavascript) { return; }
 
             var bitmap = await WaitForVisualAsync(browser);
             var png = new PngBitmapEncoder();
