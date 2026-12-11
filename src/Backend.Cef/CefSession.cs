@@ -19,7 +19,8 @@ namespace Backend.Cef
             client = CreateClient(new CefBrowserCallbacks(host.Width, host.Height)
             {
                 Paint = host.Paint, ScaleFactor = host.ScaleFactor, Navigation = host.Navigation,
-                Closed = host.BrowserClosed, Popup = host.Popup
+                Opened = host.BrowserOpened, Closed = host.BrowserClosed, Popup = host.Popup,
+                FrameConnection = host.FrameConnection, RendererTerminated = host.RendererTerminated
             }, message);
         }
 
@@ -33,7 +34,8 @@ namespace Backend.Cef
                 shutdown.BrowserClosed(browser);
                 callbacks.Closed?.Invoke(CefBrowser.Identifier(browser));
             }, callbacks.Width, callbacks.Height, callbacks.Paint, callbacks.ScaleFactor, callbacks.Navigation, message,
-                callbacks.Popup, callbacks.Viewport, callbacks.ScreenPoint, callbacks.Closing);
+                callbacks.Popup, callbacks.Viewport, callbacks.ScreenPoint, callbacks.Closing,
+                callbacks.FrameConnection, callbacks.RendererTerminated);
 
         private void ReleaseClient() => client.Dispose();
 
@@ -131,6 +133,8 @@ namespace Backend.Cef
         internal Action<CefPopupChange>? Popup { get; set; }
         internal Func<CefViewport>? Viewport { get; set; }
         internal CefScreenPoint? ScreenPoint { get; set; }
+        internal Action<nint, nint, bool>? FrameConnection { get; set; }
+        internal Action<nint, cef_termination_status_t, int, string>? RendererTerminated { get; set; }
     }
 
     internal sealed class CefHostCallbacks
@@ -152,7 +156,10 @@ namespace Backend.Cef
         internal Action<CefPaintFrame>? Paint { get; }
         internal float? ScaleFactor { get; set; }
         internal Action<CefNavigation>? Navigation { get; set; }
+        internal Action<int>? BrowserOpened { get; set; }
         internal Action<int>? BrowserClosed { get; set; }
         internal Action<CefPopupChange>? Popup { get; set; }
+        internal Action<nint, nint, bool>? FrameConnection { get; set; }
+        internal Action<nint, cef_termination_status_t, int, string>? RendererTerminated { get; set; }
     }
 }

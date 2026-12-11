@@ -74,11 +74,24 @@ namespace Backend.Platform
                 CefStrings.CopyTo(Path.GetFullPath(profilePath), &settings.root_cache_path);
                 CefStrings.CopyTo(Path.GetFullPath(logPath), &settings.log_file);
 
+                var opened = host.BrowserOpened;
+                host.BrowserOpened = id =>
+                {
+                    scripts.OpenBrowser(id);
+                    opened?.Invoke(id);
+                };
                 var closed = host.BrowserClosed;
                 host.BrowserClosed = id =>
                 {
                     scripts.CloseBrowser(id);
                     closed?.Invoke(id);
+                };
+                host.FrameConnection = (browser, frame, attached) => scripts.OnFrameConnection(browser, frame, attached);
+                var terminated = host.RendererTerminated;
+                host.RendererTerminated = (browser, status, code, error) =>
+                {
+                    scripts.OnRendererTerminated(browser, status, code, error);
+                    terminated?.Invoke(browser, status, code, error);
                 };
                 var session = CefSession.Initialize(root, ref args, ref settings, host, app, message: OnProcessMessage,
                     afterShutdown: () =>
@@ -146,6 +159,7 @@ namespace Backend.Platform
         internal Task StopAsync(TimeSpan timeout) => session.StopAsync(timeout);
 
         internal Task CloseBrowserAsync(int browserId) => session.CloseBrowserAsync(browserId);
+        internal int PendingScriptCount => scripts.PendingCount;
 
         internal Task<ScriptEvaluation> EvaluateAsync(int browserId, string script, TimeSpan? timeout,
             bool useIife, CancellationToken cancellationToken = default) =>

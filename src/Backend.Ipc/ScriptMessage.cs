@@ -10,7 +10,8 @@ namespace Backend.Ipc
         ContextCreated = 1,
         ContextReleased = 2,
         Evaluate = 3,
-        Result = 4
+        Result = 4,
+        RefreshContext = 5
     }
 
     internal readonly struct ScriptContext(int browserId, string frameId, Guid generation)
@@ -85,7 +86,8 @@ namespace Backend.Ipc
                 string frameId = list.String(3);
                 if (browser == 0 || frame == 0 || browserId != CefBrowser.Identifier(browser) ||
                     frameId.Length == 0 || frameId != RendererReadyMessage.FrameIdentifier(frame) ||
-                    !Guid.TryParseExact(list.String(4), "N", out var generation) || generation == Guid.Empty)
+                    !Guid.TryParseExact(list.String(4), "N", out var generation) ||
+                    (kind == ScriptMessageKind.RefreshContext) != (generation == Guid.Empty))
                 {
                     throw new InvalidOperationException("Script message does not match the originating CEF browser and frame.");
                 }

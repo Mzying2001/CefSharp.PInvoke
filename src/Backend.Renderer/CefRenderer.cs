@@ -27,6 +27,7 @@ namespace Backend.Renderer
                 (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, nint, void>)&OnContextReleased;
             callbacks->on_process_message_received =
                 (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, cef_process_id_t, nint, int>)&OnMessage;
+            callbacks->on_browser_destroyed = (nint)(delegate* unmanaged[Stdcall]<nint, nint, void>)&OnBrowserDestroyed;
 #else
             callbacks->on_context_created =
                 (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, nint, void>)&OnContextCreated;
@@ -34,6 +35,7 @@ namespace Backend.Renderer
                 (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, nint, void>)&OnContextReleased;
             callbacks->on_process_message_received =
                 (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, cef_process_id_t, nint, int>)&OnMessage;
+            callbacks->on_browser_destroyed = (nint)(delegate* unmanaged[Cdecl]<nint, nint, void>)&OnBrowserDestroyed;
 #endif
             return CefReference.Take(handler);
         }
@@ -114,6 +116,34 @@ namespace Backend.Renderer
         }
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static void OnBrowserDestroyed(nint self, nint browser)
+        {
+            try
+            {
+                CefCallbackObject.Invoke<CefRenderer, int>(self, "on_browser_destroyed", browser, state =>
+                {
+                    CefThreads.Require(cef_thread_id_t.TID_RENDERER);
+                    int id = CefBrowser.Identifier(browser);
+                    var remaining = new List<(int Browser, string Frame)>();
+                    foreach (var context in state.contexts)
+                    {
+                        if (context.Key.Browser == id)
+                        {
+                            remaining.Add(context.Key);
+                            context.Value.Reference.Dispose();
+                        }
+                    }
+                    foreach (var key in remaining) { state.contexts.Remove(key); }
+                    return 0;
+                }, 0);
+            }
+            finally
+            {
+                CefReference.Release(browser);
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static int OnMessage(nint self, nint browser, nint frame, cef_process_id_t source, nint message)
         {
             try
@@ -122,7 +152,7 @@ namespace Backend.Renderer
                 {
                     CefThreads.Require(cef_thread_id_t.TID_RENDERER);
                     return source == cef_process_id_t.PID_BROWSER && ScriptMessage.TryRead(browser, frame, message,
-                        (kind, context, arguments) => state.Evaluate(frame, kind, context, arguments)) ? 1 : 0;
+                        (kind, context, arguments) => state.Receive(frame, kind, context, arguments)) ? 1 : 0;
                 }, 0);
             }
             finally
@@ -133,8 +163,17 @@ namespace Backend.Renderer
             }
         }
 
-        private void Evaluate(nint frame, ScriptMessageKind kind, ScriptContext address, MessageList arguments)
+        private void Receive(nint frame, ScriptMessageKind kind, ScriptContext address, MessageList arguments)
         {
+            if (kind == ScriptMessageKind.RefreshContext && arguments.Count == ScriptMessage.HeaderSize)
+            {
+                if (contexts.TryGetValue((address.BrowserId, address.FrameId), out var current))
+                {
+                    ScriptMessage.Send(frame, cef_process_id_t.PID_BROWSER, ScriptMessageKind.ContextCreated,
+                        new ScriptContext(address.BrowserId, address.FrameId, current.Generation));
+                }
+                return;
+            }
             if (kind != ScriptMessageKind.Evaluate || arguments.Count != ScriptMessage.HeaderSize + 4)
             {
                 throw new InvalidOperationException("Invalid CEF script evaluation request.");
@@ -143,7 +182,11 @@ namespace Backend.Renderer
             string script = arguments.String(ScriptMessage.HeaderSize + 1);
             string scriptUrl = arguments.String(ScriptMessage.HeaderSize + 2);
             int startLine = arguments.Int(ScriptMessage.HeaderSize + 3);
+            Evaluate(frame, address, requestId, script, scriptUrl, startLine);
+        }
 
+        private void Evaluate(nint frame, ScriptContext address, long requestId, string script, string scriptUrl, int startLine)
+        {
             try
             {
                 if (((cef_frame_t*)frame)->is_valid_fn(frame) == 0 ||

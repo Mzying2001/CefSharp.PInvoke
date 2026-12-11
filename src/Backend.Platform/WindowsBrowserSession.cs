@@ -59,12 +59,21 @@ namespace Backend.Platform
                 {
                     CefStrings.CopyTo(windowName, &window.window_name);
                 }
+                var opened = callbacks.Opened;
+                callbacks.Opened = id =>
+                {
+                    scripts.OpenBrowser(id);
+                    opened?.Invoke(id);
+                };
                 var closed = callbacks.Closed;
                 callbacks.Closed = id =>
                 {
-                    scripts.CloseBrowser(id);
+                    scripts.CloseBrowser(id, mainContextChanged);
                     closed?.Invoke(id);
                 };
+                callbacks.FrameConnection = (browser, frame, attached) => scripts.OnFrameConnection(browser, frame, attached, mainContextChanged);
+                callbacks.RendererTerminated = (browser, status, code, error) =>
+                    scripts.OnRendererTerminated(browser, status, code, error, mainContextChanged);
                 session.CreateBrowser(ref window, ref settings, url, callbacks, (browser, frame, source, message) =>
                 {
                     try
@@ -91,7 +100,7 @@ namespace Backend.Platform
         internal CefBrowser GetBrowser(int id) => session.GetBrowser(id);
         internal Task<ScriptEvaluation> EvaluateAsync(int browserId, CefFrame frame, string script, string scriptUrl,
             int startLine, TimeSpan? timeout, bool useIife) =>
-            scripts.EvaluateAsync(Post, browserId, () => null, frame, script, scriptUrl, startLine, timeout, useIife);
+            scripts.EvaluateAsync(Post, browserId, null, frame, script, scriptUrl, startLine, timeout, useIife);
 
         internal Task CloseAsync(int id) => session.CloseBrowserAsync(id);
         internal Task StopAsync(TimeSpan timeout) => session.StopAsync(timeout);
