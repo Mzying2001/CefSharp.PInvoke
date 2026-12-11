@@ -2,6 +2,7 @@ using Backend.Cef;
 using Backend.Ipc;
 using Backend.Platform;
 using System;
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -56,6 +57,9 @@ namespace BrowserLifecycle
                         return 0;
                     case "same-entry":
                     case "dedicated-helper":
+                    case "scaled":
+                    case "sandboxed":
+                    case "repeated":
                         return RunBrowser(mode, args[1], directory);
                     default:
                         throw new ArgumentException($"Unknown launch mode '{mode}'.");
@@ -77,7 +81,7 @@ namespace BrowserLifecycle
             {
                 try
                 {
-                    await ExerciseBrowserAsync(action => dispatcher.BeginInvoke(action), mode, url, directory);
+                    await ExerciseAsync(action => dispatcher.BeginInvoke(action));
                     exitCode = 0;
                 }
                 catch (Exception error)
@@ -93,7 +97,7 @@ namespace BrowserLifecycle
             return exitCode;
 #else
             using var dispatch = new BlockingCollection<Action>();
-            Task run = ExerciseBrowserAsync(dispatch.Add, mode, url, directory);
+            Task run = ExerciseAsync(dispatch.Add);
             _ = run.ContinueWith(_ => dispatch.CompleteAdding(), TaskScheduler.Default);
             foreach (Action action in dispatch.GetConsumingEnumerable())
             {
@@ -102,6 +106,9 @@ namespace BrowserLifecycle
             run.GetAwaiter().GetResult();
             return 0;
 #endif
+
+            Task ExerciseAsync(Action<Action> dispatchToOwner) => mode == "repeated" ?
+                BrowserCycles.ExerciseAsync(dispatchToOwner, url, directory) : ExerciseBrowserAsync(dispatchToOwner, mode, url, directory);
         }
 
         private static async Task ExerciseBrowserAsync(Action<Action> dispatchToOwner, string mode, string url, string directory)
@@ -115,6 +122,9 @@ namespace BrowserLifecycle
             ulong ownerThread = CefThreads.ThreadId;
             ulong shutdownThread = 0;
             int initialRoots = CefCallbackObject.LiveCount;
+            int scale = mode == "scaled" ? 2 : 1;
+            int pixelWidth = Width * scale;
+            int pixelHeight = Height * scale;
             var host = new CefHostCallbacks(action => dispatchToOwner(() =>
             {
                 shutdownThread = CefThreads.ThreadId;
@@ -122,13 +132,13 @@ namespace BrowserLifecycle
             }), () => renderer.Task.IsCompletedSuccessfully ? new[] { renderer.Task.Result.ProcessId } : Array.Empty<int>(),
                 Width, Height, frame =>
                 {
-                    if (!frame.Popup && frame.Width == Width && frame.Height == Height && HasFixtureColors(frame))
+                    if (!frame.Popup && frame.Width == pixelWidth && frame.Height == pixelHeight && HasFixtureColors(frame))
                     {
                         painted.TrySetResult(frame);
                     }
                 })
             {
-                ScaleFactor = 1,
+                ScaleFactor = scale,
                 Navigation = result =>
                 {
                     if (result.Url == url)
@@ -152,9 +162,9 @@ namespace BrowserLifecycle
             };
 
             string helperName = OperatingSystem.IsWindows() ? "Backend.Subprocess.exe" : "Backend.Subprocess";
-            string? helper = mode == "dedicated-helper" ? Path.Combine(AppContext.BaseDirectory, helperName) : null;
-            var cef = OffScreenSession.InitializeUnsandboxed(host, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
-                helper, info => renderer.TrySetResult(info), error => renderer.TrySetException(error));
+            string? helper = mode == "same-entry" ? null : Path.Combine(AppContext.BaseDirectory, helperName);
+            var cef = OffScreenSession.Initialize(host, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
+                helper, info => renderer.TrySetResult(info), error => renderer.TrySetException(error), noSandbox: mode != "sandboxed");
             CefPaintFrame frame;
             int browserId;
             ulong uiThread;
@@ -178,15 +188,18 @@ namespace BrowserLifecycle
                 RendererReady ready = await renderer.Task;
                 Require(ready.BrowserId == browserId && loaded.BrowserId == browserId && frame.BrowserId == browserId &&
                     ready.FrameId == loaded.FrameId, "The renderer, navigation and paint must belong to the same browser and main frame.");
-                Require(frame.DirtyRects.Length > 0 && frame.Stride == Width * 4 && frame.Pixels.Length == frame.Stride * Height,
+                Require(frame.DirtyRects.Length > 0 && frame.Stride == pixelWidth * 4 && frame.Pixels.Length == frame.Stride * pixelHeight,
                     "Unexpected paint buffer layout.");
+                byte[] screenshot = await cef.CaptureScreenshotAsync(browserId, "png").WaitAsync(Timeout);
+                CheckPng(screenshot, pixelWidth, pixelHeight);
+                File.WriteAllBytes(Path.Combine(directory, "screenshot.png"), screenshot);
 
                 WriteReport(directory, "ready.json", new
                 {
                     browserId, ownerThread, uiThread, processId = Environment.ProcessId, rendererPid = ready.ProcessId,
                     ready.FrameId, loaded.Url, loaded.StatusCode, frame.Width, frame.Height, frame.Stride,
-                    dirtyRectCount = frame.DirtyRects.Length, leftBgra = $"{Pixel(frame, Width / 4, Height / 2):x8}",
-                    rightBgra = $"{Pixel(frame, Width * 3 / 4, Height / 2):x8}"
+                    dirtyRectCount = frame.DirtyRects.Length, leftBgra = $"{Pixel(frame, pixelWidth / 4, pixelHeight / 2):x8}",
+                    rightBgra = $"{Pixel(frame, pixelWidth * 3 / 4, pixelHeight / 2):x8}", screenshotBytes = screenshot.Length
                 });
                 // Keep the renderer alive while the verifier records the executable and process handles.
                 await WaitForInspectionAsync(directory).WaitAsync(Timeout);
@@ -219,7 +232,7 @@ namespace BrowserLifecycle
             var host = new CefHostCallbacks(_ => { }, () => Array.Empty<int>(), Width, Height, null);
             try
             {
-                OffScreenSession.InitializeUnsandboxed(host, directory, Path.Combine(directory, "cef.log"), missing, _ => { }, _ => { });
+                OffScreenSession.Initialize(host, directory, Path.Combine(directory, "cef.log"), missing, _ => { }, _ => { });
             }
             catch (FileNotFoundException error) when (error.FileName == missing)
             {
@@ -251,10 +264,17 @@ namespace BrowserLifecycle
             File.Move(path + ".tmp", path);
         }
 
-        private static bool HasFixtureColors(CefPaintFrame frame) =>
-            Pixel(frame, Width / 4, Height / 2) == LeftColor && Pixel(frame, Width * 3 / 4, Height / 2) == RightColor;
+        internal static bool HasFixtureColors(CefPaintFrame frame) =>
+            Pixel(frame, frame.Width / 4, frame.Height / 2) == LeftColor && Pixel(frame, frame.Width * 3 / 4, frame.Height / 2) == RightColor;
 
         private static uint Pixel(CefPaintFrame frame, int x, int y) => BitConverter.ToUInt32(frame.Pixels, y * frame.Stride + x * 4);
+
+        private static void CheckPng(byte[] bytes, int width, int height)
+        {
+            Require(bytes.Length >= 24 && bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }) &&
+                bytes.AsSpan(12, 4).SequenceEqual("IHDR"u8) && BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16, 4)) == width &&
+                BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20, 4)) == height, "Unexpected DevTools screenshot format or dimensions.");
+        }
 
         private static TaskCompletionSource<T> Completion<T>() => new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
 

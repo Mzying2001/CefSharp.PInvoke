@@ -61,6 +61,7 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid linux-x64 -Suite Integration` with .NET 
   - **Integration/** — Browser lifecycle and runtime behavior tests.
     - **BrowserLifecycle/** — Windows and Linux CPU OffScreen and helper lifecycle fixture.
     - **CoreSmoke/** — Published consumer of the independent core package.
+    - **PortableOffScreenSmoke/** — Linux consumer of the portable CefSharp OffScreen subset.
   - **Packaging/** — NuGet installation, asset selection, and publish checks.
     - **PackageConsumer/** — WPF draft consumer built from the binding probe source.
   - **Switch/** — Checks for swapping to the replacement package and back without consumer source changes.

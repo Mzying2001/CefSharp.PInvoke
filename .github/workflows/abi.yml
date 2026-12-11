@@ -45,8 +45,7 @@ jobs:
         run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Integration
       - name: Verify Linux CEF browser lifecycle
         if: runner.os == 'Linux'
-        shell: pwsh
-        run: ./eng/pinvoke/verify.ps1 -Rid linux-x64 -Suite Integration
+        run: python3 ./eng/pinvoke/verify_linux_integration.py --stability
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -61,6 +60,7 @@ jobs:
             artifacts/win-x64/integration/*/processes.json
             artifacts/win-x64/integration/*/http*.log
             artifacts/win-x64/integration/*/*/*.log
+            artifacts/win-x64/integration/*/*/screenshot.png
             artifacts/win-x64/integration/*/*/failure-tree.json
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
@@ -71,4 +71,6 @@ jobs:
             artifacts/linux-x64/integration/*/processes.json
             artifacts/linux-x64/integration/*/xvfb.log
             artifacts/linux-x64/integration/*/*/*.log
+            artifacts/linux-x64/integration/*/*/*.png
+            artifacts/linux-x64/integration/*/*/cycles.json
             artifacts/linux-x64/integration/*/*/failure-tree.json
