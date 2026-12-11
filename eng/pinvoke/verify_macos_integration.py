@@ -102,7 +102,7 @@ def publish(run, versions, cache, configuration):
     apps.mkdir()
     app = assemble_bundle(apps, native, main, helper, "BrowserLifecycle")
     portable_app = assemble_bundle(apps, native, portable, helper, "PortableOffScreenSmoke", name="OffScreen")
-    return app, portable_app
+    return app, portable_app, (native, main, helper)
 
 
 def executable(pid):
@@ -145,7 +145,9 @@ def run_case(run, app, url, mode, name=None, cycles=3):
                   forcedCleanup=False, children=[])
     started = time.monotonic()
     with (directory / "stdout.log").open("wb") as stdout, (directory / "stderr.log").open("wb") as stderr:
-        args = [app, "--", "portable" if mode == "portable" else mode, url, directory]
+        args = [app, "--", mode, url, directory]
+        if mode == "portable":
+            args.insert(1, f"--log-net-log={directory / 'network.json'}")
         env = dict(os.environ, CEF_PINVOKE_TEST_CYCLES=str(cycles))
         browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
@@ -214,6 +216,16 @@ def run_case(run, app, url, mode, name=None, cycles=3):
             path = directory / name
             if path.is_file():
                 print(path.read_text(errors="replace")[-3500:], flush=True)
+        network = directory / "network.json"
+        if network.is_file():
+            try:
+                log = json.loads(network.read_text())
+                types = {value: name for name, value in log["constants"]["logEventTypes"].items()}
+                probe_host = url.split("/")[2]
+                sources = {event["source"]["id"] for event in log["events"] if probe_host in str(event.get("params", {}))}
+                print(f"{name} fixture network events: {[types.get(event['type']) for event in log['events'] if event['source']['id'] in sources][:40]}", flush=True)
+            except (ValueError, KeyError):
+                print(f"{name} network log was incomplete.", flush=True)
     return report
 
 
@@ -230,7 +242,7 @@ def main():
     run.mkdir(parents=True)
     print(f"Integration results in {run}", flush=True)
     versions = json.loads((REPO / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))
-    app, portable = publish(run, versions, REPO / "artifacts/cef-cache", args.configuration)
+    app, portable, inputs = publish(run, versions, REPO / "artifacts/cef-cache", args.configuration)
     if args.build_only:
         return 0
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=PROJECT / "fixture")) as server:
@@ -240,7 +252,15 @@ def main():
             url = f"http://127.0.0.1:{server.server_port}/index.html"
             reports = [run_case(run, app, url, mode) for mode in ("unsandboxed", "sandboxed", "scaled", "popup", "nested-loop",
                                                                  "missing-helper", "protocol-mismatch")]
-            reports.append(run_case(run, portable, url, "portable"))
+            portable_report = run_case(run, portable, url, "portable")
+            reports.append(portable_report)
+            if portable_report["outcome"] == "Failed":
+                control_root = run / "portable-control-bundle"
+                control_root.mkdir()
+                control = assemble_bundle(control_root, *inputs, "BrowserLifecycle", name="OffScreen")
+                comparison = run_case(run, control, url, "sandboxed", name="portable-bundle-control")
+                comparison["experimental"] = True
+                reports.append(comparison)
             reports.append(run_case(run, app, url, "repeated", cycles=100 if args.stability else 3))
             if args.stability:
                 reports.extend(run_case(run, app, url, "sandboxed", name=f"cold-{number:02}") for number in range(1, 21))

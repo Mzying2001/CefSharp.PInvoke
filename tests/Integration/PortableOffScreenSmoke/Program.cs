@@ -4,9 +4,10 @@ using System;
 using System.Diagnostics;
 using System.IO;
 
-if (args.Length > 0 && args[0] == "--")
+int separator = Array.IndexOf(args, "--");
+if (separator >= 0)
 {
-    args = args[1..];
+    args = args[(separator + 1)..];
 }
 if (args.Length == 3 && args[0] == "portable")
 {
