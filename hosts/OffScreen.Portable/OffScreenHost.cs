@@ -2,6 +2,7 @@ using Backend.Cef;
 using Backend.Platform;
 using System;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -31,6 +32,8 @@ namespace CefSharp.OffScreen
                 ScaleFactor = 1,
                 Navigation = navigation =>
                 {
+                    Trace.TraceInformation("CEF navigation completed for browser {0}: HTTP {1}. Error: {2}",
+                        navigation.BrowserId, navigation.StatusCode, navigation.Error);
                     if (browsers.TryGetValue(navigation.BrowserId, out var browser))
                     {
                         browser.OnNavigation(navigation);
@@ -40,7 +43,12 @@ namespace CefSharp.OffScreen
             };
             string? helper = macLoop == null ? Path.Combine(AppContext.BaseDirectory, "Backend.Subprocess") : null;
             session = OffScreenSession.Initialize(callbacks, profilePath, logPath, helper,
-                ready => helperPids.TryAdd(ready.ProcessId, 0), error => System.Diagnostics.Trace.TraceError("{0}", error),
+                ready =>
+                {
+                    helperPids.TryAdd(ready.ProcessId, 0);
+                    Trace.TraceInformation("CEF renderer {0} is ready for browser {1}.", ready.ProcessId, ready.BrowserId);
+                },
+                error => Trace.TraceError("{0}", error),
                 switches: macLoop == null ? new (string, string?)[] { ("no-zygote", null), ("ozone-platform", headless ? "headless" : "x11") } : null,
                 macLoop: macLoop, ignoreCommandLine: macLoop != null);
         }
