@@ -1,0 +1,247 @@
+using Backend.Cef;
+using Backend.Ipc;
+using Backend.Platform;
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+
+namespace BrowserLifecycle
+{
+    internal static class Program
+    {
+        private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+        private const int Width = 320;
+        private const int Height = 240;
+        private const uint LeftColor = 0xffdb3412;
+        private const uint RightColor = 0xff2468bc;
+
+        [STAThread]
+        private static int Main(string[] args)
+        {
+            Trace.Listeners.Add(new TextWriterTraceListener(Console.Error));
+            Trace.AutoFlush = true;
+            try
+            {
+                int childCode = WindowsCefProcess.ExecuteProcess();
+                if (childCode != WindowsCefProcess.BrowserProcess)
+                {
+                    return childCode;
+                }
+                if (args.Length != 3)
+                {
+                    throw new ArgumentException("Usage: BrowserLifecycle <mode> <fixture URL> <results directory>");
+                }
+                string mode = args[0];
+                string directory = args[2];
+                switch (mode)
+                {
+                    case "protocol-mismatch":
+                        CheckProtocolMismatch();
+                        return 0;
+                    case "missing-helper":
+                        CheckMissingHelper(directory);
+                        return 0;
+                    case "same-entry":
+                    case "dedicated-helper":
+                        return RunBrowser(mode, args[1], directory);
+                    default:
+                        throw new ArgumentException($"Unknown launch mode '{mode}'.");
+                }
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine(error);
+                return 1;
+            }
+        }
+
+        private static int RunBrowser(string mode, string url, string directory)
+        {
+            Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+            int exitCode = 1;
+            _ = dispatcher.InvokeAsync(async () =>
+            {
+                try
+                {
+                    await ExerciseBrowserAsync(dispatcher, mode, url, directory);
+                    exitCode = 0;
+                }
+                catch (Exception error)
+                {
+                    Console.Error.WriteLine(error);
+                }
+                finally
+                {
+                    dispatcher.BeginInvokeShutdown(DispatcherPriority.Normal);
+                }
+            });
+            Dispatcher.Run();
+            return exitCode;
+        }
+
+        private static async Task ExerciseBrowserAsync(Dispatcher dispatcher, string mode, string url, string directory)
+        {
+            var navigation = Completion<CefNavigation>();
+            var renderer = Completion<RendererReady>();
+            var painted = Completion<CefPaintFrame>();
+            int closedId = 0;
+            int closes = 0;
+            ulong closeThread = 0;
+            ulong ownerThread = CefThreads.ThreadId;
+            ulong shutdownThread = 0;
+            int initialRoots = CefCallbackObject.LiveCount;
+            var host = new CefHostCallbacks(action => dispatcher.BeginInvoke(() =>
+            {
+                shutdownThread = CefThreads.ThreadId;
+                action();
+            }), () => renderer.Task.IsCompletedSuccessfully ? new[] { renderer.Task.Result.ProcessId } : Array.Empty<int>(),
+                Width, Height, frame =>
+                {
+                    if (!frame.Popup && frame.Width == Width && frame.Height == Height && HasFixtureColors(frame))
+                    {
+                        painted.TrySetResult(frame);
+                    }
+                })
+            {
+                ScaleFactor = 1,
+                Navigation = result =>
+                {
+                    if (result.Url == url)
+                    {
+                        if (result.Error != null || result.StatusCode != 200)
+                        {
+                            navigation.TrySetException(new InvalidOperationException($"Navigation failed for '{url}'. HTTP {result.StatusCode}. {result.Error}"));
+                        }
+                        else
+                        {
+                            navigation.TrySetResult(result);
+                        }
+                    }
+                },
+                BrowserClosed = id =>
+                {
+                    closedId = id;
+                    closeThread = CefThreads.ThreadId;
+                    Interlocked.Increment(ref closes);
+                }
+            };
+
+            string? helper = mode == "dedicated-helper" ? Path.Combine(AppContext.BaseDirectory, "Backend.Subprocess.exe") : null;
+            var cef = WindowsCefBrowser.InitializeUnsandboxed(host, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
+                helper, info => renderer.TrySetResult(info), error => renderer.TrySetException(error));
+            CefPaintFrame frame;
+            int browserId;
+            ulong uiThread;
+            try
+            {
+                uiThread = await cef.UiReady.WaitAsync(Timeout);
+                Require(uiThread != ownerThread, "CEF UI must run on a separate thread.");
+                browserId = await cef.CreateOffScreenBrowserAsync(url).WaitAsync(Timeout);
+                try
+                {
+                    await Task.WhenAll(navigation.Task, renderer.Task, painted.Task).WaitAsync(Timeout);
+                }
+                catch (TimeoutException error)
+                {
+                    throw new TimeoutException($"Browser {browserId}: navigation {navigation.Task.Status}, " +
+                        $"renderer {renderer.Task.Status}, paint {painted.Task.Status}.", error);
+                }
+
+                frame = await painted.Task;
+                CefNavigation loaded = await navigation.Task;
+                RendererReady ready = await renderer.Task;
+                Require(ready.BrowserId == browserId && loaded.BrowserId == browserId && frame.BrowserId == browserId &&
+                    ready.FrameId == loaded.FrameId, "The renderer, navigation and paint must belong to the same browser and main frame.");
+                Require(frame.DirtyRects.Length > 0 && frame.Stride == Width * 4 && frame.Pixels.Length == frame.Stride * Height,
+                    "Unexpected paint buffer layout.");
+
+                WriteReport(directory, "ready.json", new
+                {
+                    browserId, ownerThread, uiThread, processId = Environment.ProcessId, rendererPid = ready.ProcessId,
+                    ready.FrameId, loaded.Url, loaded.StatusCode, frame.Width, frame.Height, frame.Stride,
+                    dirtyRectCount = frame.DirtyRects.Length, leftBgra = $"{Pixel(frame, Width / 4, Height / 2):x8}",
+                    rightBgra = $"{Pixel(frame, Width * 3 / 4, Height / 2):x8}"
+                });
+                // Keep the renderer alive while the verifier records the executable and process handles.
+                await WaitForInspectionAsync(directory).WaitAsync(Timeout);
+            }
+            finally
+            {
+                await Task.Run(() => cef.StopAsync(Timeout));
+            }
+
+            int finalRoots = CefCallbackObject.LiveCount;
+            Require(closes == 1 && closedId == browserId && closeThread == uiThread && shutdownThread == ownerThread,
+                "Unexpected browser close or shutdown thread.");
+            Require(finalRoots == initialRoots && HasFixtureColors(frame), "CEF callback roots or copied pixels changed after shutdown.");
+            WriteReport(directory, "closed.json", new { closedId, closes, closeThread, shutdownThread, initialRoots, finalRoots });
+        }
+
+        private static async Task WaitForInspectionAsync(string directory)
+        {
+            string inspected = Path.Combine(directory, "processes-inspected");
+            using var timeLimit = new CancellationTokenSource(Timeout);
+            while (!File.Exists(inspected))
+            {
+                await Task.Delay(25, timeLimit.Token);
+            }
+        }
+
+        private static void CheckMissingHelper(string directory)
+        {
+            string missing = Path.Combine(directory, "missing.exe");
+            var host = new CefHostCallbacks(_ => { }, () => Array.Empty<int>(), Width, Height, null);
+            try
+            {
+                WindowsCefBrowser.InitializeUnsandboxed(host, directory, Path.Combine(directory, "cef.log"), missing, _ => { }, _ => { });
+            }
+            catch (FileNotFoundException error) when (error.FileName == missing)
+            {
+                Console.WriteLine(error.Message);
+                return;
+            }
+            throw new InvalidOperationException("CEF accepted a missing helper apphost.");
+        }
+
+        private static void CheckProtocolMismatch()
+        {
+            using var message = RendererReadyMessage.Create(RendererReadyMessage.Version + 1, Environment.ProcessId);
+            try
+            {
+                message.Use(pointer => RendererReadyMessage.TryRead(pointer, out _));
+            }
+            catch (InvalidOperationException error) when (error.Message.Contains("Renderer protocol version mismatch", StringComparison.Ordinal))
+            {
+                Console.WriteLine(error.Message);
+                return;
+            }
+            throw new InvalidOperationException("CEF accepted an incompatible renderer handshake.");
+        }
+
+        private static void WriteReport(string directory, string name, object value)
+        {
+            string path = Path.Combine(directory, name);
+            File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(value));
+            File.Move(path + ".tmp", path);
+        }
+
+        private static bool HasFixtureColors(CefPaintFrame frame) =>
+            Pixel(frame, Width / 4, Height / 2) == LeftColor && Pixel(frame, Width * 3 / 4, Height / 2) == RightColor;
+
+        private static uint Pixel(CefPaintFrame frame, int x, int y) => BitConverter.ToUInt32(frame.Pixels, y * frame.Stride + x * 4);
+
+        private static TaskCompletionSource<T> Completion<T>() => new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        private static void Require(bool condition, string message)
+        {
+            if (!condition)
+            {
+                throw new InvalidOperationException(message);
+            }
+        }
+    }
+}

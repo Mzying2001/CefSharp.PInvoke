@@ -11,5 +11,6 @@
     <ProjectReference Include="../Backend.Ipc/Backend.Ipc.csproj" />
     <ProjectReference Include="../Backend.Renderer/Backend.Renderer.csproj" />
     <InternalsVisibleTo Include="Backend.Subprocess" />
+    <InternalsVisibleTo Include="BrowserLifecycle" />
   </ItemGroup>
 </Project>

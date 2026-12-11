@@ -5,3 +5,9 @@ The independent Windows x64 host and `Backend.Subprocess.exe` use framework-depe
 The Windows host uses CEF's separate UI thread. It waits for browser-process context initialization before posting browser creation, and dispatches final shutdown back to the initialization thread after `OnBeforeClose` and request draining. The current apphost configuration uses CEF without its sandbox for the loopback fixture. The configuration with the upstream Windows sandbox and bootstrap remains outside this fixture.
 
 In the renderer, creation of a main-frame V8 context sends a versioned CEF process message containing the renderer PID. The browser associates the message with the CEF-supplied browser and frame IDs. Both processes use CEF's built-in schemes. Windowless rendering delivers copied BGRA pixels with the actual stride, dirty rectangles, and view or popup type.
+
+## Verification
+
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Integration` on Windows x64 with the .NET 8 SDK and Desktop runtime, Clang, the Windows SDK, and Python 3.12. The fixture publishes the apphosts and locked CEF files to a directory containing spaces and Chinese characters. A loopback HTTP server supplies the same two-color page to both launch modes. The fixture checks the first matching 320 × 240 BGRA frame, the renderer executable and PID, owner and CEF UI threads, the final close callback, and callback roots after shutdown. Separate cases exercise missing helper and protocol mismatch diagnostics.
+
+Each run writes `integration.trx`, `processes.json`, and CEF, HTTP, and apphost logs under `artifacts/win-x64/integration/<run>/`. A failure records the process tree before terminating any remaining test processes. The Windows CI job uploads these reports. Official WPF and HWND hosting, external message pumps, popup and high-DPI behavior, DevTools screenshots, and repeated cold starts and browser cycles have separate acceptance criteria.

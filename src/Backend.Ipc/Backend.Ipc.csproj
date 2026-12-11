@@ -9,5 +9,6 @@
     <ProjectReference Include="../Backend.Cef.Interop/Backend.Cef.Interop.csproj" />
     <InternalsVisibleTo Include="Backend.Platform" />
     <InternalsVisibleTo Include="Backend.Renderer" />
+    <InternalsVisibleTo Include="BrowserLifecycle" />
   </ItemGroup>
 </Project>

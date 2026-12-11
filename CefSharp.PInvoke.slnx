@@ -14,6 +14,9 @@
     <Project Path="tests/Contracts/BindingProbe/BindingProbe.csproj" />
     <Project Path="tests/Contracts/TestRuntime/TestRuntime.csproj" />
   </Folder>
+  <Folder Name="/tests/Integration/">
+    <Project Path="tests/Integration/BrowserLifecycle/BrowserLifecycle.csproj" />
+  </Folder>
   <Folder Name="/tests/Switch/">
     <Project Path="tests/Switch/OfficialFixture/OfficialFixture.csproj">
       <Platform Project="x64" />

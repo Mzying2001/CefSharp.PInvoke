@@ -39,8 +39,22 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging
+      - name: Verify Windows CEF browser lifecycle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Integration
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: abi-${{ matrix.rid }}
           path: artifacts/${{ matrix.rid }}/abi.json
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: browser-lifecycle-win-x64
+          path: |
+            artifacts/win-x64/integration/*/integration.trx
+            artifacts/win-x64/integration/*/processes.json
+            artifacts/win-x64/integration/*/http*.log
+            artifacts/win-x64/integration/*/*/*.log
+            artifacts/win-x64/integration/*/*/failure-tree.json

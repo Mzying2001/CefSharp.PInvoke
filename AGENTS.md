@@ -26,6 +26,8 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts` for the Runtim
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` for the WPF draft restore, publish and load check.
 
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Integration` with .NET 8 and the Windows Desktop runtime for the independent browser lifecycle. See [Windows CEF OffScreen](docs/windows-offscreen.md) for the fixture and reports.
+
 ## Project Structure
 
 - **adapters/** — CefSharp compatibility adapters.
@@ -55,6 +57,7 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` for the WPF dr
     - **TestRuntime/** — Binding probe implementation.
   - **Gui/** — Desktop host and control behavior tests.
   - **Integration/** — Browser lifecycle and runtime behavior tests.
+    - **BrowserLifecycle/** — Windows CPU OffScreen and real helper lifecycle fixture.
     - **CoreSmoke/** — Published consumer of the independent core package.
   - **Packaging/** — NuGet installation, asset selection, and publish checks.
     - **PackageConsumer/** — WPF draft consumer built from the binding probe source.

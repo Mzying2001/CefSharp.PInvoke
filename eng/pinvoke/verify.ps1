@@ -5,7 +5,7 @@ param(
     [string] $Rid,
 
     [Parameter(Mandatory)]
-    [ValidateSet('Abi', 'Contracts', 'Packaging')]
+    [ValidateSet('Abi', 'Contracts', 'Integration', 'Packaging')]
     [string] $Suite
 )
 
@@ -15,6 +15,15 @@ if ($Suite -eq 'Abi') {
     if ($LASTEXITCODE -ne 0) {
         throw "ABI verification failed for $Rid (exit code $LASTEXITCODE)."
     }
+    return
+}
+
+if ($Suite -eq 'Integration') {
+    $ErrorActionPreference = 'Stop'
+    if (-not $IsWindows -or $Rid -ne 'win-x64') {
+        throw 'The browser lifecycle integration suite currently requires Windows x64.'
+    }
+    & "$PSScriptRoot/verify-integration.ps1"
     return
 }
 
