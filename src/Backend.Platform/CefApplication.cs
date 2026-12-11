@@ -23,15 +23,27 @@ namespace Backend.Platform
             public void Dispose() => Handler.Dispose();
         }
 
-        internal static CefReference CreateForBrowser(TaskCompletionSource<ulong> ready, IReadOnlyList<(string Name, string? Value)>? switches)
+        private sealed record BrowserCallbacks(TaskCompletionSource<ulong> Ready, Action<long>? Schedule);
+
+        internal static CefReference CreateForBrowser(TaskCompletionSource<ulong> ready, IReadOnlyList<(string Name, string? Value)>? switches,
+            Action<long>? schedule)
         {
-            nint handler = CefCallbackObject.Create<cef_browser_process_handler_t>(ready);
+            nint handler = CefCallbackObject.Create<cef_browser_process_handler_t>(new BrowserCallbacks(ready, schedule));
             ((cef_browser_process_handler_t*)handler)->on_context_initialized =
 #if CEF_WINDOWS
                 (nint)(delegate* unmanaged[Stdcall]<nint, void>)&OnContextInitialized;
 #else
                 (nint)(delegate* unmanaged[Cdecl]<nint, void>)&OnContextInitialized;
 #endif
+            if (schedule != null)
+            {
+                ((cef_browser_process_handler_t*)handler)->on_schedule_message_pump_work =
+#if CEF_WINDOWS
+                    (nint)(delegate* unmanaged[Stdcall]<nint, long, void>)&OnScheduleMessagePumpWork;
+#else
+                    (nint)(delegate* unmanaged[Cdecl]<nint, long, void>)&OnScheduleMessagePumpWork;
+#endif
+            }
             return Create(CefReference.Take(handler), renderer: false, switches);
         }
 
@@ -121,11 +133,19 @@ namespace Backend.Platform
         }
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
-        private static void OnContextInitialized(nint self) => CefCallbackObject.Invoke<TaskCompletionSource<ulong>, bool>(
-            self, "on_context_initialized", 0, ready =>
+        private static void OnContextInitialized(nint self) => CefCallbackObject.Invoke<BrowserCallbacks, bool>(
+            self, "on_context_initialized", 0, callbacks =>
             {
                 CefThreads.Require(cef_thread_id_t.TID_UI);
-                return ready.TrySetResult(CefThreads.ThreadId);
+                return callbacks.Ready.TrySetResult(CefThreads.ThreadId);
             }, false);
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static void OnScheduleMessagePumpWork(nint self, long delay) => CefCallbackObject.Invoke<BrowserCallbacks, int>(
+            self, "on_schedule_message_pump_work", 0, callbacks =>
+            {
+                callbacks.Schedule!(delay);
+                return 0;
+            }, 0);
     }
 }

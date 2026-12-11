@@ -26,8 +26,9 @@ namespace Backend.Platform
 
         internal static unsafe OffScreenSession Initialize(CefHostCallbacks host, string profilePath,
             string logPath, string? helperPath, Action<RendererReady> onRendererReady, Action<Exception> onRendererError,
-            IReadOnlyList<(string Name, string? Value)>? switches = null, bool noSandbox = true)
+            IReadOnlyList<(string Name, string? Value)>? switches = null, bool? noSandbox = null, MacMessageLoop? macLoop = null)
         {
+            bool mac = OperatingSystem.IsMacOS();
             string root = CefProcess.InstallationRoot;
             if (helperPath != null)
             {
@@ -40,13 +41,14 @@ namespace Backend.Platform
 
             CefLibrary.Load(root);
             var ready = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var app = CefApplication.CreateForBrowser(ready, switches);
+            using var app = CefApplication.CreateForBrowser(ready, switches, macLoop == null ? null : macLoop.Schedule);
             var startup = new CefMainArgs();
             var args = startup.Arguments;
             var settings = new cef_settings_t
             {
-                no_sandbox = noSandbox ? 1 : 0,
-                multi_threaded_message_loop = 1,
+                no_sandbox = (noSandbox ?? !mac) ? 1 : 0,
+                multi_threaded_message_loop = mac ? 0 : 1,
+                external_message_pump = macLoop == null ? 0 : 1,
                 windowless_rendering_enabled = 1
             };
             try
@@ -55,13 +57,26 @@ namespace Backend.Platform
                 {
                     CefStrings.CopyTo(helperPath, &settings.browser_subprocess_path);
                 }
-                CefStrings.CopyTo(root, &settings.resources_dir_path);
-                CefStrings.CopyTo(Path.Combine(root, "locales"), &settings.locales_dir_path);
+                if (mac)
+                {
+                    CefStrings.CopyTo(Path.GetFullPath(Path.Combine(root, "../..")), &settings.main_bundle_path);
+                    CefStrings.CopyTo(Path.Combine(root, "Chromium Embedded Framework.framework"), &settings.framework_dir_path);
+                }
+                else
+                {
+                    CefStrings.CopyTo(root, &settings.resources_dir_path);
+                    CefStrings.CopyTo(Path.Combine(root, "locales"), &settings.locales_dir_path);
+                }
                 CefStrings.CopyTo(Path.GetFullPath(profilePath), &settings.root_cache_path);
                 CefStrings.CopyTo(Path.GetFullPath(logPath), &settings.log_file);
 
                 var session = CefSession.Initialize(root, ref args, ref settings, host, app, message: OnProcessMessage,
-                    afterShutdown: startup.Dispose);
+                    afterShutdown: () =>
+                    {
+                        macLoop?.Pause();
+                        startup.Dispose();
+                    });
+                macLoop?.Start();
                 return new OffScreenSession(session, ready.Task);
             }
             catch
@@ -76,6 +91,8 @@ namespace Backend.Platform
                 NativeMethods.cef_string_utf16_clear((nint)(&settings.locales_dir_path));
                 NativeMethods.cef_string_utf16_clear((nint)(&settings.resources_dir_path));
                 NativeMethods.cef_string_utf16_clear((nint)(&settings.browser_subprocess_path));
+                NativeMethods.cef_string_utf16_clear((nint)(&settings.main_bundle_path));
+                NativeMethods.cef_string_utf16_clear((nint)(&settings.framework_dir_path));
             }
 
             bool OnProcessMessage(nint browser, nint frame, cef_process_id_t source, nint message)

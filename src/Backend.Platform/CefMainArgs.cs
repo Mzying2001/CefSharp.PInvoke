@@ -3,7 +3,7 @@ using System;
 using System.Runtime.InteropServices;
 #if CEF_WINDOWS
 using System.ComponentModel;
-#else
+#elif !CEF_MAC
 using System.IO;
 using System.Threading;
 #endif
@@ -28,6 +28,19 @@ namespace Backend.Platform
 
         [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", SetLastError = true)]
         private static partial nint GetModuleHandle(nint moduleName);
+
+        public void Dispose() { }
+#elif CEF_MAC
+        internal CefMainArgs()
+        {
+            Arguments = new cef_main_args_t { argc = *GetArgc(), argv = *GetArgv() };
+        }
+
+        [LibraryImport("/usr/lib/libSystem.B.dylib", EntryPoint = "_NSGetArgc")]
+        private static partial int* GetArgc();
+
+        [LibraryImport("/usr/lib/libSystem.B.dylib", EntryPoint = "_NSGetArgv")]
+        private static partial nint* GetArgv();
 
         public void Dispose() { }
 #else

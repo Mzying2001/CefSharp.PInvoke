@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <DefineConstants Condition="'$(CefRid)' == 'win-x64'">$(DefineConstants);CEF_WINDOWS</DefineConstants>
+    <DefineConstants Condition="'$(CefRid)' == 'osx-arm64'">$(DefineConstants);CEF_MAC</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Backend.Cef/Backend.Cef.csproj" />

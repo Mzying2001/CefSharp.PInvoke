@@ -3,7 +3,7 @@ using System;
 
 try
 {
-    int exitCode = CefProcess.ExecuteProcess();
+    int exitCode = CefProcess.ExecuteProcess(helper: true);
     if (exitCode != CefProcess.BrowserProcess)
     {
         return exitCode;

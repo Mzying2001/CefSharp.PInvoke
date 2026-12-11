@@ -7,13 +7,28 @@ namespace Backend.Platform
     internal static class CefProcess
     {
         internal const int BrowserProcess = -1;
-        internal static string InstallationRoot => AppContext.BaseDirectory;
+        internal static string InstallationRoot => OperatingSystem.IsMacOS() ? MacFrameworkRoot(false) : AppContext.BaseDirectory;
 
-        internal static unsafe int ExecuteProcess()
+        private static string MacFrameworkRoot(bool helper) => CefLibrary.MacFrameworkRoot(
+            Environment.ProcessPath ?? throw new InvalidOperationException("The CEF apphost executable path is unavailable."), helper);
+
+        internal static unsafe int ExecuteProcess(bool helper = false)
         {
-            CefLibrary.Load(InstallationRoot);
+            bool mac = OperatingSystem.IsMacOS();
+            // macOS launches child roles through their Helper.app bundles.
+            if (mac && !helper)
+            {
+                return BrowserProcess;
+            }
             using var startup = new CefMainArgs();
             var args = startup.Arguments;
+            string root = mac ? MacFrameworkRoot(true) : InstallationRoot;
+#if CEF_MAC
+            using var sandbox = Array.IndexOf(Environment.GetCommandLineArgs(), "--no-sandbox") < 0 &&
+                Array.Exists(Environment.GetCommandLineArgs(), value => value.StartsWith("--type=", StringComparison.Ordinal))
+                ? MacHelperSandbox.Initialize(root, args) : null;
+#endif
+            CefLibrary.Load(root);
             nint mainArgs = (nint)(&args);
             using var app = NeedsRendererHandler() ? CefApplication.CreateForRenderer() : null;
             return app == null ? NativeMethods.cef_execute_process(mainArgs, 0, 0) : app.Use(pointer =>
@@ -29,7 +44,7 @@ namespace Backend.Platform
             {
                 if (argument == "--") { break; }
                 if (argument == "--type=renderer") { return true; }
-#if !CEF_WINDOWS
+#if !CEF_WINDOWS && !CEF_MAC
                 // CEF can run the renderer in a child forked from the zygote with the same cef_app_t.
                 if (argument == "--type=zygote") { return true; }
 #endif
