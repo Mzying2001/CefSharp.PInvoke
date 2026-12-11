@@ -1,6 +1,7 @@
 """Build and compare native and managed ABI probes on the target OS."""
 
 import argparse
+import http.client
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 import zipfile
 
@@ -41,9 +43,17 @@ def get_distribution(rid, cef, cache):
         cache.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=cache) as temporary:
             download = Path(temporary) / name
-            with urllib.request.urlopen(entry["url"], timeout=120) as response, download.open("wb") as output:
-                shutil.copyfileobj(response, output)
-            verify_archive(download, entry)
+            for attempt in range(1, 4):
+                try:
+                    with urllib.request.urlopen(entry["url"], timeout=120) as response, download.open("wb") as output:
+                        shutil.copyfileobj(response, output)
+                    verify_archive(download, entry)
+                    break
+                except (OSError, ValueError, http.client.HTTPException) as error:
+                    if attempt == 3:
+                        raise
+                    print(f"CEF distribution download {attempt}/3 failed for {rid}: {error}", file=sys.stderr, flush=True)
+                    time.sleep(attempt)
             download.replace(archive)
 
     distribution = cache / entry["sha256"] / name.removesuffix(".tar.bz2")
@@ -67,8 +77,12 @@ def get_distribution(rid, cef, cache):
 
 
 def verify_archive(archive, entry):
-    if archive.stat().st_size != entry["size"] or sha256(archive) != entry["sha256"]:
-        raise ValueError(f"Unexpected size or SHA256 for {archive}")
+    size = archive.stat().st_size
+    if size != entry["size"]:
+        raise ValueError(f"Unexpected size for {archive}: expected {entry['size']} bytes, got {size}")
+    digest = sha256(archive)
+    if digest != entry["sha256"]:
+        raise ValueError(f"Unexpected SHA256 for {archive}: expected {entry['sha256']}, got {digest}")
 
 
 def capture(command, **kwargs):
