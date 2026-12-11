@@ -8,6 +8,10 @@ if (args.Length > 0 && args[0] == "--")
 {
     args = args[1..];
 }
+if (args.Length == 3 && args[0] == "portable")
+{
+    args = args[1..];
+}
 if (args.Length != 2)
 {
     throw new ArgumentException("Usage: PortableOffScreenSmoke <URL> <output directory>");

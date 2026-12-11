@@ -145,11 +145,20 @@ def run_case(run, app, url, mode, name=None, cycles=3):
                   forcedCleanup=False, children=[])
     started = time.monotonic()
     with (directory / "stdout.log").open("wb") as stdout, (directory / "stderr.log").open("wb") as stderr:
-        args = [app, "--", url, directory] if mode == "portable" else [app, "--", mode, url, directory]
+        args = [app, "--", "portable" if mode == "portable" else mode, url, directory]
         env = dict(os.environ, CEF_PINVOKE_TEST_CYCLES=str(cycles))
         browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
         try:
+            if mode == "portable":
+                observed = {}
+                for _ in range(25):
+                    if browser.poll() is not None:
+                        break
+                    observed.update((child["pid"], child) for child in process_tree(browser.pid) if child["role"])
+                    time.sleep(0.2)
+                report["children"] = list(observed.values())
+                print(f"{name} children: {json.dumps(report['children'])}", flush=True)
             if mode in ("sandboxed", "unsandboxed", "scaled", "popup", "nested-loop"):
                 ready = directory / "ready.json"
                 while browser.poll() is None and not ready.is_file() and time.monotonic() - started < 45:
