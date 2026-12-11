@@ -34,6 +34,20 @@ namespace Backend.Cef
 
     internal delegate bool CefMessageHandler(nint browser, nint frame, cef_process_id_t source, nint message);
 
+    internal readonly struct CefPopupChange
+    {
+        internal CefPopupChange(int browserId, bool? visible, cef_rect_t? bounds)
+        {
+            BrowserId = browserId;
+            Visible = visible;
+            Bounds = bounds;
+        }
+
+        internal int BrowserId { get; }
+        internal bool? Visible { get; }
+        internal cef_rect_t? Bounds { get; }
+    }
+
     internal static unsafe class CefClient
     {
         private sealed class Handlers : IDisposable
@@ -77,20 +91,22 @@ namespace Backend.Cef
             internal readonly cef_rect_t Bounds;
             internal readonly Action<CefPaintFrame>? Deliver;
             internal readonly float? ScaleFactor;
+            internal readonly Action<CefPopupChange>? Popup;
 
-            internal Paint(cef_rect_t bounds, Action<CefPaintFrame>? deliver, float? scaleFactor)
+            internal Paint(cef_rect_t bounds, Action<CefPaintFrame>? deliver, float? scaleFactor, Action<CefPopupChange>? popup)
             {
                 Bounds = bounds;
                 Deliver = deliver;
                 ScaleFactor = scaleFactor;
+                Popup = popup;
             }
         }
 
         internal static CefReference Create(Action<nint> opened, Action<nint> closed, int width, int height,
             Action<CefPaintFrame>? paint = null, float? scaleFactor = null, Action<CefNavigation>? navigation = null,
-            CefMessageHandler? message = null)
+            CefMessageHandler? message = null, Action<CefPopupChange>? popup = null)
         {
-            bool windowless = paint != null || scaleFactor.HasValue;
+            bool windowless = paint != null || scaleFactor.HasValue || popup != null;
             if (windowless && (width <= 0 || height <= 0))
             {
                 throw new ArgumentOutOfRangeException(nameof(width), "CEF view dimensions must be positive.");
@@ -110,12 +126,18 @@ namespace Backend.Cef
                 if (windowless)
                 {
                     var bounds = new cef_rect_t { width = width, height = height };
-                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint, scaleFactor));
+                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint, scaleFactor, popup));
                     var render = (cef_render_handler_t*)handlers.Render;
                     render->get_view_rect = GetViewRectAddress;
                     if (scaleFactor.HasValue)
                     {
                         render->get_screen_info = GetScreenInfoAddress;
+                    }
+                    if (popup != null)
+                    {
+                        render->get_screen_point = GetScreenPointAddress;
+                        render->on_popup_show = PopupShowAddress;
+                        render->on_popup_size = PopupSizeAddress;
                     }
                     if (paint != null)
                     {
@@ -269,6 +291,44 @@ namespace Backend.Cef
             }
         }
 
+        private static int GetScreenPoint(nint self, nint browser, int x, int y, nint screenX, nint screenY)
+        {
+            try
+            {
+                return CefCallbackObject.Invoke<Paint, int>(self, "get_screen_point", browser, state =>
+                {
+                    float scale = state.ScaleFactor.GetValueOrDefault(1);
+#if !CEF_WINDOWS && !CEF_LINUX
+                    scale = 1;
+#endif
+                    *(int*)screenX = checked((int)Math.Round(x * scale, MidpointRounding.AwayFromZero));
+                    *(int*)screenY = checked((int)Math.Round(y * scale, MidpointRounding.AwayFromZero));
+                    return 1;
+                }, 0);
+            }
+            finally
+            {
+                CefReference.Release(browser);
+            }
+        }
+
+        private static void PopupChanged(nint self, nint browser, bool? visible, nint rectangle)
+        {
+            try
+            {
+                CefCallbackObject.Invoke<Paint, int>(self, "on_popup_change", browser, state =>
+                {
+                    cef_rect_t? bounds = rectangle != 0 ? *(cef_rect_t*)rectangle : (cef_rect_t?)null;
+                    state.Popup!(new CefPopupChange(CefBrowser.Identifier(browser), visible, bounds));
+                    return 0;
+                }, 0);
+            }
+            finally
+            {
+                CefReference.Release(browser);
+            }
+        }
+
 #if NET8_0_OR_GREATER
 #if CEF_WINDOWS
         private static nint GetLifeSpanAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint>)&GetLifeSpanEntry;
@@ -279,6 +339,9 @@ namespace Backend.Cef
         private static nint BeforeCloseAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, void>)&BeforeCloseEntry;
         private static nint GetViewRectAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, void>)&GetViewRectEntry;
         private static nint GetScreenInfoAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, int>)&GetScreenInfoEntry;
+        private static nint GetScreenPointAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, int, int, nint, nint, int>)&GetScreenPointEntry;
+        private static nint PopupShowAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, int, void>)&PopupShowEntry;
+        private static nint PopupSizeAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, void>)&PopupSizeEntry;
         private static nint OnPaintAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, cef_paint_element_type_t, nuint, nint, nint, int, int, void>)&OnPaintEntry;
 #else
         private static nint GetLifeSpanAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint>)&GetLifeSpanEntry;
@@ -289,6 +352,9 @@ namespace Backend.Cef
         private static nint BeforeCloseAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, void>)&BeforeCloseEntry;
         private static nint GetViewRectAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, void>)&GetViewRectEntry;
         private static nint GetScreenInfoAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, int>)&GetScreenInfoEntry;
+        private static nint GetScreenPointAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, int, int, nint, nint, int>)&GetScreenPointEntry;
+        private static nint PopupShowAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, int, void>)&PopupShowEntry;
+        private static nint PopupSizeAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, void>)&PopupSizeEntry;
         private static nint OnPaintAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, cef_paint_element_type_t, nuint, nint, nint, int, int, void>)&OnPaintEntry;
 #endif
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
@@ -309,6 +375,13 @@ namespace Backend.Cef
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static int GetScreenInfoEntry(nint self, nint browser, nint info) => GetScreenInfo(self, browser, info);
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static int GetScreenPointEntry(nint self, nint browser, int x, int y, nint screenX, nint screenY) =>
+            GetScreenPoint(self, browser, x, y, screenX, screenY);
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static void PopupShowEntry(nint self, nint browser, int show) => PopupChanged(self, browser, show != 0, 0);
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static void PopupSizeEntry(nint self, nint browser, nint rectangle) => PopupChanged(self, browser, null, rectangle);
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static void OnPaintEntry(nint self, nint browser, cef_paint_element_type_t type, nuint count,
             nint rectangles, nint pixels, int width, int height) =>
             OnPaint(self, browser, type, count, rectangles, pixels, width, height);
@@ -321,6 +394,10 @@ namespace Backend.Cef
         private delegate void ViewCallback(nint self, nint browser, nint rect);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate int ScreenCallback(nint self, nint browser, nint info);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate int ScreenPointCallback(nint self, nint browser, int x, int y, nint screenX, nint screenY);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate void PopupShowCallback(nint self, nint browser, int show);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate int MessageCallback(nint self, nint browser, nint frame, cef_process_id_t source, nint message);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
@@ -335,6 +412,9 @@ namespace Backend.Cef
         private static readonly BrowserCallback CloseEntry = (self, browser) => BrowserEvent(self, browser, false);
         private static readonly ViewCallback RectEntry = GetViewRect;
         private static readonly ScreenCallback ScreenEntry = GetScreenInfo;
+        private static readonly ScreenPointCallback PointEntry = GetScreenPoint;
+        private static readonly PopupShowCallback ShowEntry = (self, browser, show) => PopupChanged(self, browser, show != 0, 0);
+        private static readonly ViewCallback SizeEntry = (self, browser, rect) => PopupChanged(self, browser, null, rect);
         private static readonly PaintCallback PaintEntry = OnPaint;
         private static readonly nint GetLifeSpanAddress = Marshal.GetFunctionPointerForDelegate(LifeSpanEntry);
         private static readonly nint GetRenderAddress = Marshal.GetFunctionPointerForDelegate(RenderEntry);
@@ -344,6 +424,9 @@ namespace Backend.Cef
         private static readonly nint BeforeCloseAddress = Marshal.GetFunctionPointerForDelegate(CloseEntry);
         private static readonly nint GetViewRectAddress = Marshal.GetFunctionPointerForDelegate(RectEntry);
         private static readonly nint GetScreenInfoAddress = Marshal.GetFunctionPointerForDelegate(ScreenEntry);
+        private static readonly nint GetScreenPointAddress = Marshal.GetFunctionPointerForDelegate(PointEntry);
+        private static readonly nint PopupShowAddress = Marshal.GetFunctionPointerForDelegate(ShowEntry);
+        private static readonly nint PopupSizeAddress = Marshal.GetFunctionPointerForDelegate(SizeEntry);
         private static readonly nint OnPaintAddress = Marshal.GetFunctionPointerForDelegate(PaintEntry);
 #endif
     }

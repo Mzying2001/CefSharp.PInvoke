@@ -122,6 +122,16 @@ namespace Backend.Platform
 
         internal Task CloseBrowserAsync(int browserId) => session.CloseBrowserAsync(browserId);
 
+        internal unsafe Task ClickAsync(int browserId, int x, int y) => Post(() => session.GetBrowser(browserId).UseHost(host =>
+        {
+            var mouse = new cef_mouse_event_t { x = x, y = y };
+            var browser = (cef_browser_host_t*)host;
+            browser->send_mouse_move_event_fn(host, (nint)(&mouse), 0);
+            browser->send_mouse_click_event_fn(host, (nint)(&mouse), cef_mouse_button_type_t.MBT_LEFT, 0, 1);
+            browser->send_mouse_click_event_fn(host, (nint)(&mouse), cef_mouse_button_type_t.MBT_LEFT, 1, 1);
+            return 0;
+        }));
+
         internal Task LoadAsync(int browserId, string url) => Post(() =>
         {
             using var frame = session.GetBrowser(browserId).GetMainFrame();

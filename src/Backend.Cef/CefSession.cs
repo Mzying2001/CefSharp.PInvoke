@@ -20,7 +20,7 @@ namespace Backend.Cef
             {
                 shutdown.BrowserClosed(browser);
                 host.BrowserClosed?.Invoke(CefBrowser.Identifier(browser));
-            }, host.Width, host.Height, host.Paint, host.ScaleFactor, host.Navigation, message);
+            }, host.Width, host.Height, host.Paint, host.ScaleFactor, host.Navigation, message, host.Popup);
         }
 
         private void ReleaseClient() => client.Dispose();
@@ -124,5 +124,6 @@ namespace Backend.Cef
         internal float? ScaleFactor { get; set; }
         internal Action<CefNavigation>? Navigation { get; set; }
         internal Action<int>? BrowserClosed { get; set; }
+        internal Action<CefPopupChange>? Popup { get; set; }
     }
 }

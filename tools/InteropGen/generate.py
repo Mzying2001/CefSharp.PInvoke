@@ -21,7 +21,7 @@ RECORDS = (
     "cef_render_handler_t", "cef_v8_context_t",
     "cef_browser_process_handler_t", "cef_render_process_handler_t", "cef_load_handler_t",
     "cef_process_message_t", "cef_list_value_t", "cef_screen_info_t",
-    "cef_command_line_t", "cef_dev_tools_message_observer_t", "cef_dictionary_value_t",
+    "cef_command_line_t", "cef_dev_tools_message_observer_t", "cef_dictionary_value_t", "cef_mouse_event_t",
 )
 FUNCTIONS = (
     "cef_api_hash", "cef_api_version", "cef_version_info", "cef_execute_process",
