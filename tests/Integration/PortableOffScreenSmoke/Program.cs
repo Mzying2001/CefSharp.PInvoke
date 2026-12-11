@@ -9,10 +9,13 @@ if (args.Length != 2)
 }
 
 string directory = args[1];
+Console.WriteLine("Starting portable OffScreen host.");
 return OffScreenHost.Run(Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"), async () =>
 {
+    Console.WriteLine("CEF UI context ready.");
     await using var browser = new ChromiumWebBrowser(args[0]);
     await browser.InitialLoad;
+    Console.WriteLine("Initial navigation complete.");
     if (!browser.IsBrowserInitialized || browser.Address != args[0])
     {
         throw new InvalidOperationException("Portable OffScreen navigation did not complete.");
@@ -21,6 +24,7 @@ return OffScreenHost.Run(Path.Combine(directory, "profile"), Path.Combine(direct
     var viewport = new Viewport { X = 12, Y = 8, Width = 64, Height = 40, Scale = 1 };
     await File.WriteAllBytesAsync(Path.Combine(directory, "clip.png"),
         await browser.CaptureScreenshotAsync(CaptureScreenshotFormat.Png, viewport: viewport));
+    Console.WriteLine("Screenshots captured.");
 
     await browser.LoadAsync(args[0] + "?reload=1");
     if (!browser.Address.EndsWith("?reload=1", StringComparison.Ordinal))

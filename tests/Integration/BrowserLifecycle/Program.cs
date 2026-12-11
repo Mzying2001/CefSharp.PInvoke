@@ -65,6 +65,7 @@ namespace BrowserLifecycle
                     case "dedicated-helper":
                     case "scaled":
                     case "popup":
+                    case "nested-loop":
                     case "sandboxed":
                     case "unsandboxed":
                     case "repeated":
@@ -223,6 +224,32 @@ namespace BrowserLifecycle
                 byte[] screenshot = await cef.CaptureScreenshotAsync(browserId, "png").WaitAsync(Timeout);
                 CheckPng(screenshot, pixelWidth, pixelHeight);
                 File.WriteAllBytes(Path.Combine(directory, "screenshot.png"), screenshot);
+                object? messagePump = null;
+                if (mode == "nested-loop" && macLoop != null)
+                {
+                    var nested = Completion<int>();
+                    var idle = Completion<int>();
+                    dispatchToOwner(() =>
+                    {
+                        int before = macLoop.WorkCalls;
+                        macLoop.RunNestedLoop(TimeSpan.FromMilliseconds(500));
+                        nested.TrySetResult(macLoop.WorkCalls - before);
+                    });
+                    int nestedCalls = await nested.Task.WaitAsync(Timeout);
+                    var process = Process.GetCurrentProcess();
+                    using (process)
+                    {
+                        TimeSpan cpuStart = process.TotalProcessorTime;
+                        dispatchToOwner(() => idle.TrySetResult(macLoop.WorkCalls));
+                        int idleStart = await idle.Task.WaitAsync(Timeout);
+                        await Task.Delay(500);
+                        var idleEnd = Completion<int>();
+                        dispatchToOwner(() => idleEnd.TrySetResult(macLoop.WorkCalls));
+                        int idleCalls = await idleEnd.Task.WaitAsync(Timeout) - idleStart;
+                        Require(nestedCalls > 0 && idleCalls is > 0 and < 500, "AppKit pump starved or spun during the modal and idle checks.");
+                        messagePump = new { nestedCalls, idleCalls, idleCpuMilliseconds = (process.TotalProcessorTime - cpuStart).TotalMilliseconds };
+                    }
+                }
                 object? popup = null;
                 if (testPopup)
                 {
@@ -246,7 +273,7 @@ namespace BrowserLifecycle
                     browserId, ownerThread, uiThread, processId = Environment.ProcessId, rendererPid = ready.ProcessId,
                     ready.FrameId, loaded.Url, loaded.StatusCode, frame.Width, frame.Height, frame.Stride,
                     dirtyRectCount = frame.DirtyRects.Length, leftBgra = $"{Pixel(frame, pixelWidth / 4, pixelHeight / 2):x8}",
-                    rightBgra = $"{Pixel(frame, pixelWidth * 3 / 4, pixelHeight / 2):x8}", screenshotBytes = screenshot.Length, popup
+                    rightBgra = $"{Pixel(frame, pixelWidth * 3 / 4, pixelHeight / 2):x8}", screenshotBytes = screenshot.Length, popup, messagePump
                 });
                 // Keep the renderer alive while the verifier records the executable and process handles.
                 await WaitForInspectionAsync(directory).WaitAsync(Timeout);

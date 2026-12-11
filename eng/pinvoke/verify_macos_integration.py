@@ -147,7 +147,7 @@ def run_case(run, app, url, mode, name=None, cycles=3):
         browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
         try:
-            if mode in ("sandboxed", "unsandboxed", "scaled", "popup"):
+            if mode in ("sandboxed", "unsandboxed", "scaled", "popup", "nested-loop"):
                 ready = directory / "ready.json"
                 while browser.poll() is None and not ready.is_file() and time.monotonic() - started < 45:
                     time.sleep(0.1)
@@ -160,6 +160,8 @@ def run_case(run, app, url, mode, name=None, cycles=3):
                 renderer = next((child for child in report["children"] if child["pid"] == renderer_pid), None)
                 if not renderer or renderer["role"] != "renderer" or Path(renderer["executable"] or "").name != renderer_name:
                     raise RuntimeError(f"CEF handshake PID {renderer_pid} did not identify {renderer_name}.")
+                if renderer["seatbeltClient"] != report["sandboxEnabled"]:
+                    raise RuntimeError(f"CEF renderer PID {renderer_pid} has an unexpected Seatbelt launch argument.")
                 (directory / "processes-inspected").touch()
             if browser.wait(timeout=180 if mode == "repeated" and cycles > 3 else 40) != 0:
                 raise RuntimeError(f"CEF app exited with code {browser.returncode}.")
@@ -196,7 +198,7 @@ def run_case(run, app, url, mode, name=None, cycles=3):
         report["browserExitCode"] = browser.returncode
     print(f"{name}: {report['outcome']} ({report.get('error', 'exit 0')})", flush=True)
     if report["outcome"] == "Failed":
-        for name in ("stderr.log", "cef.log"):
+        for name in ("stdout.log", "stderr.log", "cef.log"):
             path = directory / name
             if path.is_file():
                 print(path.read_text(errors="replace")[-3500:], flush=True)
@@ -224,7 +226,7 @@ def main():
         worker.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/index.html"
-            reports = [run_case(run, app, url, mode) for mode in ("unsandboxed", "sandboxed", "scaled", "popup",
+            reports = [run_case(run, app, url, mode) for mode in ("unsandboxed", "sandboxed", "scaled", "popup", "nested-loop",
                                                                  "missing-helper", "protocol-mismatch")]
             reports.append(run_case(run, portable, url, "portable"))
             reports.append(run_case(run, app, url, "repeated", cycles=100 if args.stability else 3))
