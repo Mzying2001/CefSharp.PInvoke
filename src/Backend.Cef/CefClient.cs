@@ -139,10 +139,7 @@ namespace Backend.Cef
                         render->on_popup_show = PopupShowAddress;
                         render->on_popup_size = PopupSizeAddress;
                     }
-                    if (paint != null)
-                    {
-                        render->on_paint = OnPaintAddress;
-                    }
+                    render->on_paint = OnPaintAddress;
                 }
                 if (navigation != null)
                 {
@@ -241,6 +238,10 @@ namespace Backend.Cef
             {
                 CefCallbackObject.Invoke<Paint, int>(self, "on_paint", browser, state =>
                 {
+                    if (state.Deliver == null)
+                    {
+                        return 0;
+                    }
                     if (width <= 0 || height <= 0 || pixels == 0 || (count != 0 && rectangles == 0))
                     {
                         throw new ArgumentException("Invalid CEF paint buffer.");
@@ -259,7 +260,7 @@ namespace Backend.Cef
                         }
                         dirty[index] = rect;
                     }
-                    state.Deliver!(new CefPaintFrame(CefBrowser.Identifier(browser), width, height, stride,
+                    state.Deliver(new CefPaintFrame(CefBrowser.Identifier(browser), width, height, stride,
                         type == cef_paint_element_type_t.PET_POPUP, dirty, copy));
                     return 0;
                 }, 0);

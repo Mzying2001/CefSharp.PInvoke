@@ -42,7 +42,7 @@ namespace CefSharp.OffScreen
             session = OffScreenSession.Initialize(callbacks, profilePath, logPath, helper,
                 ready => helperPids.TryAdd(ready.ProcessId, 0), error => System.Diagnostics.Trace.TraceError("{0}", error),
                 switches: macLoop == null ? new (string, string?)[] { ("no-zygote", null), ("ozone-platform", headless ? "headless" : "x11") } : null,
-                macLoop: macLoop);
+                macLoop: macLoop, ignoreCommandLine: macLoop != null);
         }
 
         internal int Width { get; }
