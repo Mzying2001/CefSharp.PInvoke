@@ -20,6 +20,8 @@ All three check local navigation, JavaScript values and errors, browser disposal
 
 WindowsControls runs the official and replacement hosts separately. The portable integration runners use the same loopback page. After clean shutdown each runner saves `shared-offscreen.json` with the scenario and page hashes. Compare the four reports with `python -B eng/pinvoke/shared_offscreen.py compare <directory>`. The [allowed differences](../tests/Integration/SharedOffScreen/platform-differences.json) cover the runner, backend and PNG encoding. Script results, decoded colors, geometry and exit status must match.
 
+The [native verification run](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/48944665249) passed the three Windows package round trips, both Windows control backends, the four-way OffScreen comparison and the signed macOS app. AppKit event tracking was exercised without physical window movement.
+
 ## API comparisons
 
 The [verified member list](../contracts/156.0.300/verified-members.json) associates each Windows member with a comparison in `contracts.json` and each portable entry point with a fixture artifact. `Contracts` validates member identities by assembly asset and metadata token and writes `api-coverage.json` alongside the production Runtime binding report. `WindowsControls` compares behavior in separate official and replacement processes and writes the evidence from the desktop session.
