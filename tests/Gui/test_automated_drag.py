@@ -42,7 +42,7 @@ class AutomatedDrag(unittest.TestCase):
                       shutdown=dict(finalRoots=0, pendingScripts=0)) for name in
                  ("sandboxed", "scaled", "popup", "nested-loop", "tracking-loop", "automated-drag")]
         self.drag = cases[-1]
-        self.drag.update(inputStartup=[], browserPid=200, remainingHelpers=0, readiness=dict(processId=200, messagePump=self.pump))
+        self.drag.update(browserPid=200, remainingHelpers=0, readiness=dict(processId=200, messagePump=self.pump))
         self.report = dict(cases=cases, rid="osx-arm64", os="macOS", interactive=False, commit=self.commit,
                            upstreamCommit=checks.VERSIONS["upstreamCommit"], cefVersion=checks.VERSIONS["cef"]["version"],
                            cefApiHash=checks.VERSIONS["cef"]["distributions"]["osx-arm64"]["apiHash"])
@@ -102,26 +102,6 @@ class AutomatedDrag(unittest.TestCase):
                 checks.verify_timeline(self.window, driver, self.samples, self.pump)
         self.samples.pop(1)
         self.pump["responses"] = 2
-        with self.assertRaises(ValueError):
-            self.verify()
-
-    def test_startup_cannot_hide_a_drag_or_bad_exit(self):
-        folder = self.directory.parent / "input-startup-1"
-        folder.mkdir()
-        clicks = self.driver["focus"] * 2
-        (folder / "window.json").write_text(json.dumps(self.window))
-        (folder / "undelivered.json").write_text(json.dumps(clicks))
-        startup = dict(self.drag, name=folder.name, outcome="InputUnavailable",
-                       readiness=dict(messagePump=dict(inputReady=False, automatedDrag=False, physicalDrag=False)))
-        del startup["inputStartup"]
-        self.drag["inputStartup"].append(startup)
-        self.assertEqual(self.verify()["inputLaunches"], 2)
-        startup["forcedCleanup"] = True
-        with self.assertRaises(ValueError):
-            self.verify()
-        startup["forcedCleanup"] = False
-        clicks[1]["type"] = 6
-        (folder / "undelivered.json").write_text(json.dumps(clicks))
         with self.assertRaises(ValueError):
             self.verify()
 

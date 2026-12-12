@@ -43,7 +43,6 @@ extern "C" int PublishDragWindow(const char* path) {
     @autoreleasepool {
         if (!NSApp.active || !window.keyWindow || !(window.occlusionState & NSWindowOcclusionStateVisible)) return 0;
         window.title = @"Checking renderer responsiveness during an automated drag";
-        window.acceptsMouseMovedEvents = YES;
         NSString* ready = [[[NSString stringWithUTF8String:path] stringByDeletingLastPathComponent]
             stringByAppendingPathComponent:@"pointer.json"];
         __block double pressed = 0;

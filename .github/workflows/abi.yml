@@ -115,7 +115,6 @@ jobs:
             artifacts/osx-arm64/integration/*/gui.json
             artifacts/osx-arm64/integration/*/drag.verified.json
             artifacts/osx-arm64/integration/*/automated-drag/*.json
-            artifacts/osx-arm64/integration/*/input-startup-*/*.json
             artifacts/osx-arm64/integration/*/processes.json
             artifacts/osx-arm64/integration/*/*/*.log
             artifacts/osx-arm64/integration/*/*/*.png

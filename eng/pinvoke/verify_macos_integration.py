@@ -186,26 +186,6 @@ def drive_window(browser, directory, stdout, stderr):
     subprocess.run([driver, str(browser.pid)], cwd=directory, check=True, stdout=stdout, stderr=stderr, timeout=40)
 
 
-def run_drag(run, app, url):
-    # On a fresh desktop a visible key window can receive hover but no button events.
-    # Only reopen before starting the gesture, and only after clean CEF shutdown.
-    launches = []
-    deadline = time.monotonic() + 90
-    while True:
-        result = run_case(run, app, url, "automated-drag")
-        if result["outcome"] != "InputUnavailable":
-            break
-        if len(launches) == 7 or time.monotonic() >= deadline:
-            result.update(outcome="Failed", error="AppKit content never received a click. No drag attempted.")
-            break
-        name = f"input-startup-{len(launches) + 1}"
-        (run / "automated-drag").rename(run / name)
-        result["name"] = name
-        launches.append(result)
-    result["inputStartup"] = launches
-    return result
-
-
 def run_case(run, app, url, mode, name=None, cycles=3):
     name = name or mode
     directory = run / name
@@ -216,7 +196,7 @@ def run_case(run, app, url, mode, name=None, cycles=3):
                   forcedCleanup=False, children=[], switches=["--no-proxy-server"])
     started = time.monotonic()
     with (directory / "stdout.log").open("wb") as stdout, (directory / "stderr.log").open("wb") as stderr:
-        if mode == "automated-drag" and not (run / "DragDriver").exists():
+        if mode == "automated-drag":
             try:
                 build_driver(directory, stdout, stderr)
             except (OSError, subprocess.SubprocessError) as error:
@@ -285,10 +265,6 @@ def run_case(run, app, url, mode, name=None, cycles=3):
             if mode in ("portable", "portable-app"):
                 record_shared(directory, RID, "portable")
             report["outcome"] = "Passed"
-            if mode == "automated-drag" and report["readiness"]["messagePump"].get("inputReady") is False:
-                if (directory / "automation.json").exists() or not (directory / "undelivered.json").is_file():
-                    raise RuntimeError("Unexpected drag while testing input readiness.")
-                report["outcome"] = "InputUnavailable"
         except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
             report.update(outcome="Failed", error=str(error))
             remaining = process_tree(browser.pid)
@@ -342,7 +318,12 @@ def main():
         worker.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/index.html"
-            drag = run_drag(run, app, url) if args.automated_drag else None
+            if args.automated_drag:
+                for variant in ("WARP", "CAPTURE", "FOCUS", "JOG", "NORMAL", "NORMAL2"):
+                    os.environ[variant] = "1"
+                    diagnostic = run_case(run, app, url, "automated-drag", name=variant)
+                    del os.environ[variant]
+                    print(variant, diagnostic.get("readiness", {}).get("messagePump"))
             if args.gui:
                 modes = ["sandboxed", "scaled", "popup", "nested-loop", "tracking-loop"]
                 if args.interactive:
@@ -358,8 +339,8 @@ def main():
                 reports.append(run_case(run, app, url, "repeated", cycles=100 if args.stability else 3))
                 if args.stability and all(report["outcome"] == "Passed" for report in reports):
                     reports.extend(run_case(run, app, url, "sandboxed", name=f"cold-{number:02}") for number in range(1, 21))
-            if drag:
-                reports.append(drag)
+            if args.automated_drag:
+                reports.append(run_case(run, app, url, "automated-drag"))
         finally:
             server.shutdown()
             worker.join()
