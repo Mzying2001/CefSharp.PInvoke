@@ -54,7 +54,8 @@ namespace CefSharp.Core
             if (closed) { return; }
             var item = Snapshot(nativeItem);
             if (!item.IsValid) { return; }
-            bool terminal = item.IsComplete || item.IsCancelled || item.IsInterrupted;
+            // CEF can resume interrupted downloads through the same download item callback.
+            bool terminal = item.IsComplete || item.IsCancelled;
             try
             {
                 WithBrowser(browser, (current, target) =>
