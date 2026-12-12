@@ -10,6 +10,8 @@ Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host wit
 
 Check solid interiors and the split at half width against exact RGB `db3412` and `2468bc`. Compare popup dimensions to the view coordinates multiplied by the scale. Exclude text glyphs and their antialiased edges from color comparison. During visual review allow smoothing differences within the same text bounds, and reject clipped or displaced text. A WebGL renderer string and a GPU process are diagnostics. WPF uses CPU OSR.
 
+After Windows browser shutdown the harness allows remaining child processes up to five seconds to exit. If it observes any, it records their identities in `shutdown-children.json`. Surviving children fail the check.
+
 ## Automated macOS drag
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Gui -AutomatedDrag` on a logged-in Apple Silicon desktop with permission to post mouse events. Leave the pointer idle while the test runs. For the complete suite use `-Suite Integration -Stability -AutomatedDrag`. To reproduce on Actions, run **GUI Tests** manually with `automated_drag` enabled (the default). Pull requests keep the synthetic tracking loop.

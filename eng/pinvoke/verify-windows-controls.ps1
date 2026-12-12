@@ -107,9 +107,17 @@ try {
     if (-not $browser.WaitForExit(50000)) { throw 'Windows controls timed out after renderer inspection.' }
     if ($browser.ExitCode -ne 0) { throw "Windows controls failed with exit $($browser.ExitCode). See '$results'." }
     if (-not $renderer.WaitForExit(5000) -or $renderer.ExitCode -ne 0) { throw 'The renderer did not shut down cleanly.' }
-    $remaining = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($browser.Id)" |
-        Where-Object CreationDate -ge $browserStarted)
-    if ($remaining.Count -ne 0) { throw 'The controls fixture left child processes running.' }
+    # Allow the other CEF roles the same bounded exit window as the renderer.
+    $deadline = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $remaining = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($browser.Id)" |
+            Where-Object CreationDate -ge $browserStarted)
+        if (!$remaining.Count) { break }
+        $remaining | Select-Object ProcessId, ParentProcessId, ExecutablePath, CommandLine, CreationDate |
+            ConvertTo-Json -AsArray | Set-Content "$results/shutdown-children.json" -Encoding utf8
+        Start-Sleep -Milliseconds 100
+    } while ($deadline.Elapsed.TotalSeconds -lt 5)
+    if ($remaining.Count) { throw "The controls fixture left child processes running. See $results/shutdown-children.json." }
     $report = Get-Content -LiteralPath "$results/browser.json" -Raw | ConvertFrom-Json -AsHashtable
     $trace = Get-Content -LiteralPath "$results/runtime.log" -Raw
     if ($trace -match 'CEF callback .*Exception') { throw "CEF callback failed. See '$results/runtime.log'." }
