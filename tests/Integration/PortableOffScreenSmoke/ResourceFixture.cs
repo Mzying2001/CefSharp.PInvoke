@@ -99,7 +99,7 @@ internal sealed class ResourceFixture
         string cancel = abortOnPageHide ? "addEventListener('pagehide', () => controller.abort(), { once: true });" : string.Empty;
         var result = await Await(evaluate("const controller = new AbortController();" + cancel +
             "void fetch('" + path + "', { signal: controller.signal }).then(r => r.text()).catch(() => {}); return true;"));
-        Require(result.Success && result.Result is true, "Pending resource script");
+        Require(result.Success && result.Result is true, "Pending resource script: " + result.Message);
         await Await(resource.Started.Task);
     }
 

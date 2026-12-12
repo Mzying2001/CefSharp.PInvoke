@@ -128,9 +128,26 @@ internal static class PortableBrowserFixture
             var resources = await requests.Resources.VerifyAsync(
                 code => browser.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)),
                 () => browser.LoadAsync(url + "?resource-navigation=1"));
+            var devTools = await DevToolsFixture.VerifyAsync(
+                (method, parameters) => browser.ExecuteDevToolsMethodAsync(method, parameters),
+                (method, parameters) => second.ExecuteDevToolsMethodAsync(method, parameters),
+                handler => browser.DevToolsEvent += handler, handler => browser.DevToolsEvent -= handler,
+                () => browser.LoadAsync(url + "?devtools=first"));
+            const string pendingCommand = "{\"expression\":\"new Promise(() => {})\",\"awaitPromise\":true}";
+            var timedOutCommand = browser.ExecuteDevToolsMethodAsync("Runtime.evaluate", pendingCommand, TimeSpan.FromMilliseconds(200));
+            try { await DevToolsFixture.Wait(timedOutCommand, "DevTools timeout"); }
+            catch (OperationCanceledException) when (timedOutCommand.IsCanceled) { }
+            DevToolsFixture.Require(timedOutCommand.IsCanceled, "DevTools timeout completes the command");
+            var closeCommand = second.ExecuteDevToolsMethodAsync("Runtime.evaluate", pendingCommand);
+            await second.ExecuteDevToolsMethodAsync("Page.enable");
             second.RequestHandler = requests;
             await requests.Resources.VerifyCloseAsync(
                 code => second.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)), () => second.DisposeAsync().AsTask());
+            try { await DevToolsFixture.Wait(closeCommand, "DevTools browser close"); }
+            catch (OperationCanceledException) when (closeCommand.IsCanceled) { }
+            DevToolsFixture.Require(closeCommand.IsCanceled, "DevTools command is cancelled when the browser closes");
+            await File.WriteAllTextAsync(Path.Combine(directory, "devtools.json"),
+                JsonSerializer.Serialize(new { devTools, timedOut = true, closeCancelled = true }));
             resources["closeCancelled"] = true;
             await File.WriteAllTextAsync(Path.Combine(directory, "resources.json"), JsonSerializer.Serialize(resources));
             var downloads = new DownloadFixture(url, directory);

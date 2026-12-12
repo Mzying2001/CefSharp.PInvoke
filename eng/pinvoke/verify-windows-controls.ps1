@@ -120,7 +120,7 @@ try {
         $officialJavascript.iframePromise -cne $report.iframePromise) {
         throw 'Promise behavior differs from the official Windows backend.'
     }
-    foreach ($field in 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled', 'downloads') {
+    foreach ($field in 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled', 'downloads', 'devTools', 'devToolsArguments', 'devToolsScreenshot') {
         if (($officialJavascript[$field] | ConvertTo-Json -Depth 5 -Compress) -cne ($report[$field] | ConvertTo-Json -Depth 5 -Compress)) {
             throw "The Windows browser contract differs from the official backend ($field)."
         }
@@ -139,9 +139,11 @@ try {
         requests = @{ official = $officialJavascript.requests; replacement = $report.requests }
         resources = @{ official = $officialJavascript.resources; replacement = $report.resources; closeCancelled = $report.resourceCloseCancelled }
         downloads = @{ official = $officialJavascript.downloads; replacement = $report.downloads }
+        devTools = @{ official = $officialJavascript.devTools; replacement = $report.devTools; arguments = $report.devToolsArguments; closeSettled = $report.devToolsCloseSettled }
         passed = $true
+        devToolsScreenshot = $report.devToolsScreenshot
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$results/contracts.json" -Encoding utf8
-    Write-Host 'Official WPF rendering and JavaScript, OffScreen Bitmap and DevTools PNG, and child HWND passed.'
+    Write-Host 'Windows controls and official JavaScript, network, download and DevTools comparisons passed.'
 }
 finally {
     foreach ($process in $renderer, $browser, $officialBrowser, $server) {

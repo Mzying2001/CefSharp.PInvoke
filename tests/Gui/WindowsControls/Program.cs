@@ -1,4 +1,6 @@
 using CefSharp;
+using CefSharp.Callback;
+using CefSharp.DevTools;
 using CefSharp.Handler;
 using CefSharp.Wpf;
 using System;
@@ -201,6 +203,27 @@ namespace CefSharp.PInvoke.WindowsControls
             browser.DownloadHandler = downloads;
             report["downloads"] = await downloads.VerifyAsync(StartDownload, ClickDownload);
             Require((await browser.LoadUrlAsync(url)).Success, "return to the browser fixture after downloads");
+            using (var tools = browser.GetDevToolsClient())
+            using (var otherTools = other.GetDevToolsClient())
+            {
+                var json = new JavaScriptSerializer();
+                Task<string> Execute(DevToolsClient target, string method, string? parameters) =>
+                    ExecuteDevToolsAsync(target, method, parameters == null ? null : json.Deserialize<Dictionary<string, object>>(parameters));
+                report["devTools"] = await DevToolsFixture.VerifyAsync(
+                    (method, parameters) => Execute(tools, method, parameters),
+                    (method, parameters) => Execute(otherTools, method, parameters),
+                    handler => tools.DevToolsEvent += handler, handler => tools.DevToolsEvent -= handler,
+                    () => browser.LoadUrlAsync(url + "?devtools=first"));
+                report["devToolsArguments"] = await VerifyDevToolsArgumentsAsync(browser, tools, json);
+                await WaitForVisualAsync(browser);
+                var screenshot = await tools.Page.CaptureScreenshotAsync();
+                using var picture = new MemoryStream(screenshot.Data);
+                using var image = new Bitmap(picture);
+                Require(image.RawFormat.Guid == System.Drawing.Imaging.ImageFormat.Png.Guid && HasExpectedColors(image),
+                    "official Page.captureScreenshot PNG pixels");
+                report["devToolsScreenshot"] = true;
+            }
+
             Task StartDownload(string address)
             {
                 browser.GetBrowser().GetHost().StartDownload(address);
@@ -275,6 +298,13 @@ namespace CefSharp.PInvoke.WindowsControls
 
             async Task CloseOtherAsync()
             {
+                using var tools = officialJavascript ? null : other.GetDevToolsClient();
+                var pending = tools?.ExecuteDevToolsMethodAsync<DevToolsMethodResponse>("Runtime.evaluate", new Dictionary<string, object>
+                {
+                    ["expression"] = "new Promise(() => {})",
+                    ["awaitPromise"] = true
+                });
+                if (tools != null) { await ExecuteDevToolsAsync(tools, "Page.enable", null); }
                 await requests.Resources.VerifyCloseAsync(code => other.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)), () =>
                 {
                     views.Children.Remove(other);
@@ -282,7 +312,80 @@ namespace CefSharp.PInvoke.WindowsControls
                     return Task.CompletedTask;
                 });
                 report["resourceCloseCancelled"] = true;
+                if (pending != null)
+                {
+                    try { await DevToolsFixture.Wait(pending, "DevTools command on closing WPF browser"); }
+                    catch (DevToolsClientException error) when (error.Response?.Code == -32000)
+                    {
+                        report["devToolsCloseSettled"] = true;
+                    }
+                    Require(report.ContainsKey("devToolsCloseSettled"), "in-flight DevTools command closed with a protocol error");
+                }
             }
+        }
+
+        private static async Task<string> ExecuteDevToolsAsync(DevToolsClient tools, string method, IDictionary<string, object>? parameters) =>
+            (await tools.ExecuteDevToolsMethodAsync<DevToolsMethodResponse>(method, parameters)).ResponseAsJsonString;
+
+        private static async Task<object> VerifyDevToolsArgumentsAsync(ChromiumWebBrowser browser, DevToolsClient tools, JavaScriptSerializer json)
+        {
+            string instance = await ExecuteDevToolsAsync(tools, "Runtime.evaluate", new Dictionary<string, object> { ["expression"] = "({})" });
+            string id = (string)((Dictionary<string, object>)json.Deserialize<Dictionary<string, object>>(instance)["result"])["objectId"];
+            var result = await ExecuteDevToolsAsync(tools, "Runtime.callFunctionOn", new Dictionary<string, object>
+            {
+                ["objectId"] = id,
+                ["functionDeclaration"] = "function(x) { return JSON.stringify(x); }",
+                ["returnByValue"] = true,
+                ["arguments"] = new object[] { new Dictionary<string, object>
+                    { ["value"] = new object?[] { new Dictionary<string, object> { ["text"] = "测试" }, 42, null } } }
+            });
+            var nested = (string)((Dictionary<string, object>)json.Deserialize<Dictionary<string, object>>(result)["result"])["value"];
+            Require(nested == "[{\"text\":\"测试\"},42,null]", "nested DevTools list and dictionary parameters");
+            var host = browser.GetBrowser().GetHost();
+            int messageId = host.GetNextDevToolsMessageId();
+            int jsonId = host.GetNextDevToolsMessageId();
+            using var observer = new DevToolsObserver(messageId, jsonId);
+            using var registration = host.AddDevToolsMessageObserver(observer);
+            await Cef.UIThreadTaskFactory.StartNew(() =>
+            {
+                Require(host.SendDevToolsMessage("{\"id\":" + messageId +
+                    ",\"method\":\"Runtime.evaluate\",\"params\":{\"expression\":\"'raw'\"}}"), "send a raw DevTools message");
+                Require(host.ExecuteDevToolsMethod(jsonId, "Runtime.evaluate", "{\"expression\":\"'json'\"}") == jsonId,
+                    "send a DevTools command with JSON arguments");
+            });
+            Require((await DevToolsFixture.Wait(observer.Raw.Task, "raw DevTools reply")).Contains("\"raw\"") &&
+                (await DevToolsFixture.Wait(observer.Json.Task, "JSON DevTools reply")).Contains("\"json\""),
+                "raw and structured DevTools results");
+            string invalid = await Cef.UIThreadTaskFactory.StartNew(() =>
+            {
+                try { host.ExecuteDevToolsMethod(0, "Runtime.evaluate", "[]"); }
+                catch (Exception error) { return error.Message; }
+                throw new InvalidOperationException("DevTools accepted a non-object parameter");
+            });
+            string wrongThread;
+            try { host.ExecuteDevToolsMethod(0, "Runtime.evaluate", "{}"); throw new InvalidOperationException("Wrong-thread call succeeded"); }
+            catch (Exception error) { wrongThread = error.Message; }
+            Require(wrongThread.Contains("must be called on the CEF UI Thread"), "direct DevTools command requires CEF UI");
+            return new { nested, invalid, wrongThread, rawMessage = true, jsonArguments = true };
+        }
+
+        private sealed class DevToolsObserver(int raw, int json) : IDevToolsMessageObserver
+        {
+            internal TaskCompletionSource<string> Raw { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal TaskCompletionSource<string> Json { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public bool OnDevToolsMessage(IBrowser browser, Stream message) => false;
+            public void OnDevToolsAgentAttached(IBrowser browser) { }
+            public void OnDevToolsAgentDetached(IBrowser browser) { }
+            public void OnDevToolsEvent(IBrowser browser, string method, Stream parameters) { }
+            public void OnDevToolsMethodResult(IBrowser browser, int messageId, bool success, Stream result)
+            {
+                if (success && (messageId == raw || messageId == json))
+                {
+                    using var reader = new StreamReader(result);
+                    (messageId == raw ? Raw : Json).TrySetResult(reader.ReadToEnd());
+                }
+            }
+            public void Dispose() { }
         }
 
         private static async Task WaitForFileAsync(string path)
