@@ -12,6 +12,10 @@ On WSL2 Ubuntu 24.04 x64, the non-root user could create user, PID and network n
 
 `CaptureScreenshotAsync` obtains encoded bytes through DevTools `Page.captureScreenshot`. The standalone host checks the returned image separately from CPU BGRA delivered through `OnPaint`. The screenshot observer is released on completion, cancellation or browser close.
 
+Portable OffScreen on Linux and macOS exposes `DownloadHandler` and `StartDownloadAsync`. The Task completes after CEF receives the start request. Observe completion and cancellation through the handler. Supply an explicit path to `IBeforeDownloadCallback.Continue` for headless use. As with request handlers, the callback receives a scoped browser and a null `IWebBrowser` control.
+
+Use `ExecuteDevToolsMethodAsync` for a JSON result and subscribe to `DevToolsEvent` for notifications on the CEF UI thread. Pass an optional timeout or cancellation token to control the pending result. Disposal cancels pending results. See the [verified API scope](support.md).
+
 ## Verification
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid linux-x64 -Suite Integration` with the .NET 8 SDK, Clang, Python 3.12, Xvfb, xauth and the CEF shared-library dependencies listed in the Linux CI job. Without PowerShell, run `python3 eng/pinvoke/verify_linux_integration.py`. `--stability` runs 20 cold starts and 100 create/close cycles, as in the Ubuntu CI job. Add `--experiments` to record the zygote, namespace sandbox and X11-without-display comparisons. Under WSL2, `--output` can point to the Linux filesystem for the installation and profiles.
