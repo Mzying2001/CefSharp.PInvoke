@@ -20,7 +20,6 @@
     <ProjectReference Include="../../../src/OffScreen.Portable/OffScreen.Portable.csproj" />
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
-    <Compile Include="../PortableOffScreenSmoke/PortableBrowserFixture.cs" Link="PortableBrowserFixture.cs" />
-    <Compile Include="../PortableOffScreenSmoke/JavascriptBindingFixture.cs" Link="JavascriptBindingFixture.cs" />
+    <Compile Include="../PortableOffScreenSmoke/*Fixture.cs" Link="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

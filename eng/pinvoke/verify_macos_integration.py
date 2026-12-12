@@ -208,10 +208,12 @@ def run_case(run, app, url, mode, name=None, cycles=3):
                 (directory / "processes-inspected").touch()
             if browser.wait(timeout=180 if mode == "repeated" and cycles > 3 else 40) != 0:
                 raise RuntimeError(f"CEF app exited with code {browser.returncode}.")
-            if mode == "portable-app":
+            if mode in ("portable", "portable-app"):
                 trace = (directory / "stderr.log").read_text(errors="replace")
                 if "CEF Shutdown completed with 0 callback roots." not in trace:
-                    raise RuntimeError("The standalone app did not report a clean CEF Shutdown.")
+                    raise RuntimeError("The portable host did not report a clean CEF Shutdown.")
+                report["network"] = {name: json.loads((directory / f"{name}.json").read_text())
+                                     for name in ("cookies", "requests", "resources")}
             elif "readiness" in report:
                 report["shutdown"] = json.loads((directory / "closed.json").read_text())
             if "readiness" in report or mode == "portable":
@@ -221,9 +223,6 @@ def run_case(run, app, url, mode, name=None, cycles=3):
                                                         (240 * scale, 120 * scale, b"\x24\x68\xbc")])
             if mode in ("portable", "portable-app"):
                 report["clipBytes"] = check_png(directory / "clip.png", 64, 40, [(32, 20, b"\xdb\x34\x12")])
-            if mode == "portable-app":
-                report["network"] = {name: json.loads((directory / f"{name}.json").read_text())
-                                     for name in ("cookies", "requests", "resources")}
             if mode == "repeated":
                 report["cycles"] = json.loads((directory / "cycles.json").read_text())
                 if len(report["cycles"]["samples"]) != cycles:
