@@ -28,6 +28,7 @@ RECORDS = (
     "cef_cookie_t", "cef_cookie_manager_t", "cef_cookie_visitor_t",
     "cef_completion_callback_t", "cef_set_cookie_callback_t", "cef_delete_cookies_callback_t",
     "cef_callback_t", "cef_resource_request_handler_t", "cef_cookie_access_filter_t", "cef_response_filter_t",
+    "cef_resource_read_callback_t", "cef_resource_skip_callback_t",
 )
 FUNCTIONS = (
     "cef_api_hash", "cef_api_version", "cef_version_info", "cef_execute_process",

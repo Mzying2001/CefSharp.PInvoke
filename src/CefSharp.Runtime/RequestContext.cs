@@ -25,7 +25,7 @@ namespace CefSharp.Core
         public RequestContext(RequestContextSettings settings) : this(settings, null) { }
         public RequestContext(RequestContextSettings settings, IRequestContextHandler? handler)
             : this(Cef.Session.ContextReferences, settings, handler) { }
-        public RequestContext(IRequestContext other) : this(Cef.Session.ContextReferences, Retain(other)) { }
+        public RequestContext(IRequestContext other) : this(other, null) { }
         public RequestContext(IRequestContext other, IRequestContextHandler? handler)
             : this(Cef.Session.ContextReferences, other, handler) { }
 #endif
@@ -69,16 +69,6 @@ namespace CefSharp.Core
                     : ((cef_request_context_t*)self)->is_same_fn(self, other)) != 0;
             }));
 
-        private static nint Retain(IRequestContext context)
-        {
-            if (context == null) { throw new ArgumentNullException(nameof(context)); }
-            return Unwrap(context).native.Use(pointer =>
-            {
-                CefReference.AddRef(pointer);
-                return pointer;
-            });
-        }
-
         public ICookieManager? GetCookieManager(ICompletionCallback? callback) => native.Use(self =>
         {
             nint manager = ((cef_request_context_t*)self)->get_cookie_manager_fn(self, RuntimeCookieManager.Completion(callback));
@@ -112,8 +102,35 @@ namespace CefSharp.Core
             return 0;
         });
 
-        public bool RegisterSchemeHandlerFactory(string schemeName, string domainName, ISchemeHandlerFactory factory) =>
-            throw new NotSupportedException();
+        public bool RegisterSchemeHandlerFactory(string schemeName, string domainName, ISchemeHandlerFactory? factory) =>
+            native.Use(self => MessageHeaders.WithString(schemeName, scheme => MessageHeaders.WithString(domainName, domain =>
+                references.RegisterSchemeFactory(self,
+                    () => ((cef_request_context_t*)self)->register_scheme_handler_factory_fn(self, scheme, domain, CreateSchemeFactory(factory)) != 0))));
+
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        private delegate nint SchemeFactoryCallback(nint self, nint browser, nint frame, nint scheme, nint request);
+
+        private static nint CreateSchemeFactory(ISchemeHandlerFactory? factory)
+        {
+            if (factory == null) { return 0; }
+            nint pointer = CefCallbackObject.Create<cef_scheme_handler_factory_t>(factory);
+            ((cef_scheme_handler_factory_t*)pointer)->create = Marshal.GetFunctionPointerForDelegate(SchemeFactory);
+            return pointer;
+        }
+
+        private static readonly SchemeFactoryCallback SchemeFactory = (self, browser, frame, scheme, request) =>
+        {
+            try
+            {
+                return CefCallbackObject.Invoke<ISchemeHandlerFactory, nint>(self, "create_scheme_resource", browser, factory =>
+                {
+                    using var args = new RequestCallbackArguments(browser, frame, request);
+                    return RuntimeResourceHandler.Create(factory.Create(args.Browser, args.Frame,
+                        CefStrings.Read((cef_string_utf16_t*)scheme), args.Request));
+                }, 0);
+            }
+            finally { CefClient.ReleaseRequestArguments(browser, frame, request); }
+        };
         public bool HasPreference(string name) => throw new NotSupportedException();
         public object GetPreference(string name) => throw new NotSupportedException();
         public IDictionary<string, object> GetAllPreferences(bool includeDefaults) => throw new NotSupportedException();
@@ -155,8 +172,9 @@ namespace CefSharp.Core
             if (other == null) { throw new ArgumentNullException(nameof(other)); }
             return Unwrap(other).native.Use(self =>
             {
+                nint nativeHandler = CreateHandler(references, handler);
                 CefReference.AddRef(self);
-                return Require(NativeMethods.cef_request_context_cef_create_context_shared(self, CreateHandler(references, handler)));
+                return Require(NativeMethods.cef_request_context_cef_create_context_shared(self, nativeHandler));
             });
         }
 
@@ -194,7 +212,8 @@ namespace CefSharp.Core
                 CefCallbackObject.Invoke<HandlerState, int>(self, "on_request_context_initialized", 0, state =>
                 {
                     CefReference.AddRef(context);
-                    state.Handler.OnRequestContextInitialized(new RequestContext(state.References, context));
+                    using var initialized = new RequestContext(state.References, context);
+                    state.Handler.OnRequestContextInitialized(initialized);
                     return 0;
                 }, 0);
             }

@@ -45,6 +45,7 @@ namespace CefSharp.Core
             var native = (cef_resource_request_handler_t*)pointer;
             native->get_cookie_access_filter = Marshal.GetFunctionPointerForDelegate(CookieFilter);
             native->on_before_resource_load = Marshal.GetFunctionPointerForDelegate(BeforeLoad);
+            native->get_resource_handler = Marshal.GetFunctionPointerForDelegate(GetResource);
             native->on_resource_redirect = Marshal.GetFunctionPointerForDelegate(Redirect);
             native->on_resource_response = Marshal.GetFunctionPointerForDelegate(Response);
             native->get_resource_response_filter = Marshal.GetFunctionPointerForDelegate(ResponseFilter);
@@ -139,6 +140,19 @@ namespace CefSharp.Core
             WithResponse(self, "on_resource_response", browser, frame, request, response, (state, args, result) =>
                 state.handler.OnResourceResponse(state.control, args.Browser, args.Frame, args.Request, result) ? 1 : 0);
 
+        private static readonly CookieFilterCallback GetResource = (self, browser, frame, request) =>
+        {
+            try
+            {
+                return CefCallbackObject.Invoke<RuntimeResourceRequest, nint>(self, "get_resource_handler", browser, state =>
+                {
+                    using var args = state.Arguments(browser, frame, request);
+                    return RuntimeResourceHandler.Create(state.handler.GetResourceHandler(state.control, args.Browser, args.Frame, args.Request));
+                }, 0);
+            }
+            finally { CefClient.ReleaseRequestArguments(browser, frame, request); }
+        };
+
         private static readonly CookieFilterCallback CookieFilter = (self, browser, frame, request) =>
         {
             try
@@ -150,8 +164,8 @@ namespace CefSharp.Core
                     if (filter == null) { return 0; }
                     nint pointer = CefCallbackObject.Create<cef_cookie_access_filter_t>(new CookieFilterState(state, filter));
                     var native = (cef_cookie_access_filter_t*)pointer;
-                    native->can_send_cookie = Marshal.GetFunctionPointerForDelegate(SendCookie);
-                    native->can_save_cookie = Marshal.GetFunctionPointerForDelegate(SaveCookie);
+                    native->can_send_cookie = Marshal.GetFunctionPointerForDelegate(SendCookie!);
+                    native->can_save_cookie = Marshal.GetFunctionPointerForDelegate(SaveCookie!);
                     return pointer;
                 }, 0);
             }
@@ -199,8 +213,8 @@ namespace CefSharp.Core
                 if (filter == null) { return 0; }
                 nint pointer = CefCallbackObject.Create<cef_response_filter_t>(filter);
                 var native = (cef_response_filter_t*)pointer;
-                native->init_filter = Marshal.GetFunctionPointerForDelegate(InitFilter);
-                native->filter = Marshal.GetFunctionPointerForDelegate(FilterData);
+                native->init_filter = Marshal.GetFunctionPointerForDelegate(InitFilter!);
+                native->filter = Marshal.GetFunctionPointerForDelegate(FilterData!);
                 return pointer;
             });
 
