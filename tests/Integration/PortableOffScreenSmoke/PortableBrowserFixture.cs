@@ -79,6 +79,9 @@ internal static class PortableBrowserFixture
             }
             if (inspectProcesses)
             {
+#if PACKAGE_CONSUMER
+                LoadedModules.Record(directory);
+#endif
                 var readyPath = Path.Combine(directory, "portable-ready.json");
                 await File.WriteAllTextAsync(readyPath + ".tmp", JsonSerializer.Serialize(new
                 {

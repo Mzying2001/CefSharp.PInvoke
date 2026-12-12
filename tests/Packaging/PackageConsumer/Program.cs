@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -18,8 +19,28 @@ namespace CefSharp.PInvoke.PackageConsumer
         [STAThread]
         private static void Main()
         {
+            string library;
+            CefSharpSettings.WcfEnabled = false;
+            CefSharpSettings.ShutdownOnExit = false;
+            using (var settings = new CefSettings())
+            {
+                var output = Directory.GetParent(Environment.CurrentDirectory).FullName;
+                settings.RootCachePath = Path.Combine(output, "profile");
+                settings.LogFile = Path.Combine(output, "cef.log");
+                if (!Cef.Initialize(settings)) { throw new InvalidOperationException("CEF initialization failed."); }
+            }
+            try
+            {
+                library = Process.GetCurrentProcess().Modules.Cast<ProcessModule>()
+                    .Single(module => string.Equals(module.ModuleName, "libcef.dll", StringComparison.OrdinalIgnoreCase)).FileName;
+            }
+            finally
+            {
+                Cef.Shutdown();
+            }
             var report = new
             {
+                library,
                 is64BitProcess = Environment.Is64BitProcess,
                 getter = Cef.CefSharpVersion,
                 control = typeof(ChromiumWebBrowser).FullName,

@@ -45,6 +45,12 @@ if ($Suite -eq 'Gui') {
     return
 }
 
+if ($Suite -eq 'Packaging' -and $Rid -ne 'win-x64') {
+    & python3 -B "$PSScriptRoot/verify_portable_package.py" $Rid
+    if ($LASTEXITCODE -ne 0) { throw "Portable package verification failed for $Rid." }
+    return
+}
+
 if ($Suite -eq 'Abi') {
     $python = if ($IsWindows) { 'python' } else { 'python3' }
     & $python "$PSScriptRoot/../../tools/AbiProbe/verify.py" $Rid

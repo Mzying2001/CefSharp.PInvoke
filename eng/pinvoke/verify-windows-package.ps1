@@ -150,12 +150,34 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
     if ($runtimeHash -eq $common.winX64Assets["CefSharp/x64/$runtimeName"]) {
         throw 'The published Runtime is the upstream mixed-mode assembly.'
     }
+    $deps = Get-Content -Raw -LiteralPath "$publish/subprocess/Backend.Subprocess.deps.json" | ConvertFrom-Json -AsHashtable
+    $helperGraph = $deps.targets[$deps.runtimeTarget.name]
+    $helperNames = @($helperGraph.Values | ForEach-Object { $_.runtime.Keys } |
+        ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) } | Sort-Object -Unique)
+    $expectedHelper = @('Backend.Cef', 'Backend.Cef.Interop', 'Backend.Platform', 'Backend.Ipc',
+        'Backend.Renderer', 'Backend.Subprocess')
+    if (Compare-Object $expectedHelper $helperNames) { throw "Unexpected subprocess dependencies: $helperNames" }
+
+    $sources = @{}
+    foreach ($key in $target.Keys) {
+        foreach ($asset in $target[$key].runtime.Keys) {
+            $sources[[IO.Path]::GetFileName($asset)] = "$key/$asset"
+        }
+    }
+    foreach ($asset in $runtimePayload.Keys | Where-Object { $_.StartsWith("tools/$Rid/") }) {
+        $sources[$asset.Substring("tools/$Rid/".Length)] = "$runtimeKey/$asset"
+    }
+    foreach ($suffix in '.exe', '.exe.config', '.pdb') { $sources["PackageConsumer$suffix"] = 'PackageConsumer.csproj' }
     $manifest = @(Get-ChildItem -LiteralPath $publish -File -Recurse | Sort-Object FullName | ForEach-Object {
         if ($_.Name -match '^(CefSharp\.BrowserSubprocess|ijwhost|TestRuntime)') {
             throw "Unexpected publish asset $($_.FullName)."
         }
+        $relative = [IO.Path]::GetRelativePath($publish, $_.FullName).Replace('\', '/')
+        if (!$sources.Contains($relative)) { throw "Unexpected publish asset $relative." }
         @{
-            path = [IO.Path]::GetRelativePath($publish, $_.FullName)
+            path = $relative
+            source = $sources[$relative]
+            attributes = $_.Attributes.ToString()
             sha256 = (Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()
         }
     })
@@ -166,6 +188,9 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
     $process = Invoke-BindingProbe $publish 'PackageConsumer.exe' 'getter'
     if ($process.exitCode -ne 0 -or -not $process.is64BitProcess -or $process.getter -cne $expectedVersion) {
         throw "Published getter did not match the official value '$expectedVersion'. See $publish/getter.json."
+    }
+    if ($process.library -ne [IO.Path]::GetFullPath("$publish/subprocess/libcef.dll")) {
+        throw "Unexpected loaded CEF module: $($process.library)"
     }
     Assert-ProbeAssembly $process $publishedRuntime[0].FullName $runtimeHash
     foreach ($asset in $managed) {
@@ -188,6 +213,7 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
         publishedFiles = $manifest
         process = $process
     }
+    $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$consumer/publish-manifest.json" -Encoding utf8
     $report
 }
 $report = [ordered]@{ status = 'passed'; packages = $packageFiles; consumers = $reports }

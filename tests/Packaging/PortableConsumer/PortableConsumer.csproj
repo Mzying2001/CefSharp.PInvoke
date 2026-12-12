@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>PortableOffScreenSmoke</AssemblyName>
+    <DefineConstants>$(DefineConstants);PACKAGE_CONSUMER</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CefSharp.PInvoke.OffScreen.Portable.$(RuntimeIdentifier)" Version="[$(CefSharpPInvokePackageVersion)]" />
+    <Compile Include="../../Integration/PortableOffScreenSmoke/*.cs" />
+    <Compile Include="../../Integration/SharedOffScreen/BrowserScenario.cs" />
+  </ItemGroup>
+</Project>
