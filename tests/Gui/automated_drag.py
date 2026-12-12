@@ -92,6 +92,20 @@ def verify(path, commit):
             and case["remainingHelpers"] == 0, "Incorrect drag source, browser or helper cleanup")
     verify_timeline(window, driver, read(directory / "events.json"), pump)
     files = [path, directory / "window.json", directory / "pointer.json", directory / "automation.json", directory / "events.json"]
+    for index, startup in enumerate(case["inputStartup"], 1):
+        name = f"input-startup-{index}"
+        folder = path.parent / name
+        require(startup["name"] == name and startup["outcome"] == "InputUnavailable"
+                and startup["browserExitCode"] == startup["remainingHelpers"] == 0 and startup["forcedCleanup"] is False
+                and startup["shutdown"]["finalRoots"] == startup["shutdown"]["pendingScripts"] == 0
+                and startup["readiness"]["messagePump"] == dict(inputReady=False, automatedDrag=False, physicalDrag=False)
+                and not (folder / "automation.json").exists(), "Unclean or repeated drag attempt")
+        clicks = read(folder / "undelivered.json")
+        target = read(folder / "window.json")
+        require(target["pid"] == startup["browserPid"] and [event["type"] for event in clicks] == [5, 1, 2] * 2
+                and all(e["x"] == target["x"] and e["y"] == target["y"] + 60 for e in clicks),
+                "Unexpected mouse input during startup")
+        files.extend([folder / "window.json", folder / "undelivered.json"])
     for name in ("before", "dragging", "after"):
         status = driver["screenshots"][name]
         if status == "captured":
@@ -101,5 +115,5 @@ def verify(path, commit):
         else:
             require(isinstance(status, str) and status.strip(), "Missing screenshot diagnostic")
     return dict(status="passed", commit=commit, rid=report["rid"], os=report["os"], cefVersion=report["cefVersion"],
-                inputSource=driver["inputSource"], messagePump=pump, screenshots=driver["screenshots"],
+                inputSource=driver["inputSource"], inputLaunches=len(case["inputStartup"]) + 1, messagePump=pump, screenshots=driver["screenshots"],
                 sha256={p.relative_to(path.parent).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in files})

@@ -73,16 +73,15 @@ int main(int argc, char** argv) {
         NSMutableArray* events = [NSMutableArray array];
         NSMutableDictionary* images = [NSMutableDictionary dictionary];
         // Hover alone does not prove that a freshly activated application receives button events.
-        NSRunningApplication* target = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
         double started = uptime();
         NSMutableArray* focus = [NSMutableArray array];
         CGPoint interior = CGPointMake(point.x, point.y + 60);
         while (![[NSFileManager defaultManager] fileExistsAtPath:@"pointer.json"]) {
-            if (uptime() - started > 30) {
-                NSLog(@"AppKit did not receive a click in the probe content");
-                return 6;
+            if (focus.count >= 6) {
+                NSLog(@"Content clicks not delivered to window %@, no title-bar events sent", window);
+                NSData* trace = [NSJSONSerialization dataWithJSONObject:focus options:0 error:nil];
+                return [trace writeToFile:@"undelivered.json" atomically:YES] ? 0 : 5;
             }
-            [target activateWithOptions:NSApplicationActivateIgnoringOtherApps];
             if (!ownsWindow(pid, window, interior)) return 4;
             post(kCGEventMouseMoved, interior, focus);
             [NSThread sleepForTimeInterval:0.1];

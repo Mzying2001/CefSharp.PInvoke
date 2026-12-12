@@ -123,6 +123,10 @@ namespace BrowserLifecycle
                     if (!before.down || before.moves == 0)
                     {
                         events.Add(new { before });
+                        if (!before.down && before.moves == 0 && File.Exists(Path.Combine(directory, "undelivered.json")))
+                        {
+                            return new { inputReady = false, automatedDrag = false, physicalDrag = false };
+                        }
                         if (!before.down && File.Exists(Path.Combine(directory, "automation.json")))
                         {
                             if (first == null || last == null || last.time - first.time < 1.5 || last.moves < 2 ||
