@@ -261,6 +261,7 @@ def run_case(run, app, url, mode, name=None, cycles=3):
                 if time.monotonic() >= deadline:
                     raise RuntimeError(f"CEF left {len(remaining)} child processes behind.")
                 time.sleep(0.1)
+            report["remainingHelpers"] = len(remaining)
             if mode in ("portable", "portable-app"):
                 record_shared(directory, RID, "portable")
             report["outcome"] = "Passed"
@@ -346,7 +347,16 @@ def main():
                "cases": [row for row in reports if row["name"] in
                          ("sandboxed", "scaled", "popup", "nested-loop", "tracking-loop", "desktop-drag", "automated-drag")]}
         (run / "gui.json").write_text(json.dumps(gui, indent=2) + "\n")
-    return 0 if write_trx(run / "integration.trx", reports, name="macOS CEF OffScreen") else 1
+    if not write_trx(run / "integration.trx", reports, name="macOS CEF OffScreen"):
+        return 1
+    if args.automated_drag:
+        sys.path.insert(0, str(REPO / "tests/Gui"))
+        import automated_drag
+
+        verification = automated_drag.verify(run / "gui.json", info["commit"])
+        (run / "drag.verified.json").write_text(json.dumps(verification, indent=2) + "\n")
+        print("Verified automated title-bar drag:", verification["messagePump"])
+    return 0
 
 
 if __name__ == "__main__":

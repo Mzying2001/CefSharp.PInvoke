@@ -1,15 +1,19 @@
 """Join the verified Switch, shared browser and desktop results from one workflow checkout."""
 
+import argparse
 import json
 from pathlib import Path
 import sys
 
 from verify_report import INPUTS, PHASES, PLUGIN, PROJECTS, VERSIONS, read, require
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Gui"))
+import automated_drag
+
 PLUGIN_SOURCE = f"OfficialFixture/{PLUGIN}"
 
 
-def summarize(root, commit):
+def summarize(root, commit, require_drag=False):
     shared = read(root / "shared-comparison.json")
     require(shared["status"] == "passed" and shared["commit"] == commit, "Unexpected shared comparison")
     result = dict(commit=commit, upstreamCommit=VERSIONS["upstreamCommit"], officialVersion=VERSIONS["officialVersion"],
@@ -55,10 +59,19 @@ def summarize(root, commit):
             require(expected <= set(cases) and all(case["outcome"] == "Passed" and not case["forcedCleanup"]
                                                    for case in report["cases"]), f"Incomplete GUI coverage for {rid}")
         result["gui"][rid] = dict(cases=cases, report=path.relative_to(root).as_posix())
+        if rid == "osx-arm64" and (require_drag or "automated-drag" in cases):
+            drag = automated_drag.verify(path, commit)
+            require(drag == read(path.with_name("drag.verified.json")), "AppKit evidence changed after verification")
+            result["gui"][rid]["automatedDrag"] = drag
     return result
 
 
 if __name__ == "__main__":
-    directory = Path(sys.argv[1])
-    summary = summarize(directory, sys.argv[2])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("commit")
+    parser.add_argument("--require-drag", action="store_true")
+    args = parser.parse_args()
+    directory = args.directory
+    summary = summarize(directory, args.commit, args.require_drag)
     (directory / "host-verification.json").write_text(json.dumps(summary, indent=2) + "\n")
