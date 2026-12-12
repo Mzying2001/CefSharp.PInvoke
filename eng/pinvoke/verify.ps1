@@ -5,8 +5,11 @@ param(
     [string] $Rid,
 
     [Parameter(Mandatory)]
-    [ValidateSet('Abi', 'Contracts', 'Integration', 'Packaging', 'WindowsControls')]
+    [ValidateSet('Abi', 'Contracts', 'Integration', 'Packaging', 'WindowsControls', 'Switch')]
     [string] $Suite,
+
+    [ValidateSet('Wpf', 'WinForms', 'OffScreen')]
+    [string] $Control,
 
     [switch] $Stability
 )
@@ -47,6 +50,12 @@ if (-not $IsWindows -or $Rid -ne 'win-x64') {
 . "$PSScriptRoot/runtime-inputs.ps1"
 . "$PSScriptRoot/binding-probe.ps1"
 . "$PSScriptRoot/../../tests/Contracts/Read-ApiCoverage.ps1"
+
+if ($Suite -eq 'Switch') {
+    if ($Control) { & "$PSScriptRoot/verify-switch.ps1" -Control $Control }
+    else { & "$PSScriptRoot/verify-switch.ps1" }
+    return
+}
 
 if ($Suite -eq 'Packaging') {
     & "$PSScriptRoot/verify-wpf-package.ps1" -Rid $Rid

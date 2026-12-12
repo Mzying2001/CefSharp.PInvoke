@@ -1,0 +1,127 @@
+﻿[CmdletBinding()]
+param(
+    [ValidateSet('Wpf', 'WinForms', 'OffScreen')]
+    [string] $Control
+)
+
+. "$PSScriptRoot/runtime-inputs.ps1"
+. "$PSScriptRoot/switch-fixture.ps1"
+
+if (!$IsWindows -or ![Environment]::Is64BitProcess -or ![Environment]::UserInteractive) {
+    throw 'Switch requires a Windows x64 desktop and 64-bit PowerShell.'
+}
+
+$fixtures = Join-Path $repoRoot 'tests/Switch'
+$baseline = Get-Content -LiteralPath "$fixtures/fixture.lock.json" -Raw | ConvertFrom-Json -AsHashtable
+$hostsLock = Get-Content -LiteralPath "$fixtures/hosts.lock.json" -Raw | ConvertFrom-Json -AsHashtable
+$inputs = $baseline.files + $hostsLock.files
+$projects = [ordered]@{ Wpf = 'OfficialFixture'; WinForms = 'WinFormsFixture'; OffScreen = 'OffScreenFixture' }
+$version = Invoke-Dotnet msbuild $runtimeProject -nologo '-getProperty:Version'
+$run = Join-Path $repoRoot "artifacts/win-x64/switch/$([guid]::NewGuid().ToString('N').Substring(0, 12))"
+$report = [ordered]@{
+    status = 'failed'
+    commit = (git -C $repoRoot rev-parse HEAD)
+    upstreamCommit = $versions.upstreamCommit
+    officialVersion = $versions.officialVersion
+    packageVersion = $version
+    rid = 'win-x64'
+    tfm = 'net462'
+    cefVersion = $versions.cef.version
+    os = [Environment]::OSVersion.VersionString
+    hosts = [ordered]@{}
+}
+
+function Copy-FixtureInputs([string] $Source, [string] $ProjectName) {
+    foreach ($file in $inputs.GetEnumerator()) {
+        if (!$file.Key.StartsWith("$ProjectName/") -and $file.Key -notin
+            'BrowserChecks.cs', 'OfficialFixture/Fixture.html', 'OfficialFixture/plugins/FrozenPlugin.dll') { continue }
+        $destination = Join-Path $Source $file.Key
+        New-Item -ItemType Directory -Path (Split-Path $destination) -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $fixtures $file.Key) -Destination $destination
+        Assert-FileHash $destination $file.Value
+    }
+}
+
+function Set-ReplacementReferences([string] $Project, [string] $Component) {
+    $files = @($Project)
+    if ($Component -eq 'OffScreen') { $files += Join-Path (Split-Path $Project) 'Directory.Packages.props' }
+    foreach ($file in $files) {
+        $text = [IO.File]::ReadAllText($file)
+        $names = if ($Component -eq 'Wpf') { 'Common', 'Wpf' } else { $Component }
+        foreach ($name in $names) {
+            $element = if ($file.EndsWith('.props')) { 'PackageVersion' } else { 'PackageReference' }
+            $original = "<$element Include=""CefSharp.$name"""
+            if ($Component -ne 'OffScreen' -or $element -eq 'PackageVersion') {
+                $original += " Version=""[$($versions.officialVersion)]"""
+            }
+            if (!$text.Contains($original)) { throw "Missing $original in $file." }
+            $updated = $original.Replace('CefSharp.', 'Team.CefSharp.PInvoke.').Replace($versions.officialVersion, $version)
+            $text = $text.Replace($original, $updated)
+        }
+        [IO.File]::WriteAllText($file, $text)
+    }
+}
+
+function Invoke-SwitchPhase([string] $Component, [string] $ProjectName, [string] $Phase) {
+    $directory = Join-Path $run "$Component/$Phase"
+    $source = Join-Path $directory 'source'
+    $project = Join-Path $source "$ProjectName/$ProjectName.csproj"
+    $publish = Join-Path $directory 'publish'
+    $evidence = Join-Path $directory 'evidence'
+    $packages = Join-Path $directory 'packages'
+    Write-Host "Checking $Component $Phase in $directory"
+    Copy-FixtureInputs $source $ProjectName
+
+    $prefix = if ($Component -eq 'Wpf') { 'CefSharp/' } else { '' }
+    $helper = $prefix + 'CefSharp.BrowserSubprocess.exe'
+    $restore = @('--locked-mode', '--source', "$run/official-feed")
+    if ($Phase -eq 'replacement') {
+        Set-ReplacementReferences $project $Component
+        $helper = $prefix + 'subprocess/Backend.Subprocess.exe'
+        $restore = @('--force-evaluate', '--source', "$run/pack/feed")
+    }
+    Invoke-Dotnet restore $project --packages $packages @restore '-p:Platform=x64' '-p:NuGetAudit=false' | Out-Host
+    Invoke-Dotnet publish $project --no-restore -c Release '-p:Platform=x64' -o $publish | Out-Host
+
+    $projectRoot = Split-Path $project
+    if ($Phase -ne 'replacement') {
+        Assert-FileHash $project $inputs["$ProjectName/$ProjectName.csproj"]
+        Assert-FileHash "$projectRoot/packages.lock.json" $inputs["$ProjectName/packages.lock.json"]
+    }
+    Assert-FileHash "$publish/plugins/FrozenPlugin.dll" $inputs['OfficialFixture/plugins/FrozenPlugin.dll']
+    $browser = Invoke-HostFixture $publish "$ProjectName.exe" $evidence $helper
+    $processes = Get-Content -LiteralPath "$evidence/processes.json" -Raw | ConvertFrom-Json -AsHashtable
+    return [ordered]@{
+        browser = $browser
+        processes = $processes
+        projectSha256 = (Get-FileHash -LiteralPath $project).Hash
+        lockSha256 = (Get-FileHash -LiteralPath "$projectRoot/packages.lock.json").Hash
+    }
+}
+
+New-Item -ItemType Directory -Path "$run/official-feed" | Out-Null
+Write-Host "Switch results in $run"
+try {
+    foreach ($file in $inputs.GetEnumerator()) { Assert-FileHash (Join-Path $fixtures $file.Key) $file.Value }
+    & "$PSScriptRoot/pack.ps1" -Rid win-x64 -OutputRoot "$run/pack"
+    foreach ($package in $versions.packages + $versions.fixturePackages) {
+        Copy-Item -LiteralPath (Get-OfficialPackage $package.id) -Destination "$run/official-feed"
+    }
+    foreach ($entry in $projects.GetEnumerator()) {
+        if ($Control -and $Control -ne $entry.Key) { continue }
+        $phases = [ordered]@{}
+        $report.hosts[$entry.Key] = $phases
+        foreach ($phase in 'official', 'replacement', 'restored') {
+            $phases[$phase] = Invoke-SwitchPhase $entry.Key $entry.Value $phase
+        }
+    }
+    $report.status = 'passed'
+}
+catch {
+    $report.error = $_.Exception.Message
+    throw
+}
+finally {
+    Write-Json "$run/switch-report.json" $report
+}
+Write-Host "Windows host switch checks passed. See $run/switch-report.json"

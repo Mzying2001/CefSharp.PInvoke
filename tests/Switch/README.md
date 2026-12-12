@@ -1,8 +1,14 @@
-# Official Windows baselines
+# Windows package switching
+
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch` with the Windows build prerequisites, the x64 .NET 8 runtime and a logged-in desktop. Add `-Control Wpf`, `-Control WinForms` or `-Control OffScreen` for a single host. The runner builds a local feed, verifies the frozen inputs and publishes three independent copies of each consumer under `artifacts/win-x64/switch/<run>/`. Allow space for separate NuGet caches, build outputs and CEF installations.
+
+The official and restored stages use the original project and locked graph. Only the replacement copy changes the entry references and matching central versions before resolving a new lock file. Each stage launches the published executable with a fresh browser profile, checks the default helper and renderer, and waits for a clean exit. The WPF consumer references both Common and Wpf. Each other consumer directly references its control package.
+
+## Official baselines
 
 The WinForms and OffScreen fixtures use the WPF fixture's HTML and frozen plugin. Both verify the main-frame request, JavaScript value and exception, PNG dimensions and color, and browser shutdown. WinForms checks the child HWND before and after resizing. OffScreen checks the CPU Bitmap and uses central package management. The additional input hashes are in `hosts.lock.json`. Publish either project with `dotnet publish tests/Switch/WinFormsFixture -c Release -p:Platform=x64 -p:RestoreLockedMode=true` (substitute `OffScreenFixture` for OffScreen). Run its executable with an absolute empty evidence directory as the sole argument.
 
-## WPF
+### WPF
 
 The `OfficialFixture` mirrors MonkeySharp Demo's WPF host, `net462` target, x64 process, CEF subdirectory and dispatcher-owned initialization and shutdown. It exercises a repository-owned local page and a small separately compiled plugin. `fixture.lock.json` records the fixture inputs, plugin SHA256, official assembly identities and default helper. `OfficialFixture/packages.lock.json` records the exact NuGet graph selected for this fixture. The original Demo restore graph is in `eng/pinvoke/versions.lock.json`.
 

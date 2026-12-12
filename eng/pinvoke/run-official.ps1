@@ -13,113 +13,28 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Write-Json([string] $Path, $Value) {
-    $Value | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $Path -Encoding utf8
-}
-
-function Get-HelperProcesses {
-    Get-CimInstance Win32_Process -Filter "Name = 'CefSharp.BrowserSubprocess.exe'" |
-        Where-Object { $_.ExecutablePath -and $_.ExecutablePath -eq $expectedHelper }
-}
-
-function Get-FixtureProcessTree([int] $RootId) {
-    $found = [Collections.Generic.HashSet[int]]::new()
-    [void] $found.Add($RootId)
-    $all = @(Get-CimInstance Win32_Process)
-    do {
-        $previousCount = $found.Count
-        foreach ($item in $all) {
-            if ($found.Contains($item.ParentProcessId)) { [void] $found.Add($item.ProcessId) }
-        }
-    } while ($found.Count -gt $previousCount)
-    $all | Where-Object { $found.Contains($_.ProcessId) } |
-        Select-Object ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine
-}
+. "$PSScriptRoot/switch-fixture.ps1"
 
 function Invoke-Fixture([string] $Name, [int] $Iterations, [int] $TimeoutSeconds) {
     $directory = Join-Path $runDirectory $Name
-    New-Item -ItemType Directory -Path $directory | Out-Null
-    $start = [Diagnostics.ProcessStartInfo]::new()
-    $start.FileName = Join-Path $deployment 'OfficialFixture.exe'
-    $start.WorkingDirectory = $deployment
-    $start.ArgumentList.Add($directory)
-    $start.ArgumentList.Add([string] $Iterations)
-    $app = [Diagnostics.Process]::Start($start)
-    $helpers = [ordered]@{}
-    $clock = [Diagnostics.Stopwatch]::StartNew()
-    try {
-        do {
-            foreach ($helper in (Get-HelperProcesses)) {
-                $role = [regex]::Match($helper.CommandLine, '--type=([^\s"]+)').Groups[1].Value
-                $helpers["$($helper.ProcessId)"] = [ordered]@{
-                    pid = $helper.ProcessId
-                    parentPid = $helper.ParentProcessId
-                    role = $role
-                    path = $fixtureLock.helperPath
-                }
-            }
-            if ($app.WaitForExit(100)) { break }
-            if ($clock.Elapsed.TotalSeconds -gt $TimeoutSeconds) {
-                throw "$Name exceeded $TimeoutSeconds seconds. See $directory."
-            }
-        } while ($true)
-
-        $wait = [Diagnostics.Stopwatch]::StartNew()
-        $remaining = @(Get-HelperProcesses)
-        while ($remaining.Count -and $wait.Elapsed.TotalSeconds -lt 5) {
-            Start-Sleep -Milliseconds 150
-            $remaining = @(Get-HelperProcesses)
-        }
-        $processes = [ordered]@{
-            pid = $app.Id
-            exitCode = $app.ExitCode
-            observedHelpers = @($helpers.Values)
-            remainingHelpers = @($remaining | Select-Object ProcessId, ParentProcessId, Name)
-        }
-        Write-Json (Join-Path $directory 'processes.json') $processes
-
-        if ($app.ExitCode -ne 0 -or $remaining.Count -ne 0 -or
-            !($helpers.Values | Where-Object { $_.role -eq 'renderer' })) {
-            foreach ($helper in $remaining) {
-                Stop-Process -Id $helper.ProcessId -ErrorAction SilentlyContinue
-            }
-            throw "$Name failed its process checks. See $directory."
-        }
-        $result = Get-Content -LiteralPath (Join-Path $directory 'browser.json') -Raw | ConvertFrom-Json -AsHashtable
-        if (!$result.shutdown -or $result.samples.Count -ne $Iterations -or
-            $result.helperPath -ne $fixtureLock.helperPath -or
-            $result.cef.ApiVersion -ne $versions.cef.apiVersion -or
-            $result.cef.ApiHashPlatform -ne $versions.cef.distributions['win-x64'].apiHash -or
-            $result.cef.CefCommitHash -ne $versions.cef.distributions['win-x64'].commit) {
-            throw "$Name failed its browser or runtime version checks. See $directory."
-        }
-        foreach ($expected in $fixtureLock.assemblies) {
-            if (!($result.assemblies | Where-Object { $_.FullName -ceq $expected.FullName -and $_.path -ceq $expected.path })) {
-                throw "$Name did not load $($expected.FullName) from $($expected.path)."
-            }
-        }
-        if ('CefSharp/libcef.dll' -notin $result.modules) {
-            throw "$Name did not load the deployed libcef.dll."
-        }
-        Write-Host "Passed $Name ($Iterations browser iterations)"
-        return $result
+    $result = Invoke-HostFixture $deployment 'OfficialFixture.exe' $directory $fixtureLock.helperPath $Iterations $TimeoutSeconds
+    if (!$result.shutdown -or $result.samples.Count -ne $Iterations -or
+        $result.helperPath -ne $fixtureLock.helperPath -or
+        $result.cef.ApiVersion -ne $versions.cef.apiVersion -or
+        $result.cef.ApiHashPlatform -ne $versions.cef.distributions['win-x64'].apiHash -or
+        $result.cef.CefCommitHash -ne $versions.cef.distributions['win-x64'].commit) {
+        throw "$Name failed its browser or runtime version checks. See $directory."
     }
-    finally {
-        try {
-            if (!$app.HasExited) {
-                try {
-                    Write-Json (Join-Path $directory 'timeout-tree.json') @(Get-FixtureProcessTree $app.Id)
-                }
-                finally {
-                    $app.Kill($true)
-                    $app.WaitForExit()
-                }
-            }
-        }
-        finally {
-            $app.Dispose()
+    foreach ($expected in $fixtureLock.assemblies) {
+        if (!($result.assemblies | Where-Object { $_.FullName -ceq $expected.FullName -and $_.path -ceq $expected.path })) {
+            throw "$Name did not load $($expected.FullName) from $($expected.path)."
         }
     }
+    if ('CefSharp/libcef.dll' -notin $result.modules) {
+        throw "$Name did not load the deployed libcef.dll."
+    }
+    Write-Host "Passed $Name ($Iterations browser iterations)"
+    return $result
 }
 
 function Get-Percentile95([double[]] $Numbers) {
@@ -151,7 +66,6 @@ $versions = Get-Content -LiteralPath "$PSScriptRoot/versions.lock.json" -Raw | C
 $runDirectory = [IO.Path]::GetFullPath((Join-Path $OutputRoot ("{0}-{1}-{2}" -f (Get-Date -Format 'yyyyMMdd-HHmmss'), $Mode.ToLowerInvariant(), [Guid]::NewGuid().ToString('N').Substring(0, 8))))
 $source = Join-Path $runDirectory 'source'
 $deployment = Join-Path $runDirectory 'deployment'
-$expectedHelper = Join-Path $deployment ($fixtureLock.helperPath -replace '/', '\')
 New-Item -ItemType Directory -Path $source -Force | Out-Null
 Write-Host "Evidence directory $runDirectory"
 

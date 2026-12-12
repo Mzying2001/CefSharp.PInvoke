@@ -22,6 +22,8 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Abi` on a matching Windows 
 
 Run `pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke` for the official Windows fixture. See [the Switch fixture](tests/Switch/README.md) for measurement runs and frozen inputs.
 
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch` in a Windows x64 desktop session for the WPF, WinForms and OffScreen package round trips.
+
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts` for the Runtime binding probes and reference resolution report. See [Runtime binding](docs/runtime-binding.md) for evidence and coverage.
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` for the Windows package manifest checks and WPF restore, publish and load check.
