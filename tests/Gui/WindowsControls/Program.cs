@@ -325,7 +325,7 @@ namespace CefSharp.PInvoke.WindowsControls
         }
 
         private static async Task<string> ExecuteDevToolsAsync(DevToolsClient tools, string method, IDictionary<string, object>? parameters) =>
-            (await tools.ExecuteDevToolsMethodAsync<DevToolsMethodResponse>(method, parameters)).ResponseAsJsonString;
+            (await tools.ExecuteDevToolsMethodAsync(method, parameters)).ResponseAsJsonString;
 
         private static async Task<object> VerifyDevToolsArgumentsAsync(ChromiumWebBrowser browser, DevToolsClient tools, JavaScriptSerializer json)
         {
