@@ -117,7 +117,9 @@ def generate(rid, cef, distribution, output):
         node["name"]: node for node in declarations
         if node["kind"] == "RecordDecl" and node.get("name") and node.get("completeDefinition")
     }
-    record_types = RECORDS + (("cef_navigation_entry_t",) if rid == "win-x64" else ())
+    record_types = RECORDS
+    if rid == "win-x64":
+        record_types += ("cef_navigation_entry_t", "cef_key_event_t", "cef_range_t", "cef_composition_underline_t")
     record_names = {aliases[name].removeprefix("struct "): name for name in record_types}
     functions = {
         node["name"]: node for node in declarations if node["kind"] == "FunctionDecl"
