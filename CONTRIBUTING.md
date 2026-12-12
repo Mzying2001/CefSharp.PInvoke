@@ -14,6 +14,8 @@ From the repository root, build the backend for your host. This example is for W
 pwsh ./eng/pinvoke/build.ps1 -Rid win-x64 -Configuration Release
 ```
 
+On Windows x64, run `open-vs.bat` or `pwsh ./open-vs.ps1` from the repository root to open the solution in Visual Studio 2022 17.14 or later. The launcher locates Visual Studio, generates the CEF bindings if missing, and sets `CefRid` and `CefBindings` for the new IDE process. Build `OffScreen.Portable` or `BrowserLifecycle` individually in the IDE. Use `build.ps1` to build the .NET Framework replacement Runtime with its separate backend configuration.
+
 Run the checks that cover the change. For example, run the ABI suite after changing interop bindings.
 
 ```powershell
