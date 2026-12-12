@@ -14,16 +14,19 @@ extern "C" void RunEventTrackingMode() {
     }
 }
 
-extern "C" int ShowDragWindow() {
+extern "C" int ShowDragWindow(int automated) {
     @autoreleasepool {
         if (![NSThread isMainThread] || ![NSScreen mainScreen]) return 0;
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-        window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 520, 160)
+        // Keep the automated gesture clear of notification panels at the center of the desktop.
+        NSRect visible = NSScreen.mainScreen.visibleFrame;
+        NSRect content = NSMakeRect(NSMinX(visible) + 24, NSMinY(visible) + 32, 520, 160);
+        window = [[NSWindow alloc] initWithContentRect:content
                                             styleMask:NSWindowStyleMaskTitled
                                               backing:NSBackingStoreBuffered defer:NO];
         window.releasedWhenClosed = NO;
         window.title = @"Drag this window slowly for at least two seconds";
-        [window center];
+        if (!automated) [window center];
         [window makeKeyAndOrderFront:nil];
         [NSApp activateIgnoringOtherApps:YES];
         initial = lastOrigin = window.frame.origin;
@@ -69,7 +72,7 @@ extern "C" int PublishDragWindow(const char* path) {
         double top = NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(frame);
         NSDictionary* info = @{
             @"pid": @(NSProcessInfo.processInfo.processIdentifier), @"window": @(window.windowNumber),
-            @"x": @(NSMidX(frame)), @"y": @(top + titleHeight / 2),
+            @"x": @(NSMinX(frame) + 90), @"y": @(top + titleHeight / 2),
             @"scale": @(window.backingScaleFactor), @"screen": window.screen.localizedName
         };
         NSData* json = [NSJSONSerialization dataWithJSONObject:info options:0 error:nil];

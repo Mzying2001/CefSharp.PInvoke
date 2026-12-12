@@ -318,12 +318,6 @@ def main():
         worker.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/index.html"
-            if args.automated_drag:
-                for variant in ("WARP", "CAPTURE", "FOCUS", "JOG", "NORMAL", "NORMAL2"):
-                    os.environ[variant] = "1"
-                    diagnostic = run_case(run, app, url, "automated-drag", name=variant)
-                    del os.environ[variant]
-                    print(variant, diagnostic.get("readiness", {}).get("messagePump"))
             if args.gui:
                 modes = ["sandboxed", "scaled", "popup", "nested-loop", "tracking-loop"]
                 if args.interactive:

@@ -15,7 +15,7 @@ namespace BrowserLifecycle
         [DllImport(AppKit)]
         private static extern void RunEventTrackingMode();
         [DllImport(AppKit)]
-        private static extern int ShowDragWindow();
+        private static extern int ShowDragWindow(int automated);
         [DllImport(AppKit)]
         private static extern int PublishDragWindow([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
         [DllImport(AppKit)]
@@ -48,7 +48,7 @@ namespace BrowserLifecycle
                 return new { trackingCalls = calls, physicalDrag = false };
             }
 
-            if (await OnMain(ShowDragWindow) == 0) { throw new InvalidOperationException("A logged-in AppKit desktop is required."); }
+            if (await OnMain(() => ShowDragWindow(mode == "automated-drag" ? 1 : 0)) == 0) { throw new InvalidOperationException("A logged-in AppKit desktop is required."); }
             try
             {
                 var clock = Stopwatch.StartNew();

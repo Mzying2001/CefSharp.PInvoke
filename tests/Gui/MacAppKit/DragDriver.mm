@@ -45,11 +45,19 @@ static NSString* capture(NSNumber* window, NSString* name) {
 
 static BOOL ownsWindow(pid_t pid, NSNumber* window, CGPoint point) {
     if (NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != pid) return NO;
+    // A system panel can cover the key window even when the app is frontmost.
+    NSPoint screen = NSMakePoint(point.x, NSMaxY(NSScreen.screens.firstObject.frame) - point.y);
+    NSInteger hit = [NSWindow windowNumberAtPoint:screen belowWindowWithWindowNumber:0];
+    if (hit != window.integerValue) {
+        NSLog(@"Point %@ hits window %ld instead of %@", NSStringFromPoint(screen), (long)hit, window);
+        return NO;
+    }
     NSArray* list = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID));
     for (NSDictionary* item in list) {
         CGRect bounds;
         if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)item[(__bridge id)kCGWindowBounds], &bounds) ||
-            !CGRectContainsPoint(bounds, point) || [item[(__bridge id)kCGWindowLayer] intValue] != 0) continue;
+            !CGRectContainsPoint(bounds, point)) continue;
+        if ([item[(__bridge id)kCGWindowNumber] integerValue] != hit) continue;
         return [item[(__bridge id)kCGWindowOwnerPID] intValue] == pid && [item[(__bridge id)kCGWindowNumber] isEqual:window];
     }
     return NO;
@@ -73,26 +81,15 @@ int main(int argc, char** argv) {
         NSMutableArray* events = [NSMutableArray array];
         NSMutableDictionary* images = [NSMutableDictionary dictionary];
         // Hover alone does not prove that a freshly activated application receives button events.
-        if (getenv("CAPTURE")) capture(window, @"window.png");
-        if (getenv("FOCUS")) {
-            [NSApplication sharedApplication];
-            [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
-            [NSApp activateIgnoringOtherApps:YES];
-            [NSThread sleepForTimeInterval:0.5];
-            [[NSRunningApplication runningApplicationWithProcessIdentifier:pid] activateWithOptions:0];
-            [NSThread sleepForTimeInterval:1.0];
-        }
         double started = uptime();
         NSMutableArray* focus = [NSMutableArray array];
         CGPoint interior = CGPointMake(point.x, point.y + 60);
         while (![[NSFileManager defaultManager] fileExistsAtPath:@"pointer.json"]) {
-            if (uptime() - started > 5) {
+            if (uptime() - started > 3) {
                 NSLog(@"AppKit did not receive a click in the probe content");
                 return 6;
             }
             if (!ownsWindow(pid, window, interior)) return 4;
-            if (getenv("WARP")) CGWarpMouseCursorPosition(interior);
-            if (getenv("JOG")) post(kCGEventMouseMoved, CGPointMake(interior.x - 90, interior.y + 20), focus);
             post(kCGEventMouseMoved, interior, focus);
             [NSThread sleepForTimeInterval:0.1];
             if (!ownsWindow(pid, window, interior) || CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft)) return 4;
@@ -102,25 +99,11 @@ int main(int argc, char** argv) {
             } @finally {
                 post(kCGEventLeftMouseUp, interior, focus);
             }
-            if (focus.count <= 4) {
-                NSTask* task = [NSTask new];
-                task.executableURL = [NSURL fileURLWithPath:@"/usr/sbin/screencapture"];
-                task.arguments = @[@"-x", @"-m", @"-C", @"-R200,120,624,316", @"area.png"];
-                if ([task launchAndReturnError:nil]) [task waitUntilExit];
-                NSArray* list = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID));
-                for (NSDictionary* item in list) {
-                    CGRect bounds;
-                    if (CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)item[(__bridge id)kCGWindowBounds], &bounds) &&
-                        CGRectContainsPoint(bounds, interior)) NSLog(@"[DEBUG-drag] owner=%@ id=%@ level=%@",
-                        item[(__bridge id)kCGWindowOwnerName], item[(__bridge id)kCGWindowNumber], item[(__bridge id)kCGWindowLayer]);
-                }
-            }
             [NSThread sleepForTimeInterval:0.8];
         }
         NSLog(@"AppKit confirmed a click after %.2f seconds", uptime() - started);
         if (!ownsWindow(pid, window, point)) return 4;
         images[@"before"] = capture(window, @"before.png");
-        if (getenv("WARP")) CGWarpMouseCursorPosition(point);
         post(kCGEventMouseMoved, point, events);
         [NSThread sleepForTimeInterval:0.15];
         if (!ownsWindow(pid, window, point) || CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft)) return 4;
