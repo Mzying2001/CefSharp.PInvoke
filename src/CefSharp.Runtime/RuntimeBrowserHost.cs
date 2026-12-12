@@ -146,7 +146,7 @@ namespace CefSharp.Core
         public void SetAccessibilityState(CefState state) => throw new NotSupportedException();
         public void SetAutoResizeEnabled(bool enabled, Size minSize, Size maxSize) => throw new NotSupportedException();
         public void ShowDevTools(IWindowInfo windowInfo, int inspectElementAtX, int inspectElementAtY) => throw new NotSupportedException();
-        public void StartDownload(string url) => throw new NotSupportedException();
+        public unsafe void StartDownload(string url) => Queue((_, self) => CefBrowser.StartDownload(self, url ?? string.Empty));
         public void StopFinding(bool clearSelection) => throw new NotSupportedException();
         public void GetNavigationEntries(INavigationEntryVisitor visitor, bool currentOnly) => throw new NotSupportedException();
         public unsafe NavigationEntry? GetVisibleNavigationEntry() => Read((host, self) =>

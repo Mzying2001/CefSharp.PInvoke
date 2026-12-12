@@ -145,7 +145,8 @@ namespace Backend.Platform
         internal CefContextReferences ContextReferences => session.ContextReferences;
 
         internal async Task<int> CreateOffScreenBrowserAsync(string url, Action<int>? register = null, ScriptBinding? binding = null,
-            CefReference? requestContext = null, CefGetResourceRequestHandler? resources = null, CefBeforeBrowse? beforeBrowse = null)
+            CefReference? requestContext = null, CefGetResourceRequestHandler? resources = null,
+            CefBeforeBrowse? beforeBrowse = null, CefDownloadCallbacks? download = null)
         {
             using var context = requestContext;
             await UiReady.ConfigureAwait(false);
@@ -156,7 +157,7 @@ namespace Backend.Platform
                 var settings = new cef_browser_settings_t { background_color = 0xffffffff };
                 using var extraInfo = binding?.Settings.CreateExtraInfo();
                 browserId = session.CreateBrowser(ref window, ref settings, url, extraInfo: extraInfo, requestContext: context,
-                    resourceRequestHandler: resources, beforeBrowse: beforeBrowse);
+                    resourceRequestHandler: resources, beforeBrowse: beforeBrowse, download: download);
                 if (binding != null)
                 {
                     int id = browserId;
@@ -170,6 +171,12 @@ namespace Backend.Platform
         internal Task StopAsync(TimeSpan timeout) => session.StopAsync(timeout);
 
         internal Task CloseBrowserAsync(int browserId) => session.CloseBrowserAsync(browserId);
+
+        internal Task StartDownloadAsync(int browserId, string url) => Post(() => session.GetBrowser(browserId).UseHost(host =>
+        {
+            CefBrowser.StartDownload(host, url);
+            return 0;
+        }));
         internal int PendingScriptCount => scripts.PendingCount;
 
         internal Task<ScriptEvaluation> EvaluateAsync(int browserId, string script, TimeSpan? timeout,
@@ -244,6 +251,6 @@ namespace Backend.Platform
             }
         }
 
-        private Task Post(Action action) => session.Post(Interlocked.Increment(ref nextRequest), cef_thread_id_t.TID_UI, action);
+        internal Task Post(Action action) => session.Post(Interlocked.Increment(ref nextRequest), cef_thread_id_t.TID_UI, action);
     }
 }

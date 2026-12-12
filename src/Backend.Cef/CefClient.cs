@@ -64,10 +64,12 @@ namespace Backend.Cef
             internal nint Load;
             internal nint Frame;
             internal nint Request;
+            internal nint Download;
             internal CefMessageHandler? Message;
 
             public void Dispose()
             {
+                if (Download != 0) { CefReference.Release(Download); }
                 if (Request != 0)
                 {
                     CefReference.Release(Request);
@@ -132,7 +134,8 @@ namespace Backend.Cef
             Func<CefViewport>? viewport = null, CefScreenPoint? screenPoint = null, Func<int, bool>? closing = null,
             Action<nint, nint, bool>? frameConnection = null,
             Action<nint, cef_termination_status_t, int, string>? rendererTerminated = null,
-            CefGetResourceRequestHandler? resourceRequestHandler = null, CefBeforeBrowse? beforeBrowse = null)
+            CefGetResourceRequestHandler? resourceRequestHandler = null, CefBeforeBrowse? beforeBrowse = null,
+            CefDownloadCallbacks? download = null)
         {
             bool windowless = paint != null || scaleFactor.HasValue || popup != null || viewport != null;
             if (windowless && (width <= 0 || height <= 0))
@@ -185,6 +188,7 @@ namespace Backend.Cef
                 {
                     handlers.Request = CreateRequestHandler(rendererTerminated, resourceRequestHandler, beforeBrowse);
                 }
+                if (download != null) { handlers.Download = CreateDownloadHandler(download); }
 
                 nint pointer = CefCallbackObject.Create<cef_client_t>(handlers);
                 var client = (cef_client_t*)pointer;
@@ -200,6 +204,7 @@ namespace Backend.Cef
                 }
                 if (handlers.Frame != 0) { client->get_frame_handler = GetFrameHandlerAddress; }
                 if (handlers.Request != 0) { client->get_request_handler = GetRequestHandlerAddress; }
+                if (handlers.Download != 0) { client->get_download_handler = GetDownloadHandlerAddress; }
                 return CefReference.Take(pointer);
             }
             catch

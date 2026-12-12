@@ -57,6 +57,15 @@ namespace Backend.Cef
         });
 
         // CEF UI thread. The host returned by get_host is an owned reference.
+        internal static void StartDownload(nint host, string url)
+        {
+            fixed (char* text = url)
+            {
+                var native = CefStrings.Borrow(text, url.Length);
+                ((cef_browser_host_t*)host)->start_download_fn(host, (nint)(&native));
+            }
+        }
+
         internal void Close() => reference.TryUse(pointer =>
         {
             var browser = (cef_browser_t*)pointer;

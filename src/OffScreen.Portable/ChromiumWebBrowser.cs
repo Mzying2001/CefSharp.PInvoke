@@ -19,6 +19,7 @@ namespace CefSharp.OffScreen
         private readonly CancellationTokenSource closing = new();
         private readonly CancellationToken lifetime;
         internal CefSharpBinding Binding { get; }
+        internal CefDownloadCallbacks DownloadCallbacks { get; }
         private Task? disposal;
         private PendingNavigation? pending;
         private int browserId;
@@ -38,6 +39,7 @@ namespace CefSharp.OffScreen
         {
             lifetime = closing.Token;
             Binding = new CefSharpBinding();
+            DownloadCallbacks = new RuntimeDownloads(null, () => DownloadHandler, host.Post).Callbacks;
             RequestContext = requestContext;
             try
             {
@@ -49,6 +51,7 @@ namespace CefSharp.OffScreen
 
         public IJavascriptObjectRepository JavascriptObjectRepository => Binding.Repository;
         public IRequestHandler? RequestHandler { get; set; }
+        public IDownloadHandler? DownloadHandler { get; set; }
         public IResourceRequestHandlerFactory? ResourceRequestHandlerFactory { get; set; }
         internal IRequestContext? RequestContext { get; }
 
@@ -65,6 +68,14 @@ namespace CefSharp.OffScreen
         public bool IsDisposed => lifetime.IsCancellationRequested;
 
         public string Address => Volatile.Read(ref address);
+
+        public Task StartDownloadAsync(string url)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(url);
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+            if (!IsBrowserInitialized) { throw new InvalidOperationException("The browser has not been initialized."); }
+            return host.StartDownloadAsync(browserId, url);
+        }
 
         public void Load(string url)
         {

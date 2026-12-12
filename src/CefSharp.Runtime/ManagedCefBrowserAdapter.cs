@@ -56,6 +56,7 @@ namespace CefSharp.Core
                     control.LifeSpanHandler?.DoClose(control, current) == true,
                 Closed = Close,
                 Navigation = Navigate,
+                Download = new RuntimeDownloads(control, () => control.DownloadHandler, session.Post, FindBrowser).Callbacks,
                 ResourceRequestHandler = SelectResource,
                 BeforeBrowse = (native, frame, request, gesture, redirect) =>
                     RuntimeResourceRequest.Browse(control, control.RequestHandler, FindBrowser, native, frame, request, gesture, redirect)

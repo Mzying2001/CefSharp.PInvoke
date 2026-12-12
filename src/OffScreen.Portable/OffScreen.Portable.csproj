@@ -12,6 +12,7 @@
     <Compile Include="../CefSharp.Runtime/RequestContext.cs" Link="RequestContext.cs" />
     <Compile Include="../CefSharp.Runtime/RequestBrowserView.cs" Link="RequestBrowserView.cs" />
     <Compile Include="../CefSharp.Runtime/RuntimeCookieManager.cs" Link="RuntimeCookieManager.cs" />
+    <Compile Include="../CefSharp.Runtime/RuntimeDownloads.cs" Link="RuntimeDownloads.cs" />
     <Compile Include="../CefSharp.Runtime/RuntimeFrame.cs" Link="RuntimeFrame.cs" />
     <Compile Include="../CefSharp.Runtime/RuntimeRequest.cs" Link="RuntimeRequest.cs" />
     <Compile Include="../CefSharp.Runtime/RuntimeResourceHandler.cs" Link="RuntimeResourceHandler.cs" />

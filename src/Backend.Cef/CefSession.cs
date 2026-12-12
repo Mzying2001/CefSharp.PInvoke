@@ -36,11 +36,12 @@ namespace Backend.Cef
                 callbacks.Opened?.Invoke(CefBrowser.Identifier(browser));
             }, browser =>
             {
+                callbacks.Download?.Closed();
                 shutdown.BrowserClosed(browser);
                 callbacks.Closed?.Invoke(CefBrowser.Identifier(browser));
             }, callbacks.Width, callbacks.Height, callbacks.Paint, callbacks.ScaleFactor, callbacks.Navigation, message,
                 callbacks.Popup, callbacks.Viewport, callbacks.ScreenPoint, callbacks.Closing,
-                callbacks.FrameConnection, callbacks.RendererTerminated, callbacks.ResourceRequestHandler, callbacks.BeforeBrowse);
+                callbacks.FrameConnection, callbacks.RendererTerminated, callbacks.ResourceRequestHandler, callbacks.BeforeBrowse, callbacks.Download);
 
         private void ReleaseClient()
         {
@@ -87,13 +88,14 @@ namespace Backend.Cef
 
         internal int CreateBrowser(ref cef_window_info_t window, ref cef_browser_settings_t settings, string url,
             CefBrowserCallbacks? callbacks = null, CefMessageHandler? message = null, CefReference? extraInfo = null,
-            CefReference? requestContext = null, CefGetResourceRequestHandler? resourceRequestHandler = null, CefBeforeBrowse? beforeBrowse = null)
+            CefReference? requestContext = null, CefGetResourceRequestHandler? resourceRequestHandler = null,
+            CefBeforeBrowse? beforeBrowse = null, CefDownloadCallbacks? download = null)
         {
             CefThreads.Require(cef_thread_id_t.TID_UI);
             shutdown.RequireOpen();
             using var browserClient = callbacks != null ? CreateClient(callbacks, message) :
-                resourceRequestHandler != null || beforeBrowse != null
-                    ? CreateClient(defaultCallbacks.ForRequests(resourceRequestHandler, beforeBrowse), defaultMessage) : null;
+                resourceRequestHandler != null || beforeBrowse != null || download != null
+                    ? CreateClient(defaultCallbacks.ForBrowser(resourceRequestHandler, beforeBrowse, download), defaultMessage) : null;
             window.size = (nuint)sizeof(cef_window_info_t);
             settings.size = (nuint)sizeof(cef_browser_settings_t);
             fixed (cef_window_info_t* windowInfo = &window)
@@ -165,12 +167,14 @@ namespace Backend.Cef
         internal Action<nint, cef_termination_status_t, int, string>? RendererTerminated { get; set; }
         internal CefGetResourceRequestHandler? ResourceRequestHandler { get; set; }
         internal CefBeforeBrowse? BeforeBrowse { get; set; }
+        internal CefDownloadCallbacks? Download { get; set; }
 
-        internal CefBrowserCallbacks ForRequests(CefGetResourceRequestHandler? resource, CefBeforeBrowse? beforeBrowse)
+        internal CefBrowserCallbacks ForBrowser(CefGetResourceRequestHandler? resource, CefBeforeBrowse? beforeBrowse, CefDownloadCallbacks? download)
         {
             var callbacks = (CefBrowserCallbacks)MemberwiseClone();
             callbacks.ResourceRequestHandler = resource;
             callbacks.BeforeBrowse = beforeBrowse;
+            callbacks.Download = download;
             return callbacks;
         }
     }
