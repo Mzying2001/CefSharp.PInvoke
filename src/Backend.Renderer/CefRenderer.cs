@@ -19,6 +19,7 @@ namespace Backend.Renderer
         {
             internal BindingSettings Settings { get; set; } = settings;
             internal Dictionary<string, object?> Cache { get; } = new(StringComparer.Ordinal);
+            internal int LiveBrowsers { get; set; }
         }
 
         private readonly Dictionary<int, BrowserBinding> bindings = new();
@@ -60,13 +61,15 @@ namespace Backend.Renderer
                     int id = CefBrowser.Identifier(browser);
                     if (!state.bindings.TryGetValue(id, out var binding))
                     {
-                        state.bindings.Add(id, new BrowserBinding(BindingSettings.ReadExtraInfo(extraInfo)));
+                        binding = new BrowserBinding(BindingSettings.ReadExtraInfo(extraInfo));
+                        state.bindings.Add(id, binding);
                     }
                     else if (extraInfo != 0)
                     {
                         // CEF may announce the same browser again when replacing its document.
                         binding.Settings = BindingSettings.ReadExtraInfo(extraInfo);
                     }
+                    binding.LiveBrowsers++;
                     return 0;
                 }, 0);
             }
@@ -174,6 +177,9 @@ namespace Backend.Renderer
                 {
                     CefThreads.Require(cef_thread_id_t.TID_RENDERER);
                     int id = CefBrowser.Identifier(browser);
+                    // A new renderer-side browser can coexist with its predecessor under the same ID.
+                    // OnContextReleased retires the old frames. The last browser releases the shared state.
+                    if (state.bindings.TryGetValue(id, out var binding) && --binding.LiveBrowsers > 0) { return 0; }
                     state.bindings.Remove(id);
                     var remaining = new List<(int Browser, string Frame)>();
                     foreach (var context in state.contexts)
