@@ -68,8 +68,19 @@ int main(int argc, char** argv) {
 
         NSMutableArray* events = [NSMutableArray array];
         NSMutableDictionary* images = [NSMutableDictionary dictionary];
-        // A newly activated browser window can be visible before AppKit delivers mouse events.
-        [NSThread sleepForTimeInterval:2.0];
+        // A visible key window may not yet receive input. Require an AppKit acknowledgement before pressing.
+        double started = uptime();
+        NSMutableArray* hover = [NSMutableArray array];
+        while (![[NSFileManager defaultManager] fileExistsAtPath:@"pointer.json"]) {
+            if (uptime() - started > 25 || !ownsWindow(pid, window, point)) {
+                NSLog(@"No AppKit pointer acknowledgement after %.2f seconds", uptime() - started);
+                return 6;
+            }
+            CGPoint interior = CGPointMake(point.x + (hover.count % 2 ? 8 : -8), point.y + 60);
+            post(kCGEventMouseMoved, interior, hover);
+            [NSThread sleepForTimeInterval:0.2];
+        }
+        NSLog(@"AppKit acknowledged pointer movement after %.2f seconds", uptime() - started);
         if (!ownsWindow(pid, window, point)) return 4;
         images[@"before"] = capture(window, @"before.png");
         post(kCGEventMouseMoved, point, events);
@@ -92,7 +103,7 @@ int main(int argc, char** argv) {
         images[@"after"] = capture(window, @"after.png");
         NSDictionary* report = @{
             @"desktopSession": @(desktop), @"inputSource": @"coregraphics", @"pid": @(pid),
-            @"window": window, @"events": events, @"screenshots": images
+            @"window": window, @"hover": hover, @"events": events, @"screenshots": images
         };
         NSData* json = [NSJSONSerialization dataWithJSONObject:report options:NSJSONWritingPrettyPrinted error:nil];
         return [json writeToFile:@"automation.json" atomically:YES] ? 0 : 5;

@@ -19,7 +19,8 @@ class AutomatedDrag(unittest.TestCase):
         self.directory.mkdir()
         self.commit = "a" * 40
         self.window = dict(window=3, pid=200, scale=2, x=50, y=40)
-        self.driver = dict(window=3, pid=200, desktopSession=True, inputSource="coregraphics",
+        self.pointer = dict(window=3, time=0.3)
+        self.driver = dict(window=3, pid=200, desktopSession=True, inputSource="coregraphics", hover=[dict(time=0)],
                            screenshots=dict.fromkeys(("before", "dragging", "after"), "permission unavailable"),
                            events=[dict(time=t, type=kind, x=x, y=40) for t, kind, x in
                                    [(0, 5, 50), (1, 1, 50), (1.1, 6, 54), (2.9, 6, 80), (3, 2, 80)]])
@@ -47,14 +48,15 @@ class AutomatedDrag(unittest.TestCase):
 
     def verify(self):
         self.path.write_text(json.dumps(self.report))
-        for name, data in (("window", self.window), ("automation", self.driver), ("events", self.samples)):
+        for name, data in (("window", self.window), ("pointer", self.pointer),
+                           ("automation", self.driver), ("events", self.samples)):
             (self.directory / f"{name}.json").write_text(json.dumps(data))
         return checks.verify(self.path, self.commit)
 
     def test_automated_only(self):
         result = self.verify()
         self.assertEqual(result["status"], "passed")
-        self.assertEqual(len(result["sha256"]), 4)
+        self.assertEqual(len(result["sha256"]), 5)
         with self.assertRaises(ValueError):
             desktop_review.verify_mac(self.report)
         self.report["cases"].pop()
@@ -63,6 +65,7 @@ class AutomatedDrag(unittest.TestCase):
 
     def test_requires_identity_and_clean_exit(self):
         for obj, key, bad in ((self.report, "commit", "b" * 40), (self.report, "interactive", True),
+                              (self.pointer, "time", 1.8), (self.pointer, "window", 5),
                               (self.driver, "desktopSession", False), (self.driver, "inputSource", "manual"),
                               (self.driver, "pid", 201), (self.window, "window", 4),
                               (self.pump, "physicalDrag", True), (self.pump, "automatedDrag", False),

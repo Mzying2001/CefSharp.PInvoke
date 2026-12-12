@@ -183,7 +183,7 @@ def drive_window(browser, directory, stdout, stderr):
         if browser.poll() is not None or time.monotonic() >= deadline:
             raise RuntimeError("The AppKit probe did not publish an active window.")
         time.sleep(0.05)
-    subprocess.run([driver, str(browser.pid)], cwd=directory, check=True, stdout=stdout, stderr=stderr, timeout=25)
+    subprocess.run([driver, str(browser.pid)], cwd=directory, check=True, stdout=stdout, stderr=stderr, timeout=40)
 
 
 def run_case(run, app, url, mode, name=None, cycles=3):

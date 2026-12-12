@@ -6,6 +6,7 @@ static NSPoint initial;
 static NSUInteger moves;
 static NSPoint lastOrigin;
 static id observer;
+static id mouseMonitor;
 
 extern "C" void RunEventTrackingMode() {
     @autoreleasepool {
@@ -42,6 +43,22 @@ extern "C" int PublishDragWindow(const char* path) {
     @autoreleasepool {
         if (!NSApp.active || !window.keyWindow || !(window.occlusionState & NSWindowOcclusionStateVisible)) return 0;
         window.title = @"Checking renderer responsiveness during an automated drag";
+        window.acceptsMouseMovedEvents = YES;
+        NSString* ready = [[[NSString stringWithUTF8String:path] stringByDeletingLastPathComponent]
+            stringByAppendingPathComponent:@"pointer.json"];
+        mouseMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved handler:^NSEvent*(NSEvent* event) {
+            if (event.window == window && NSPointInRect(event.locationInWindow, window.contentView.bounds) &&
+                fabs(fabs(event.locationInWindow.x - NSMidX(window.contentView.bounds)) - 8) <= 1) {
+                NSDictionary* confirmation = @{
+                    @"window": @(event.windowNumber), @"time": @(NSProcessInfo.processInfo.systemUptime)
+                };
+                NSData* json = [NSJSONSerialization dataWithJSONObject:confirmation options:0 error:nil];
+                [json writeToFile:ready atomically:YES];
+                [NSEvent removeMonitor:mouseMonitor];
+                mouseMonitor = nil;
+            }
+            return event;
+        }];
         NSRect frame = window.frame;
         double titleHeight = NSHeight(frame) - NSHeight([window contentRectForFrameRect:frame]);
         double top = NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(frame);
@@ -68,6 +85,10 @@ extern "C" int ReadDragWindow(double* dx, double* dy, double* scale, int* presse
 
 extern "C" void CloseDragWindow() {
     @autoreleasepool {
+        if (mouseMonitor) {
+            [NSEvent removeMonitor:mouseMonitor];
+            mouseMonitor = nil;
+        }
         [[NSNotificationCenter defaultCenter] removeObserver:observer];
         observer = nil;
         [window close];

@@ -116,7 +116,7 @@ namespace BrowserLifecycle
             try
             {
                 // Keep sampling until the driver has released the button and finished capturing the window.
-                while (clock.Elapsed < TimeSpan.FromSeconds(30))
+                while (clock.Elapsed < TimeSpan.FromSeconds(45))
                 {
                     await Task.Delay(50);
                     var before = await sample();

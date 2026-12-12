@@ -78,12 +78,16 @@ def verify(path, commit):
     directory = path.parent / "automated-drag"
     window = read(directory / "window.json")
     driver = read(directory / "automation.json")
+    pointer = read(directory / "pointer.json")
+    require(pointer["window"] == window["window"] and driver["hover"]
+            and driver["hover"][0]["time"] <= pointer["time"] < driver["events"][1]["time"],
+            "AppKit did not acknowledge pointer movement before the press")
     pump = case["readiness"]["messagePump"]
     require(pump["automatedDrag"] is True and pump["physicalDrag"] is False
             and window["pid"] == case["browserPid"] == case["readiness"]["processId"]
             and case["remainingHelpers"] == 0, "Incorrect drag source, browser or helper cleanup")
     verify_timeline(window, driver, read(directory / "events.json"), pump)
-    files = [path, directory / "window.json", directory / "automation.json", directory / "events.json"]
+    files = [path, directory / "window.json", directory / "pointer.json", directory / "automation.json", directory / "events.json"]
     for name in ("before", "dragging", "after"):
         status = driver["screenshots"][name]
         if status == "captured":
