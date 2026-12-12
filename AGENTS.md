@@ -32,7 +32,7 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Integration` with .NET 8 
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls` for official and replacement WPF, WinForms and shared OffScreen comparisons.
 
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` for Windows controls, Linux Xvfb or macOS AppKit. See [desktop checks](tests/Gui/README.md) for interactive runs.
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` for Windows controls, Linux Xvfb or macOS AppKit. Add `-AutomatedDrag` on macOS arm64 to exercise a real title bar. See [desktop checks](tests/Gui/README.md) for required permissions and interactive runs.
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid linux-x64 -Suite Integration` with .NET 8, Python 3.12, Clang, Xvfb and xauth. See [Linux CEF OffScreen](docs/linux-offscreen.md) for the display and subprocess configurations.
 

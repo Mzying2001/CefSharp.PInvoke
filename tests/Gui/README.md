@@ -1,6 +1,6 @@
 # Desktop checks
 
-Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host with the [integration prerequisites](../../AGENTS.md). The pull request, manual and nightly workflows run the Windows checks and the same Linux and macOS scenarios inside Integration. The scheduled workflow takes effect on the default branch. Interactive checks run separately on a logged-in desktop.
+Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host with the [integration prerequisites](../../AGENTS.md). The pull request, manual and nightly workflows run the Windows checks and the same Linux and macOS scenarios inside Integration. Manual and scheduled workflows also run the automated macOS drag. Scheduling applies on the default branch. Interactive checks run separately on a logged-in desktop.
 
 | RID | Automatic checks | Evidence under `artifacts/<rid>/` |
 | --- | --- | --- |
@@ -9,6 +9,14 @@ Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host wit
 | osx-arm64 | Signed lifecycle app, scaled OSR and popup, AppKit modal and event tracking loops | `integration/<run>/gui.json` and per-case PNGs |
 
 Check solid interiors and the split at half width against exact RGB `db3412` and `2468bc`. Compare popup dimensions to the view coordinates multiplied by the scale. Exclude text glyphs and their antialiased edges from color comparison. During visual review allow smoothing differences within the same text bounds, and reject clipped or displaced text. A WebGL renderer string and a GPU process are diagnostics. WPF uses CPU OSR.
+
+## Automated macOS drag
+
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Gui -AutomatedDrag` on a logged-in Apple Silicon desktop with permission to post mouse events. Leave the pointer idle while the test runs. For the complete suite use `-Suite Integration -Stability -AutomatedDrag`. To reproduce on Actions, run **CEF ABI** manually on the branch under test. Pull requests keep the synthetic tracking loop.
+
+The `automated-drag` case opens a visible AppKit window. An independent CoreGraphics driver checks the foreground process and window at the title bar, then drags the pointer about 120 points over two seconds. The observer requires at least two move notifications, 24 points of displacement, 1.5 seconds of samples during one press, increasing CEF work, at least three JavaScript replies equal to 42 and a confirmed release. Missing input permission, a stalled renderer or an unclean exit fails the run.
+
+Keep `gui.json`, `drag.verified.json` and the `automated-drag/` directory together. The directory contains the window identity, driver events in `automation.json`, AppKit and script samples in `events.json`, logs and three window captures when permitted. Window-only captures show content. Use the sampled origins to check movement. The host comparison repeats verification after download and records the hashes under `gui.osx-arm64.automatedDrag`. This verifies system-driven movement with `physicalDrag=false`. The manual review remains separate.
 
 ## Interactive review
 
