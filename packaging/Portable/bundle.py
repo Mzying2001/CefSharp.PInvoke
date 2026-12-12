@@ -65,7 +65,15 @@ def assemble_bundle(run, native, main_publish, helper_publish, name, portable, b
     main = contents / "MacOS"
     contents.mkdir(parents=True)
     shutil.copytree(main_publish, main, symlinks=True, ignore=shutil.ignore_patterns(app.name))
-    (contents / "Resources").mkdir()
+    resources = contents / "Resources"
+    resources.mkdir()
+    # codesign treats regular files in MacOS as nested code. Keep .NET sidecars
+    # in Resources and preserve their apphost-relative names with internal links.
+    for item in main.iterdir():
+        if item.name == name or item.suffix == ".dylib" or item.is_symlink():
+            continue
+        item.rename(resources / item.name)
+        item.symlink_to(Path("../Resources") / item.name)
     identifier = "org.cefsharp.pinvoke." + name.lower()
     write_plist(contents, name, identifier)
     identities = {identifier: set_apphost_uuid(main / name, identifier)} if portable else {}
