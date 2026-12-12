@@ -1,4 +1,8 @@
 <Project>
+  <PropertyGroup>
+    <_CefSharpPackageRid>linux-x64</_CefSharpPackageRid>
+  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)../../tools/guard/PackageGuard.targets" />
   <ItemGroup Condition="'$(RuntimeIdentifier)' == 'linux-x64'">
     <None Include="$(MSBuildThisFileDirectory)../../tools/linux-x64/**/*">
       <Link>%(RecursiveDir)%(Filename)%(Extension)</Link>
@@ -7,9 +11,6 @@
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </None>
   </ItemGroup>
-  <Target Name="CefSharpLinuxCheck" BeforeTargets="PrepareForBuild;Publish">
-    <Error Condition="'$(RuntimeIdentifier)' != 'linux-x64'" Text="CefSharp.PInvoke.OffScreen.Portable.linux-x64 requires RuntimeIdentifier linux-x64. Got '$(RuntimeIdentifier)'." />
-  </Target>
   <Target Name="CefSharpLinuxBuild" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(OutputType)' == 'Exe'">
     <Exec Command="chmod +x &quot;$(TargetDir)Backend.Subprocess&quot; &quot;$(TargetDir)chrome-sandbox&quot;" />
   </Target>

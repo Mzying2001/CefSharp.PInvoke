@@ -118,6 +118,9 @@ def pack(run, rid, configuration):
         linux_payload(native, helper, runtime, tools)
     else:
         mac_payload(run, native, helper, tools)
+    subprocess.run(["dotnet", "publish", REPO / "packaging/PackageGuard", "-c", configuration,
+                    "-o", stage / "tools/guard", "--artifacts-path", run / "guard-build",
+                    "-p:DebugType=embedded"], check=True)
     subprocess.run(["dotnet", "pack", PORTABLE / "Portable.Package.csproj", "-c", configuration, "-o", feed,
                     "--artifacts-path", run / "pack-build", f"-p:CefRid={rid}", f"-p:PackageStage={stage}",
                     f"-p:CefSharpPInvokePackageVersion={version}"], check=True)

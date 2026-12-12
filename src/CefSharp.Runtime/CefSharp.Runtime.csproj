@@ -16,12 +16,13 @@
     <Reference Include="WindowsBase" />
   </ItemGroup>
   <ItemGroup Condition="'$(WindowsCefPayload)' != ''">
+    <None Condition="'$(CefPackageGuard)' != ''" Include="$(CefPackageGuard)/*" Pack="true" PackagePath="tools/guard/" />
     <None Include="../../packaging/Windows/_._" Pack="true" PackagePath="lib/net462/" />
     <None Include="../../packaging/Windows/CefSharp.PInvoke.Runtime.targets" Pack="true" PackagePath="buildTransitive/net462/" />
     <None Include="$(WindowsCefPayload)/**/*" Exclude="$(WindowsCefPayload)/**/*.pdb" Pack="true" PackagePath="tools/win-x64/subprocess/" />
   </ItemGroup>
   <Target Name="RequireWindowsPayload" BeforeTargets="GenerateNuspec">
-    <Error Condition="!Exists('$(WindowsCefPayload)/Backend.Subprocess.exe') Or !Exists('$(WindowsCefPayload)/libcef.dll')" Text="Use eng/pinvoke/pack.ps1 to assemble the Windows helper and CEF files." />
+    <Error Condition="!Exists('$(CefPackageGuard)/PackageGuard.targets') Or !Exists('$(WindowsCefPayload)/Backend.Subprocess.exe') Or !Exists('$(WindowsCefPayload)/libcef.dll')" Text="Use eng/pinvoke/pack.ps1 to assemble the Windows helper and CEF files." />
   </Target>
   <Target Name="IncludeBackendInPackage" DependsOnTargets="BuildOnlySettings;ResolveReferences">
     <ItemGroup>

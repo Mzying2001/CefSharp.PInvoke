@@ -14,9 +14,15 @@ The `156.0.300-preview.5` local feed uses the `CefSharp.PInvoke.` prefix. The fo
 
 The Windows x64 and Ubuntu 24.04 x64 (WSL2) package checks passed locally. The macOS package awaits native verification. Windows and Linux currently use the unsandboxed test configuration. macOS uses ad hoc signing. These previews have no production deployment sign-off.
 
+### Dependency compatibility
+
+Use one CEF provider per application. The Windows Common and control references can coexist at the same version. A third-party package that still brings in official CefSharp, legacy Team packages or a second CEF distribution requires a compatible build of that dependency. Replace its upstream reference with the matching entry or split its browser-independent code into a separate package. Rebuild and restore the application after updating the dependency.
+
+The transitive build targets use .NET 8 to check the selected TFM and RID in `project.assets.json`. `CSPINVOKE001` identifies the dependency chain and competing files during build or publish. `CSPINVOKE002` indicates an unreadable or inconsistent restore graph. Restore for the declared RID before retrying. Custom scripts that copy extra files outside the NuGet graph require a separate deployment review.
+
 ## Windows package switching
 
-The [Switch suite](../tests/Switch/README.md) exercises CefSharp 156.0.300 and `156.0.300-preview.4` on Windows x64 with net462 and CEF 156.0.30 (API 999999). All three consumers are rebuilt for the official, replacement and restored stages. Each loads the unchanged frozen plugin and invokes its `IWebBrowser` initialization check. The helper requires .NET 8 x64.
+The [Switch suite](../tests/Switch/README.md) exercises CefSharp 156.0.300 and `156.0.300-preview.5` on Windows x64 with net462 and CEF 156.0.30 (API 999999). All three consumers are rebuilt for the official, replacement and restored stages. Each loads the unchanged frozen plugin and invokes its `IWebBrowser` initialization check. The helper requires .NET 8 x64.
 
 | Host | Direct packages replaced | Verified behavior |
 | --- | --- | --- |
