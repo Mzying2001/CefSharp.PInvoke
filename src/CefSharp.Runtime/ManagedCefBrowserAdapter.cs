@@ -55,7 +55,10 @@ namespace CefSharp.Core
                 Closing = identifier => GetBrowser(identifier) is IBrowser current &&
                     control.LifeSpanHandler?.DoClose(control, current) == true,
                 Closed = Close,
-                Navigation = Navigate
+                Navigation = Navigate,
+                ResourceRequestHandler = SelectResource,
+                BeforeBrowse = (native, frame, request, gesture, redirect) =>
+                    RuntimeResourceRequest.Browse(control, control.RequestHandler, FindBrowser, native, frame, request, gesture, redirect)
             };
             if (windowless)
             {
@@ -78,6 +81,12 @@ namespace CefSharp.Core
         }
 
         public void Resize(int width, int height) => Volatile.Read(ref browser)?.GetHost().WasResized();
+
+        private IBrowser? FindBrowser(nint native) => native == 0 ? null : GetBrowser(CefBrowser.Identifier(native));
+
+        private nint SelectResource(nint native, nint frame, nint request, bool navigation, bool download, string initiator,
+            ref bool disable) => RuntimeResourceRequest.Select(control, control.RequestHandler, control.ResourceRequestHandlerFactory,
+                FindBrowser, native, frame, request, navigation, download, initiator, ref disable);
 
         public IBrowser? GetBrowser(int browserId)
         {

@@ -165,7 +165,11 @@ namespace CefSharp.Core
 
         [UnmanagedFunctionPointer(CallingConvention.Winapi)]
         private delegate void InitializedCallback(nint self, nint context);
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        private delegate nint ResourceCallback(nint self, nint browser, nint frame, nint request, int navigation, int download,
+            nint initiator, nint disableDefault);
         private static readonly InitializedCallback Initialized = OnInitialized;
+        private static readonly ResourceCallback Resource = SelectResource;
 
         private sealed class HandlerState(CefContextReferences references, IRequestContextHandler handler)
         {
@@ -177,7 +181,9 @@ namespace CefSharp.Core
         {
             if (handler == null) { return 0; }
             nint pointer = CefCallbackObject.Create<cef_request_context_handler_t>(new HandlerState(references, handler));
-            ((cef_request_context_handler_t*)pointer)->on_request_context_initialized = Marshal.GetFunctionPointerForDelegate(Initialized);
+            var nativeHandler = (cef_request_context_handler_t*)pointer;
+            nativeHandler->on_request_context_initialized = Marshal.GetFunctionPointerForDelegate(Initialized);
+            nativeHandler->get_resource_request_handler = Marshal.GetFunctionPointerForDelegate(Resource);
             return pointer;
         }
 
@@ -193,6 +199,24 @@ namespace CefSharp.Core
                 }, 0);
             }
             finally { CefReference.Release(context); }
+        }
+
+        private static nint SelectResource(nint self, nint browser, nint frame, nint request, int navigation, int download,
+            nint initiator, nint disableDefault)
+        {
+            try
+            {
+                return CefCallbackObject.Invoke<HandlerState, nint>(self, "request_context_resource_handler", browser, state =>
+                {
+                    using var args = new RequestCallbackArguments(browser, frame, request);
+                    bool disable = *(int*)disableDefault != 0;
+                    var handler = state.Handler.GetResourceRequestHandler(args.Browser, args.Frame, args.Request,
+                        navigation != 0, download != 0, CefStrings.Read((cef_string_utf16_t*)initiator), ref disable);
+                    *(int*)disableDefault = disable ? 1 : 0;
+                    return RuntimeResourceRequest.Create(null, handler);
+                }, 0);
+            }
+            finally { CefClient.ReleaseRequestArguments(browser, frame, request); }
         }
     }
 

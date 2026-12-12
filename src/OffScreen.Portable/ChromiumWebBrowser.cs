@@ -1,5 +1,6 @@
 using Backend.Cef;
 using Backend.Platform;
+using CefSharp.Core;
 using CefSharp.DevTools.Page;
 using CefSharp.PInvoke;
 using System;
@@ -47,7 +48,16 @@ namespace CefSharp.OffScreen
         }
 
         public IJavascriptObjectRepository JavascriptObjectRepository => Binding.Repository;
+        public IRequestHandler? RequestHandler { get; set; }
+        public IResourceRequestHandlerFactory? ResourceRequestHandlerFactory { get; set; }
         internal IRequestContext? RequestContext { get; }
+
+        internal nint SelectResource(nint browser, nint frame, nint request, bool navigation, bool download, string initiator,
+            ref bool disable) => RuntimeResourceRequest.Select(null, RequestHandler, ResourceRequestHandlerFactory, null, browser,
+                frame, request, navigation, download, initiator, ref disable);
+
+        internal bool BeforeBrowse(nint browser, nint frame, nint request, bool gesture, bool redirect) =>
+            RuntimeResourceRequest.Browse(null, RequestHandler, null, browser, frame, request, gesture, redirect);
         public Task InitialLoad { get; }
 
         public bool IsBrowserInitialized => Volatile.Read(ref browserId) != 0 && !IsDisposed;

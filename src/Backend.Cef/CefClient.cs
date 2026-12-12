@@ -131,7 +131,8 @@ namespace Backend.Cef
             CefMessageHandler? message = null, Action<CefPopupChange>? popup = null,
             Func<CefViewport>? viewport = null, CefScreenPoint? screenPoint = null, Func<int, bool>? closing = null,
             Action<nint, nint, bool>? frameConnection = null,
-            Action<nint, cef_termination_status_t, int, string>? rendererTerminated = null)
+            Action<nint, cef_termination_status_t, int, string>? rendererTerminated = null,
+            CefGetResourceRequestHandler? resourceRequestHandler = null, CefBeforeBrowse? beforeBrowse = null)
         {
             bool windowless = paint != null || scaleFactor.HasValue || popup != null || viewport != null;
             if (windowless && (width <= 0 || height <= 0))
@@ -180,9 +181,9 @@ namespace Backend.Cef
                 {
                     handlers.Frame = CreateFrameHandler(frameConnection);
                 }
-                if (rendererTerminated != null)
+                if (rendererTerminated != null || resourceRequestHandler != null || beforeBrowse != null)
                 {
-                    handlers.Request = CreateRequestHandler(rendererTerminated);
+                    handlers.Request = CreateRequestHandler(rendererTerminated, resourceRequestHandler, beforeBrowse);
                 }
 
                 nint pointer = CefCallbackObject.Create<cef_client_t>(handlers);

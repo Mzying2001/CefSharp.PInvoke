@@ -145,7 +145,7 @@ namespace Backend.Platform
         internal CefContextReferences ContextReferences => session.ContextReferences;
 
         internal async Task<int> CreateOffScreenBrowserAsync(string url, Action<int>? register = null, ScriptBinding? binding = null,
-            CefReference? requestContext = null)
+            CefReference? requestContext = null, CefGetResourceRequestHandler? resources = null, CefBeforeBrowse? beforeBrowse = null)
         {
             using var context = requestContext;
             await UiReady.ConfigureAwait(false);
@@ -155,7 +155,8 @@ namespace Backend.Platform
                 var window = new cef_window_info_t { windowless_rendering_enabled = 1 };
                 var settings = new cef_browser_settings_t { background_color = 0xffffffff };
                 using var extraInfo = binding?.Settings.CreateExtraInfo();
-                browserId = session.CreateBrowser(ref window, ref settings, url, extraInfo: extraInfo, requestContext: context);
+                browserId = session.CreateBrowser(ref window, ref settings, url, extraInfo: extraInfo, requestContext: context,
+                    resourceRequestHandler: resources, beforeBrowse: beforeBrowse);
                 if (binding != null)
                 {
                     int id = browserId;

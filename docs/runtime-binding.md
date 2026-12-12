@@ -26,6 +26,8 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls` in a log
 
 The Windows fixture also compares request context identity and cookie storage against the official Runtime in a separate process. Set a WPF control's `RequestContext` before browser creation. The fixture checks independent and shared storage, HttpOnly URL visits, flush and deletion, and compares the Cookie headers received by the loopback server.
 
+The network fixture exercises `RequestHandler` and resource callbacks on CEF IO. Its differential report includes redirect handling, delayed continuation, cancellation, failed connections and response filtering. Portable OffScreen exposes the same request handler and resource request handler factory for registration before the first `LoadAsync` call. Portable callbacks receive scoped browser and frame arguments where CEF supplies them, and a null `IWebBrowser` control.
+
 The version getter and request context handler callback both reached the test Runtime through the original official facade. The production draft passed restore, publish and getter execution. The frozen WPF fixture passed an independent smoke run with the official backend, including navigation, JavaScript, screenshot, plugin loading and shutdown. See the [acceptance record](../tests/Contracts/evidence/win-x64/acceptance.json).
 
 The unchanged probe EXE establishes binary binding for the two tested calls. Full application package switching, old plugin compatibility with the replacement backend and deployment without recompilation still require verification.

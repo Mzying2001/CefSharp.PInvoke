@@ -143,7 +143,7 @@ namespace CefSharp.OffScreen
 
         internal Task<int> OpenAsync(ChromiumWebBrowser browser, string url) =>
             session.CreateOffScreenBrowserAsync(url, id => browsers.TryAdd(id, browser), browser.Binding,
-                Core.RequestContext.Acquire(browser.RequestContext));
+                Core.RequestContext.Acquire(browser.RequestContext), browser.SelectResource, browser.BeforeBrowse);
 
         internal Task NavigateAsync(int id, string url) => session.LoadAsync(id, url);
 

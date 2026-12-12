@@ -27,6 +27,7 @@ RECORDS = (
     "cef_preference_manager_t", "cef_request_context_t", "cef_request_context_settings_t", "cef_request_context_handler_t",
     "cef_cookie_t", "cef_cookie_manager_t", "cef_cookie_visitor_t",
     "cef_completion_callback_t", "cef_set_cookie_callback_t", "cef_delete_cookies_callback_t",
+    "cef_callback_t", "cef_resource_request_handler_t", "cef_cookie_access_filter_t", "cef_response_filter_t",
 )
 FUNCTIONS = (
     "cef_api_hash", "cef_api_version", "cef_version_info", "cef_execute_process",
