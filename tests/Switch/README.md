@@ -10,6 +10,10 @@ The runner writes `switch-report.json` even if a phase fails. A successful repor
 
 The report compares event order, defaults, versions, script results and exceptions against the official run. Paths are checked against each backend's layout. The restored package files must match the official files byte for byte. CI runs one job per host and archives the report, lock files, restore graphs and diagnostics. Run `python -B tests/Switch/test_report.py` to check rejection of unrelated edits, changed plugin bytes, behavior differences and rollback contamination.
 
+### Combined verification
+
+The `shared-comparison` workflow artifact contains `shared-comparison.json` for the four OffScreen runs and `host-verification.json` for the Windows round trips and automated GUI checks. The latter requires the same checkout commit in every report, records the frozen plugin digest per host and keeps [interactive review](../Gui/README.md) pending. On a pull request the checkout commit is the test merge commit.
+
 ## Official baselines
 
 The WinForms and OffScreen fixtures use the WPF fixture's HTML and frozen plugin. Both verify the main-frame request, JavaScript value and exception, PNG dimensions and color, and browser shutdown. WinForms checks the child HWND before and after resizing. OffScreen checks the CPU Bitmap and uses central package management. The additional input hashes are in `hosts.lock.json`. Publish either project with `dotnet publish tests/Switch/WinFormsFixture -c Release -p:Platform=x64 -p:RestoreLockedMode=true` (substitute `OffScreenFixture` for OffScreen). Run its executable with an absolute empty evidence directory as the sole argument.

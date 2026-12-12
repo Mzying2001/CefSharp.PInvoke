@@ -14,7 +14,9 @@ class ComparisonTests(unittest.TestCase):
         self.rows = [dict(rid=rid, backend=backend, os="test", commit="same",
                           apiHash=checks.VERSIONS["cef"]["distributions"][rid]["apiHash"],
                           tfm="net462" if rid == "win-x64" else "net8.0",
-                          observations={"count": 42}, sources={"scenario.cs": "same"},
+                          observations={"count": 42}, sources=checks.source_hashes(), pageSha256=checks.text_hash(checks.PAGE),
+                          upstreamCommit=checks.VERSIONS["upstreamCommit"], cefVersion=checks.VERSIONS["cef"]["version"],
+                          apiVersion=checks.VERSIONS["cef"]["apiVersion"],
                           pixels={"full": [320, 240]}, pngSha256=[rid],
                           exitCode=0, forcedCleanup=False, remainingHelpers=0)
                      for rid, backend in sorted(checks.TARGETS)]
@@ -34,6 +36,12 @@ class ComparisonTests(unittest.TestCase):
             rows[0][key] = value
             with self.subTest(field=key), self.assertRaises(ValueError):
                 checks.compare(rows)
+
+    def test_stale_inputs_even_when_backends_agree(self):
+        for row in self.rows:
+            row["pageSha256"] = "different"
+        with self.assertRaisesRegex(ValueError, "inputs"):
+            checks.compare(self.rows)
 
     def test_wrong_pixels_and_geometry(self):
         png = checks.REPO / "tests/Switch/evidence/win-x64/smoke-1/screenshot.png"

@@ -212,7 +212,7 @@ jobs:
           name: shared-offscreen-osx-arm64
           path: artifacts/osx-arm64/integration/*/portable-app/shared-offscreen.json
   shared-offscreen:
-    needs: [native, macos-portable, windows-controls]
+    needs: [native, macos-portable, windows-controls, switch]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -225,7 +225,18 @@ jobs:
           path: evidence
       - run: python -B tests/Integration/SharedOffScreen/test_comparison.py
       - run: python -B eng/pinvoke/shared_offscreen.py compare evidence
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: switch-win-x64-*
+          path: evidence
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: browser-lifecycle-*
+          path: evidence
+      - run: python -B tests/Switch/host_verification.py evidence "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
         with:
           name: shared-comparison
-          path: evidence/shared-comparison.json
+          path: |
+            evidence/shared-comparison.json
+            evidence/host-verification.json

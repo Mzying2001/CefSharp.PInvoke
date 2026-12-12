@@ -71,6 +71,10 @@ def text_hash(path):
     return hashlib.sha256(path.read_text(encoding="utf-8").encode()).hexdigest()
 
 
+def source_hashes():
+    return {path.name: text_hash(path) for path in sorted(PROJECT.glob("*.cs"))}
+
+
 def record_shared(directory, rid, backend):
     observations = json.loads((directory / "observations.json").read_text(encoding="utf-8-sig"))
     if set(observations) != {"json", "count", "promise", "exception", "afterNavigation"}:
@@ -85,7 +89,7 @@ def record_shared(directory, rid, backend):
                   upstreamCommit=VERSIONS["upstreamCommit"], cefVersion=cef["version"], apiVersion=cef["apiVersion"],
                   apiHash=cef["distributions"][rid]["apiHash"], rid=rid, backend=backend, os=platform.platform(),
                   tfm="net462" if rid == "win-x64" else "net8.0", pageSha256=text_hash(PAGE),
-                  sources={path.name: text_hash(path) for path in sorted(PROJECT.glob("*.cs"))},
+                  sources=source_hashes(),
                   observations=observations, pngSha256=[hashlib.sha256(path.read_bytes()).hexdigest() for path in (full, clip)],
                   pixels={"full": [320, 240, left.hex(), right.hex()], "clip": [64, 40, left.hex()]},
                   exitCode=0, forcedCleanup=False, remainingHelpers=0)
@@ -98,6 +102,10 @@ def compare(reports, targets=TARGETS):
     if len(reports) != len(targets) or set(by_target) != targets:
         raise ValueError(f"Missing, duplicate or unexpected OffScreen evidence: {list(by_target)}")
     baseline = by_target["win-x64", "official"]
+    if (baseline["sources"] != source_hashes() or baseline["pageSha256"] != text_hash(PAGE)
+            or baseline["upstreamCommit"] != VERSIONS["upstreamCommit"]
+            or baseline["cefVersion"] != VERSIONS["cef"]["version"] or baseline["apiVersion"] != VERSIONS["cef"]["apiVersion"]):
+        raise ValueError("Shared OffScreen inputs differ from this checkout")
     for (rid, backend), row in by_target.items():
         if (row["apiHash"] != VERSIONS["cef"]["distributions"][rid]["apiHash"]
                 or row["tfm"] != ("net462" if rid == "win-x64" else "net8.0")
