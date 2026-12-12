@@ -14,9 +14,11 @@ param(
     [switch] $Interactive,
     [switch] $AutomatedDrag,
     [switch] $ExcludeGui,
+    [switch] $PackagingSmoke,
     [switch] $Stability
 )
 
+if ($PackagingSmoke -and $Suite -ne 'Packaging') { throw '-PackagingSmoke requires -Suite Packaging.' }
 if ($Stability -and $Suite -ne 'Integration') { throw '-Stability requires -Suite Integration.' }
 if ($ExcludeGui -and ($Suite -ne 'Integration' -or $AutomatedDrag -or $Stability)) {
     throw '-ExcludeGui requires basic Integration without -AutomatedDrag or -Stability.'
@@ -46,7 +48,9 @@ if ($Suite -eq 'Gui') {
 }
 
 if ($Suite -eq 'Packaging' -and $Rid -ne 'win-x64') {
-    & python3 -B "$PSScriptRoot/verify_portable_package.py" $Rid
+    $options = @()
+    if ($PackagingSmoke) { $options += '--smoke' }
+    & python3 -B "$PSScriptRoot/verify_portable_package.py" $Rid @options
     if ($LASTEXITCODE -ne 0) { throw "Portable package verification failed for $Rid." }
     return
 }

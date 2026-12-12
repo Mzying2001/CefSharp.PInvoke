@@ -121,7 +121,7 @@ def process_tree(root):
     return report
 
 
-def case(run, install, url, name, mode, display, switches, experimental=False, cycles=3):
+def case(run, install, url, name, mode, display, switches, experimental=False, cycles=3, working_directory=None, environment=None):
     directory = run / name
     directory.mkdir()
     env = os.environ.copy()
@@ -140,7 +140,8 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
     start = time.monotonic()
     observed = {}
     with (directory / "stdout.log").open("wb") as stdout, (directory / "stderr.log").open("wb") as stderr:
-        browser = subprocess.Popen(args, cwd=install, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
+        browser = subprocess.Popen(args, cwd=working_directory or install, env={**env, **(environment or {})},
+                                   stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
         try:
             ready = directory / ("portable-ready.json" if mode == "portable" else "ready.json")

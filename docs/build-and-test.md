@@ -42,7 +42,7 @@ The script prints the local feed path. Use a fresh `-OutputRoot` to choose its p
 
 Linux Release packages use `objcopy --strip-debug` on a copy of the verified `libcef.so` to stay within the [NuGet.org upload limit](https://learn.microsoft.com/en-us/nuget/nuget-org/publish-a-package#package-size-limits). Debug packages retain the original file. Packaging compares the ELF dynamic symbols and notes, including the build ID, and records both file hashes in the publish manifest.
 
-The Packaging suite builds a new feed under `artifacts/runtime/<rid>/packaging/<run>/`, restores each entry with an isolated cache, publishes and runs the consumer. Its `publish-manifest.json` records origins, hashes, loaded modules and platform file attributes or modes. Windows writes one manifest per control. Each SDK consumer runs from a separate working directory, navigates a page, evaluates JavaScript and verifies the renderer handshake PID against the published helper. The suite checks helper exit after shutdown. The portable consumers also run the shared browser scenario and record renderer and shutdown evidence. `conflict-report.json` covers direct and transitive conflicts, a corrected dependency, and a wrong RID. Windows also tests the locked official Common package as a transitive dependency. See [dependency compatibility](support.md#dependency-compatibility).
+The Packaging suite builds a new feed under `artifacts/runtime/<rid>/packaging/<run>/`, restores each entry with an isolated cache, publishes and runs the consumer. Its `publish-manifest.json` records origins, hashes, loaded modules and platform file attributes or modes. Windows writes one manifest per control. Each SDK consumer runs from a separate working directory, navigates a page, evaluates JavaScript and verifies the renderer handshake PID against the published helper. The suite checks helper exit after shutdown. The portable suite tests framework-dependent and self-contained consumers with `PublishSingleFile` both off and on. The single-file setting bundles managed code. Keep the published helper, native libraries, resources and macOS bundle layout intact. See `deployment-report.json` for mode-specific manifests and process reports. The portable consumers also run the shared browser scenario and record renderer and shutdown evidence. `conflict-report.json` covers direct and transitive conflicts, a corrected dependency, and a wrong RID. Windows also tests the locked official Common package as a transitive dependency. See [dependency compatibility](support.md#dependency-compatibility).
 
 ## Test
 
@@ -71,6 +71,7 @@ On Windows, `Gui` and `WindowsControls` run the same automated checks. Choose `G
 
 | Option | Suite | When to use it |
 | --- | --- | --- |
+| `-PackagingSmoke` | `Packaging` | Run the default deployment and provider checks used by pull requests. |
 | `-Stability` | `Integration` | Include the stability checks in a local integration run. |
 | `-ExcludeGui` | `Integration` | Match [CI](../.github/workflows/ci.yml), which runs `Gui` separately. Use without `-Stability` or `-AutomatedDrag`. |
 | `-Interactive` | `Gui` | Perform [manual checks](../tests/Gui/README.md#interactive-review) on Windows or macOS. |

@@ -10,4 +10,7 @@
     <Compile Include="../../Integration/PortableOffScreenSmoke/*.cs" />
     <Compile Include="../../Integration/SharedOffScreen/BrowserScenario.cs" />
   </ItemGroup>
+  <Target Name="RecordBundleInputs" BeforeTargets="GenerateSingleFileBundle" Condition="'$(PublishSingleFile)' == 'true'">
+    <WriteLinesToFile File="$(BaseIntermediateOutputPath)bundle-inputs.txt" Lines="@(FilesToBundle->'%(FullPath)')" Overwrite="true" />
+  </Target>
 </Project>

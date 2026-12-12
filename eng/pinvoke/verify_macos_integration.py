@@ -93,7 +93,7 @@ def drive_window(browser, directory, stdout, stderr):
     subprocess.run([driver, str(browser.pid)], cwd=directory, check=True, stdout=stdout, stderr=stderr, timeout=40)
 
 
-def run_case(run, app, url, mode, name=None, cycles=3):
+def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, environment=None):
     name = name or mode
     directory = run / name
     directory.mkdir()
@@ -113,7 +113,8 @@ def run_case(run, app, url, mode, name=None, cycles=3):
         fixture_args = [url, directory] if mode == "portable-app" else [mode, url, directory]
         args = [app, *report["switches"], "--", *fixture_args]
         env = dict(os.environ, CEF_PINVOKE_TEST_CYCLES=str(cycles))
-        browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
+        browser = subprocess.Popen(args, cwd=working_directory or app.parent, env={**env, **(environment or {})},
+                                   stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
         try:
             if mode == "automated-drag":

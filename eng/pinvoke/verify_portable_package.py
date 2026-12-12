@@ -6,6 +6,8 @@ from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import shutil
+import tempfile
 import subprocess
 import sys
 import threading
@@ -46,7 +48,15 @@ def check_linux_library(run, published):
     return origin
 
 
-def exercise(run, app, rid):
+def exercise(run, app, rid, single, standalone):
+    working = app.parents[3] / "工作 目录" if rid == "osx-arm64" else app.parent.parent / "工作 目录"
+    working.mkdir()
+    env = {}
+    if standalone:
+        for key in ("DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_ROOT_ARM64"):
+            env[key] = str(working)
+        env["DOTNET_MULTILEVEL_LOOKUP"] = "0"
+    options = dict(working_directory=working, environment=env)
     sys.path.insert(0, str(PROJECT))
     from fixture_server import FixtureHandler
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(FixtureHandler, directory=PROJECT / "fixture")) as server:
@@ -54,10 +64,10 @@ def exercise(run, app, rid):
         url = f"http://127.0.0.1:{server.server_port}/index.html"
         try:
             if rid == "linux-x64":
-                result = case(run, app.parent, url, "portable", "portable", None, [])
+                result = case(run, app.parent, url, "portable", "portable", None, [], **options)
             else:
                 from verify_macos_integration import run_case
-                result = run_case(run, app, url, "portable-app", name="portable")
+                result = run_case(run, app, url, "portable-app", name="portable", **options)
         finally:
             server.shutdown()
     (run / "processes.json").write_text(json.dumps(result, indent=2) + "\n")
@@ -71,25 +81,24 @@ def exercise(run, app, rid):
         (home.parent / "Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework").resolve()}
     if images != expected:
         raise ValueError(f"Incorrect loaded native images: {images} vs {expected}")
-    loaded = {Path(row["path"]).resolve() for row in modules["assemblies"]}
-    if not {(home / name).resolve() for name in (FACADE, *CONTRACT)} <= loaded <= {
-            (home / name).resolve() for name in (FACADE, *CONTRACT, *BACKEND)}:
-        raise ValueError(f"Unexpected managed assembly locations: {loaded}")
+    loaded = {row["identity"].split(",")[0] + ".dll": row["path"] for row in modules["assemblies"]}
+    if not {FACADE, *CONTRACT} <= loaded.keys() <= {FACADE, *CONTRACT, *BACKEND}:
+        raise ValueError(f"Unexpected managed assemblies: {loaded}")
+    for name, path in loaded.items():
+        if (single and path) or (not single and Path(path).resolve() != (home / name).resolve()):
+            raise ValueError(f"Unexpected assembly location for {name}: {path}")
+    if standalone and modules["coreLibrary"] and not Path(modules["coreLibrary"]).resolve().is_relative_to(home.parent):
+        raise ValueError(f"Loaded shared framework: {modules['coreLibrary']}")
     return modules
 
 
-def verify(run, rid, version):
+def verify(run, rid, version, full=True):
     package_id = f"CefSharp.PInvoke.OffScreen.Portable.{rid}"
     key = f"{package_id}/{version}"
     package = run / f"feed/{package_id}.{version}.nupkg"
     if package.stat().st_size > 250_000_000:
         raise ValueError(f"Package exceeds the NuGet.org upload budget: {package.stat().st_size} bytes")
     expected = check_package(run, package, rid, package_id)
-    project = REPO / "tests/Packaging/PortableConsumer/PortableConsumer.csproj"
-    publish = run / "浏览器 发布"
-    cache = run / "consumer-cache"
-    props = [f"-p:CefSharpPInvokePackageVersion={version}", f"-p:RuntimeIdentifier={rid}",
-             f"-p:BaseIntermediateOutputPath={run}/obj/", f"-p:BaseOutputPath={run}/bin/"]
     config = run / "NuGet.Config"
     config.write_text("""<configuration>
   <packageSources>
@@ -103,10 +112,42 @@ def verify(run, rid, version):
   </packageSourceMapping>
   <fallbackPackageFolders><clear /></fallbackPackageFolders>
 </configuration>""")
+    modes = [("framework", False, False)]
+    if full:
+        modes.extend([("framework-single", True, False), ("self-contained", False, True),
+                      ("self-contained-single", True, True)])
+    reports = []
+    for mode, single, standalone in modes:
+        evidence = run if mode == "framework" else run / mode
+        evidence.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory() as temp:
+            workspace = Path(temp).resolve()
+            reports.append(verify_deployment(run, evidence, workspace, rid, version, key, package, expected,
+                                             config, mode, single, standalone))
+        (run / "deployment-report.json").write_text(json.dumps(reports, indent=2) + "\n")
+    subprocess.run([sys.executable, "-B", REPO / "tests/Packaging/verify_conflicts.py", run, rid, version], check=True)
+
+
+def verify_deployment(run, evidence, workspace, rid, version, key, package, expected, config, mode, single, standalone):
+    print(f"Checking {rid} {mode}", flush=True)
+    for pattern in ("Packaging/PortableConsumer/*.cs*", "Integration/PortableOffScreenSmoke/*.cs",
+                    "Integration/SharedOffScreen/BrowserScenario.cs"):
+        for source in (REPO / "tests").glob(pattern):
+            dest = workspace / source.relative_to(REPO)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, dest)
+    project = workspace / "tests/Packaging/PortableConsumer/PortableConsumer.csproj"
+    publish, cache = workspace / "浏览器 发布", workspace / "cache"
+    props = [f"-p:CefSharpPInvokePackageVersion={version}", f"-p:RuntimeIdentifier={rid}",
+             f"-p:PublishSingleFile={str(single).lower()}", f"-p:SelfContained={str(standalone).lower()}",
+             f"-p:BaseIntermediateOutputPath={workspace}/obj/", f"-p:BaseOutputPath={workspace}/bin/"]
     subprocess.run(["dotnet", "restore", project, "--configfile", config, "--packages", cache, *props], check=True)
-    assets = read(run / "obj/project.assets.json")
+    shutil.copy2(workspace / "obj/project.assets.json", evidence / "project.assets.json")
+    assets = read(evidence / "project.assets.json")
     target = assets["targets"][f"net8.0/{rid}"]
-    if set(target) != {key} or set(assets["libraries"]) != {key}:
+    tooling = {name for name in target if single and name.startswith("Microsoft.NET.ILLink.Tasks/")
+               and not ({"runtime", "compile", "native"} & target[name].keys())}
+    if set(target) != {key, *tooling} or set(assets["libraries"]) != set(target):
         raise ValueError(f"Unexpected consumer dependencies: {list(target)}")
     refs = {f"lib/net8.0/{name}" for name in (*CONTRACT, FACADE)}
     runtime = {f"runtimes/{rid}/lib/net8.0/{name}" for name in (*CONTRACT, FACADE, *BACKEND)}
@@ -123,11 +164,25 @@ def verify(run, rid, version):
     root = publish / f"{APP}.app" if mac else publish
     main = root / "Contents/MacOS" if mac else root
     app = main / APP
-    deps = read(main / f"{APP}.deps.json")
+    deps_path = main / f"{APP}.deps.json"
+    if single:
+        inputs = [Path(line) for line in (workspace / "obj/bundle-inputs.txt").read_text(encoding="utf-8-sig").splitlines()]
+        deps_path, = [file for file in inputs if file.name == f"{APP}.deps.json"]
+        for file in runtime:
+            source, = [path for path in inputs if path.name == Path(file).name]
+            if sha256(source) != hashes[file] or (main / source.name).exists():
+                raise ValueError(f"Incorrect embedded assembly: {file}")
+    shutil.copy2(deps_path, evidence / "consumer.deps.json")
+    deps = read(deps_path)
     graph = deps["targets"][deps["runtimeTarget"]["name"]]
-    if set(graph[key]["runtime"]) != runtime or set(graph) != {key, f"{APP}/1.0.0"}:
+    packs = [name for name in graph if name.startswith(f"runtimepack.Microsoft.NETCore.App.Runtime.{rid}/")]
+    deployed = set(graph) - {name for name in tooling if not graph.get(name)}
+    if (len(packs) != int(standalone) or set(graph[key]["runtime"]) != runtime or
+            deployed != {key, f"{APP}/1.0.0", *packs}):
         raise ValueError(f"Unexpected dependencies in published app: {graph.keys()}")
-    selected = {(main / Path(file).name).resolve(): file for file in runtime}
+    runtime_files = {Path(path).name for name in packs for kind in ("runtime", "native")
+                     for path in graph[name].get(kind, {})}
+    selected = {} if single else {(main / Path(file).name).resolve(): file for file in runtime}
     if not mac:
         prefix = f"tools/{rid}/"
         selected.update({root / name.removeprefix(prefix): name for name in hashes if name.startswith(prefix)})
@@ -152,31 +207,35 @@ def verify(run, rid, version):
             source = f"{key}/{selected[file]}"
         elif file.parent in (main, root / "Contents/Resources") and file.name in {APP + ext for ext in ("", ".dll", ".deps.json", ".pdb", ".runtimeconfig.json")}:
             source = project.name
+        elif file.name in runtime_files:
+            source = packs[0]
         elif mac:
             source = f"{key}/tools/{rid}/bundle.tar" if "Frameworks" in file.parts or "licenses" in file.parts else "bundle.py"
         else:
             raise ValueError(f"Unexpected publish asset: {file}")
         files.append(dict(path=str(file.relative_to(root)), source=source, sha256=sha256(file),
                           mode=oct(file.stat().st_mode & 0o7777)))
-    modules = exercise(run, app, rid)
-    subprocess.run([sys.executable, "-B", REPO / "tests/Packaging/verify_conflicts.py", run, rid, version], check=True)
+    modules = exercise(evidence, app, rid, single, standalone)
     versions = read(REPO / "eng/pinvoke/versions.lock.json")
-    report = dict(status="passed", rid=rid, framework="net8.0", directPackage=key, packageSha256=sha256(package),
+    report = dict(status="passed", mode=mode, selfContained=standalone, singleFile=single, rid=rid, framework="net8.0", directPackage=key, packageSha256=sha256(package),
                   officialVersion=versions["officialVersion"], upstreamCommit=versions["upstreamCommit"],
                   cefVersion=versions["cef"]["version"], apiHash=versions["cef"]["distributions"][rid]["apiHash"],
                   restoreGraph=sorted(target), modules=modules, publishedFiles=files)
     report["packageBytes"] = package.stat().st_size
     if not mac:
         report["nativeOrigin"] = check_linux_library(run, main / "libcef.so")
-    (run / "publish-manifest.json").write_text(json.dumps(report, indent=2) + "\n")
-    print(f"Verified {key} in {run}", flush=True)
+    (evidence / "publish-manifest.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(f"Verified {key} in {evidence}", flush=True)
+    return dict(mode=mode, manifest=str((evidence / "publish-manifest.json").relative_to(run)),
+                process=read(evidence / "processes.json"))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rid", choices=("linux-x64", "osx-arm64"))
+    parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     if host_rid() != args.rid:
         parser.error(f"{args.rid} requires a matching host")
     run = REPO / "artifacts/runtime" / args.rid / "packaging" / uuid.uuid4().hex
-    verify(run, args.rid, pack(run, args.rid, "Release"))
+    verify(run, args.rid, pack(run, args.rid, "Release"), full=not args.smoke)

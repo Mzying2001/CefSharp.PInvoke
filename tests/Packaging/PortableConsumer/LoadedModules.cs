@@ -37,10 +37,14 @@ internal static class LoadedModules
     {
         var images = NativeImages().Where(path => Path.GetFileName(path) is
             "libcef.so" or "Chromium Embedded Framework" or "libBackend.AppKit.dylib").Distinct().ToArray();
+        // An empty location is part of the assertion for embedded assemblies.
+#pragma warning disable IL3000
         var assemblies = AppDomain.CurrentDomain.GetAssemblies()
             .Where(a => !a.IsDynamic && (a.GetName().Name.StartsWith("CefSharp", StringComparison.Ordinal) ||
                 a.GetName().Name.StartsWith("Backend.", StringComparison.Ordinal)))
             .Select(a => new { identity = a.FullName, path = a.Location });
-        File.WriteAllText(Path.Combine(directory, "modules.json"), JsonSerializer.Serialize(new { images, assemblies }));
+        var coreLibrary = typeof(object).Assembly.Location;
+#pragma warning restore IL3000
+        File.WriteAllText(Path.Combine(directory, "modules.json"), JsonSerializer.Serialize(new { images, assemblies, coreLibrary }));
     }
 }
