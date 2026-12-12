@@ -2,6 +2,7 @@
 param()
 
 . "$PSScriptRoot/runtime-inputs.ps1"
+. "$PSScriptRoot/../../tests/Contracts/Read-ApiCoverage.ps1"
 
 $run = Join-Path $repoRoot "artifacts/win-x64/controls/$([guid]::NewGuid().ToString('N'))"
 $app = Join-Path $run '控件 发布'
@@ -125,14 +126,23 @@ try {
             throw "The Windows browser contract differs from the official backend ($field)."
         }
     }
+    $coverage = Get-ApiCoverage (Join-Path $repoRoot "contracts/$($versions.contractProfile)")
+    foreach ($field in $coverage.windows.members.evidence | Sort-Object -Unique) {
+        if (!$report.Contains($field) -or !$officialJavascript.Contains($field)) {
+            throw "The Windows comparison is missing evidence for '$field'."
+        }
+    }
+    $coverage.windows | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$results/api-coverage.json" -Encoding utf8
     [ordered]@{
         scenario = 'javascript-round-trip'
+        commit = (git -C $repoRoot rev-parse HEAD)
         rid = 'win-x64'
         tfm = 'net462'
         cefVersion = $versions.cef.version
         officialEvidence = $baseline
         official = $official.javascript
         replacement = $report.javascript
+        javascript = @{ official = $official.javascript; replacement = $report.javascript }
         promise = @{ official = $officialJavascript.promise; replacement = $report.promise; iframe = $report.iframePromise }
         binding = @{ official = $officialJavascript.binding; replacement = $report.binding; secondBrowser = $report.otherBinding }
         cookies = @{ official = $officialJavascript.cookies; replacement = $report.cookies }

@@ -37,8 +37,11 @@ namespace CefSharp.PInvoke.BindingProbe
                     case "getter":
                         report["getter"] = GetVersion();
                         break;
+                    case "resolve":
+                        report["references"] = ResolveReferences(json.Deserialize<ReferenceSet[]>(File.ReadAllText("references.json")));
+                        break;
                     default:
-                        throw new ArgumentException("Expected dispatch or getter.");
+                        throw new ArgumentException("Expected dispatch, getter or resolve.");
                 }
             }
             catch (Exception error)

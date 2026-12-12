@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "windows": [
+    {
+      "evidence": "javascript",
+      "interface": {
+        "CefSharp.WebBrowserExtensions": ["0x0600050c", "0x060004d1"],
+        "CefSharp.IFrame": ["EvaluateScriptAsync"],
+        "CefSharp.JavascriptResponse": ["Success", "Message", "Result"]
+      }
+    },
+    {
+      "evidence": "promise",
+      "interface": {
+        "CefSharp.WebBrowserExtensions": ["0x06000508", "0x0600050a"]
+      }
+    },
+    {
+      "evidence": "binding",
+      "interface": {
+        "CefSharp.IJavascriptObjectRepository": ["Register"],
+        "CefSharp.IJavascriptCallback": ["ExecuteWithTimeoutAsync", "CanExecute", "IsDisposed"]
+      }
+    },
+    {
+      "evidence": "cookies",
+      "interface": {
+        "CefSharp.IRequestContext": ["GetCookieManager", "IsSame", "IsSharingWith"],
+        "CefSharp.ICookieManager": ["SetCookie", "VisitUrlCookies", "DeleteCookies", "FlushStore"]
+      }
+    },
+    {
+      "evidence": "requests",
+      "interface": {
+        "CefSharp.IRequestHandler": ["GetResourceRequestHandler"],
+        "CefSharp.IResourceRequestHandler": ["OnBeforeResourceLoad", "OnResourceRedirect", "OnResourceLoadComplete", "GetResourceResponseFilter"]
+      }
+    },
+    {
+      "evidence": "resources",
+      "interface": {
+        "CefSharp.IRequestContext": ["RegisterSchemeHandlerFactory"],
+        "CefSharp.IResourceHandler": ["Open", "Read", "ReadResponse", "GetResponseHeaders", "Cancel"]
+      }
+    },
+    {
+      "evidence": "downloads",
+      "interface": {
+        "CefSharp.IBrowserHost": ["StartDownload"],
+        "CefSharp.IDownloadHandler": ["CanDownload", "OnBeforeDownload", "OnDownloadUpdated"],
+        "CefSharp.IBeforeDownloadCallback": ["Continue", "IsDisposed"],
+        "CefSharp.IDownloadItemCallback": ["Cancel", "IsDisposed", "Pause", "Resume"],
+        "CefSharp.DownloadItem": ["IsValid", "IsInProgress", "IsComplete", "IsCancelled", "IsPaused", "PercentComplete", "TotalBytes", "ReceivedBytes", "StartTime", "EndTime", "FullPath", "OriginalUrl", "SuggestedFileName", "MimeType"]
+      },
+      "wpf": {
+        "CefSharp.Wpf.ChromiumWebBrowser": ["DownloadHandler"]
+      }
+    },
+    {
+      "evidence": "devTools",
+      "interface": {
+        "CefSharp.IBrowserHost": ["SendDevToolsMessage", "0x060001a5", "0x060001a6", "GetNextDevToolsMessageId", "AddDevToolsMessageObserver"],
+        "CefSharp.Callback.IDevToolsMessageObserver": ["OnDevToolsMessage", "OnDevToolsMethodResult", "OnDevToolsEvent"]
+      },
+      "facade": {
+        "CefSharp.DevToolsExtensions": ["0x060000ac"],
+        "CefSharp.DevTools.DevToolsClient": ["0x060001aa", "0x060001ab", "DevToolsEvent"],
+        "CefSharp.DevTools.DevToolsEventArgs": ["EventName", "ParametersAsJsonString"],
+        "CefSharp.DevTools.DevToolsMethodResponse": ["ResponseAsJsonString"],
+        "CefSharp.DevTools.DevToolsDomainErrorResponse": ["Code"]
+      }
+    },
+    {
+      "evidence": "devToolsScreenshot",
+      "facade": {
+        "CefSharp.DevTools.Page.PageClient": ["CaptureScreenshotAsync"]
+      }
+    }
+  ],
+  "portable": [
+    { "evidence": "screenshot.png", "members": ["ChromiumWebBrowser.CaptureScreenshotAsync"] },
+    { "evidence": "binding.json", "members": ["ChromiumWebBrowser.LoadAsync", "ChromiumWebBrowser.EvaluateScriptAsync", "ChromiumWebBrowser.EvaluateScriptAsPromiseAsync", "ChromiumWebBrowser.JavascriptObjectRepository"] },
+    { "evidence": "cookies.json", "members": ["OffScreenHost.CreateRequestContext", "OffScreenHost.CreateSharedRequestContext"] },
+    { "evidence": "requests.json", "members": ["ChromiumWebBrowser.RequestHandler"] },
+    { "evidence": "downloads.json", "members": ["ChromiumWebBrowser.DownloadHandler", "ChromiumWebBrowser.StartDownloadAsync"] },
+    { "evidence": "devtools.json", "members": ["ChromiumWebBrowser.ExecuteDevToolsMethodAsync", "ChromiumWebBrowser.DevToolsEvent"] }
+  ]
+}
