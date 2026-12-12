@@ -113,7 +113,7 @@ def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, e
     if mode == "popup":
         url = url.removesuffix("index.html") + "popup.html"
     report = dict(name=name, mode=mode, sandboxEnabled=mode != "unsandboxed", experimental=False,
-                  forcedCleanup=False, children=[], switches=["--no-proxy-server"])
+                  forcedCleanup=False, children=[], switches=["--no-proxy-server", "--use-mock-keychain"])
     started = time.monotonic()
     with (directory / "stdout.log").open("wb") as stdout, (directory / "stderr.log").open("wb") as stderr:
         if mode == "automated-drag":

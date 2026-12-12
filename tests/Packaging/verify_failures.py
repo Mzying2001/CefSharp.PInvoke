@@ -131,7 +131,7 @@ def verify(run, rid, published, work):
             command = [app] if windows else [app, "deployment-probe", directory]
             if mac:
                 # Match the packaged browser run, including its direct connection settings.
-                command[1:1] = ["--no-proxy-server", "--"]
+                command[1:1] = ["--no-proxy-server", "--use-mock-keychain", "--"]
             if case == "intact":
                 expected = ["is ready for browser", "Shutdown completed with 0 callback roots"]
             elif case == "missing-library":
