@@ -74,6 +74,13 @@ namespace CefSharp.Core
                 callbacks.Viewport = () => GetViewport(viewport!);
                 callbacks.ScreenPoint = viewport!.GetScreenPoint;
                 callbacks.Paint = frame => Paint(viewport, frame);
+                callbacks.ImeRangeChanged = (from, to, bounds) =>
+                {
+                    if (!IsDisposed)
+                    {
+                        viewport.OnImeCompositionRangeChanged(new Range(from, to), Array.ConvertAll(bounds, ToRect));
+                    }
+                };
                 callbacks.Popup = change =>
                 {
                     if (IsDisposed) { return; }

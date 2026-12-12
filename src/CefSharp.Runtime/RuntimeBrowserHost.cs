@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace CefSharp.Core
 {
-    internal sealed class RuntimeBrowserHost(RuntimeBrowser browser, bool windowless) : IBrowserHost
+    internal sealed partial class RuntimeBrowserHost(RuntimeBrowser browser, bool windowless) : IBrowserHost
     {
         private int nextDevToolsMessageId;
         internal event Action<int>? DevToolsSubmitted;
@@ -124,19 +124,12 @@ namespace CefSharp.Core
         public void DragTargetDragLeave() => throw new NotSupportedException();
         public void DragSourceSystemDragEnded() => throw new NotSupportedException();
         public void Find(string searchText, bool forward, bool matchCase, bool findNext) => throw new NotSupportedException();
-        public void ImeSetComposition(string text, CompositionUnderline[] underlines, Range? replacementRange, Range? selectionRange) =>
-            throw new NotSupportedException();
-        public void ImeCommitText(string text, Range? replacementRange, int relativeCursorPos) => throw new NotSupportedException();
-        public void ImeFinishComposingText(bool keepSelection) => throw new NotSupportedException();
-        public void ImeCancelComposition() => throw new NotSupportedException();
         public void Print() => throw new NotSupportedException();
         public void PrintToPdf(string path, PdfPrintSettings settings, IPrintToPdfCallback callback) => throw new NotSupportedException();
         public void ReplaceMisspelling(string word) => throw new NotSupportedException();
         public void RunFileDialog(CefFileDialogMode mode, string title, string defaultFilePath, IList<string> acceptFilters,
             IRunFileDialogCallback callback) => throw new NotSupportedException();
         public void SendExternalBeginFrame() => throw new NotSupportedException();
-        public void SendKeyEvent(KeyEvent value) => throw new NotSupportedException();
-        public void SendKeyEvent(int message, int wParam, int lParam) => throw new NotSupportedException();
         public void SendTouchEvent(TouchEvent value) => throw new NotSupportedException();
         public void SetAccessibilityState(CefState state) => throw new NotSupportedException();
         public void SetAutoResizeEnabled(bool enabled, Size minSize, Size maxSize) => throw new NotSupportedException();

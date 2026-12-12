@@ -115,9 +115,10 @@ namespace Backend.Cef
             internal readonly Action<CefPopupChange>? Popup;
             internal readonly Func<CefViewport>? Viewport;
             internal readonly CefScreenPoint? ScreenPoint;
+            internal readonly Action<int, int, cef_rect_t[]>? ImeRangeChanged;
 
             internal Paint(cef_rect_t bounds, Action<CefPaintFrame>? deliver, float? scaleFactor, Action<CefPopupChange>? popup,
-                Func<CefViewport>? viewport, CefScreenPoint? screenPoint)
+                Func<CefViewport>? viewport, CefScreenPoint? screenPoint, Action<int, int, cef_rect_t[]>? imeRangeChanged)
             {
                 Bounds = bounds;
                 Deliver = deliver;
@@ -125,6 +126,7 @@ namespace Backend.Cef
                 Popup = popup;
                 Viewport = viewport;
                 ScreenPoint = screenPoint;
+                ImeRangeChanged = imeRangeChanged;
             }
         }
 
@@ -135,7 +137,8 @@ namespace Backend.Cef
             Action<nint, nint, bool>? frameConnection = null,
             Action<nint, cef_termination_status_t, int, string>? rendererTerminated = null,
             CefGetResourceRequestHandler? resourceRequestHandler = null, CefBeforeBrowse? beforeBrowse = null,
-            CefDownloadCallbacks? download = null, Action<int, bool, bool, bool>? loadingStateChanged = null)
+            CefDownloadCallbacks? download = null, Action<int, bool, bool, bool>? loadingStateChanged = null,
+            Action<int, int, cef_rect_t[]>? imeRangeChanged = null)
         {
             bool windowless = paint != null || scaleFactor.HasValue || popup != null || viewport != null;
             if (windowless && (width <= 0 || height <= 0))
@@ -158,7 +161,7 @@ namespace Backend.Cef
                 if (windowless)
                 {
                     var bounds = new cef_rect_t { width = width, height = height };
-                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint, scaleFactor, popup, viewport, screenPoint));
+                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint, scaleFactor, popup, viewport, screenPoint, imeRangeChanged));
                     var render = (cef_render_handler_t*)handlers.Render;
                     render->get_view_rect = GetViewRectAddress;
                     if (scaleFactor.HasValue || viewport != null)
@@ -174,6 +177,9 @@ namespace Backend.Cef
                         render->on_popup_show = PopupShowAddress;
                         render->on_popup_size = PopupSizeAddress;
                     }
+#if CEF_WINDOWS
+                    if (imeRangeChanged != null) { render->on_ime_composition_range_changed = ImeRangeAddress; }
+#endif
                     render->on_paint = OnPaintAddress;
                 }
                 if (navigation != null || loadingStateChanged != null)
