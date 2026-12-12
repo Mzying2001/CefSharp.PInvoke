@@ -3,6 +3,8 @@ name: CEF ABI
 on:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "17 18 * * *"
 
 permissions:
   contents: read
@@ -39,10 +41,6 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging
-      - name: Compare official and replacement Windows controls
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls
       - name: Verify Windows CEF browser lifecycle
         if: runner.os == 'Windows'
         shell: pwsh
@@ -53,14 +51,6 @@ jobs:
       - name: Verify macOS CEF app bundle
         if: runner.os == 'macOS'
         run: python3 ./eng/pinvoke/verify_macos_integration.py --stability
-      - uses: actions/upload-artifact@v4
-        if: always() && runner.os == 'Windows'
-        with:
-          name: shared-offscreen-win-x64
-          path: |
-            artifacts/win-x64/controls/*/*results/*.json
-            artifacts/win-x64/controls/*/*results/*.png
-            artifacts/win-x64/controls/*/*results/*.log
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
         with:
@@ -98,6 +88,7 @@ jobs:
           name: browser-lifecycle-linux-x64
           path: |
             artifacts/linux-x64/integration/*/integration.trx
+            artifacts/linux-x64/integration/*/gui.json
             artifacts/linux-x64/integration/*/processes.json
             artifacts/linux-x64/integration/*/xvfb.log
             artifacts/linux-x64/integration/*/*/*.log
@@ -118,6 +109,7 @@ jobs:
           name: browser-lifecycle-osx-arm64
           path: |
             artifacts/osx-arm64/integration/*/integration.trx
+            artifacts/osx-arm64/integration/*/gui.json
             artifacts/osx-arm64/integration/*/processes.json
             artifacts/osx-arm64/integration/*/*/*.log
             artifacts/osx-arm64/integration/*/*/*.png
@@ -131,6 +123,27 @@ jobs:
             artifacts/osx-arm64/integration/*/*/downloads.json
             artifacts/osx-arm64/integration/*/*/devtools.json
             artifacts/osx-arm64/integration/*/*/failure-tree.json
+  windows-controls:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compare official and replacement Windows controls
+        shell: pwsh
+        run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Gui
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shared-offscreen-win-x64
+          path: |
+            artifacts/win-x64/controls/*/*results/*.json
+            artifacts/win-x64/controls/*/*results/*.png
+            artifacts/win-x64/controls/*/*results/*.log
   switch:
     runs-on: windows-2022
     strategy:
@@ -199,7 +212,7 @@ jobs:
           name: shared-offscreen-osx-arm64
           path: artifacts/osx-arm64/integration/*/portable-app/shared-offscreen.json
   shared-offscreen:
-    needs: [native, macos-portable]
+    needs: [native, macos-portable, windows-controls]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
