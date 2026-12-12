@@ -57,6 +57,8 @@ jobs:
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/portable/*.log
             artifacts/runtime/${{ matrix.rid }}/packaging/*/portable/*.json
             artifacts/runtime/${{ matrix.rid }}/packaging/*/portable/*.log
+            artifacts/runtime/${{ matrix.rid }}/packaging/*/failures/*/*.log
+            artifacts/runtime/${{ matrix.rid }}/packaging/*/failures/*/failure-tree.json
             artifacts/runtime/${{ matrix.rid }}/packaging/*/conflicts/*/*.log
             artifacts/runtime/${{ matrix.rid }}/packaging/*/conflicts/*/obj/project.assets.json
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/cef.log

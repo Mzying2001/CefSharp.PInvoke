@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory)]
     [ValidateSet('win-x64')]
-    [string] $Rid
+    [string] $Rid,
+    [switch] $Smoke
 )
 
 . "$PSScriptRoot/runtime-inputs.ps1"
@@ -249,6 +250,10 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
     $report
 }
 $reports | ConvertTo-Json -Depth 10 | Set-Content "$run/deployment-report.json"
+if (!$Smoke) {
+    & python -B "$repoRoot/tests/Packaging/verify_failures.py" $run $Rid "$workspace/OffScreen/浏览器 发布"
+    if ($LASTEXITCODE -ne 0) { throw "Deployment fault checks failed for $Rid. See $run/failures." }
+}
 [IO.Directory]::Delete($workspace, $true)
 $official = foreach ($package in $versions.packages) {
     if ($package.id -eq 'CefSharp.Common' -or $package.id -like 'chromiumembeddedframework.runtime.*') {

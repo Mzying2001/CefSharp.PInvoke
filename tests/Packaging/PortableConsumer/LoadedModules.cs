@@ -1,4 +1,6 @@
+using CefSharp.OffScreen;
 using System;
+using System.Diagnostics;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -31,6 +33,31 @@ internal static class LoadedModules
                 yield return Marshal.PtrToStringUTF8(_dyld_get_image_name(i));
             }
         }
+    }
+
+    internal static int Probe(string directory)
+    {
+        using var log = new StringWriter();
+        using var listener = new TextWriterTraceListener(log);
+        Trace.Listeners.Add(listener);
+        try
+        {
+            return OffScreenHost.Run(Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"), async () =>
+            {
+                await using var browser = new ChromiumWebBrowser("data:text/html,<title>Probe</title>");
+                await browser.InitialLoad;
+                if (!log.ToString().Contains("is ready for browser"))
+                {
+                    throw new InvalidOperationException("Missing renderer handshake.");
+                }
+            }, headless: true);
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error);
+            return 1;
+        }
+        finally { Trace.Listeners.Remove(listener); }
     }
 
     internal static void Record(string directory)

@@ -103,7 +103,7 @@ if ($Suite -eq 'Switch') {
 }
 
 if ($Suite -eq 'Packaging') {
-    & "$PSScriptRoot/verify-windows-package.ps1" -Rid $Rid
+    & "$PSScriptRoot/verify-windows-package.ps1" -Rid $Rid -Smoke:$PackagingSmoke
     return
 }
 
