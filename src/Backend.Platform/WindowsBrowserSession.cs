@@ -24,6 +24,7 @@ namespace Backend.Platform
         }
 
         internal Task<ulong> Ready { get; }
+        internal CefContextReferences ContextReferences => session.ContextReferences;
 
         internal static unsafe WindowsBrowserSession Initialize(string root, ref cef_settings_t settings, Action<Action> dispatch,
             IReadOnlyDictionary<string, string?> switches)
@@ -43,15 +44,17 @@ namespace Backend.Platform
 
         internal async Task CreateAsync(cef_window_info_t window, cef_browser_settings_t settings, string url,
             string windowName, CefBrowserCallbacks callbacks, Action<int, int> rendererReady,
-            Action<string, bool> mainContextChanged, ScriptBinding binding)
+            Action<string, bool> mainContextChanged, ScriptBinding binding, CefReference? requestContext)
         {
+            using var context = requestContext;
             await Ready.ConfigureAwait(false);
-            await Post(() => Create(window, settings, url, windowName, callbacks, rendererReady, mainContextChanged, binding))
+            await Post(() => Create(window, settings, url, windowName, callbacks, rendererReady, mainContextChanged, binding, context))
                 .ConfigureAwait(false);
         }
 
         private unsafe void Create(cef_window_info_t window, cef_browser_settings_t settings, string url, string windowName,
-            CefBrowserCallbacks callbacks, Action<int, int> rendererReady, Action<string, bool> mainContextChanged, ScriptBinding binding)
+            CefBrowserCallbacks callbacks, Action<int, int> rendererReady, Action<string, bool> mainContextChanged,
+            ScriptBinding binding, CefReference? requestContext)
         {
             try
             {
@@ -91,7 +94,7 @@ namespace Backend.Platform
                         Trace.TraceError("CEF renderer at '{0}' ({1}): {2}", helperPath, NativeMethods.Rid, error.Message);
                     }
                     return true;
-                }, extraInfo);
+                }, extraInfo, requestContext);
             }
             finally
             {

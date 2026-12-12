@@ -142,8 +142,12 @@ namespace Backend.Platform
             }
         }
 
-        internal async Task<int> CreateOffScreenBrowserAsync(string url, Action<int>? register = null, ScriptBinding? binding = null)
+        internal CefContextReferences ContextReferences => session.ContextReferences;
+
+        internal async Task<int> CreateOffScreenBrowserAsync(string url, Action<int>? register = null, ScriptBinding? binding = null,
+            CefReference? requestContext = null)
         {
+            using var context = requestContext;
             await UiReady.ConfigureAwait(false);
             int browserId = 0;
             await session.Post(Interlocked.Increment(ref nextRequest), cef_thread_id_t.TID_UI, () =>
@@ -151,7 +155,7 @@ namespace Backend.Platform
                 var window = new cef_window_info_t { windowless_rendering_enabled = 1 };
                 var settings = new cef_browser_settings_t { background_color = 0xffffffff };
                 using var extraInfo = binding?.Settings.CreateExtraInfo();
-                browserId = session.CreateBrowser(ref window, ref settings, url, extraInfo: extraInfo);
+                browserId = session.CreateBrowser(ref window, ref settings, url, extraInfo: extraInfo, requestContext: context);
                 if (binding != null)
                 {
                     int id = browserId;

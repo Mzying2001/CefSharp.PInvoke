@@ -10,6 +10,8 @@ The native workflow passed on commit `5ee026da6325c1d5cfa7450f9e74dd6d8100bd0f`.
 
 All three suites observed a real renderer handshake, navigation to the secure custom scheme, CPU BGRA pixels, and DevTools PNG capture. Repeated runs covered screenshot cancellation during browser close, shutdown timeout and retry, and compacting GC. Callback roots returned to zero and all child processes exited without forced cleanup.
 
+Portable OffScreen consumers can create isolated or shared `IRequestContext` instances with `OffScreenHost` and supply them to the browser constructor. The portable smoke fixture sets and visits cookies through `ICookieManager` and uses a loopback endpoint to check the outgoing Cookie header before and after deletion. The portable runs write `cookies.json` alongside the JavaScript binding report.
+
 The independent macOS app passed signature and framework checks, launched the renderer through its own Seatbelt helper, navigated twice, and verified full and cropped PNGs before clean shutdown. It ran on a separate macOS runner from the lifecycle bundle. [Independent app results](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/48746281054/artifacts/16500579424)
 
 The local Windows desktop run verified the original WPF and OffScreen assemblies against the signed replacement Runtime. It checked two WPF instances, the Bitmap and PNG capture paths, and native child HWND resizing and destruction. `OnBeforeClose` ran on the CEF UI thread and Shutdown returned to the initialization STA with zero callback roots. [Windows control verification](runtime-binding.md#acceptance)

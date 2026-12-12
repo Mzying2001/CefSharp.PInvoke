@@ -12,6 +12,7 @@ namespace Backend.Cef
         private static int initializeAttempted;
         private readonly CefShutdown shutdown;
         private readonly CefReference client;
+        internal CefContextReferences ContextReferences { get; } = new CefContextReferences();
 
         private CefSession(CefHostCallbacks host, CefMessageHandler? message, Action? afterShutdown)
         {
@@ -37,7 +38,11 @@ namespace Backend.Cef
                 callbacks.Popup, callbacks.Viewport, callbacks.ScreenPoint, callbacks.Closing,
                 callbacks.FrameConnection, callbacks.RendererTerminated);
 
-        private void ReleaseClient() => client.Dispose();
+        private void ReleaseClient()
+        {
+            ContextReferences.Dispose();
+            client.Dispose();
+        }
 
         internal static CefSession Initialize(string installationRoot, ref cef_main_args_t args, ref cef_settings_t settings,
             CefHostCallbacks host, CefReference? app, nint sandbox = 0, CefMessageHandler? message = null, Action? afterShutdown = null)
@@ -77,7 +82,8 @@ namespace Backend.Cef
         }
 
         internal int CreateBrowser(ref cef_window_info_t window, ref cef_browser_settings_t settings, string url,
-            CefBrowserCallbacks? callbacks = null, CefMessageHandler? message = null, CefReference? extraInfo = null)
+            CefBrowserCallbacks? callbacks = null, CefMessageHandler? message = null, CefReference? extraInfo = null,
+            CefReference? requestContext = null)
         {
             CefThreads.Require(cef_thread_id_t.TID_UI);
             shutdown.RequireOpen();
@@ -98,10 +104,16 @@ namespace Backend.Cef
 
                     nint CreateNative(nint info)
                     {
-                        CefReference.AddRef(pointer);
-                        if (info != 0) { CefReference.AddRef(info); }
-                        return NativeMethods.cef_browser_host_create_browser_sync(windowPointer, pointer, urlPointer,
-                            settingsPointer, info, 0);
+                        return requestContext == null ? WithContext(0) : requestContext.Use(WithContext);
+
+                        nint WithContext(nint context)
+                        {
+                            CefReference.AddRef(pointer);
+                            if (info != 0) { CefReference.AddRef(info); }
+                            if (context != 0) { CefReference.AddRef(context); }
+                            return NativeMethods.cef_browser_host_create_browser_sync(windowPointer, pointer, urlPointer,
+                                settingsPointer, info, context);
+                        }
                     }
                 });
                 if (browser == 0)

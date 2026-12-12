@@ -8,6 +8,11 @@ namespace Backend.Cef
         private readonly object gate = new object();
         private nint pointer;
 
+        internal bool IsDisposed
+        {
+            get { lock (gate) { return pointer == 0; } }
+        }
+
         private CefReference(nint pointer)
         {
             this.pointer = pointer != 0 ? pointer : throw new ArgumentNullException(nameof(pointer));

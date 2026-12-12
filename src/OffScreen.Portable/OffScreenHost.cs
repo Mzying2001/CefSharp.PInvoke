@@ -61,6 +61,14 @@ namespace CefSharp.OffScreen
         internal int Width { get; }
         internal int Height { get; }
 
+        public static IRequestContext CreateRequestContext(Core.RequestContextSettings? settings = null, IRequestContextHandler? handler = null) =>
+            new Core.RequestContext(Current.session.ContextReferences, settings ?? new Core.RequestContextSettings(), handler);
+
+        public static IRequestContext CreateSharedRequestContext(IRequestContext other, IRequestContextHandler? handler = null) =>
+            new Core.RequestContext(Current.session.ContextReferences, other, handler);
+
+        public static IRequestContext? GetGlobalRequestContext() => Core.RequestContext.Global(Current.session.ContextReferences);
+
         /// <summary>Owns CEF on the process main thread and returns the CEF subprocess exit code when applicable.</summary>
         public static int Run(string profilePath, string logPath, Func<Task> application, bool headless = false,
             int width = 1366, int height = 768)
@@ -134,7 +142,8 @@ namespace CefSharp.OffScreen
         }
 
         internal Task<int> OpenAsync(ChromiumWebBrowser browser, string url) =>
-            session.CreateOffScreenBrowserAsync(url, id => browsers.TryAdd(id, browser), browser.Binding);
+            session.CreateOffScreenBrowserAsync(url, id => browsers.TryAdd(id, browser), browser.Binding,
+                Core.RequestContext.Acquire(browser.RequestContext));
 
         internal Task NavigateAsync(int id, string url) => session.LoadAsync(id, url);
 

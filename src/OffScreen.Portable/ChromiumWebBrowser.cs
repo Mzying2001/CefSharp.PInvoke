@@ -31,9 +31,13 @@ namespace CefSharp.OffScreen
         public ChromiumWebBrowser(string address = "") : this(address, null) { }
 
         public ChromiumWebBrowser(string address, Action<IJavascriptObjectRepository>? configureBinding)
+            : this(address, configureBinding, null) { }
+
+        public ChromiumWebBrowser(string address, Action<IJavascriptObjectRepository>? configureBinding, IRequestContext? requestContext)
         {
             lifetime = closing.Token;
             Binding = new CefSharpBinding();
+            RequestContext = requestContext;
             try
             {
                 configureBinding?.Invoke(Binding.Repository);
@@ -43,6 +47,7 @@ namespace CefSharp.OffScreen
         }
 
         public IJavascriptObjectRepository JavascriptObjectRepository => Binding.Repository;
+        internal IRequestContext? RequestContext { get; }
         public Task InitialLoad { get; }
 
         public bool IsBrowserInitialized => Volatile.Read(ref browserId) != 0 && !IsDisposed;

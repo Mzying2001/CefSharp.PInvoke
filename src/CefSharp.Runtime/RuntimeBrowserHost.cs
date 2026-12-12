@@ -19,7 +19,8 @@ namespace CefSharp.Core
         public bool WindowRenderingDisabled { get; } = windowless;
         public unsafe bool IsAudioMuted => Read((host, self) => host->is_audio_muted_fn(self) != 0);
         public unsafe bool HasDevTools => Read((host, self) => host->has_dev_tools_fn(self) != 0);
-        public IRequestContext RequestContext => throw new NotSupportedException();
+        public unsafe IRequestContext RequestContext => Read((host, self) =>
+            new RequestContext(browser.ContextReferences, host->get_request_context_fn(self)));
 
         public unsafe int WindowlessFrameRate
         {

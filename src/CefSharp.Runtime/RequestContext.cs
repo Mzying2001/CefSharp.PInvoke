@@ -1,0 +1,207 @@
+using Backend.Cef;
+using Backend.Cef.Interop;
+using CefSharp.Callback;
+using CefSharp.Enums;
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+
+namespace CefSharp.Core
+{
+#if NETFRAMEWORK
+    public
+#else
+    internal
+#endif
+    sealed unsafe partial class RequestContext : IRequestContext
+    {
+        private readonly CefContextReferences references;
+        private readonly CefReference native;
+
+#if NETFRAMEWORK
+        public RequestContext() : this(new RequestContextSettings(), null) { }
+        public RequestContext(IRequestContextHandler handler) : this(new RequestContextSettings(), handler) { }
+        public RequestContext(RequestContextSettings settings) : this(settings, null) { }
+        public RequestContext(RequestContextSettings settings, IRequestContextHandler? handler)
+            : this(Cef.Session.ContextReferences, settings, handler) { }
+        public RequestContext(IRequestContext other) : this(Cef.Session.ContextReferences, Retain(other)) { }
+        public RequestContext(IRequestContext other, IRequestContextHandler? handler)
+            : this(Cef.Session.ContextReferences, other, handler) { }
+#endif
+
+        internal RequestContext(CefContextReferences references, RequestContextSettings settings, IRequestContextHandler? handler)
+            : this(references, Create(references, settings, handler)) { }
+
+        internal RequestContext(CefContextReferences references, IRequestContext other, IRequestContextHandler? handler)
+            : this(references, CreateShared(references, other, handler)) { }
+
+        internal RequestContext(CefContextReferences references, nint owned)
+        {
+            this.references = references;
+            native = references.Own(owned);
+        }
+
+        internal static RequestContext? Global(CefContextReferences references)
+        {
+            nint context = NativeMethods.cef_request_context_get_global_context();
+            return context != 0 ? new RequestContext(references, context) : null;
+        }
+
+        internal static CefReference? Acquire(IRequestContext? context) =>
+            context == null ? null : Unwrap(context).native.Use(CefReference.Retain);
+
+        private static RequestContext Unwrap(IRequestContext context) =>
+            context.UnWrap() as RequestContext ?? throw new ArgumentException("Expected a CEF P/Invoke request context.", nameof(context));
+
+        public IRequestContext UnWrap() => this;
+        public bool IsDisposed => native.IsDisposed;
+        public bool IsGlobal => native.Use(self => ((cef_request_context_t*)self)->is_global_fn(self) != 0);
+        public string CachePath => native.Use(self => CefStrings.TakeUserFree(((cef_request_context_t*)self)->get_cache_path_fn(self)) ?? string.Empty);
+        public bool IsSame(IRequestContext that) => Compare(that, sharing: false);
+        public bool IsSharingWith(IRequestContext that) => Compare(that, sharing: true);
+
+        private bool Compare(IRequestContext that, bool sharing) => native.Use(self =>
+            Unwrap(that).native.Use(other =>
+            {
+                CefReference.AddRef(other);
+                return (sharing ? ((cef_request_context_t*)self)->is_sharing_with_fn(self, other)
+                    : ((cef_request_context_t*)self)->is_same_fn(self, other)) != 0;
+            }));
+
+        private static nint Retain(IRequestContext context)
+        {
+            if (context == null) { throw new ArgumentNullException(nameof(context)); }
+            return Unwrap(context).native.Use(pointer =>
+            {
+                CefReference.AddRef(pointer);
+                return pointer;
+            });
+        }
+
+        public ICookieManager? GetCookieManager(ICompletionCallback? callback) => native.Use(self =>
+        {
+            nint manager = ((cef_request_context_t*)self)->get_cookie_manager_fn(self, RuntimeCookieManager.Completion(callback));
+            return manager != 0 ? new RuntimeCookieManager(references, manager) : null;
+        });
+
+        public bool ClearSchemeHandlerFactories() =>
+            native.Use(self => ((cef_request_context_t*)self)->clear_scheme_handler_factories_fn(self) != 0);
+
+        public void ClearCertificateExceptions(ICompletionCallback? callback) => native.Use(self =>
+        {
+            ((cef_request_context_t*)self)->clear_certificate_exceptions_fn(self, RuntimeCookieManager.Completion(callback));
+            return 0;
+        });
+
+        public void ClearHttpAuthCredentials(ICompletionCallback? callback) => native.Use(self =>
+        {
+            ((cef_request_context_t*)self)->clear_http_auth_credentials_fn(self, RuntimeCookieManager.Completion(callback));
+            return 0;
+        });
+
+        public void ClearHttpCache(ICompletionCallback? callback) => native.Use(self =>
+        {
+            ((cef_request_context_t*)self)->clear_http_cache_fn(self, RuntimeCookieManager.Completion(callback));
+            return 0;
+        });
+
+        public void CloseAllConnections(ICompletionCallback? callback) => native.Use(self =>
+        {
+            ((cef_request_context_t*)self)->close_all_connections_fn(self, RuntimeCookieManager.Completion(callback));
+            return 0;
+        });
+
+        public bool RegisterSchemeHandlerFactory(string schemeName, string domainName, ISchemeHandlerFactory factory) =>
+            throw new NotSupportedException();
+        public bool HasPreference(string name) => throw new NotSupportedException();
+        public object GetPreference(string name) => throw new NotSupportedException();
+        public IDictionary<string, object> GetAllPreferences(bool includeDefaults) => throw new NotSupportedException();
+        public bool CanSetPreference(string name) => throw new NotSupportedException();
+        public bool SetPreference(string name, object value, out string errorMessage) => throw new NotSupportedException();
+        public IRegistration AddPreferenceObserver(string name, IPreferenceObserver observer) => throw new NotSupportedException();
+        public Task<ResolveCallbackResult> ResolveHostAsync(Uri origin) => throw new NotSupportedException();
+        public object GetWebsiteSetting(string requestingUrl, string topLevelUrl, ContentSettingTypes contentType) => throw new NotSupportedException();
+        public void SetWebsiteSetting(string requestingUrl, string topLevelUrl, ContentSettingTypes contentType, object value) => throw new NotSupportedException();
+        public ContentSettingValues GetContentSetting(string requestingUrl, string topLevelUrl, ContentSettingTypes contentType) =>
+            throw new NotSupportedException();
+        public void SetContentSetting(string requestingUrl, string topLevelUrl, ContentSettingTypes contentType, ContentSettingValues value) =>
+            throw new NotSupportedException();
+        public void Dispose() => references.Release(native);
+
+        private static nint Create(CefContextReferences references, RequestContextSettings settings, IRequestContextHandler? handler)
+        {
+            if (settings == null) { throw new ArgumentNullException(nameof(settings)); }
+            string cachePath = settings.CachePath ?? string.Empty;
+            string languageList = settings.AcceptLanguageList ?? string.Empty;
+            string schemeList = settings.CookieableSchemesList ?? string.Empty;
+            fixed (char* cache = cachePath, languages = languageList, schemes = schemeList)
+            {
+                var value = new cef_request_context_settings_t
+                {
+                    size = (nuint)sizeof(cef_request_context_settings_t),
+                    cache_path = CefStrings.Borrow(cache, cachePath.Length),
+                    accept_language_list = CefStrings.Borrow(languages, languageList.Length),
+                    cookieable_schemes_list = CefStrings.Borrow(schemes, schemeList.Length),
+                    cookieable_schemes_exclude_defaults = settings.CookieableSchemesExcludeDefaults ? 1 : 0,
+                    persist_session_cookies = settings.PersistSessionCookies ? 1 : 0
+                };
+                return Require(NativeMethods.cef_request_context_create_context((nint)(&value), CreateHandler(references, handler)));
+            }
+        }
+
+        private static nint CreateShared(CefContextReferences references, IRequestContext other, IRequestContextHandler? handler)
+        {
+            if (other == null) { throw new ArgumentNullException(nameof(other)); }
+            return Unwrap(other).native.Use(self =>
+            {
+                CefReference.AddRef(self);
+                return Require(NativeMethods.cef_request_context_cef_create_context_shared(self, CreateHandler(references, handler)));
+            });
+        }
+
+        private static nint Require(nint context) =>
+            context != 0 ? context : throw new InvalidOperationException("CEF could not create the request context.");
+
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        private delegate void InitializedCallback(nint self, nint context);
+        private static readonly InitializedCallback Initialized = OnInitialized;
+
+        private sealed class HandlerState(CefContextReferences references, IRequestContextHandler handler)
+        {
+            internal CefContextReferences References { get; } = references;
+            internal IRequestContextHandler Handler { get; } = handler;
+        }
+
+        private static nint CreateHandler(CefContextReferences references, IRequestContextHandler? handler)
+        {
+            if (handler == null) { return 0; }
+            nint pointer = CefCallbackObject.Create<cef_request_context_handler_t>(new HandlerState(references, handler));
+            ((cef_request_context_handler_t*)pointer)->on_request_context_initialized = Marshal.GetFunctionPointerForDelegate(Initialized);
+            return pointer;
+        }
+
+        private static void OnInitialized(nint self, nint context)
+        {
+            try
+            {
+                CefCallbackObject.Invoke<HandlerState, int>(self, "on_request_context_initialized", 0, state =>
+                {
+                    CefReference.AddRef(context);
+                    state.Handler.OnRequestContextInitialized(new RequestContext(state.References, context));
+                    return 0;
+                }, 0);
+            }
+            finally { CefReference.Release(context); }
+        }
+    }
+
+    public sealed class RequestContextSettings
+    {
+        public bool PersistSessionCookies { get; set; }
+        public string CachePath { get; set; } = string.Empty;
+        public string AcceptLanguageList { get; set; } = string.Empty;
+        public string CookieableSchemesList { get; set; } = string.Empty;
+        public bool CookieableSchemesExcludeDefaults { get; set; }
+    }
+}

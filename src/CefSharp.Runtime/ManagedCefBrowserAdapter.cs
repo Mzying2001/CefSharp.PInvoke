@@ -24,9 +24,9 @@ namespace CefSharp.Core
         public void CreateBrowser(IWindowInfo windowInfo, IBrowserSettings browserSettings, IRequestContext? requestContext, string address)
         {
             if (IsDisposed) { throw new ObjectDisposedException(nameof(ManagedCefBrowserAdapter)); }
-            if (requestContext != null || windowInfo.SharedTextureEnabled || windowInfo.ExternalBeginFrameEnabled)
+            if (windowInfo.SharedTextureEnabled || windowInfo.ExternalBeginFrameEnabled)
             {
-                throw new NotSupportedException("This Runtime supports the global request context and CPU rendering.");
+                throw new NotSupportedException("This Runtime supports CPU rendering.");
             }
 
             var viewport = control as IRenderWebBrowser;
@@ -73,7 +73,8 @@ namespace CefSharp.Core
             binding.Initialize(url);
             Cef.Observe(session.CreateAsync(window, settings, url,
                 windowInfo.WindowName, callbacks, (id, pid) => Trace.TraceInformation("CEF renderer {0} for browser {1}.", pid, id),
-                (frameId, available) => control.SetCanExecuteJavascriptOnMainFrame(frameId, available), binding));
+                (frameId, available) => control.SetCanExecuteJavascriptOnMainFrame(frameId, available), binding,
+                RequestContext.Acquire(requestContext)));
         }
 
         public void Resize(int width, int height) => Volatile.Read(ref browser)?.GetHost().WasResized();
