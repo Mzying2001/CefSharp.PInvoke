@@ -113,6 +113,7 @@ jobs:
           path: |
             artifacts/osx-arm64/integration/*/integration.trx
             artifacts/osx-arm64/integration/*/gui.json
+            artifacts/osx-arm64/integration/*/drag.verified.json
             artifacts/osx-arm64/integration/*/automated-drag/*.json
             artifacts/osx-arm64/integration/*/processes.json
             artifacts/osx-arm64/integration/*/*/*.log
@@ -228,6 +229,7 @@ jobs:
           pattern: shared-offscreen-*
           path: evidence
       - run: python -B tests/Gui/test_desktop_review.py
+      - run: python -B tests/Gui/test_automated_drag.py
       - run: python -B tests/Integration/SharedOffScreen/test_comparison.py
       - run: python -B eng/pinvoke/shared_offscreen.py compare evidence
       - uses: actions/download-artifact@v4
@@ -238,7 +240,13 @@ jobs:
         with:
           pattern: browser-lifecycle-*
           path: evidence
-      - run: python -B tests/Switch/host_verification.py evidence "$GITHUB_SHA"
+      - name: Verify host reports and desktop evidence
+        run: |
+          options=()
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_EVENT_NAME" == schedule ]]; then
+            options+=(--require-drag)
+          fi
+          python -B tests/Switch/host_verification.py evidence "$GITHUB_SHA" "${options[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: shared-comparison
