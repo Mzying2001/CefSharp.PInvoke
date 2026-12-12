@@ -133,6 +133,12 @@ internal static class PortableBrowserFixture
                 code => second.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)), () => second.DisposeAsync().AsTask());
             resources["closeCancelled"] = true;
             await File.WriteAllTextAsync(Path.Combine(directory, "resources.json"), JsonSerializer.Serialize(resources));
+            var downloads = new DownloadFixture(url, directory);
+            browser.DownloadHandler = downloads;
+            var downloadReport = await downloads.VerifyAsync(browser.StartDownloadAsync);
+            await downloads.VerifyCloseAsync(browser.StartDownloadAsync, () => browser.DisposeAsync().AsTask());
+            await File.WriteAllTextAsync(Path.Combine(directory, "downloads.json"),
+                JsonSerializer.Serialize(new { downloadReport, closeReleased = true }));
             await File.WriteAllTextAsync(Path.Combine(directory, "binding.json"), JsonSerializer.Serialize(new
             {
                 binding = bindingReport, retained = retained.Result, timedOut = timedOut.IsCanceled,

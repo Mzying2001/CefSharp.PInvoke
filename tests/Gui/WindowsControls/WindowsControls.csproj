@@ -13,6 +13,8 @@
     <Compile Include="../../Integration/PortableOffScreenSmoke/CookieFixture.cs" Link="CookieFixture.cs" />
     <Compile Include="../../Integration/PortableOffScreenSmoke/RequestFixture.cs" Link="RequestFixture.cs" />
     <Compile Include="../../Integration/PortableOffScreenSmoke/ResourceFixture.cs" Link="ResourceFixture.cs" />
+    <Compile Include="../../Integration/PortableOffScreenSmoke/DownloadFixture.cs" Link="DownloadFixture.cs" />
+    <Reference Include="System.Net.Http" />
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
     <Reference Include="CefSharp.Wpf" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Wpf.dll" />

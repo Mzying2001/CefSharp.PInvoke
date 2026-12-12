@@ -85,6 +85,7 @@ jobs:
             artifacts/linux-x64/integration/*/*/cookies.json
             artifacts/linux-x64/integration/*/*/requests.json
             artifacts/linux-x64/integration/*/*/resources.json
+            artifacts/linux-x64/integration/*/*/downloads.json
             artifacts/linux-x64/integration/*/*/failure-tree.json
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'macOS'
@@ -102,6 +103,7 @@ jobs:
             artifacts/osx-arm64/integration/*/*/cookies.json
             artifacts/osx-arm64/integration/*/*/requests.json
             artifacts/osx-arm64/integration/*/*/resources.json
+            artifacts/osx-arm64/integration/*/*/downloads.json
             artifacts/osx-arm64/integration/*/*/failure-tree.json
   macos-portable:
     runs-on: macos-15
@@ -128,6 +130,7 @@ jobs:
             artifacts/osx-arm64/integration/*/*/cookies.json
             artifacts/osx-arm64/integration/*/*/requests.json
             artifacts/osx-arm64/integration/*/*/resources.json
+            artifacts/osx-arm64/integration/*/*/downloads.json
             artifacts/osx-arm64/integration/*/*/*.log
             artifacts/osx-arm64/integration/*/*/*.png
             artifacts/osx-arm64/integration/*/*/failure-tree.json

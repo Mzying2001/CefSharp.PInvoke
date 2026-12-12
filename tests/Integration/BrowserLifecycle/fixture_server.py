@@ -2,13 +2,19 @@
 
 import argparse
 from functools import partial
+from html import escape
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Event, Lock
 from urllib.parse import urlsplit
 
 
 class FixtureHandler(SimpleHTTPRequestHandler):
+    downloads = {}
+    download_lock = Lock()
+
     def do_GET(self):
-        path = urlsplit(self.path).path
+        target = urlsplit(self.path)
+        path = target.path
         if path == "/cookie":
             self.reply(self.headers.get("Cookie", ""))
         elif path == "/request-redirect":
@@ -26,13 +32,43 @@ class FixtureHandler(SimpleHTTPRequestHandler):
             self.reply("filter body")
         elif path in ("/request-original", "/request-cancel"):
             self.reply("unexpected")
+        elif path == "/download":
+            self.download(target.query)
+        elif path == "/download-link":
+            color = "#45ac31" if target.query.endswith("-deny") else "#805eac"
+            self.reply(f'<a download style="display:block;width:64px;height:64px;background:{color};color:transparent" href="/download?' +
+                       escape(target.query, quote=True) + '">Download fixture</a>', "text/html")
+        elif path == "/download-release":
+            with self.download_lock:
+                self.downloads.setdefault(target.query, Event()).set()
+            self.reply("released")
         else:
             super().do_GET()
 
-    def reply(self, value):
+    def download(self, key):
+        chunk = b"CefSharp download fixture\n" * 4096
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Disposition", 'attachment; filename="fixture.bin"')
+        self.send_header("Content-Length", str(len(chunk) * 2))
+        self.end_headers()
+        with self.download_lock:
+            release = self.downloads.setdefault(key, Event())
+        try:
+            self.wfile.write(chunk)
+            self.wfile.flush()
+            if release.wait(20):
+                self.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+        finally:
+            with self.download_lock:
+                self.downloads.pop(key, None)
+
+    def reply(self, value, content_type="text/plain; charset=utf-8"):
         body = value.encode()
         self.send_response(200)
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()

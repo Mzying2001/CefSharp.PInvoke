@@ -197,6 +197,45 @@ namespace CefSharp.PInvoke.WindowsControls
             report["resources"] = await requests.Resources.VerifyAsync(
                 code => browser.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)),
                 () => browser.LoadUrlAsync(url + "?resource-navigation=1"));
+            var downloads = new DownloadFixture(url, output, () => Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
+            browser.DownloadHandler = downloads;
+            report["downloads"] = await downloads.VerifyAsync(StartDownload, ClickDownload);
+            Require((await browser.LoadUrlAsync(url)).Success, "return to the browser fixture after downloads");
+            Task StartDownload(string address)
+            {
+                browser.GetBrowser().GetHost().StartDownload(address);
+                return Task.CompletedTask;
+            }
+
+            async Task ClickDownload(string address)
+            {
+                var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                uint color = address.EndsWith("-deny", StringComparison.Ordinal) ? 0x45AC31u : 0x805EACu;
+                void OnPaint(object? sender, PaintEventArgs frame)
+                {
+                    if (!frame.IsPopup && frame.Width > 20 && frame.Height > 20 &&
+                        Pixel(frame.Buffer, frame.Width, 20, 20) == color)
+                    {
+                        ready.TrySetResult(true);
+                    }
+                }
+                browser.Paint += OnPaint;
+                try
+                {
+                    var link = await browser.LoadUrlAsync(address.Replace("/download?", "/download-link?"));
+                    Require(link.Success, "navigate to the download link");
+                    await Within(ready.Task, "render the download link");
+                }
+                finally { browser.Paint -= OnPaint; }
+                await Cef.UIThreadTaskFactory.StartNew(() =>
+                {
+                    var host = browser.GetBrowser().GetHost();
+                    var mouse = new MouseEvent(20, 20, CefEventFlags.None);
+                    host.SendMouseMoveEvent(mouse, false);
+                    host.SendMouseClickEvent(mouse, MouseButtonType.Left, false, 1);
+                    host.SendMouseClickEvent(mouse, MouseButtonType.Left, true, 1);
+                });
+            }
             if (officialJavascript)
             {
                 await CloseOtherAsync();

@@ -120,9 +120,9 @@ try {
         $officialJavascript.iframePromise -cne $report.iframePromise) {
         throw 'Promise behavior differs from the official Windows backend.'
     }
-    foreach ($field in 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled') {
+    foreach ($field in 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled', 'downloads') {
         if (($officialJavascript[$field] | ConvertTo-Json -Depth 5 -Compress) -cne ($report[$field] | ConvertTo-Json -Depth 5 -Compress)) {
-            throw "JavaScript object binding differs from the official Windows backend ($field)."
+            throw "The Windows browser contract differs from the official backend ($field)."
         }
     }
     [ordered]@{
@@ -138,6 +138,7 @@ try {
         cookies = @{ official = $officialJavascript.cookies; replacement = $report.cookies }
         requests = @{ official = $officialJavascript.requests; replacement = $report.requests }
         resources = @{ official = $officialJavascript.resources; replacement = $report.resources; closeCancelled = $report.resourceCloseCancelled }
+        downloads = @{ official = $officialJavascript.downloads; replacement = $report.downloads }
         passed = $true
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$results/contracts.json" -Encoding utf8
     Write-Host 'Official WPF rendering and JavaScript, OffScreen Bitmap and DevTools PNG, and child HWND passed.'
