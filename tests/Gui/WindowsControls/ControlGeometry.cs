@@ -19,7 +19,7 @@ namespace CefSharp.PInvoke.WindowsControls
     internal static partial class Program
     {
         private static async Task<object> VerifyGuiAsync(Window window, ChromiumWebBrowser browser, string url,
-            string output, bool interactive)
+            string output, bool interactive, bool official)
         {
             var resized = await ResizeWpfAsync(browser, 256, 192);
             var restored = await ResizeWpfAsync(browser, 320, 240);
@@ -30,18 +30,22 @@ namespace CefSharp.PInvoke.WindowsControls
                 const info = gl.getExtension('WEBGL_debug_renderer_info');
                 return gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
             })()");
+            string backend = official ? "官方" : "替换";
+            string Prompt(string control, IntPtr handle) =>
+                $"{backend} {control} {GetDpiForWindow(handle) * 100 / 96}% 拖窗 输入测试 再回车";
             object? wpfReview = null;
             if (interactive)
             {
                 window.Activate();
-                window.Title = "WPF | Drag window, enter 测试 using IME, then press Enter";
-                wpfReview = await ReviewAsync(browser, new WindowInteropHelper(window).Handle);
+                var handle = new WindowInteropHelper(window).Handle;
+                wpfReview = await ReviewAsync(browser, handle, () => window.Title = Prompt("WPF", handle));
+                window.Title = "CefSharp Windows controls";
             }
 
             using var form = new Forms.Form
             {
                 ClientSize = new Size(400, 300), AutoScaleMode = Forms.AutoScaleMode.None,
-                Text = "WinForms | Drag window, enter 测试 using IME, then press Enter"
+                Text = "CefSharp Windows controls"
             };
             using var forms = new FormsBrowser(url) { Dock = Forms.DockStyle.Fill };
             var loaded = forms.WaitForInitialLoadAsync();
@@ -53,7 +57,8 @@ namespace CefSharp.PInvoke.WindowsControls
             var child = host.GetWindowHandle();
             Require(child != IntPtr.Zero && GetParent(child) == forms.Handle, "WinForms child HWND parent");
             await WaitForSizeAsync(child, form.ClientSize);
-            form.ClientSize = new Size(320, 240);
+            // Use an even number of CSS pixels on both sides of the split at 150%.
+            form.ClientSize = GetDpiForWindow(form.Handle) == 144 ? new Size(360, 270) : new Size(320, 240);
             await WaitForSizeAsync(child, form.ClientSize);
             var size = await CaptureFormsAsync(forms, output);
             forms.Focus();
@@ -64,7 +69,9 @@ namespace CefSharp.PInvoke.WindowsControls
             host.SendKeyEvent(0x101, 'W', unchecked((int)0xc0110001));
             await WaitForValueAsync(forms, "w");
             await forms.EvaluateScriptAsync("editor.remove()");
-            var formsReview = interactive ? await ReviewAsync(forms, form.Handle) : null;
+            var formsReview = interactive
+                ? await ReviewAsync(forms, form.Handle, () => form.Text = Prompt("WinForms", form.Handle))
+                : null;
             form.Close();
             var timer = Stopwatch.StartNew();
             while (IsWindow(child) && timer.Elapsed < TimeSpan.FromSeconds(5)) { await Task.Delay(20); }
@@ -130,24 +137,39 @@ namespace CefSharp.PInvoke.WindowsControls
             throw new TimeoutException($"WinForms client size {size}");
         }
 
-        private static async Task<object> ReviewAsync(IWebBrowser browser, IntPtr window)
+        private static async Task<object> ReviewAsync(IWebBrowser browser, IntPtr window, Action prompt)
         {
             Require(GetWindowRect(window, out var start), "initial window position");
             var dpi = GetDpiForWindow(window);
             var editor = await browser.EvaluateScriptAsync(CreateEditor);
             Require(editor.Result is true, "interactive editor");
-            await browser.EvaluateScriptAsync("window.done=false; editor.onkeydown=e=>{ if(e.key==='Enter' && !e.isComposing) done=true; };");
+            var ready = await browser.EvaluateScriptAsync(@"
+                window.done = false;
+                editor.onkeydown = e => {
+                    if (e.key === 'Enter' && !e.isComposing && editor.value === '测试') done = true;
+                };
+                true");
+            Require(ready.Success, "interactive confirmation handler");
+            prompt();
             var clock = Stopwatch.StartNew();
             while (clock.Elapsed < TimeSpan.FromMinutes(2))
             {
                 await Task.Delay(200);
-                var state = await browser.EvaluateScriptAsync("done && editor.value==='测试' && events.includes('compositionend')");
-                if (state.Result is true && GetWindowRect(window, out var end) &&
+                var state = await browser.EvaluateScriptAsync(@"
+                    done && editor.value === '测试' && events.includes('compositionstart') &&
+                    events.lastIndexOf('compositionend') > events.indexOf('compositionstart') &&
+                    events.filter(e => e.startsWith('composition')).join(',')");
+                if (state.Result is string events && GetWindowRect(window, out var end) &&
                     (start.Left != end.Left || start.Top != end.Top))
                 {
+                    var text = await browser.EvaluateScriptAsync("editor.value");
+                    Require(Equals(text.Result, "测试"), "committed IME text");
                     await browser.EvaluateScriptAsync("editor.remove()");
-                    return new { initialDpi = dpi, finalDpi = GetDpiForWindow(window), dx = end.Left - start.Left,
-                        dy = end.Top - start.Top, composition = true };
+                    return new
+                    {
+                        initialDpi = dpi, finalDpi = GetDpiForWindow(window), dx = end.Left - start.Left,
+                        dy = end.Top - start.Top, composition = true, events, text = text.Result
+                    };
                 }
             }
             throw new TimeoutException("Missing window movement, IME composition or confirmation");

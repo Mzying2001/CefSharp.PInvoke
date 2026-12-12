@@ -273,7 +273,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 });
             }
             report["keyboard"] = await VerifyInputAsync(browser);
-            report["gui"] = await VerifyGuiAsync(window, browser, url, output, interactive);
+            report["gui"] = await VerifyGuiAsync(window, browser, url, output, interactive, officialJavascript);
             await VerifySharedOffScreenAsync(url, output);
             if (officialJavascript)
             {

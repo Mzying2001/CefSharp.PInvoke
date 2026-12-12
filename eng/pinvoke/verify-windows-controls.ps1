@@ -71,9 +71,13 @@ try {
     } until ($port)
 
     $officialArguments = @("http://127.0.0.1:$port/index.html", ('"{0}"' -f $officialResults), 'official-javascript')
+    if ($Interactive) {
+        $officialArguments += 'interactive'
+        Write-Host 'Review official WPF and WinForms, then replacement WPF and WinForms. Drag each window, compose 测试 and press Enter.'
+    }
     $officialBrowser = Start-Process (Join-Path $officialApp 'WindowsControls.exe') -WorkingDirectory $officialApp -ArgumentList $officialArguments -PassThru
     $officialStarted = $officialBrowser.StartTime
-    if (-not $officialBrowser.WaitForExit(60000) -or $officialBrowser.ExitCode -ne 0) {
+    if (-not $officialBrowser.WaitForExit($(if ($Interactive) { 360000 } else { 60000 })) -or $officialBrowser.ExitCode -ne 0) {
         throw "The official JavaScript fixture failed. See '$officialResults'."
     }
     $officialJavascript = Get-Content -LiteralPath "$officialResults/browser.json" -Raw | ConvertFrom-Json -AsHashtable
@@ -142,6 +146,16 @@ try {
     if (($officialJavascript.gui.checks | ConvertTo-Json -Depth 6 -Compress) -cne ($report.gui.checks | ConvertTo-Json -Depth 6 -Compress)) {
         throw "Control geometry or keyboard input differs. See '$results'."
     }
+    if ($Interactive) {
+        foreach ($control in 'wpfReview', 'formsReview') {
+            $before = $officialJavascript.gui[$control]
+            $after = $report.gui[$control]
+            if (!$before.composition -or !$after.composition -or $before.text -cne $after.text -or
+                $before.initialDpi -ne $after.initialDpi -or $before.finalDpi -ne $after.finalDpi) {
+                throw "Interactive input or DPI differs for $control. See '$run'."
+            }
+        }
+    }
     $coverage = Get-ApiCoverage (Join-Path $repoRoot "contracts/$($versions.contractProfile)")
     foreach ($field in $coverage.windows.members.evidence | Sort-Object -Unique) {
         if (!$report.Contains($field) -or !$officialJavascript.Contains($field)) {
@@ -188,6 +202,7 @@ try {
         interactive = [bool]$Interactive
         desktopReview = 'pending'
     } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$results/gui.json" -Encoding utf8
+    Write-Host "GUI evidence in '$results/gui.json'."
     Write-Host 'Windows controls and official JavaScript, network, download and DevTools comparisons passed.'
 }
 finally {
