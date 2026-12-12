@@ -97,7 +97,11 @@ namespace CefSharp.PInvoke.WindowsControls
             using var sharedContext = new RequestContext(firstContext);
             await CookieFixture.SeedAsync(url, firstContext, "first");
             await CookieFixture.SeedAsync(url, secondContext, "second");
-            using var browser = new ChromiumWebBrowser(url) { Width = 320, Height = 240, RequestContext = firstContext };
+            var requests = new RequestFixture(() => Cef.CurrentlyOnThread(CefThreadIds.TID_IO));
+            using var browser = new ChromiumWebBrowser(url)
+            {
+                Width = 320, Height = 240, RequestContext = firstContext, RequestHandler = requests
+            };
             using var other = new ChromiumWebBrowser(url + "?second=1") { Width = 160, Height = 120, RequestContext = secondContext };
             var binding = new JavascriptBindingFixture("first");
             binding.Configure(browser.JavascriptObjectRepository);
@@ -184,6 +188,7 @@ namespace CefSharp.PInvoke.WindowsControls
             report["cookies"] = await CookieFixture.VerifyAsync(url, firstContext, secondContext, sharedContext,
                 () => browser.EvaluateScriptAsPromiseAsync(CookieFixture.ReadHeader),
                 () => other.EvaluateScriptAsPromiseAsync(CookieFixture.ReadHeader));
+            report["requests"] = await requests.VerifyAsync(code => browser.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)));
             if (officialJavascript) { return; }
 
             var bitmap = await WaitForVisualAsync(browser);

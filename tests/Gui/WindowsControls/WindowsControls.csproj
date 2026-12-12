@@ -11,6 +11,7 @@
   <ItemGroup>
     <Compile Include="../../Integration/PortableOffScreenSmoke/JavascriptBindingFixture.cs" Link="JavascriptBindingFixture.cs" />
     <Compile Include="../../Integration/PortableOffScreenSmoke/CookieFixture.cs" Link="CookieFixture.cs" />
+    <Compile Include="../../Integration/PortableOffScreenSmoke/RequestFixture.cs" Link="RequestFixture.cs" />
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
     <Reference Include="CefSharp.Wpf" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Wpf.dll" />

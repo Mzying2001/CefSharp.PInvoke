@@ -20,11 +20,12 @@ internal static class PortableBrowserFixture
             using var sharedContext = OffScreenHost.CreateSharedRequestContext(firstContext);
             await CookieFixture.SeedAsync(url, firstContext, "first");
             await CookieFixture.SeedAsync(url, secondContext, "second");
-            await using var browser = new ChromiumWebBrowser(url,
-                repository => binding.Configure(repository, origins: new[] { origin }), firstContext);
+            var requests = new RequestFixture();
+            await using var browser = new ChromiumWebBrowser(string.Empty,
+                repository => binding.Configure(repository, origins: new[] { origin }), firstContext) { RequestHandler = requests };
             try
             {
-                await browser.InitialLoad.WaitAsync(TimeSpan.FromSeconds(15));
+                await browser.LoadAsync(url).WaitAsync(TimeSpan.FromSeconds(15));
             }
             catch (TimeoutException error)
             {
@@ -120,6 +121,8 @@ internal static class PortableBrowserFixture
                 () => browser.EvaluateScriptAsPromiseAsync(CookieFixture.ReadHeader),
                 () => second.EvaluateScriptAsPromiseAsync(CookieFixture.ReadHeader));
             await File.WriteAllTextAsync(Path.Combine(directory, "cookies.json"), JsonSerializer.Serialize(cookies));
+            var requestReport = await requests.VerifyAsync(code => browser.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)));
+            await File.WriteAllTextAsync(Path.Combine(directory, "requests.json"), JsonSerializer.Serialize(requestReport));
             await File.WriteAllTextAsync(Path.Combine(directory, "binding.json"), JsonSerializer.Serialize(new
             {
                 binding = bindingReport, retained = retained.Result, timedOut = timedOut.IsCanceled,
