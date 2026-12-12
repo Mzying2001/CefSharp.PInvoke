@@ -162,17 +162,6 @@ namespace Backend.Platform
                     {
                         string name = argument.Key;
                         string? value = argument.Value;
-#if CEF_MAC
-                        if (name == "disable-features")
-                        {
-                            fixed (char* existingName = name)
-                            {
-                                var key = CefStrings.Borrow(existingName, name.Length);
-                                var current = CefStrings.TakeUserFree(command->get_switch_value_fn(commandLine, (nint)(&key)));
-                                if (!string.IsNullOrEmpty(current)) { value = current + "," + value; }
-                            }
-                        }
-#endif
                         fixed (char* nameText = name, valueText = value)
                         {
                             var key = CefStrings.Borrow(nameText, name.Length);
