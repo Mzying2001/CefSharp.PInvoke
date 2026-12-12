@@ -10,6 +10,32 @@ permissions:
   contents: read
 
 jobs:
+  title-bar:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare native title bar gestures
+        working-directory: tests/Gui/MacAppKit
+        run: |
+          for f in WindowExperiment DragDriver; do
+            xcrun clang++ -std=c++20 -fobjc-arc -framework AppKit -framework CoreGraphics "$f.mm" -o "$f"
+          done
+          for config in "BASE=1" "NUMBER=1" "OFFSET=1" "SESSION=1" "NUMBER=1 OFFSET=1 SESSION=1"; do
+            echo "Config $config"
+            mkdir "$config"
+            (
+              cd "$config"
+              ../WindowExperiment &
+              app=$!
+              for i in {1..50}; do
+                if test -f window.json; then break; fi
+                sleep 0.1
+              done
+              env $config ../DragDriver "$app" || echo driver-failed
+              wait "$app" || echo window-failed
+            )
+          done
   native:
     strategy:
       fail-fast: false
