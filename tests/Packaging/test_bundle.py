@@ -24,6 +24,9 @@ class BundleLayout(unittest.TestCase):
             (framework / "Chromium Embedded Framework").touch()
             (root / "libBackend.AppKit.dylib").touch()
             (root / "helper").mkdir()
+            sidecars = ("Demo.runtimeconfig.json", "Demo.deps.json", "Demo.dll", "Demo.pdb")
+            for name in sidecars:
+                (publish / name).write_text(name)
             # Minimal arm64 header with one LC_UUID command.
             header = struct.pack("<8I", 0xFEEDFACF, 0x0100000C, 0, 2, 1, 24, 0, 0)
             for exe in (publish / "Demo", root / "helper/Backend.Subprocess"):
@@ -36,6 +39,10 @@ class BundleLayout(unittest.TestCase):
                 bundle.deploy(publish, "Demo")
                 bundle.deploy(publish, "Demo")
             app = publish / "Demo.app"
+            for name in sidecars:
+                link = app / "Contents/MacOS" / name
+                self.assertEqual(link.readlink(), Path("../Resources") / name)
+                self.assertEqual(link.read_text(), name)
             current = app / "Contents/Frameworks" / bundle.FRAMEWORK / "Versions/Current"
             self.assertEqual(current.readlink(), Path("A"))
             ids, hosts = set(), set()

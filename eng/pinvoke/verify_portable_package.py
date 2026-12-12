@@ -71,9 +71,9 @@ def exercise(run, app, rid):
         (home.parent / "Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework").resolve()}
     if images != expected:
         raise ValueError(f"Incorrect loaded native images: {images} vs {expected}")
-    loaded = {Path(row["path"]) for row in modules["assemblies"]}
-    if not {home / name for name in (FACADE, *CONTRACT)} <= loaded <= {
-            home / name for name in (FACADE, *CONTRACT, *BACKEND)}:
+    loaded = {Path(row["path"]).resolve() for row in modules["assemblies"]}
+    if not {(home / name).resolve() for name in (FACADE, *CONTRACT)} <= loaded <= {
+            (home / name).resolve() for name in (FACADE, *CONTRACT, *BACKEND)}:
         raise ValueError(f"Unexpected managed assembly locations: {loaded}")
     return modules
 
@@ -127,7 +127,7 @@ def verify(run, rid, version):
     graph = deps["targets"][deps["runtimeTarget"]["name"]]
     if set(graph[key]["runtime"]) != runtime or set(graph) != {key, f"{APP}/1.0.0"}:
         raise ValueError(f"Unexpected dependencies in published app: {graph.keys()}")
-    selected = {main / Path(file).name: file for file in runtime}
+    selected = {(main / Path(file).name).resolve(): file for file in runtime}
     if not mac:
         prefix = f"tools/{rid}/"
         selected.update({root / name.removeprefix(prefix): name for name in hashes if name.startswith(prefix)})
@@ -150,7 +150,7 @@ def verify(run, rid, version):
             raise ValueError(f"Unexpected Windows asset: {file}")
         if file in selected:
             source = f"{key}/{selected[file]}"
-        elif file.parent == main and file.name in {APP + ext for ext in ("", ".dll", ".deps.json", ".pdb", ".runtimeconfig.json")}:
+        elif file.parent in (main, root / "Contents/Resources") and file.name in {APP + ext for ext in ("", ".dll", ".deps.json", ".pdb", ".runtimeconfig.json")}:
             source = project.name
         elif mac:
             source = f"{key}/tools/{rid}/bundle.tar" if "Frameworks" in file.parts or "licenses" in file.parts else "bundle.py"
