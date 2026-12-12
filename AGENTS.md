@@ -63,7 +63,8 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Integration` on macOS a
   - **Integration/** — Browser lifecycle and runtime behavior tests.
     - **BrowserLifecycle/** — CPU OffScreen and helper lifecycle fixture for Windows, Linux, and macOS.
     - **CoreSmoke/** — Published consumer of the independent core package.
-    - **PortableOffScreenSmoke/** — Linux consumer of the portable CefSharp OffScreen subset.
+    - **PortableOffScreenSmoke/** — Linux and macOS consumer of the portable CefSharp OffScreen subset.
+    - **SharedOffScreen/** — UI-independent OffScreen scenario compared with the Windows official backend.
   - **Packaging/** — NuGet installation, asset selection, and publish checks.
     - **PackageConsumer/** — WPF package consumer built from the binding probe source.
   - **Switch/** — Checks for swapping to the replacement package and back without consumer source changes.

@@ -37,6 +37,8 @@ if ($missingRuntimeInputs) {
     Initialize-RuntimeInputs
 }
 
+Export-OfficialFiles 'CefSharp.OffScreen' @{ 'lib/net462/CefSharp.OffScreen.dll' = Join-Path $inputRoot 'CefSharp.OffScreen.dll' }
+
 $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
 $startInfo.FileName = $devenv
 $startInfo.WorkingDirectory = $repo

@@ -71,7 +71,8 @@ try {
 
     $officialArguments = @("http://127.0.0.1:$port/index.html", ('"{0}"' -f $officialResults), 'official-javascript')
     $officialBrowser = Start-Process (Join-Path $officialApp 'WindowsControls.exe') -WorkingDirectory $officialApp -ArgumentList $officialArguments -PassThru
-    if (-not $officialBrowser.WaitForExit(35000) -or $officialBrowser.ExitCode -ne 0) {
+    $officialStarted = $officialBrowser.StartTime
+    if (-not $officialBrowser.WaitForExit(60000) -or $officialBrowser.ExitCode -ne 0) {
         throw "The official JavaScript fixture failed. See '$officialResults'."
     }
     $officialJavascript = Get-Content -LiteralPath "$officialResults/browser.json" -Raw | ConvertFrom-Json -AsHashtable
@@ -79,7 +80,7 @@ try {
     $browserArguments = @("http://127.0.0.1:$port/index.html", ('"{0}"' -f $results))
     $browser = Start-Process (Join-Path $app 'WindowsControls.exe') -WorkingDirectory $app -ArgumentList $browserArguments -PassThru
     $browserStarted = $browser.StartTime
-    Wait-ForResult (Join-Path $results 'ready.json') $browser 30
+    Wait-ForResult (Join-Path $results 'ready.json') $browser 60
     $ready = Get-Content -LiteralPath "$results/ready.json" -Raw | ConvertFrom-Json -AsHashtable
     $trace = Get-Content -LiteralPath "$results/runtime.log" -Raw
     $rendererMatch = [regex]::Match($trace, "CEF renderer (\d+) for browser $($ready.browserId)\.")
@@ -109,6 +110,13 @@ try {
         $trace -notmatch "CEF Shutdown on native thread $($report.ownerThread); callback roots: 0\.") {
         throw 'The WPF close callback, Shutdown thread or callback root count did not match.'
     }
+    if ($officialJavascript.exitCode -ne 0 -or !$officialJavascript.isShutdown -or
+        @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($officialBrowser.Id)" |
+            Where-Object CreationDate -ge $officialStarted).Count -ne 0) {
+        throw 'Official Windows controls failed to shut down cleanly.'
+    }
+    & python -B "$PSScriptRoot/shared_offscreen.py" windows $officialResults $results
+    if ($LASTEXITCODE -ne 0) { throw "Shared OffScreen comparison failed in '$run'." }
     $baseline = 'tests/Switch/evidence/win-x64/smoke-1/browser.json'
     $official = Get-Content -LiteralPath (Join-Path $repoRoot $baseline) -Raw | ConvertFrom-Json -AsHashtable
     if ($official.cef.CefCommitHash -cne $entry.commit -or $official.cef.ApiHashPlatform -cne $entry.apiHash -or

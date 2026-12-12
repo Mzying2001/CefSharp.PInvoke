@@ -14,6 +14,12 @@ The [Switch suite](../tests/Switch/README.md) exercises CefSharp 156.0.300 and `
 
 All three check local navigation, JavaScript values and errors, browser disposal and helper exit. These results apply to the frozen samples. Consumer binaries without recompilation, in-place DLL replacement, desktop IME, GPU and high-DPI behavior remain unverified.
 
+## Shared OffScreen scenario
+
+[SharedOffScreen](../tests/Integration/SharedOffScreen) builds the same C# source against the official OffScreen type on Windows x64 (net462) and the portable type on Linux x64 and macOS arm64 (net8.0). Hosts initialize CEF, supply the browser and wait for navigation. The scenario calls the common script and Promise methods, checks an exception and a second document, and captures a 320×240 PNG and a 64×40 clip at scale 1. The portable clip must fit within the view. Windows controls, HWNDs, XAML, System.Drawing Bitmap and desktop input are outside this shared API.
+
+WindowsControls runs the official and replacement hosts separately. The portable integration runners use the same loopback page. After clean shutdown each runner saves `shared-offscreen.json` with the scenario and page hashes. Compare the four reports with `python -B eng/pinvoke/shared_offscreen.py compare <directory>`. The [allowed differences](../tests/Integration/SharedOffScreen/platform-differences.json) cover the runner, backend and PNG encoding. Script results, decoded colors, geometry and exit status must match.
+
 ## API comparisons
 
 The [verified member list](../contracts/156.0.300/verified-members.json) associates each Windows member with a comparison in `contracts.json` and each portable entry point with a fixture artifact. `Contracts` validates member identities by assembly asset and metadata token and writes `api-coverage.json` alongside the production Runtime binding report. `WindowsControls` compares behavior in separate official and replacement processes and writes the evidence from the desktop session.

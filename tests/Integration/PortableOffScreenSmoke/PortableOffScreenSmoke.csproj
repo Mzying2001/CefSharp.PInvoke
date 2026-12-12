@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/OffScreen.Portable/OffScreen.Portable.csproj" />
+    <ProjectReference Include="../SharedOffScreen/SharedOffScreen.csproj" />
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
   </ItemGroup>

@@ -21,7 +21,8 @@ import time
 import uuid
 
 sys.dont_write_bytecode = True
-from verify_linux_integration import REPO, PROJECT, check_png, generate, get_distribution, host_rid, official_contract, write_trx
+from shared_offscreen import check_png, record_shared
+from verify_linux_integration import REPO, PROJECT, generate, get_distribution, host_rid, official_contract, write_trx
 
 
 RID = "osx-arm64"
@@ -232,6 +233,8 @@ def run_case(run, app, url, mode, name=None, cycles=3):
                 if time.monotonic() >= deadline:
                     raise RuntimeError(f"CEF left {len(remaining)} child processes behind.")
                 time.sleep(0.1)
+            if mode in ("portable", "portable-app"):
+                record_shared(directory, RID, "portable")
             report["outcome"] = "Passed"
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
             report.update(outcome="Failed", error=str(error))

@@ -18,6 +18,7 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(CefRid)' == 'osx-arm64'">
     <ProjectReference Include="../../../src/OffScreen.Portable/OffScreen.Portable.csproj" />
+    <ProjectReference Include="../SharedOffScreen/SharedOffScreen.csproj" />
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
     <Compile Include="../PortableOffScreenSmoke/*Fixture.cs" Link="%(Filename)%(Extension)" />

@@ -14,6 +14,7 @@
     <Project Path="tests/Contracts/TestRuntime/TestRuntime.csproj" />
   </Folder>
   <Folder Name="/tests/Integration/">
+    <Project Path="tests/Integration/SharedOffScreen/SharedOffScreen.csproj" />
     <Project Path="tests/Integration/BrowserLifecycle/BrowserLifecycle.csproj" />
   </Folder>
   <Folder Name="/tests/Switch/">

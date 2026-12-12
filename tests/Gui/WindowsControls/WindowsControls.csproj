@@ -16,6 +16,7 @@
     <Compile Include="../../Integration/PortableOffScreenSmoke/DownloadFixture.cs" Link="DownloadFixture.cs" />
     <Compile Include="../../Integration/PortableOffScreenSmoke/DevToolsFixture.cs" Link="DevToolsFixture.cs" />
     <Reference Include="System.Net.Http" />
+    <ProjectReference Include="../../Integration/SharedOffScreen/SharedOffScreen.csproj" />
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
     <Reference Include="CefSharp.Wpf" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Wpf.dll" />
