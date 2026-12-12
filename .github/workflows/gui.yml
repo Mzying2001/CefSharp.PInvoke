@@ -1,0 +1,71 @@
+name: GUI Tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      automated_drag:
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      automated_drag:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64, os: windows-2022 }
+          - { rid: linux-x64, os: ubuntu-24.04 }
+          - { rid: osx-arm64, os: macos-15 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Linux CEF dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang libnss3 libatk-bridge2.0-0t64 libgtk-3-0t64 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 xvfb xauth
+      - name: Verify desktop controls and window behavior
+        shell: pwsh
+        run: |
+          $drag = $IsMacOS -and ${{ inputs.automated_drag && '$true' || '$false' }}
+          ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Gui -AutomatedDrag:$drag
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: gui-win-x64
+          if-no-files-found: error
+          path: |
+            artifacts/win-x64/controls/*/*results/*.json
+            artifacts/win-x64/controls/*/*results/*.png
+            artifacts/win-x64/controls/*/*results/*.log
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os != 'Windows'
+        with:
+          name: gui-${{ matrix.rid }}
+          if-no-files-found: error
+          path: |
+            artifacts/${{ matrix.rid }}/integration/*/integration.trx
+            artifacts/${{ matrix.rid }}/integration/*/processes.json
+            artifacts/${{ matrix.rid }}/integration/*/http*.log
+            artifacts/${{ matrix.rid }}/integration/*/xvfb.log
+            artifacts/${{ matrix.rid }}/integration/*/*/*.log
+            artifacts/${{ matrix.rid }}/integration/*/*/*.png
+            artifacts/${{ matrix.rid }}/integration/*/*/cycles.json
+            artifacts/${{ matrix.rid }}/integration/*/*/contracts.json
+            artifacts/${{ matrix.rid }}/integration/*/*/script-lifecycle.json
+            artifacts/${{ matrix.rid }}/integration/*/*/failure-tree.json
+            artifacts/${{ matrix.rid }}/integration/*/gui.json
+            artifacts/${{ matrix.rid }}/integration/*/drag.verified.json
+            artifacts/${{ matrix.rid }}/integration/*/automated-drag/*.json
