@@ -43,14 +43,12 @@ extern "C" int PublishDragWindow(const char* path) {
     @autoreleasepool {
         if (!NSApp.active || !window.keyWindow || !(window.occlusionState & NSWindowOcclusionStateVisible)) return 0;
         window.title = @"Checking renderer responsiveness during an automated drag";
+        window.acceptsMouseMovedEvents = YES;
         NSString* ready = [[[NSString stringWithUTF8String:path] stringByDeletingLastPathComponent]
             stringByAppendingPathComponent:@"pointer.json"];
         __block double pressed = 0;
-        window.acceptsMouseMovedEvents = YES;
-        mouseMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskMouseMoved
+        mouseMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp
             handler:^NSEvent*(NSEvent* event) {
-                NSLog(@"[DEBUG-drag] type=%lu target=%d location=%@", event.type, event.window == window, NSStringFromPoint(event.locationInWindow));
-                if (event.type == NSEventTypeMouseMoved) return event;
                 if (event.window == window && NSPointInRect(event.locationInWindow, window.contentView.bounds)) {
                     if (event.type == NSEventTypeLeftMouseDown) {
                         pressed = NSProcessInfo.processInfo.systemUptime;
