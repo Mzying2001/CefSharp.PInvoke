@@ -15,11 +15,13 @@ internal static class PortableBrowserFixture
             CefSharpSettings.ConcurrentTaskExecution = true;
             var binding = new JavascriptBindingFixture("portable");
             string origin = new Uri(url).GetLeftPart(UriPartial.Authority);
-            using var firstContext = OffScreenHost.CreateRequestContext();
+            var contextHandler = new ResourceFixture.ContextHandler();
+            using var firstContext = OffScreenHost.CreateRequestContext(handler: contextHandler);
             using var secondContext = OffScreenHost.CreateRequestContext();
             using var sharedContext = OffScreenHost.CreateSharedRequestContext(firstContext);
             await CookieFixture.SeedAsync(url, firstContext, "first");
             await CookieFixture.SeedAsync(url, secondContext, "second");
+            await ResourceFixture.RegisterAsync(url, firstContext, contextHandler);
             var requests = new RequestFixture();
             await using var browser = new ChromiumWebBrowser(string.Empty,
                 repository => binding.Configure(repository, origins: new[] { origin }), firstContext) { RequestHandler = requests };
@@ -123,6 +125,14 @@ internal static class PortableBrowserFixture
             await File.WriteAllTextAsync(Path.Combine(directory, "cookies.json"), JsonSerializer.Serialize(cookies));
             var requestReport = await requests.VerifyAsync(code => browser.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)));
             await File.WriteAllTextAsync(Path.Combine(directory, "requests.json"), JsonSerializer.Serialize(requestReport));
+            var resources = await requests.Resources.VerifyAsync(
+                code => browser.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)),
+                () => browser.LoadAsync(url + "?resource-navigation=1"));
+            second.RequestHandler = requests;
+            await requests.Resources.VerifyCloseAsync(
+                code => second.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)), () => second.DisposeAsync().AsTask());
+            resources["closeCancelled"] = true;
+            await File.WriteAllTextAsync(Path.Combine(directory, "resources.json"), JsonSerializer.Serialize(resources));
             await File.WriteAllTextAsync(Path.Combine(directory, "binding.json"), JsonSerializer.Serialize(new
             {
                 binding = bindingReport, retained = retained.Result, timedOut = timedOut.IsCanceled,

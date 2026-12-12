@@ -1,3 +1,4 @@
+#nullable enable
 using CefSharp;
 using CefSharp.Handler;
 using System;
@@ -11,11 +12,18 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
     private readonly ConcurrentDictionary<string, UrlRequestStatus> completed = new ConcurrentDictionary<string, UrlRequestStatus>();
     private readonly ConcurrentDictionary<int, byte> threads = new ConcurrentDictionary<int, byte>();
     private readonly Func<bool>? currentThreadIsIo = onIo;
+    internal ResourceFixture Resources { get; } = new ResourceFixture();
 
     protected override IResourceRequestHandler? GetResourceRequestHandler(IWebBrowser browserControl, IBrowser browser, IFrame frame,
         IRequest request, bool isNavigation, bool isDownload, string requestInitiator, ref bool disableDefaultHandling)
     {
-        if (!Path(request).StartsWith("/request-", StringComparison.Ordinal)) { return null; }
+        string path = Path(request);
+        if (path.StartsWith("/resource-", StringComparison.Ordinal))
+        {
+            disableDefaultHandling = true;
+            return Resources.Select(path);
+        }
+        if (!path.StartsWith("/request-", StringComparison.Ordinal)) { return null; }
         CheckThread();
         Require(request.IsReadOnly && browser.Identifier > 0 && frame.IsMain, "Request selector arguments");
         return new ResourceHandler(this);

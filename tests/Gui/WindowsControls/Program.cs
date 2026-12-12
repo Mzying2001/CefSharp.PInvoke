@@ -92,17 +92,22 @@ namespace CefSharp.PInvoke.WindowsControls
 
             var painted = new TaskCompletionSource<uint>(TaskCreationOptions.RunContinuationsAsynchronously);
             var loaded = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var firstContext = new RequestContext();
+            var contextHandler = new ResourceFixture.ContextHandler();
+            using var firstContext = new RequestContext(contextHandler);
             using var secondContext = new RequestContext(new RequestContextSettings());
             using var sharedContext = new RequestContext(firstContext);
             await CookieFixture.SeedAsync(url, firstContext, "first");
             await CookieFixture.SeedAsync(url, secondContext, "second");
+            await ResourceFixture.RegisterAsync(url, firstContext, contextHandler);
             var requests = new RequestFixture(() => Cef.CurrentlyOnThread(CefThreadIds.TID_IO));
             using var browser = new ChromiumWebBrowser(url)
             {
                 Width = 320, Height = 240, RequestContext = firstContext, RequestHandler = requests
             };
-            using var other = new ChromiumWebBrowser(url + "?second=1") { Width = 160, Height = 120, RequestContext = secondContext };
+            using var other = new ChromiumWebBrowser(url + "?second=1")
+            {
+                Width = 160, Height = 120, RequestContext = secondContext, RequestHandler = requests
+            };
             var binding = new JavascriptBindingFixture("first");
             binding.Configure(browser.JavascriptObjectRepository);
             var otherBinding = new JavascriptBindingFixture("second");
@@ -189,7 +194,14 @@ namespace CefSharp.PInvoke.WindowsControls
                 () => browser.EvaluateScriptAsPromiseAsync(CookieFixture.ReadHeader),
                 () => other.EvaluateScriptAsPromiseAsync(CookieFixture.ReadHeader));
             report["requests"] = await requests.VerifyAsync(code => browser.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)));
-            if (officialJavascript) { return; }
+            report["resources"] = await requests.Resources.VerifyAsync(
+                code => browser.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)),
+                () => browser.LoadUrlAsync(url + "?resource-navigation=1"));
+            if (officialJavascript)
+            {
+                await CloseOtherAsync();
+                return;
+            }
 
             var bitmap = await WaitForVisualAsync(browser);
             var png = new PngBitmapEncoder();
@@ -201,8 +213,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 bitmap.PixelWidth == 2 * otherBitmap.PixelWidth && bitmap.PixelHeight == 2 * otherBitmap.PixelHeight,
                 "independent WPF view sizes and browser identities");
             report["secondWpfBrowserId"] = other.GetBrowser().Identifier;
-            views.Children.Remove(other);
-            other.Dispose();
+            await CloseOtherAsync();
             var reload = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             browser.FrameLoadEnd += (_, frame) =>
             {
@@ -222,6 +233,17 @@ namespace CefSharp.PInvoke.WindowsControls
             File.WriteAllText(Path.Combine(output, "ready.json"), new JavaScriptSerializer().Serialize(report));
             await Within(WaitForFileAsync(Path.Combine(output, "processes-inspected")), "helper process inspection");
             window.Content = null;
+
+            async Task CloseOtherAsync()
+            {
+                await requests.Resources.VerifyCloseAsync(code => other.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)), () =>
+                {
+                    views.Children.Remove(other);
+                    other.Dispose();
+                    return Task.CompletedTask;
+                });
+                report["resourceCloseCancelled"] = true;
+            }
         }
 
         private static async Task WaitForFileAsync(string path)
