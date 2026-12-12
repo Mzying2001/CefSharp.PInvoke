@@ -50,7 +50,10 @@ jobs:
         run: python3 ./eng/pinvoke/verify_linux_integration.py --stability
       - name: Verify macOS CEF app bundle
         if: runner.os == 'macOS'
-        run: python3 ./eng/pinvoke/verify_macos_integration.py --stability
+        shell: pwsh
+        run: |
+          $automatedDrag = $env:GITHUB_EVENT_NAME -in 'workflow_dispatch', 'schedule'
+          ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Integration -Stability -AutomatedDrag:$automatedDrag
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
         with:
@@ -110,6 +113,7 @@ jobs:
           path: |
             artifacts/osx-arm64/integration/*/integration.trx
             artifacts/osx-arm64/integration/*/gui.json
+            artifacts/osx-arm64/integration/*/automated-drag/*.json
             artifacts/osx-arm64/integration/*/processes.json
             artifacts/osx-arm64/integration/*/*/*.log
             artifacts/osx-arm64/integration/*/*/*.png
