@@ -173,7 +173,9 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
             if expects_browser or mode == "portable":
                 scale = 2 if mode in ("scaled", "popup") else 1
                 report["screenshotBytes"] = check_png(directory / "screenshot.png", 320 * scale, 240 * scale,
-                                                      [(80 * scale, 120 * scale, b"\xdb\x34\x12"),
+                                                      [(160 * scale - 1, 120 * scale, b"\xdb\x34\x12"),
+                                                        (160 * scale, 120 * scale, b"\x24\x68\xbc"),
+                                                        (80 * scale, 120 * scale, b"\xdb\x34\x12"),
                                                        (240 * scale, 120 * scale, b"\x24\x68\xbc")])
             if mode == "portable":
                 report["clipBytes"] = check_png(directory / "clip.png", 64, 40, [(32, 20, b"\xdb\x34\x12")])
@@ -241,6 +243,7 @@ def write_trx(path, reports, name="Linux CEF OffScreen"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=REPO / "artifacts" / RID / "integration")
+    parser.add_argument("--gui", action="store_true", help="Run the Xvfb geometry and popup cases only")
     parser.add_argument("--experiments", action="store_true", help="Record zygote and display failure experiments")
     parser.add_argument("--stability", action="store_true", help="Run 20 cold starts and 100 create/close cycles")
     args = parser.parse_args()
@@ -262,22 +265,23 @@ def main():
         try:
             with virtual_display(run) as display:
                 x11 = ["--no-zygote", "--ozone-platform=x11"]
-                reports = [run_case(mode, mode, display, x11) for mode in ("dedicated-helper", "same-entry", "script-lifecycle")]
-                reports.append(run_case("custom-scheme", "custom-scheme", display, x11))
-                reports.append(run_case("scale-two", "scaled", display, x11))
-                reports.append(run_case("popup", "popup", display, x11))
-                reports.append(run_case("headless", "dedicated-helper", None, ["--no-zygote", "--ozone-platform=headless"]))
-                reports.append(run_case("portable", "portable", None, []))
-                reports.extend(run_case(mode, mode, None, x11) for mode in ("missing-helper", "protocol-mismatch"))
-                reports.append(run_case("utf8-argv", "utf8-argv", None, ["--probe=中文 空格", ""]))
-                reports.append(run_case("repeated", "repeated", display, x11, cycles=100 if args.stability else 3))
-                if args.stability:
-                    reports.extend(run_case(f"cold-{number:02}", "dedicated-helper", display, x11) for number in range(1, 21))
-                if args.experiments:
-                    reports.append(run_case("zygote", "same-entry", display, ["--ozone-platform=x11"], experimental=True))
-                    reports.append(run_case("namespace-sandbox", "sandboxed", display,
-                                            ["--disable-setuid-sandbox", "--ozone-platform=x11"], experimental=True))
-                    reports.append(run_case("x11-without-display", "dedicated-helper", None, x11, experimental=True))
+                reports = [run_case("dedicated-helper", "dedicated-helper", display, x11),
+                           run_case("scale-two", "scaled", display, x11),
+                           run_case("popup", "popup", display, x11)]
+                if not args.gui:
+                    reports.extend(run_case(mode, mode, display, x11) for mode in ("same-entry", "script-lifecycle", "custom-scheme"))
+                    reports.append(run_case("headless", "dedicated-helper", None, ["--no-zygote", "--ozone-platform=headless"]))
+                    reports.append(run_case("portable", "portable", None, []))
+                    reports.extend(run_case(mode, mode, None, x11) for mode in ("missing-helper", "protocol-mismatch"))
+                    reports.append(run_case("utf8-argv", "utf8-argv", None, ["--probe=中文 空格", ""]))
+                    reports.append(run_case("repeated", "repeated", display, x11, cycles=100 if args.stability else 3))
+                    if args.stability:
+                        reports.extend(run_case(f"cold-{number:02}", "dedicated-helper", display, x11) for number in range(1, 21))
+                    if args.experiments:
+                        reports.append(run_case("zygote", "same-entry", display, ["--ozone-platform=x11"], experimental=True))
+                        reports.append(run_case("namespace-sandbox", "sandboxed", display,
+                                                ["--disable-setuid-sandbox", "--ozone-platform=x11"], experimental=True))
+                        reports.append(run_case("x11-without-display", "dedicated-helper", None, x11, experimental=True))
         finally:
             server.shutdown()
             worker.join()
@@ -285,6 +289,9 @@ def main():
                   upstreamCommit=versions["upstreamCommit"], cefVersion=versions["cef"]["version"],
                   cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
     (run / "processes.json").write_text(json.dumps(report, indent=2) + "\n")
+    gui = {**report, "display": "Xvfb/X11", "desktopReview": "pending",
+           "cases": [row for row in reports if row["name"] in ("dedicated-helper", "scale-two", "popup")]}
+    (run / "gui.json").write_text(json.dumps(gui, indent=2) + "\n")
     return 0 if write_trx(run / "integration.trx", reports) else 1
 
 

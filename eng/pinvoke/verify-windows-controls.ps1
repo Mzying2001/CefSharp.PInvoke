@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param()
+param([switch] $Interactive)
 
 . "$PSScriptRoot/runtime-inputs.ps1"
 . "$PSScriptRoot/../../tests/Contracts/Read-ApiCoverage.ps1"
@@ -14,6 +14,7 @@ New-Item -ItemType Directory -Path $app, $helper, $results, $officialApp, $offic
 Write-Host "Windows controls results in '$results'."
 
 Initialize-RuntimeInputs
+Export-OfficialFiles 'CefSharp.WinForms' @{ 'lib/net462/CefSharp.WinForms.dll' = Join-Path $inputRoot 'CefSharp.WinForms.dll' }
 Export-OfficialFiles 'CefSharp.Wpf' @{ 'lib/net462/CefSharp.Wpf.dll' = Join-Path $inputRoot 'CefSharp.Wpf.dll' }
 Export-OfficialFiles 'CefSharp.OffScreen' @{ 'lib/net462/CefSharp.OffScreen.dll' = Join-Path $inputRoot 'CefSharp.OffScreen.dll' }
 Initialize-WindowsBindings
@@ -31,7 +32,7 @@ Invoke-Dotnet build $runtimeProject -c Release -o $app @runtimeProperties
 Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c Release -o $helper --artifacts-path (Join-Path $run 'subprocess-build') '-p:CefRid=win-x64' "-p:CefBindings=$bindings"
 
 Assert-RuntimeIdentity (Join-Path $app $runtimeName)
-foreach ($id in 'CefSharp.Common', 'CefSharp.Wpf', 'CefSharp.OffScreen') {
+foreach ($id in 'CefSharp.Common', 'CefSharp.Wpf', 'CefSharp.WinForms', 'CefSharp.OffScreen') {
     $package = Get-LockedPackage $id
     foreach ($asset in $package.winX64Assets.Keys | Where-Object { $_ -like 'lib/net462/*.dll' }) {
         Assert-FileHash (Join-Path $app ([IO.Path]::GetFileName($asset))) $package.winX64Assets[$asset]
@@ -78,9 +79,10 @@ try {
     $officialJavascript = Get-Content -LiteralPath "$officialResults/browser.json" -Raw | ConvertFrom-Json -AsHashtable
 
     $browserArguments = @("http://127.0.0.1:$port/index.html", ('"{0}"' -f $results))
+    if ($Interactive) { $browserArguments += 'interactive' }
     $browser = Start-Process (Join-Path $app 'WindowsControls.exe') -WorkingDirectory $app -ArgumentList $browserArguments -PassThru
     $browserStarted = $browser.StartTime
-    Wait-ForResult (Join-Path $results 'ready.json') $browser 60
+    Wait-ForResult (Join-Path $results 'ready.json') $browser $(if ($Interactive) { 360 } else { 60 })
     $ready = Get-Content -LiteralPath "$results/ready.json" -Raw | ConvertFrom-Json -AsHashtable
     $trace = Get-Content -LiteralPath "$results/runtime.log" -Raw
     $rendererMatch = [regex]::Match($trace, "CEF renderer (\d+) for browser $($ready.browserId)\.")
@@ -106,6 +108,7 @@ try {
     if ($remaining.Count -ne 0) { throw 'The controls fixture left child processes running.' }
     $report = Get-Content -LiteralPath "$results/browser.json" -Raw | ConvertFrom-Json -AsHashtable
     $trace = Get-Content -LiteralPath "$results/runtime.log" -Raw
+    if ($trace -match 'CEF callback .*Exception') { throw "CEF callback failed. See '$results/runtime.log'." }
     if (-not $report.isShutdown -or $report.shutdownThread -ne $report.ownerThread -or $report.childCloseThread -ne $report.cefUiThread -or
         $trace -notmatch "CEF browser $($report.browserId) closed on native thread $($report.cefUiThread)\." -or
         $trace -notmatch "CEF Shutdown on native thread $($report.ownerThread); callback roots: 0\.") {
@@ -136,6 +139,9 @@ try {
             throw "The Windows browser contract differs from the official backend ($field)."
         }
     }
+    if (($officialJavascript.gui.checks | ConvertTo-Json -Depth 6 -Compress) -cne ($report.gui.checks | ConvertTo-Json -Depth 6 -Compress)) {
+        throw "Control geometry or keyboard input differs. See '$results'."
+    }
     $coverage = Get-ApiCoverage (Join-Path $repoRoot "contracts/$($versions.contractProfile)")
     foreach ($field in $coverage.windows.members.evidence | Sort-Object -Unique) {
         if (!$report.Contains($field) -or !$officialJavascript.Contains($field)) {
@@ -165,12 +171,31 @@ try {
         devToolsScreenshot = $report.devToolsScreenshot
         devToolsNavigation = $report.devToolsNavigation
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$results/contracts.json" -Encoding utf8
+    [ordered]@{
+        commit = (git -C $repoRoot rev-parse HEAD)
+        upstreamCommit = $versions.upstreamCommit
+        rid = 'win-x64'
+        os = [Environment]::OSVersion.VersionString
+        cefVersion = $versions.cef.version
+        apiHash = $entry.apiHash
+        adapters = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution)
+        official = $officialJavascript.gui
+        replacement = $report.gui
+        keyboard = $report.keyboard
+        remainingHelpers = $remaining.Count
+        exitCode = $browser.ExitCode
+        forcedCleanup = $false
+        interactive = [bool]$Interactive
+        desktopReview = 'pending'
+    } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$results/gui.json" -Encoding utf8
     Write-Host 'Windows controls and official JavaScript, network, download and DevTools comparisons passed.'
 }
 finally {
     foreach ($item in @(@($officialBrowser, $officialResults), @($browser, $results))) {
         $process = $item[0]
         if ($null -ne $process -and !$process.HasExited) {
+            $process.Threads | Select-Object Id, ThreadState, WaitReason, TotalProcessorTime |
+                ConvertTo-Json -AsArray | Set-Content -LiteralPath "$($item[1])/failure-threads.json" -Encoding utf8
             Get-CimInstance Win32_Process -Filter "ProcessId=$($process.Id) OR ParentProcessId=$($process.Id)" |
                 Select-Object ProcessId, ParentProcessId, ExecutablePath, CommandLine |
                 ConvertTo-Json -AsArray | Set-Content -LiteralPath "$($item[1])/failure-tree.json" -Encoding utf8

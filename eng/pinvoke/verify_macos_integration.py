@@ -110,8 +110,9 @@ def assemble_bundle(run, native, main_publish, helper_publish, name, portable):
             identities[helper_id] = set_apphost_uuid(helper_executables / helper_name, helper_id)
         sign_bundle(helper)
         subprocess.run(["codesign", "--verify", "--strict", helper], check=True)
+    probes = [] if portable else [REPO / "tests/Gui/MacAppKit/TrackingProbe.mm"]
     subprocess.run(["xcrun", "clang++", "-std=c++20", "-fobjc-arc", "-dynamiclib", "-framework", "AppKit",
-                    "-I", native, REPO / "src/Backend.Platform/MacAppKit.mm", "-o", main / "libBackend.AppKit.dylib"], check=True)
+                    "-I", native, REPO / "src/Backend.Platform/MacAppKit.mm", *probes, "-o", main / "libBackend.AppKit.dylib"], check=True)
     sign_bundle(app)
     subprocess.run(["codesign", "--verify", "--strict", app], check=True)
     link = framework / "Versions" / "Current"
@@ -185,9 +186,9 @@ def run_case(run, app, url, mode, name=None, cycles=3):
         browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
         try:
-            if mode in ("sandboxed", "unsandboxed", "scaled", "popup", "nested-loop", "custom-scheme", "portable-app", "script-lifecycle"):
+            if mode in ("sandboxed", "unsandboxed", "scaled", "popup", "nested-loop", "tracking-loop", "desktop-drag", "custom-scheme", "portable-app", "script-lifecycle"):
                 ready = directory / ("portable-ready.json" if mode == "portable-app" else "ready.json")
-                while browser.poll() is None and not ready.is_file() and time.monotonic() - started < 45:
+                while browser.poll() is None and not ready.is_file() and time.monotonic() - started < (120 if mode == "desktop-drag" else 45):
                     time.sleep(0.1)
                 if not ready.is_file():
                     raise RuntimeError(f"CEF app did not produce a renderer handshake and first frame (exit {browser.poll()}).")
@@ -220,7 +221,9 @@ def run_case(run, app, url, mode, name=None, cycles=3):
             if "readiness" in report or mode == "portable":
                 scale = 2 if mode in ("scaled", "popup") else 1
                 report["screenshotBytes"] = check_png(directory / "screenshot.png", 320 * scale, 240 * scale,
-                                                       [(80 * scale, 120 * scale, b"\xdb\x34\x12"),
+                                                       [(160 * scale - 1, 120 * scale, b"\xdb\x34\x12"),
+                                                        (160 * scale, 120 * scale, b"\x24\x68\xbc"),
+                                                        (80 * scale, 120 * scale, b"\xdb\x34\x12"),
                                                         (240 * scale, 120 * scale, b"\x24\x68\xbc")])
             if mode in ("portable", "portable-app"):
                 report["clipBytes"] = check_png(directory / "clip.png", 64, 40, [(32, 20, b"\xdb\x34\x12")])
@@ -263,8 +266,12 @@ def main():
     parser.add_argument("--configuration", choices=("Release", "Debug"), default="Release")
     parser.add_argument("--build-only", action="store_true", help="Assemble the app bundles without running them")
     parser.add_argument("--stability", action="store_true", help="Run 20 cold starts and 100 create/close cycles")
+    parser.add_argument("--gui", action="store_true", help="Run geometry and AppKit loop cases only")
+    parser.add_argument("--interactive", action="store_true", help="Require a real title-bar drag")
     parser.add_argument("--portable-app", action="store_true", help="Publish and verify the independent portable app")
     args = parser.parse_args()
+    if args.interactive and not args.gui or args.portable_app and args.gui:
+        parser.error("--interactive requires --gui and --gui requires the lifecycle app")
     if host_rid() != RID:
         parser.error(f"{RID} requires a macOS arm64 host")
     run = args.output.resolve() / uuid.uuid4().hex
@@ -282,10 +289,16 @@ def main():
         worker.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/index.html"
-            if args.portable_app:
+            if args.gui:
+                modes = ["sandboxed", "scaled", "popup", "nested-loop", "tracking-loop"]
+                if args.interactive:
+                    print("Drag the probe window by its title bar for at least two seconds.", flush=True)
+                    modes.append("desktop-drag")
+                reports = [run_case(run, app, url, mode) for mode in modes]
+            elif args.portable_app:
                 reports = [run_case(run, app, url, "portable-app")]
             else:
-                reports = [run_case(run, app, url, mode) for mode in ("unsandboxed", "sandboxed", "scaled", "popup", "nested-loop",
+                reports = [run_case(run, app, url, mode) for mode in ("unsandboxed", "sandboxed", "scaled", "popup", "nested-loop", "tracking-loop",
                                                                      "custom-scheme", "script-lifecycle", "missing-helper", "protocol-mismatch")]
                 reports.append(run_case(run, app, url, "portable"))
                 reports.append(run_case(run, app, url, "repeated", cycles=100 if args.stability else 3))
@@ -297,6 +310,11 @@ def main():
     info = dict(rid=RID, os=platform.platform(), app=str(app), portableApp=args.portable_app, upstreamCommit=versions["upstreamCommit"],
                 cefVersion=versions["cef"]["version"], cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
     (run / "processes.json").write_text(json.dumps(info, indent=2) + "\n")
+    if not args.portable_app:
+        gui = {**info, "interactive": args.interactive, "desktopReview": "pending",
+               "cases": [row for row in reports if row["mode"] in
+                         ("sandboxed", "scaled", "popup", "nested-loop", "tracking-loop", "desktop-drag")]}
+        (run / "gui.json").write_text(json.dumps(gui, indent=2) + "\n")
     return 0 if write_trx(run / "integration.trx", reports, name="macOS CEF OffScreen") else 1
 
 

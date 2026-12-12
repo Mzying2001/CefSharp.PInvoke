@@ -72,6 +72,10 @@ namespace BrowserLifecycle
                     case "custom-scheme":
                     case "scaled":
                     case "popup":
+#if CEF_MAC
+                    case "tracking-loop":
+                    case "desktop-drag":
+#endif
                     case "nested-loop":
                     case "sandboxed":
                     case "script-lifecycle":
@@ -291,6 +295,12 @@ namespace BrowserLifecycle
                         messagePump = new { nestedCalls, idleCalls, idleCpuMilliseconds = (process.TotalProcessorTime - cpuStart).TotalMilliseconds };
                     }
                 }
+#if CEF_MAC
+                if (mode is "tracking-loop" or "desktop-drag")
+                {
+                    messagePump = await TrackingProbe.RunAsync(macLoop!, cef, browserId, mode == "desktop-drag");
+                }
+#endif
                 object? popup = null;
                 if (testPopup)
                 {

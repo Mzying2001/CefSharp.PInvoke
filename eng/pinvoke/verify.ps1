@@ -5,14 +5,34 @@ param(
     [string] $Rid,
 
     [Parameter(Mandatory)]
-    [ValidateSet('Abi', 'Contracts', 'Integration', 'Packaging', 'WindowsControls', 'Switch')]
+    [ValidateSet('Abi', 'Contracts', 'Integration', 'Packaging', 'WindowsControls', 'Gui', 'Switch')]
     [string] $Suite,
 
     [ValidateSet('Wpf', 'WinForms', 'OffScreen')]
     [string] $Control,
 
+    [switch] $Interactive,
     [switch] $Stability
 )
+
+if ($Interactive -and $Suite -ne 'Gui') { throw '-Interactive requires -Suite Gui.' }
+if ($Suite -eq 'Gui') {
+    $ErrorActionPreference = 'Stop'
+    if ($IsWindows -and $Rid -eq 'win-x64') {
+        & "$PSScriptRoot/verify-windows-controls.ps1" -Interactive:$Interactive
+        return
+    }
+    if ($IsMacOS -and $Rid -eq 'osx-arm64') {
+        $options = if ($Interactive) { @('--gui', '--interactive') } else { @('--gui') }
+        & python3 "$PSScriptRoot/verify_macos_integration.py" @options
+    }
+    elseif ($IsLinux -and $Rid -eq 'linux-x64' -and !$Interactive) {
+        & python3 "$PSScriptRoot/verify_linux_integration.py" --gui
+    }
+    else { throw 'GUI checks require a matching host. Interactive mode requires Windows x64 or macOS arm64.' }
+    if ($LASTEXITCODE -ne 0) { throw "GUI verification failed for $Rid." }
+    return
+}
 
 if ($Suite -eq 'Abi') {
     $python = if ($IsWindows) { 'python' } else { 'python3' }

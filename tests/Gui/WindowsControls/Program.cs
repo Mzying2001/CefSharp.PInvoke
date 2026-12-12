@@ -33,6 +33,7 @@ namespace CefSharp.PInvoke.WindowsControls
             string url = args[0];
             string output = args[1];
             int exit = 1;
+            bool interactive = Array.IndexOf(args, "interactive") >= 0;
             using var trace = new TextWriterTraceListener(Path.Combine(output, "runtime.log"));
             Trace.Listeners.Add(trace);
             Trace.AutoFlush = true;
@@ -43,7 +44,7 @@ namespace CefSharp.PInvoke.WindowsControls
             {
                 try
                 {
-                    await VerifyAsync(window, url, output, report, args.Length > 2 && args[2] == "official-javascript");
+                    await VerifyAsync(window, url, output, report, args.Length > 2 && args[2] == "official-javascript", interactive);
                     exit = 0;
                 }
                 catch (Exception error)
@@ -56,6 +57,8 @@ namespace CefSharp.PInvoke.WindowsControls
                     {
                         try
                         {
+                            window.Close();
+                            await app.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                             Trace.TraceInformation("Waiting for browser disposal on the initialization STA.");
                             Cef.WaitForBrowsersToClose(10000);
                             Trace.TraceInformation("Starting CEF shutdown.");
@@ -77,7 +80,7 @@ namespace CefSharp.PInvoke.WindowsControls
             return app.Run(window);
         }
 
-        private static async Task VerifyAsync(Window window, string url, string output, IDictionary<string, object> report, bool officialJavascript)
+        private static async Task VerifyAsync(Window window, string url, string output, IDictionary<string, object> report, bool officialJavascript, bool interactive)
         {
             CefSharpSettings.WcfEnabled = false;
             CefSharpSettings.ConcurrentTaskExecution = true;
@@ -269,6 +272,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 });
             }
             report["keyboard"] = await VerifyInputAsync(browser);
+            report["gui"] = await VerifyGuiAsync(window, browser, url, output, interactive);
             await VerifySharedOffScreenAsync(url, output);
             if (officialJavascript)
             {

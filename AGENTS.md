@@ -30,7 +30,9 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` for the Window
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Integration` with .NET 8 and the Windows Desktop runtime for the independent browser lifecycle. See [Windows CEF OffScreen](docs/windows-offscreen.md) for the fixture and reports.
 
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls` in a Windows desktop session to verify the official WPF control with the replacement Runtime.
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls` for official and replacement WPF, WinForms and shared OffScreen comparisons.
+
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` for Windows controls, Linux Xvfb or macOS AppKit. See [desktop checks](tests/Gui/README.md) for interactive runs.
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid linux-x64 -Suite Integration` with .NET 8, Python 3.12, Clang, Xvfb and xauth. See [Linux CEF OffScreen](docs/linux-offscreen.md) for the display and subprocess configurations.
 
@@ -59,7 +61,8 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Integration` on macOS a
     - **BindingProbe/** — Consumer compiled against the official CefSharp facade.
     - **TestRuntime/** — Binding probe implementation.
   - **Gui/** — Desktop host and control behavior tests.
-    - **WindowsControls/** — Official CefSharp WPF controls with the replacement Runtime.
+    - **WindowsControls/** — Official WPF and WinForms controls with both Windows backends.
+    - **MacAppKit/** — Test-only event tracking and interactive window drag probe.
   - **Integration/** — Browser lifecycle and runtime behavior tests.
     - **BrowserLifecycle/** — CPU OffScreen and helper lifecycle fixture for Windows, Linux, and macOS.
     - **CoreSmoke/** — Published consumer of the independent core package.
