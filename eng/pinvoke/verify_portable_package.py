@@ -34,6 +34,18 @@ def check_package(run, package, rid, package_id):
     return expected
 
 
+def check_linux_library(run, published):
+    origin = read(run / "native-origin.json")
+    original = run / origin["distribution"].removesuffix(".tar.bz2") / origin["member"]
+    if sha256(original) != origin["originalSha256"] or sha256(published) != origin["packagedSha256"]:
+        raise ValueError("Linux CEF provenance mismatch")
+    for flag in ("--dyn-syms", "--notes"):
+        before, after = (subprocess.check_output(["readelf", "--wide", flag, path]) for path in (original, published))
+        if not before or before != after:
+            raise ValueError(f"Linux CEF {flag} changed during packaging")
+    return origin
+
+
 def exercise(run, app, rid):
     sys.path.insert(0, str(PROJECT))
     from fixture_server import FixtureHandler
@@ -70,6 +82,8 @@ def verify(run, rid, version):
     package_id = f"CefSharp.PInvoke.OffScreen.Portable.{rid}"
     key = f"{package_id}/{version}"
     package = run / f"feed/{package_id}.{version}.nupkg"
+    if package.stat().st_size > 250_000_000:
+        raise ValueError(f"Package exceeds the NuGet.org upload budget: {package.stat().st_size} bytes")
     expected = check_package(run, package, rid, package_id)
     project = REPO / "tests/Packaging/PortableConsumer/PortableConsumer.csproj"
     publish = run / "浏览器 发布"
@@ -151,6 +165,9 @@ def verify(run, rid, version):
                   officialVersion=versions["officialVersion"], upstreamCommit=versions["upstreamCommit"],
                   cefVersion=versions["cef"]["version"], apiHash=versions["cef"]["distributions"][rid]["apiHash"],
                   restoreGraph=sorted(target), modules=modules, publishedFiles=files)
+    report["packageBytes"] = package.stat().st_size
+    if not mac:
+        report["nativeOrigin"] = check_linux_library(run, main / "libcef.so")
     (run / "publish-manifest.json").write_text(json.dumps(report, indent=2) + "\n")
     print(f"Verified {key} in {run}", flush=True)
 
