@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import <CoreGraphics/CoreGraphics.h>
 
 static NSWindow* window;
 static NSPoint initial;
@@ -37,8 +38,25 @@ extern "C" int ShowDragWindow() {
     }
 }
 
-extern "C" int ReadDragWindow(double* dx, double* dy, double* scale, int* pressed) {
+extern "C" int PublishDragWindow(const char* path) {
     @autoreleasepool {
+        if (!NSApp.active || !window.keyWindow || !(window.occlusionState & NSWindowOcclusionStateVisible)) return 0;
+        NSRect frame = window.frame;
+        double titleHeight = NSHeight(frame) - NSHeight([window contentRectForFrameRect:frame]);
+        double top = NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(frame);
+        NSDictionary* info = @{
+            @"pid": @(NSProcessInfo.processInfo.processIdentifier), @"window": @(window.windowNumber),
+            @"x": @(NSMidX(frame)), @"y": @(top + titleHeight / 2),
+            @"scale": @(window.backingScaleFactor), @"screen": window.screen.localizedName
+        };
+        NSData* json = [NSJSONSerialization dataWithJSONObject:info options:0 error:nil];
+        return [json writeToFile:[NSString stringWithUTF8String:path] atomically:YES] ? 1 : -1;
+    }
+}
+
+extern "C" int ReadDragWindow(double* dx, double* dy, double* scale, int* pressed, double* time) {
+    @autoreleasepool {
+        *time = NSProcessInfo.processInfo.systemUptime;
         *dx = window.frame.origin.x - initial.x;
         *dy = window.frame.origin.y - initial.y;
         *scale = window.backingScaleFactor;

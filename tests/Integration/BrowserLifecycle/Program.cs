@@ -75,6 +75,7 @@ namespace BrowserLifecycle
 #if CEF_MAC
                     case "tracking-loop":
                     case "desktop-drag":
+                    case "automated-drag":
 #endif
                     case "nested-loop":
                     case "sandboxed":
@@ -296,9 +297,9 @@ namespace BrowserLifecycle
                     }
                 }
 #if CEF_MAC
-                if (mode is "tracking-loop" or "desktop-drag")
+                if (mode is "tracking-loop" or "desktop-drag" or "automated-drag")
                 {
-                    messagePump = await TrackingProbe.RunAsync(macLoop!, cef, browserId, mode == "desktop-drag");
+                    messagePump = await TrackingProbe.RunAsync(macLoop!, cef, browserId, mode, directory);
                 }
 #endif
                 object? popup = null;
@@ -590,7 +591,7 @@ namespace BrowserLifecycle
         }
 #endif
 
-        private static void WriteReport(string directory, string name, object value)
+        internal static void WriteReport(string directory, string name, object value)
         {
             string path = Path.Combine(directory, name);
             File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(value));

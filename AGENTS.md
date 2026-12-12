@@ -62,7 +62,7 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Integration` on macOS a
     - **TestRuntime/** — Binding probe implementation.
   - **Gui/** — Desktop host and control tests, review templates and interactive evidence checks.
     - **WindowsControls/** — Official WPF and WinForms controls with both Windows backends.
-    - **MacAppKit/** — Test-only event tracking and interactive window drag probe.
+    - **MacAppKit/** — Test-only AppKit event tracking, manual window drag probe and CoreGraphics mouse driver.
   - **Integration/** — Browser lifecycle and runtime behavior tests.
     - **BrowserLifecycle/** — CPU OffScreen and helper lifecycle fixture for Windows, Linux, and macOS.
     - **CoreSmoke/** — Published consumer of the independent core package.

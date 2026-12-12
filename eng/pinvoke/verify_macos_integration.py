@@ -170,6 +170,22 @@ def process_tree(root):
     return report
 
 
+def build_driver(directory, stdout, stderr):
+    driver = directory.parent / "DragDriver"
+    subprocess.run(["xcrun", "clang++", "-std=c++20", "-fobjc-arc", "-framework", "AppKit", "-framework", "CoreGraphics",
+                    REPO / "tests/Gui/MacAppKit/DragDriver.mm", "-o", driver], check=True, stdout=stdout, stderr=stderr, timeout=45)
+
+
+def drive_window(browser, directory, stdout, stderr):
+    driver = directory.parent / "DragDriver"
+    deadline = time.monotonic() + 45
+    while not (directory / "window.json").is_file():
+        if browser.poll() is not None or time.monotonic() >= deadline:
+            raise RuntimeError("The AppKit probe did not publish an active window.")
+        time.sleep(0.05)
+    subprocess.run([driver, str(browser.pid)], cwd=directory, check=True, stdout=stdout, stderr=stderr, timeout=25)
+
+
 def run_case(run, app, url, mode, name=None, cycles=3):
     name = name or mode
     directory = run / name
@@ -180,15 +196,24 @@ def run_case(run, app, url, mode, name=None, cycles=3):
                   forcedCleanup=False, children=[], switches=["--no-proxy-server"])
     started = time.monotonic()
     with (directory / "stdout.log").open("wb") as stdout, (directory / "stderr.log").open("wb") as stderr:
+        if mode == "automated-drag":
+            try:
+                build_driver(directory, stdout, stderr)
+            except (OSError, subprocess.SubprocessError) as error:
+                print((directory / "stderr.log").read_text(errors="replace")[-3500:], flush=True)
+                report.update(outcome="Failed", error=str(error))
+                return report
         fixture_args = [url, directory] if mode == "portable-app" else [mode, url, directory]
         args = [app, *report["switches"], "--", *fixture_args]
         env = dict(os.environ, CEF_PINVOKE_TEST_CYCLES=str(cycles))
         browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
         try:
-            if mode in ("sandboxed", "unsandboxed", "scaled", "popup", "nested-loop", "tracking-loop", "desktop-drag", "custom-scheme", "portable-app", "script-lifecycle"):
+            if mode == "automated-drag":
+                drive_window(browser, directory, stdout, stderr)
+            if mode in ("sandboxed", "unsandboxed", "automated-drag", "scaled", "popup", "nested-loop", "tracking-loop", "desktop-drag", "custom-scheme", "portable-app", "script-lifecycle"):
                 ready = directory / ("portable-ready.json" if mode == "portable-app" else "ready.json")
-                while browser.poll() is None and not ready.is_file() and time.monotonic() - started < (120 if mode == "desktop-drag" else 45):
+                while browser.poll() is None and not ready.is_file() and time.monotonic() - started < (120 if mode in ("desktop-drag", "automated-drag") else 45):
                     time.sleep(0.1)
                 if not ready.is_file():
                     raise RuntimeError(f"CEF app did not produce a renderer handshake and first frame (exit {browser.poll()}).")
@@ -239,7 +264,7 @@ def run_case(run, app, url, mode, name=None, cycles=3):
             if mode in ("portable", "portable-app"):
                 record_shared(directory, RID, "portable")
             report["outcome"] = "Passed"
-        except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
             report.update(outcome="Failed", error=str(error))
             remaining = process_tree(browser.pid)
             (directory / "failure-tree.json").write_text(json.dumps(remaining, indent=2))
@@ -267,11 +292,14 @@ def main():
     parser.add_argument("--build-only", action="store_true", help="Assemble the app bundles without running them")
     parser.add_argument("--stability", action="store_true", help="Run 20 cold starts and 100 create/close cycles")
     parser.add_argument("--gui", action="store_true", help="Run geometry and AppKit loop cases only")
+    parser.add_argument("--automated-drag", action="store_true", help="Drag the AppKit title bar with system mouse events")
     parser.add_argument("--interactive", action="store_true", help="Require a real title-bar drag")
     parser.add_argument("--portable-app", action="store_true", help="Publish and verify the independent portable app")
     args = parser.parse_args()
     if (args.interactive and not args.gui) or (args.portable_app and args.gui):
         parser.error("--interactive requires --gui and --gui requires the lifecycle app")
+    if args.automated_drag and (args.interactive or args.portable_app or args.build_only):
+        parser.error("--automated-drag requires a noninteractive lifecycle run")
     if host_rid() != RID:
         parser.error(f"{RID} requires a macOS arm64 host")
     run = args.output.resolve() / uuid.uuid4().hex
@@ -304,6 +332,8 @@ def main():
                 reports.append(run_case(run, app, url, "repeated", cycles=100 if args.stability else 3))
                 if args.stability and all(report["outcome"] == "Passed" for report in reports):
                     reports.extend(run_case(run, app, url, "sandboxed", name=f"cold-{number:02}") for number in range(1, 21))
+            if args.automated_drag:
+                reports.append(run_case(run, app, url, "automated-drag"))
         finally:
             server.shutdown()
             worker.join()
@@ -314,7 +344,7 @@ def main():
     if not args.portable_app:
         gui = {**info, "interactive": args.interactive, "desktopReview": "pending",
                "cases": [row for row in reports if row["name"] in
-                         ("sandboxed", "scaled", "popup", "nested-loop", "tracking-loop", "desktop-drag")]}
+                         ("sandboxed", "scaled", "popup", "nested-loop", "tracking-loop", "desktop-drag", "automated-drag")]}
         (run / "gui.json").write_text(json.dumps(gui, indent=2) + "\n")
     return 0 if write_trx(run / "integration.trx", reports, name="macOS CEF OffScreen") else 1
 

@@ -1,6 +1,8 @@
 using Backend.Platform;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
@@ -15,11 +17,13 @@ namespace BrowserLifecycle
         [DllImport(AppKit)]
         private static extern int ShowDragWindow();
         [DllImport(AppKit)]
-        private static extern int ReadDragWindow(out double dx, out double dy, out double scale, out int pressed);
+        private static extern int PublishDragWindow([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+        [DllImport(AppKit)]
+        private static extern int ReadDragWindow(out double dx, out double dy, out double scale, out int pressed, out double time);
         [DllImport(AppKit)]
         private static extern void CloseDragWindow();
 
-        internal static async Task<object> RunAsync(MacMessageLoop loop, OffScreenSession session, int browserId, bool interactive)
+        internal static async Task<object> RunAsync(MacMessageLoop loop, OffScreenSession session, int browserId, string mode, string directory)
         {
             Task<T> OnMain<T>(Func<T> work)
             {
@@ -32,7 +36,7 @@ namespace BrowserLifecycle
                 return done.Task.WaitAsync(TimeSpan.FromSeconds(5));
             }
 
-            if (!interactive)
+            if (mode == "tracking-loop")
             {
                 int calls = await OnMain(() =>
                 {
@@ -48,6 +52,22 @@ namespace BrowserLifecycle
             try
             {
                 var clock = Stopwatch.StartNew();
+                if (mode == "automated-drag")
+                {
+                    string window = Path.Combine(directory, "window.json");
+                    while (true)
+                    {
+                        int state = await OnMain(() => PublishDragWindow(window));
+                        if (state == 1) { break; }
+                        if (state < 0 || clock.Elapsed.TotalSeconds > 10)
+                        {
+                            throw new InvalidOperationException("Failed to publish an active, visible AppKit window.");
+                        }
+                        await Task.Delay(50);
+                    }
+                    return await ObserveDragAsync(() => OnMain(Sample), session, browserId, directory);
+                }
+
                 int responses = 0;
                 int? firstWork = null;
                 while (clock.Elapsed < TimeSpan.FromSeconds(90))
@@ -76,11 +96,61 @@ namespace BrowserLifecycle
             }
             finally { await OnMain(() => { CloseDragWindow(); return true; }); }
 
-            (int moves, double dx, double dy, double scale, bool down, int work) Sample()
+            SamplePoint Sample()
             {
-                int moves = ReadDragWindow(out double dx, out double dy, out double scale, out int pressed);
-                return (moves, dx, dy, scale, pressed != 0, loop.WorkCalls);
+                int moves = ReadDragWindow(out double dx, out double dy, out double scale, out int pressed, out double time);
+                return new SamplePoint(moves, dx, dy, scale, pressed != 0, loop.WorkCalls, time);
             }
+        }
+
+        private sealed record SamplePoint(int moves, double dx, double dy, double scale, bool down, int work, double time);
+
+        private static async Task<object> ObserveDragAsync(Func<Task<SamplePoint>> sample, OffScreenSession session,
+            int browserId, string directory)
+        {
+            var clock = Stopwatch.StartNew();
+            var events = new List<object>();
+            int responses = 0;
+            SamplePoint? first = null;
+            SamplePoint? last = null;
+            try
+            {
+                // Keep sampling until the driver has released the button and finished capturing the window.
+                while (clock.Elapsed < TimeSpan.FromSeconds(30))
+                {
+                    await Task.Delay(50);
+                    var before = await sample();
+                    if (!before.down || before.moves == 0)
+                    {
+                        events.Add(new { before });
+                        if (File.Exists(Path.Combine(directory, "automation.json")) && !before.down)
+                        {
+                            if (first == null || last == null || last.time - first.time < 1.5 || last.moves < 2 ||
+                                Math.Abs(last.dx) + Math.Abs(last.dy) < 24 || responses < 3 || last.work <= first.work)
+                            {
+                                throw new InvalidOperationException("Insufficient window movement or renderer activity during drag.");
+                            }
+                            return new
+                            {
+                                automatedDrag = true, physicalDrag = false, released = true,
+                                last.moves, last.dx, last.dy, last.scale, responses,
+                                calls = last.work - first.work, duration = last.time - first.time
+                            };
+                        }
+                        continue;
+                    }
+                    first ??= before;
+                    var result = await session.EvaluateAsync(browserId, "window.fixtureResult.count", TimeSpan.FromSeconds(3), false);
+                    var after = await sample();
+                    events.Add(new { before, after, value = result.Result });
+                    if (!result.Success || result.Result is not 42) { throw new InvalidOperationException("Script failed during drag."); }
+                    if (!after.down) { continue; }
+                    last = after;
+                    responses++;
+                }
+                throw new TimeoutException("The drag driver did not finish or release the mouse.");
+            }
+            finally { Program.WriteReport(directory, "events.json", events); }
         }
     }
 }

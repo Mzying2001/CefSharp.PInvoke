@@ -12,9 +12,13 @@ param(
     [string] $Control,
 
     [switch] $Interactive,
+    [switch] $AutomatedDrag,
     [switch] $Stability
 )
 
+if ($AutomatedDrag -and ($Interactive -or $Rid -ne 'osx-arm64' -or $Suite -notin 'Gui', 'Integration')) {
+    throw '-AutomatedDrag requires osx-arm64 Gui or Integration without -Interactive.'
+}
 if ($Interactive -and $Suite -ne 'Gui') { throw '-Interactive requires -Suite Gui.' }
 if ($Suite -eq 'Gui') {
     $ErrorActionPreference = 'Stop'
@@ -24,6 +28,7 @@ if ($Suite -eq 'Gui') {
     }
     if ($IsMacOS -and $Rid -eq 'osx-arm64') {
         $options = @('--gui')
+        if ($AutomatedDrag) { $options += '--automated-drag' }
         if ($Interactive) { $options += '--interactive' }
         & python3 "$PSScriptRoot/verify_macos_integration.py" @options
     }
@@ -47,6 +52,7 @@ if ($Suite -eq 'Abi') {
 if ($Suite -eq 'Integration') {
     $ErrorActionPreference = 'Stop'
     $arguments = @()
+    if ($AutomatedDrag) { $arguments += '--automated-drag' }
     if ($Stability) { $arguments += '--stability' }
     if ($IsMacOS -and $Rid -eq 'osx-arm64') {
         & python3 "$PSScriptRoot/verify_macos_integration.py" @arguments
