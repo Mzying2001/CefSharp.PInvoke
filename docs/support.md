@@ -9,10 +9,12 @@ The `156.0.300-preview.5` local feed uses the `CefSharp.PInvoke.` prefix. The fo
 | TFM and RID | Package suffix | Deployment |
 | --- | --- | --- |
 | net462 / win-x64 | Wpf, WinForms or OffScreen | Common and Runtime are transitive. The helper uses .NET 8 x64. |
-| net8.0 / linux-x64 | OffScreen.Portable.linux-x64 | Executable with a separate self-contained helper and adjacent CEF resources |
-| net8.0 / osx-arm64 | OffScreen.Portable.osx-arm64 | Published app with embedded framework and helper bundles |
+| net8.0 / linux-x64 | OffScreen.Portable.linux-x64 | Framework-dependent or self-contained, with or without single-file publishing. Keep the separate helper and adjacent CEF resources. |
+| net8.0 / osx-arm64 | OffScreen.Portable.osx-arm64 | Framework-dependent or self-contained, with or without single-file publishing. Deploy the complete signed `.app`. |
 
-The [native package checks](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/48998390190) passed on Windows x64, Ubuntu 24.04 x64 and macOS arm64 for framework-dependent consumers. Windows and Linux currently use the unsandboxed test configuration. macOS uses ad hoc signing. These previews have no production deployment sign-off.
+The [native package checks](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49003955269) at `4bda1b1` passed all 11 deployments on Windows x64, Ubuntu 24.04 x64 and macOS arm64. Each `packaging-<rid>` artifact contains deployment, failure and dependency conflict reports. OffScreen rejected missing libraries and helpers, invalid ICU data, a mismatched CEF API hash and an incompatible renderer handshake. macOS also detected a modified signed resource.
+
+Windows and Linux used the unsandboxed test configuration. macOS used ad hoc signing and a [mock Keychain for automated checks](macos-offscreen.md#verification). Production sandboxing, distribution signing and real Keychain access across upgrades still require verification.
 
 ### Dependency compatibility
 
