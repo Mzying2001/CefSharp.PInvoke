@@ -7,7 +7,7 @@ Run the commands from the repository root in PowerShell 7. Use the .NET 8 SDK, P
 | RID | Additional requirements |
 | --- | --- |
 | [`win-x64`](windows-offscreen.md) | Windows SDK and .NET Framework 4.6.2 Developer Pack. Integration uses the .NET 8 Desktop runtime. Sign in to a desktop session for GUI, control and package switching tests. |
-| [`linux-x64`](linux-offscreen.md) | Install the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. |
+| [`linux-x64`](linux-offscreen.md) | Install binutils and the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. |
 | [`osx-arm64`](macos-offscreen.md) | Install the Xcode command-line tools. See [desktop checks](../tests/Gui/README.md) for mouse permissions and interactive runs. |
 
 ```powershell
@@ -39,6 +39,8 @@ pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release
 ```
 
 The script prints the local feed path. Use a fresh `-OutputRoot` to choose its parent. On Windows the feed contains Common, Runtime and the three [control packages](runtime-binding.md#windows-packages). On Linux and macOS use `CefSharp.PInvoke.OffScreen.Portable.<rid>` with the matching .NET 8 executable RID. The packages supply the [verified portable subset](support.md#shared-offscreen-scenario). Linux deploys files beside the executable. macOS runs the bundled Python script after publish to create and ad hoc sign `<AssemblyName>.app` inside the publish directory. Use Python 3.12 and the Xcode command-line tools on the publishing Mac.
+
+Linux Release packages use `objcopy --strip-debug` on a copy of the verified `libcef.so` to stay within the [NuGet.org upload limit](https://learn.microsoft.com/en-us/nuget/nuget-org/publish-a-package#package-size-limits). Debug packages retain the original file. Packaging compares the ELF dynamic symbols and notes, including the build ID, and records both file hashes in the publish manifest.
 
 The Packaging suite builds a new feed under `artifacts/runtime/<rid>/packaging/<run>/`, restores each entry with an isolated cache, publishes and runs the consumer. Its `publish-manifest.json` records origins, hashes, loaded modules and platform file attributes or modes. Windows writes one manifest per control. The portable consumers also run the shared browser scenario and record renderer and shutdown evidence. `conflict-report.json` covers direct and transitive conflicts, a corrected dependency, and a wrong RID. Windows also tests the locked official Common package as a transitive dependency. See [dependency compatibility](support.md#dependency-compatibility).
 

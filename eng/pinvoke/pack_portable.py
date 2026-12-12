@@ -46,13 +46,19 @@ def contract_files(run, versions):
     return output
 
 
-def linux_payload(native, helper, runtime, tools):
+def linux_payload(native, helper, runtime, tools, configuration):
     for name in BACKEND:
         if sha256(runtime / name) != sha256(helper / name):
             raise ValueError(f"Inconsistent helper and browser build: {name}")
     for suffix in ("", ".dll", ".deps.json", ".runtimeconfig.json"):
         shutil.copy2(helper / ("Backend.Subprocess" + suffix), tools)
-    for name in ("libcef.so", "chrome-sandbox", "libvk_swiftshader.so", "libvulkan.so.1",
+    # The locked Linux build includes DWARF data larger than the NuGet.org upload limit.
+    original, packaged = native / "Release/libcef.so", tools / "libcef.so"
+    if configuration == "Release":
+        subprocess.run(["objcopy", "--strip-debug", original, packaged], check=True)
+    else:
+        shutil.copy2(original, packaged)
+    for name in ("chrome-sandbox", "libvk_swiftshader.so", "libvulkan.so.1",
                  "v8_context_snapshot.bin", "vk_swiftshader_icd.json"):
         shutil.copy2(native / "Release" / name, tools)
     resources = native / "Resources"
@@ -115,7 +121,12 @@ def pack(run, rid, configuration):
     shutil.copy2(native / "LICENSE.txt", licenses / "CEF-LICENSE.txt")
     shutil.copy2(native / "CREDITS.html", licenses / "CEF-CREDITS.html")
     if rid == "linux-x64":
-        linux_payload(native, helper, runtime, tools)
+        linux_payload(native, helper, runtime, tools, configuration)
+        origin = dict(distribution=archive.name, distributionSha256=versions["cef"]["distributions"][rid]["sha256"],
+                      member="Release/libcef.so", originalSha256=sha256(native / "Release/libcef.so"),
+                      operation="objcopy --strip-debug" if configuration == "Release" else "copy",
+                      packagedSha256=sha256(tools / "libcef.so"))
+        (run / "native-origin.json").write_text(json.dumps(origin, indent=2) + "\n")
     else:
         mac_payload(run, native, helper, tools)
     subprocess.run(["dotnet", "publish", REPO / "packaging/PackageGuard", "-c", configuration,
