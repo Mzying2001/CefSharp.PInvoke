@@ -215,6 +215,11 @@ namespace CefSharp.PInvoke.WindowsControls
                     handler => tools.DevToolsEvent += handler, handler => tools.DevToolsEvent -= handler,
                     () => browser.LoadUrlAsync(url + "?devtools=first"));
                 report["devToolsArguments"] = await VerifyDevToolsArgumentsAsync(browser, tools, json);
+                string next = url + "?devtools-context=2";
+                Require((await other.LoadUrlAsync(next)).Success, "navigate the second browser with DevTools enabled");
+                var context = await EvaluateAfterNavigationAsync(other);
+                Require(context.Success && Equals(context.Result, next), "JavaScript after DevTools navigation: " + context.Message);
+                report["devToolsNavigation"] = true;
                 await WaitForVisualAsync(browser);
                 var screenshot = await tools.Page.CaptureScreenshotAsync();
                 using var picture = new MemoryStream(screenshot.Data);
@@ -326,6 +331,19 @@ namespace CefSharp.PInvoke.WindowsControls
 
         private static async Task<string> ExecuteDevToolsAsync(DevToolsClient tools, string method, IDictionary<string, object>? parameters) =>
             (await tools.ExecuteDevToolsMethodAsync(method, parameters)).ResponseAsJsonString;
+
+        private static async Task<JavascriptResponse> EvaluateAfterNavigationAsync(ChromiumWebBrowser browser)
+        {
+            var timer = Stopwatch.StartNew();
+            JavascriptResponse result;
+            do
+            {
+                result = await browser.EvaluateScriptAsPromiseAsync("return location.href;", TimeSpan.FromSeconds(2));
+                if (result.Success || result.Message?.IndexOf("context", StringComparison.OrdinalIgnoreCase) < 0) { break; }
+                await Task.Delay(20);
+            } while (timer.Elapsed < TimeSpan.FromSeconds(5));
+            return result;
+        }
 
         private static async Task<object> VerifyDevToolsArgumentsAsync(ChromiumWebBrowser browser, DevToolsClient tools, JavaScriptSerializer json)
         {

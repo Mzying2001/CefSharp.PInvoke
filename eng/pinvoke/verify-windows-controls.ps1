@@ -121,7 +121,8 @@ try {
         $officialJavascript.iframePromise -cne $report.iframePromise) {
         throw 'Promise behavior differs from the official Windows backend.'
     }
-    foreach ($field in 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled', 'downloads', 'devTools', 'devToolsArguments', 'devToolsScreenshot') {
+    foreach ($field in 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled',
+        'downloads', 'devTools', 'devToolsArguments', 'devToolsScreenshot', 'devToolsNavigation') {
         if (($officialJavascript[$field] | ConvertTo-Json -Depth 5 -Compress) -cne ($report[$field] | ConvertTo-Json -Depth 5 -Compress)) {
             throw "The Windows browser contract differs from the official backend ($field)."
         }
@@ -152,6 +153,7 @@ try {
         devTools = @{ official = $officialJavascript.devTools; replacement = $report.devTools; arguments = $report.devToolsArguments; closeSettled = $report.devToolsCloseSettled }
         passed = $true
         devToolsScreenshot = $report.devToolsScreenshot
+        devToolsNavigation = $report.devToolsNavigation
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$results/contracts.json" -Encoding utf8
     Write-Host 'Windows controls and official JavaScript, network, download and DevTools comparisons passed.'
 }
