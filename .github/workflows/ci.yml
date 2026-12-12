@@ -3,11 +3,6 @@ name: CI
 on:
   pull_request:
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      pr_only:
-        type: boolean
-        default: false
   schedule:
     - cron: "17 18 * * *"
 
@@ -91,9 +86,9 @@ jobs:
   gui:
     uses: ./.github/workflows/gui.yml
     with:
-      automated_drag: ${{ github.event_name != 'pull_request' && !inputs.pr_only }}
+      automated_drag: ${{ github.event_name != 'pull_request' }}
   stability:
-    if: github.event_name != 'pull_request' && !inputs.pr_only
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/stability.yml
   switch:
     runs-on: windows-2022
@@ -168,7 +163,7 @@ jobs:
       !cancelled() && !contains(needs.*.result, 'failure') &&
       needs.native.result == 'success' && needs.macos-portable.result == 'success' &&
       needs.gui.result == 'success' && needs.switch.result == 'success' &&
-      (needs.stability.result == 'success' || github.event_name == 'pull_request' || inputs.pr_only)
+      (needs.stability.result == 'success' || github.event_name == 'pull_request')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
