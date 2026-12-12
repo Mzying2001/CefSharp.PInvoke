@@ -49,23 +49,33 @@ $runtimePayload = @{ $runtimeAsset = $runtimeHash }
 foreach ($backend in 'Backend.Cef.dll', 'Backend.Cef.Interop.dll', 'Backend.Ipc.dll', 'Backend.Platform.dll') {
     $runtimePayload["runtimes/$Rid/lib/net462/$backend"] = (Get-FileHash -LiteralPath "$run/runtime/$backend").Hash
 }
-$common = $versions.packages | Where-Object id -eq 'CefSharp.Common'
-$wpf = $versions.packages | Where-Object id -eq 'CefSharp.Wpf'
-$entryPayload = @{
-    'lib/net462/CefSharp.dll' = $common.winX64Assets['lib/net462/CefSharp.dll']
-    'lib/net462/CefSharp.Core.dll' = $common.winX64Assets['lib/net462/CefSharp.Core.dll']
-    'lib/net462/CefSharp.Wpf.dll' = $wpf.winX64Assets['lib/net462/CefSharp.Wpf.dll']
-    'LICENSE' = (Get-FileHash -LiteralPath "$inputRoot/LICENSE").Hash
+$runtimePayload['lib/net462/_._'] = (Get-FileHash -LiteralPath "$repoRoot/packaging/Windows/_._").Hash
+$targets = "$runtimeId.targets"
+$runtimePayload["buildTransitive/net462/$targets"] = (Get-FileHash -LiteralPath "$repoRoot/packaging/Windows/$targets").Hash
+$cef = Get-LockedPackage 'chromiumembeddedframework.runtime.win-x64'
+foreach ($asset in $cef.winX64Assets.Keys) {
+    $name = $asset -replace '^(runtimes/win-x64/native|CEF/win-x64)/', ''
+    $runtimePayload["tools/$Rid/subprocess/$name"] = $cef.winX64Assets[$asset]
 }
+foreach ($name in 'Backend.Cef.dll', 'Backend.Cef.Interop.dll', 'Backend.Ipc.dll', 'Backend.Platform.dll',
+    'Backend.Renderer.dll', 'Backend.Subprocess.exe', 'Backend.Subprocess.dll', 'Backend.Subprocess.deps.json',
+    'Backend.Subprocess.runtimeconfig.json', 'CEF-LICENSE.txt') {
+    $runtimePayload["tools/$Rid/subprocess/$name"] = (Get-FileHash -LiteralPath "$run/subprocess/$name").Hash
+}
+$common = Get-LockedPackage 'CefSharp.Common'
+$entryPayload = @{}
 $packageFiles = @(
-    @{
-        id = $entryId
-        files = @(Read-PackageManifest "$run/feed/$entryId.$version.nupkg" $entryPayload)
+    foreach ($component in 'Common', 'Wpf', 'WinForms', 'OffScreen') {
+        $id = "Team.CefSharp.PInvoke.$component"
+        $locked = Get-LockedPackage "CefSharp.$component"
+        $expected = @{ 'LICENSE' = (Get-FileHash -LiteralPath "$inputRoot/LICENSE").Hash }
+        foreach ($asset in $locked.winX64Assets.Keys | Where-Object { $_ -like 'lib/net462/*.dll' }) {
+            $expected[$asset] = $locked.winX64Assets[$asset]
+            if ($component -in 'Common', 'Wpf') { $entryPayload[$asset] = $expected[$asset] }
+        }
+        @{ id = $id; files = @(Read-PackageManifest "$run/feed/$id.$version.nupkg" $expected) }
     }
-    @{
-        id = $runtimeId
-        files = @(Read-PackageManifest "$run/feed/$runtimeId.$version.nupkg" $runtimePayload)
-    }
+    @{ id = $runtimeId; files = @(Read-PackageManifest "$run/feed/$runtimeId.$version.nupkg" $runtimePayload) }
 )
 
 $project = Join-Path $repoRoot 'tests/Packaging/PackageConsumer/PackageConsumer.csproj'
@@ -96,7 +106,7 @@ $forbidden = '^(CefSharp\.(Common|Wpf|WinForms|OffScreen)/|chromiumembeddedframe
 if (@($assets.libraries.Keys | Where-Object { $_ -match $forbidden }).Count -ne 0) {
     throw 'The restore graph contains an upstream runtime package or test Runtime.'
 }
-$compileAssets = @($target[$entryKey].compile.Keys)
+$compileAssets = @($target[$entryKey].compile.Keys) + @($target["Team.CefSharp.PInvoke.Common/$version"].compile.Keys)
 $managed = @($entryPayload.Keys | Where-Object { $_ -like '*.dll' })
 if (Compare-Object $managed $compileAssets -CaseSensitive) {
     throw 'Unexpected compile assets from the WPF entry package.'
@@ -111,13 +121,18 @@ if ($publishedRuntime.Count -ne 1 -or $publishedRuntime[0].DirectoryName -ne $pu
 }
 Assert-FileHash $publishedRuntime[0].FullName $runtimeHash
 foreach ($asset in $runtimePayload.Keys) {
-    Assert-FileHash (Join-Path $publish ([IO.Path]::GetFileName($asset))) $runtimePayload[$asset]
+    if ($asset.StartsWith('runtimes/')) {
+        Assert-FileHash (Join-Path $publish ([IO.Path]::GetFileName($asset))) $runtimePayload[$asset]
+    }
+    elseif ($asset.StartsWith("tools/$Rid/")) {
+        Assert-FileHash (Join-Path $publish $asset.Substring("tools/$Rid/".Length)) $runtimePayload[$asset]
+    }
 }
 if ($runtimeHash -eq $common.winX64Assets["CefSharp/x64/$runtimeName"]) {
     throw 'The published Runtime is the upstream mixed-mode assembly.'
 }
 $manifest = @(Get-ChildItem -LiteralPath $publish -File -Recurse | Sort-Object FullName | ForEach-Object {
-    if ($_.Name -match '^(CefSharp\.BrowserSubprocess|ijwhost|libcef|TestRuntime)') {
+    if ($_.Name -match '^(CefSharp\.BrowserSubprocess|ijwhost|TestRuntime)') {
         throw "Unexpected publish asset $($_.FullName)."
     }
     @{
