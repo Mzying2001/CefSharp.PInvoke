@@ -49,6 +49,10 @@ foreach ($backend in 'Backend.Cef.dll', 'Backend.Cef.Interop.dll', 'Backend.Ipc.
     $runtimePayload["runtimes/$Rid/lib/net462/$backend"] = (Get-FileHash -LiteralPath "$run/runtime/$backend").Hash
 }
 $runtimePayload['lib/net462/_._'] = (Get-FileHash -LiteralPath "$repoRoot/packaging/Windows/_._").Hash
+foreach ($file in 'PackageGuard.targets', 'CefSharp.PInvoke.PackageGuard.dll',
+    'CefSharp.PInvoke.PackageGuard.deps.json', 'CefSharp.PInvoke.PackageGuard.runtimeconfig.json') {
+    $runtimePayload["tools/guard/$file"] = (Get-FileHash -LiteralPath "$run/guard/$file").Hash
+}
 $targets = "$runtimeId.targets"
 $runtimePayload["buildTransitive/net462/$targets"] = (Get-FileHash -LiteralPath "$repoRoot/packaging/Windows/$targets").Hash
 $cef = Get-LockedPackage 'chromiumembeddedframework.runtime.win-x64'
@@ -216,6 +220,13 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
     $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$consumer/publish-manifest.json" -Encoding utf8
     $report
 }
+$official = foreach ($package in $versions.packages) {
+    if ($package.id -eq 'CefSharp.Common' -or $package.id -like 'chromiumembeddedframework.runtime.*') {
+        Get-OfficialPackage $package.id
+    }
+}
+& python -B "$repoRoot/tests/Packaging/verify_conflicts.py" $run $Rid $version @official
+if ($LASTEXITCODE -ne 0) { throw "Package conflict checks failed for $Rid." }
 $report = [ordered]@{ status = 'passed'; packages = $packageFiles; consumers = $reports }
 $reportPath = Join-Path $run 'package-publish.json'
 $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $reportPath -Encoding utf8

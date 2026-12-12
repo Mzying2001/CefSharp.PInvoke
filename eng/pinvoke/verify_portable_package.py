@@ -145,6 +145,7 @@ def verify(run, rid, version):
         files.append(dict(path=str(file.relative_to(root)), source=source, sha256=sha256(file),
                           mode=oct(file.stat().st_mode & 0o7777)))
     modules = exercise(run, app, rid)
+    subprocess.run([sys.executable, "-B", REPO / "tests/Packaging/verify_conflicts.py", run, rid, version], check=True)
     versions = read(REPO / "eng/pinvoke/versions.lock.json")
     report = dict(status="passed", rid=rid, framework="net8.0", directPackage=key, packageSha256=sha256(package),
                   officialVersion=versions["officialVersion"], upstreamCommit=versions["upstreamCommit"],
