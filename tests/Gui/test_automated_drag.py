@@ -24,6 +24,10 @@ class AutomatedDrag(unittest.TestCase):
                            events=[dict(time=t, type=kind, x=x, y=40) for t, kind, x in
                                    [(0, 5, 50), (1, 1, 50), (1.1, 6, 54), (2.9, 6, 80), (3, 2, 80)]])
 
+        events = self.driver["events"]
+        for previous, current in zip(events, events[1:]):
+            current.update(number=8, deltaX=current["x"] - previous["x"])
+
         def point(t, n):
             return dict(time=t, moves=n, down=t < 3, dx=n * 10, dy=0, scale=2, work=2 * n)
 
@@ -86,7 +90,8 @@ class AutomatedDrag(unittest.TestCase):
             self.verify()
 
     def test_rejects_invalid_gestures(self):
-        for index, key, bad in ((2, "type", 2), (1, "x", 10), (4, "x", 60), (4, "time", 2.3)):
+        for index, key, bad in ((2, "type", 2), (1, "x", 10), (4, "x", 60), (4, "time", 2.3),
+                                (3, "deltaX", 0), (4, "number", 9)):
             with self.subTest(index=index, key=key), self.assertRaises(ValueError):
                 driver = copy.deepcopy(self.driver)
                 driver["events"][index][key] = bad
@@ -95,6 +100,25 @@ class AutomatedDrag(unittest.TestCase):
         self.pump["responses"] = 2
         with self.assertRaises(ValueError):
             self.verify()
+
+    def test_rejects_cursor_only_motion(self):
+        for sample in self.samples:
+            for key in ("before", "after"):
+                if key in sample:
+                    sample[key].update(dx=0, moves=0)
+        self.pump.update(dx=0, moves=0)
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_rejects_short_observation_or_missing_trace(self):
+        self.samples[0]["before"]["time"] = 1.6
+        self.samples[0]["after"]["time"] = 1.7
+        self.pump["duration"] = 1.3
+        with self.assertRaises(ValueError):
+            self.verify()
+        (self.directory / "events.json").unlink()
+        with self.assertRaises(FileNotFoundError):
+            checks.verify(self.path, self.commit)
 
     def test_rejects_stalled_pump(self):
         for pair in self.samples:

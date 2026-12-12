@@ -18,6 +18,9 @@ def verify_timeline(window, driver, samples, pump):
             "Incomplete or interrupted mouse gesture")
     require(all(a["time"] < b["time"] for a, b in zip(events, events[1:])), "Unordered driver events")
     start, end = events[1], events[-1]
+    require(all(event["number"] == start["number"] for event in events[2:])
+            and all(b["deltaX"] == b["x"] - a["x"] > 0 for a, b in zip(events[1:], events[2:-1])),
+            "Inconsistent mouse event number or drag delta")
     require(start["x"] == window["x"] and start["y"] == window["y"] and end["time"] - start["time"] >= 1.5
             and abs(end["x"] - start["x"]) + abs(end["y"] - start["y"]) >= 24, "Invalid title bar gesture")
 

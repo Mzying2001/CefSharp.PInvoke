@@ -30,7 +30,12 @@ static NSString* capture(NSNumber* window, NSString* name) {
     task.arguments = @[@"-x", @"-o", @"-l", window.stringValue, name];
     NSError* error = nil;
     if (![task launchAndReturnError:&error]) return error.localizedDescription;
-    [task waitUntilExit];
+    double deadline = uptime() + 2;
+    while (task.running && uptime() < deadline) [NSThread sleepForTimeInterval:0.01];
+    if (task.running) {
+        [task terminate];
+        return @"screencapture timed out";
+    }
     return task.terminationStatus == 0 ? @"captured" : @"screencapture failed";
 }
 
@@ -63,6 +68,9 @@ int main(int argc, char** argv) {
 
         NSMutableArray* events = [NSMutableArray array];
         NSMutableDictionary* images = [NSMutableDictionary dictionary];
+        // A newly activated browser window can be visible before AppKit delivers mouse events.
+        [NSThread sleepForTimeInterval:2.0];
+        if (!ownsWindow(pid, window, point)) return 4;
         images[@"before"] = capture(window, @"before.png");
         post(kCGEventMouseMoved, point, events);
         [NSThread sleepForTimeInterval:0.15];
@@ -71,15 +79,11 @@ int main(int argc, char** argv) {
             post(kCGEventLeftMouseDown, point, events);
             double start = uptime();
             for (int step = 1; step <= 40; ++step) {
-                double delay = start + step * 0.05 - uptime();
+                double delay = start + step * 0.06 - uptime();
                 if (delay > 0) [NSThread sleepForTimeInterval:delay];
                 point.x += 3;
                 post(kCGEventLeftMouseDragged, point, events);
-                if (step == 20) {
-                    NSArray* list = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionIncludingWindow, window.intValue));
-                    NSLog(@"[DEBUG-drag] server bounds=%@ cursor=%@", list.firstObject[(__bridge id)kCGWindowBounds], NSStringFromPoint(NSEvent.mouseLocation));
-                    images[@"dragging"] = capture(window, @"dragging.png");
-                }
+                if (step == 20) images[@"dragging"] = capture(window, @"dragging.png");
             }
         } @finally {
             post(kCGEventLeftMouseUp, point, events);

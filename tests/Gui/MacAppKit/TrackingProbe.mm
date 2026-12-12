@@ -22,24 +22,10 @@ extern "C" int ShowDragWindow() {
                                               backing:NSBackingStoreBuffered defer:NO];
         window.releasedWhenClosed = NO;
         window.title = @"Drag this window slowly for at least two seconds";
-        if (getenv("EARLY")) window.animationBehavior = NSWindowAnimationBehaviorNone;
         [window center];
         [window makeKeyAndOrderFront:nil];
         [NSApp activateIgnoringOtherApps:YES];
         initial = lastOrigin = window.frame.origin;
-        NSLog(@"[DEBUG-drag] app=%@ movable=%d window=%@ actual=%@", NSApp, window.movable, window, NSStringFromRect(window.frame));
-        [NSEvent addLocalMonitorForEventsMatchingMask:(NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskLeftMouseDragged) handler:^NSEvent*(NSEvent* e) {
-            if (e.type != NSEventTypeLeftMouseDragged)
-                NSLog(@"[DEBUG-drag] event=%@ target=%d title=%@", e, e.window == window, NSStringFromRect(window.frame));
-            if (e.type == NSEventTypeLeftMouseDown && e.window == window && getenv("PERFORM")) {
-                [window performWindowDragWithEvent:e];
-                return nil;
-            }
-            return e;
-        }];
-        [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowWillMoveNotification object:window queue:nil usingBlock:^(NSNotification* n) {
-            NSLog(@"[DEBUG-drag] will move");
-        }];
         moves = 0;
         observer = [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidMoveNotification
             object:window queue:nil usingBlock:^(NSNotification* note) {
@@ -55,6 +41,7 @@ extern "C" int ShowDragWindow() {
 extern "C" int PublishDragWindow(const char* path) {
     @autoreleasepool {
         if (!NSApp.active || !window.keyWindow || !(window.occlusionState & NSWindowOcclusionStateVisible)) return 0;
+        window.title = @"Checking renderer responsiveness during an automated drag";
         NSRect frame = window.frame;
         double titleHeight = NSHeight(frame) - NSHeight([window contentRectForFrameRect:frame]);
         double top = NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(frame);
