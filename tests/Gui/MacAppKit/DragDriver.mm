@@ -8,8 +8,17 @@ static double uptime() {
 static void post(CGEventType type, CGPoint point, NSMutableArray* events) {
     CGEventRef event = CGEventCreateMouseEvent(nullptr, type, point, kCGMouseButtonLeft);
     if (!event) [NSException raise:@"MouseEvent" format:@"Cannot create event %u", type];
+    // The WindowServer needs relative movement as well as the absolute cursor path.
+    if (type == kCGEventLeftMouseDragged) {
+        CGEventSetIntegerValueField(event, kCGMouseEventDeltaX, point.x - [events.lastObject[@"x"] doubleValue]);
+    }
     CGEventSetIntegerValueField(event, kCGMouseEventClickState, 1);
-    [events addObject:@{@"time": @(uptime()), @"type": @(type), @"x": @(point.x), @"y": @(point.y)}];
+    if (type == kCGEventLeftMouseDragged || type == kCGEventLeftMouseUp) {
+        CGEventSetIntegerValueField(event, kCGMouseEventNumber, [events[1][@"number"] longLongValue]);
+    }
+    [events addObject:@{@"time": @(uptime()), @"type": @(type),
+                        @"number": @(CGEventGetIntegerValueField(event, kCGMouseEventNumber)),
+                        @"deltaX": @(CGEventGetIntegerValueField(event, kCGMouseEventDeltaX)), @"x": @(point.x), @"y": @(point.y)}];
     CGEventPost(kCGHIDEventTap, event);
     CFRelease(event);
 }
@@ -60,11 +69,13 @@ int main(int argc, char** argv) {
         if (!ownsWindow(pid, window, point) || CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft)) return 4;
         @try {
             post(kCGEventLeftMouseDown, point, events);
-            for (int step = 1; step <= 100; ++step) {
-                [NSThread sleepForTimeInterval:0.02];
-                point.x += 1.2;
+            double start = uptime();
+            for (int step = 1; step <= 40; ++step) {
+                double delay = start + step * 0.05 - uptime();
+                if (delay > 0) [NSThread sleepForTimeInterval:delay];
+                point.x += 3;
                 post(kCGEventLeftMouseDragged, point, events);
-                if (step == 50) images[@"dragging"] = capture(window, @"dragging.png");
+                if (step == 20) images[@"dragging"] = capture(window, @"dragging.png");
             }
         } @finally {
             post(kCGEventLeftMouseUp, point, events);

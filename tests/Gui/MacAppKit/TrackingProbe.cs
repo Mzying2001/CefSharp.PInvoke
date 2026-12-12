@@ -128,7 +128,8 @@ namespace BrowserLifecycle
                             if (first == null || last == null || last.time - first.time < 1.5 || last.moves < 2 ||
                                 Math.Abs(last.dx) + Math.Abs(last.dy) < 24 || responses < 3 || last.work <= first.work)
                             {
-                                throw new InvalidOperationException("Insufficient window movement or renderer activity during drag.");
+                                throw new InvalidOperationException(
+                                    $"Drag failed with {responses} replies. First {first}, last {last}, released {before}.");
                             }
                             return new
                             {
