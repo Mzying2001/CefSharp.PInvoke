@@ -19,8 +19,9 @@ class AutomatedDrag(unittest.TestCase):
         self.directory.mkdir()
         self.commit = "a" * 40
         self.window = dict(window=3, pid=200, scale=2, x=50, y=40)
-        self.pointer = dict(window=3, time=0.3)
-        self.driver = dict(window=3, pid=200, desktopSession=True, inputSource="coregraphics", hover=[dict(time=0)],
+        self.pointer = dict(window=3, pressed=0.15, released=0.3)
+        self.driver = dict(window=3, pid=200, desktopSession=True, inputSource="coregraphics",
+                           focus=[dict(type=k, time=i / 10, x=50, y=100) for i, k in enumerate((5, 1, 2))],
                            screenshots=dict.fromkeys(("before", "dragging", "after"), "permission unavailable"),
                            events=[dict(time=t, type=kind, x=x, y=40) for t, kind, x in
                                    [(0, 5, 50), (1, 1, 50), (1.1, 6, 54), (2.9, 6, 80), (3, 2, 80)]])
@@ -65,7 +66,7 @@ class AutomatedDrag(unittest.TestCase):
 
     def test_requires_identity_and_clean_exit(self):
         for obj, key, bad in ((self.report, "commit", "b" * 40), (self.report, "interactive", True),
-                              (self.pointer, "time", 1.8), (self.pointer, "window", 5),
+                              (self.pointer, "released", 1.8), (self.pointer, "window", 5),
                               (self.driver, "desktopSession", False), (self.driver, "inputSource", "manual"),
                               (self.driver, "pid", 201), (self.window, "window", 4),
                               (self.pump, "physicalDrag", True), (self.pump, "automatedDrag", False),

@@ -79,9 +79,13 @@ def verify(path, commit):
     window = read(directory / "window.json")
     driver = read(directory / "automation.json")
     pointer = read(directory / "pointer.json")
-    require(pointer["window"] == window["window"] and driver["hover"]
-            and driver["hover"][0]["time"] <= pointer["time"] < driver["events"][1]["time"],
-            "AppKit did not acknowledge pointer movement before the press")
+    focus = driver["focus"]
+    require(pointer["window"] == window["window"] and focus
+            and [e["type"] for e in focus] == [5, 1, 2] * (len(focus) // 3)
+            and all(e["x"] == window["x"] and e["y"] == window["y"] + 60 for e in focus)
+            and focus[1]["time"] <= pointer["pressed"] < pointer["released"] < driver["events"][1]["time"]
+            and focus[-1]["time"] < driver["events"][1]["time"],
+            "AppKit did not acknowledge a content click before dragging")
     pump = case["readiness"]["messagePump"]
     require(pump["automatedDrag"] is True and pump["physicalDrag"] is False
             and window["pid"] == case["browserPid"] == case["readiness"]["processId"]

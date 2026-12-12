@@ -13,8 +13,12 @@ static void post(CGEventType type, CGPoint point, NSMutableArray* events) {
         CGEventSetIntegerValueField(event, kCGMouseEventDeltaX, point.x - [events.lastObject[@"x"] doubleValue]);
     }
     CGEventSetIntegerValueField(event, kCGMouseEventClickState, 1);
+    if (type == kCGEventLeftMouseDown) {
+        CGEventSetIntegerValueField(event, kCGMouseEventNumber, CGEventSourceCounterForEventType(
+            kCGEventSourceStateCombinedSessionState, kCGEventLeftMouseDown) + 1);
+    }
     if (type == kCGEventLeftMouseDragged || type == kCGEventLeftMouseUp) {
-        CGEventSetIntegerValueField(event, kCGMouseEventNumber, [events[1][@"number"] longLongValue]);
+        CGEventSetIntegerValueField(event, kCGMouseEventNumber, [events.lastObject[@"number"] longLongValue]);
     }
     [events addObject:@{@"time": @(uptime()), @"type": @(type),
                         @"number": @(CGEventGetIntegerValueField(event, kCGMouseEventNumber)),
@@ -68,19 +72,28 @@ int main(int argc, char** argv) {
 
         NSMutableArray* events = [NSMutableArray array];
         NSMutableDictionary* images = [NSMutableDictionary dictionary];
-        // A visible key window may not yet receive input. Require an AppKit acknowledgement before pressing.
+        // Hover alone does not prove that a freshly activated application receives button events.
         double started = uptime();
-        NSMutableArray* hover = [NSMutableArray array];
+        NSMutableArray* focus = [NSMutableArray array];
+        CGPoint interior = CGPointMake(point.x, point.y + 60);
         while (![[NSFileManager defaultManager] fileExistsAtPath:@"pointer.json"]) {
-            if (uptime() - started > 25 || !ownsWindow(pid, window, point)) {
-                NSLog(@"No AppKit pointer acknowledgement after %.2f seconds", uptime() - started);
+            if (uptime() - started > 30) {
+                NSLog(@"AppKit did not receive a click in the probe content");
                 return 6;
             }
-            CGPoint interior = CGPointMake(point.x + (hover.count % 2 ? 8 : -8), point.y + 60);
-            post(kCGEventMouseMoved, interior, hover);
-            [NSThread sleepForTimeInterval:0.2];
+            if (!ownsWindow(pid, window, interior)) return 4;
+            post(kCGEventMouseMoved, interior, focus);
+            [NSThread sleepForTimeInterval:0.1];
+            if (!ownsWindow(pid, window, interior) || CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft)) return 4;
+            @try {
+                post(kCGEventLeftMouseDown, interior, focus);
+                [NSThread sleepForTimeInterval:0.1];
+            } @finally {
+                post(kCGEventLeftMouseUp, interior, focus);
+            }
+            [NSThread sleepForTimeInterval:0.8];
         }
-        NSLog(@"AppKit acknowledged pointer movement after %.2f seconds", uptime() - started);
+        NSLog(@"AppKit confirmed a click after %.2f seconds", uptime() - started);
         if (!ownsWindow(pid, window, point)) return 4;
         images[@"before"] = capture(window, @"before.png");
         post(kCGEventMouseMoved, point, events);
@@ -103,7 +116,7 @@ int main(int argc, char** argv) {
         images[@"after"] = capture(window, @"after.png");
         NSDictionary* report = @{
             @"desktopSession": @(desktop), @"inputSource": @"coregraphics", @"pid": @(pid),
-            @"window": window, @"hover": hover, @"events": events, @"screenshots": images
+            @"window": window, @"focus": focus, @"events": events, @"screenshots": images
         };
         NSData* json = [NSJSONSerialization dataWithJSONObject:report options:NSJSONWritingPrettyPrinted error:nil];
         return [json writeToFile:@"automation.json" atomically:YES] ? 0 : 5;
