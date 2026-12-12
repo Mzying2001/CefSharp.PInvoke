@@ -10,6 +10,7 @@
       "report": "",
       "candidatePlacement": "pending",
       "focus": "pending",
+      "textCursor": "pending",
       "textAndGeometry": "pending",
       "repaint": "pending",
       "compositorAndGpu": "pending"
@@ -18,6 +19,7 @@
       "report": "",
       "candidatePlacement": "pending",
       "focus": "pending",
+      "textCursor": "pending",
       "textAndGeometry": "pending",
       "repaint": "pending",
       "compositorAndGpu": "pending"

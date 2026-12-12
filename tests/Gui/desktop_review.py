@@ -23,6 +23,7 @@ VERSIONS = read(Path(__file__).resolve().parents[2] / "eng/pinvoke/versions.lock
 def verify_windows(report, dpi):
     require(report["exitCode"] == 0 and report["forcedCleanup"] is False and report["remainingHelpers"] == 0,
             "Unclean Windows exit")
+    require(report["keyboard"]["textCursor"] is True, "Missing WPF text cursor")
     require(report["adapters"] and report["official"]["checks"] == report["replacement"]["checks"],
             "Missing adapter or different control geometry")
     for backend in ("official", "replacement"):
@@ -66,7 +67,7 @@ def verify(path, commit):
     for field in ("reviewer", "display", "ime") if windows else ("reviewer", "display"):
         require(isinstance(review[field], str) and review[field].strip(), f"Missing {field}")
     date.fromisoformat(review["date"])
-    checks = ("candidatePlacement", "focus", "textAndGeometry", "repaint", "compositorAndGpu") if windows else ("drag",)
+    checks = ("candidatePlacement", "focus", "textCursor", "textAndGeometry", "repaint", "compositorAndGpu") if windows else ("drag",)
     results = {}
     for key in ("96", "144") if windows else ("appkit",):
         row = review["runs"][key]

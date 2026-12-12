@@ -14,6 +14,17 @@ namespace CefSharp.PInvoke.WindowsControls
         {
             internal readonly TaskCompletionSource<int> Characters = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+            internal readonly TaskCompletionSource<bool> TextCursor = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            protected override void OnCursorChange(IntPtr handle, CefSharp.Enums.CursorType type, CefSharp.Structs.CursorInfo info)
+            {
+                base.OnCursorChange(handle, type, info);
+                if (type == CefSharp.Enums.CursorType.IBeam && handle != IntPtr.Zero)
+                {
+                    TextCursor.TrySetResult(true);
+                }
+            }
+
             protected override void OnImeCompositionRangeChanged(Range selectedRange, Rect[] characterBounds)
             {
                 base.OnImeCompositionRangeChanged(selectedRange, characterBounds);
@@ -53,6 +64,9 @@ namespace CefSharp.PInvoke.WindowsControls
             browser.Focus();
             host.SetFocus(true);
             Require((await browser.EvaluateScriptAsync(CreateEditor)).Result is true, "editor focus");
+            host.SendMouseMoveEvent(new MouseEvent(270, 120, CefEventFlags.None), false);
+            host.SendMouseMoveEvent(new MouseEvent(30, 20, CefEventFlags.None), false);
+            await Within(browser.TextCursor.Task, "WPF text cursor on editor hover");
             host.SendKeyEvent(0x100, 'A', 0x1e0001);
             host.SendKeyEvent(0x102, 'a', 0x1e0001);
             host.SendKeyEvent(0x101, 'A', unchecked((int)0xc01e0001));
@@ -81,7 +95,7 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(state.Success && Equals(state.Result, "keydown,keyup" + cycle + cycle + cycle + ":ab你好"),
                 $"keyboard and composition event order {state.Result}");
             await browser.EvaluateScriptAsync("editor.remove()");
-            return new { events = state.Result, bounds = await browser.Characters.Task };
+            return new { events = state.Result, bounds = await browser.Characters.Task, textCursor = await browser.TextCursor.Task };
         }
     }
 }

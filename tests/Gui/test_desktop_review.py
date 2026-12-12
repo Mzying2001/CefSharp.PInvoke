@@ -27,7 +27,8 @@ class DesktopReview(unittest.TestCase):
                             winForms=dict(Width=360 if dpi == 144 else 320, Height=270 if dpi == 144 else 240,
                                           closed=True, input="w"))
             gui = dict(checks=geometry, dpi=dpi, wpfReview=control, formsReview=control)
-            self.report = dict(official=gui, replacement=copy.deepcopy(gui), adapters=["adapter"], exitCode=0,
+            self.report = dict(official=gui, replacement=copy.deepcopy(gui), adapters=["adapter"], keyboard=dict(textCursor=True),
+                               exitCode=0,
                                remainingHelpers=0, forcedCleanup=False, interactive=True, rid="win-x64", os="Windows",
                                upstreamCommit=checks.VERSIONS["upstreamCommit"], commit=self.commit,
                                cefVersion=checks.VERSIONS["cef"]["version"])
@@ -51,7 +52,7 @@ class DesktopReview(unittest.TestCase):
 
     def test_rejects_bad_run(self):
         for field, value in (("commit", "b" * 40), ("interactive", False), ("exitCode", 1),
-                             ("remainingHelpers", 1), ("forcedCleanup", True)):
+                             ("remainingHelpers", 1), ("forcedCleanup", True), ("keyboard", {"textCursor": False})):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 (self.path.parent / "144.json").write_text(json.dumps({**self.report, field: value}))
                 self.verify()
