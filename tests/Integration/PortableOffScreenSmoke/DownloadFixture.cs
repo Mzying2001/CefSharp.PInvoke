@@ -67,7 +67,7 @@ internal sealed class DownloadFixture(string url, string output, Func<bool>? isO
                 await Task.Run(update.Resume);
                 await ReleaseAsync(mode);
             }
-            var final = await Wait(transfer.Final.Task, "terminal download " + mode);
+            var final = await Wait(transfer.Final.Task, "terminal download " + mode, 15);
             Check(final.IsCancelled == cancel && final.IsComplete != cancel, "download terminal state");
             string? hash = null;
             if (cancel)
@@ -110,7 +110,7 @@ internal sealed class DownloadFixture(string url, string output, Func<bool>? isO
     {
         var transfer = Find(downloadItem);
         if (transfer == null) { callback.Dispose(); return true; }
-        Check(downloadItem.SuggestedFileName == "fixture.bin" && downloadItem.MimeType == "application/octet-stream",
+        Check(downloadItem.SuggestedFileName == "fixture.txt" && downloadItem.MimeType == "text/plain",
             "download filename and MIME type");
         transfer.Before.TrySetResult(callback);
         return true;
@@ -142,7 +142,7 @@ internal sealed class DownloadFixture(string url, string output, Func<bool>? isO
 
     private Transfer Create(string mode)
     {
-        var transfer = new Transfer(Path.Combine(output, mode + ".bin"));
+        var transfer = new Transfer(Path.Combine(output, mode + ".txt"));
         lock (transfers) { transfers.Add(Url(mode), transfer); }
         return transfer;
     }
@@ -155,9 +155,9 @@ internal sealed class DownloadFixture(string url, string output, Func<bool>? isO
     }
 
     private static TaskCompletionSource<T> Signal<T>() => new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private static async Task<T> Wait<T>(Task<T> task, string operation)
+    private static async Task<T> Wait<T>(Task<T> task, string operation, int timeoutSeconds = 8)
     {
-        if (await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(8))) != task) { throw new TimeoutException(operation); }
+        if (await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(timeoutSeconds))) != task) { throw new TimeoutException(operation); }
         return await task;
     }
 

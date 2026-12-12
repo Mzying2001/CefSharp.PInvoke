@@ -48,8 +48,8 @@ class FixtureHandler(SimpleHTTPRequestHandler):
     def download(self, key):
         chunk = b"CefSharp download fixture\n" * 4096
         self.send_response(200)
-        self.send_header("Content-Type", "application/octet-stream")
-        self.send_header("Content-Disposition", 'attachment; filename="fixture.bin"')
+        self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Disposition", 'attachment; filename="fixture.txt"')
         self.send_header("Content-Length", str(len(chunk) * 2))
         self.end_headers()
         with self.download_lock:
@@ -61,9 +61,6 @@ class FixtureHandler(SimpleHTTPRequestHandler):
                 self.wfile.write(chunk)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
-        finally:
-            with self.download_lock:
-                self.downloads.pop(key, None)
 
     def reply(self, value, content_type="text/plain; charset=utf-8"):
         body = value.encode()
