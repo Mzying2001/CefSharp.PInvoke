@@ -24,6 +24,7 @@ namespace Backend.Platform
         }
 
         internal Task<ulong> Ready { get; }
+        internal CefContextReferences ContextReferences => session.ContextReferences;
 
         internal static unsafe WindowsBrowserSession Initialize(string root, ref cef_settings_t settings, Action<Action> dispatch,
             IReadOnlyDictionary<string, string?> switches)
@@ -43,15 +44,17 @@ namespace Backend.Platform
 
         internal async Task CreateAsync(cef_window_info_t window, cef_browser_settings_t settings, string url,
             string windowName, CefBrowserCallbacks callbacks, Action<int, int> rendererReady,
-            Action<string, bool> mainContextChanged)
+            Action<string, bool> mainContextChanged, ScriptBinding binding, CefReference? requestContext)
         {
+            using var context = requestContext;
             await Ready.ConfigureAwait(false);
-            await Post(() => Create(window, settings, url, windowName, callbacks, rendererReady, mainContextChanged))
+            await Post(() => Create(window, settings, url, windowName, callbacks, rendererReady, mainContextChanged, binding, context))
                 .ConfigureAwait(false);
         }
 
         private unsafe void Create(cef_window_info_t window, cef_browser_settings_t settings, string url, string windowName,
-            CefBrowserCallbacks callbacks, Action<int, int> rendererReady, Action<string, bool> mainContextChanged)
+            CefBrowserCallbacks callbacks, Action<int, int> rendererReady, Action<string, bool> mainContextChanged,
+            ScriptBinding binding, CefReference? requestContext)
         {
             try
             {
@@ -63,6 +66,7 @@ namespace Backend.Platform
                 callbacks.Opened = id =>
                 {
                     scripts.OpenBrowser(id);
+                    scripts.AttachBinding(id, binding, Post, frame => session.GetBrowser(id).GetFrame(frame));
                     opened?.Invoke(id);
                 };
                 var closed = callbacks.Closed;
@@ -74,6 +78,7 @@ namespace Backend.Platform
                 callbacks.FrameConnection = (browser, frame, attached) => scripts.OnFrameConnection(browser, frame, attached, mainContextChanged);
                 callbacks.RendererTerminated = (browser, status, code, error) =>
                     scripts.OnRendererTerminated(browser, status, code, error, mainContextChanged);
+                using var extraInfo = binding.Settings.CreateExtraInfo();
                 session.CreateBrowser(ref window, ref settings, url, callbacks, (browser, frame, source, message) =>
                 {
                     try
@@ -89,7 +94,7 @@ namespace Backend.Platform
                         Trace.TraceError("CEF renderer at '{0}' ({1}): {2}", helperPath, NativeMethods.Rid, error.Message);
                     }
                     return true;
-                });
+                }, extraInfo, requestContext);
             }
             finally
             {

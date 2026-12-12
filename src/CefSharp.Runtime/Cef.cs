@@ -26,6 +26,21 @@ namespace CefSharp.Core
         public static TaskFactory UIThreadTaskFactory { get; } = new(new CefTaskScheduler());
         internal static WindowsBrowserSession Session => session ?? throw new InvalidOperationException("CEF is not initialized.");
 
+        public static IRequestContext? GetGlobalRequestContext() =>
+            session is { } active ? RequestContext.Global(active.ContextReferences) : null;
+
+        public static ICookieManager? GetGlobalCookieManager(ICompletionCallback? callback)
+        {
+            using var context = GetGlobalRequestContext();
+            return context?.GetCookieManager(callback);
+        }
+
+        public static bool ClearSchemeHandlerFactories()
+        {
+            using var context = GetGlobalRequestContext();
+            return context?.ClearSchemeHandlerFactories() == true;
+        }
+
         public static bool Initialize(CefSettingsBase settings) => Initialize(settings, true);
 
         public static unsafe bool Initialize(CefSettingsBase settings, bool performDependencyCheck)

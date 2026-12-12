@@ -61,6 +61,14 @@ namespace CefSharp.OffScreen
         internal int Width { get; }
         internal int Height { get; }
 
+        public static IRequestContext CreateRequestContext(Core.RequestContextSettings? settings = null, IRequestContextHandler? handler = null) =>
+            new Core.RequestContext(Current.session.ContextReferences, settings ?? new Core.RequestContextSettings(), handler);
+
+        public static IRequestContext CreateSharedRequestContext(IRequestContext other, IRequestContextHandler? handler = null) =>
+            new Core.RequestContext(Current.session.ContextReferences, other, handler);
+
+        public static IRequestContext? GetGlobalRequestContext() => Core.RequestContext.Global(Current.session.ContextReferences);
+
         /// <summary>Owns CEF on the process main thread and returns the CEF subprocess exit code when applicable.</summary>
         public static int Run(string profilePath, string logPath, Func<Task> application, bool headless = false,
             int width = 1366, int height = 768)
@@ -134,12 +142,20 @@ namespace CefSharp.OffScreen
         }
 
         internal Task<int> OpenAsync(ChromiumWebBrowser browser, string url) =>
-            session.CreateOffScreenBrowserAsync(url, id => browsers.TryAdd(id, browser));
+            session.CreateOffScreenBrowserAsync(url, id => browsers.TryAdd(id, browser), browser.Binding,
+                Core.RequestContext.Acquire(browser.RequestContext), browser.SelectResource, browser.BeforeBrowse, browser.DownloadCallbacks);
+
+        internal Task Post(Action action) => session.Post(action);
+
+        internal Task StartDownloadAsync(int id, string url) => session.StartDownloadAsync(id, url);
+
+        internal Task<string> ExecuteDevToolsMethodAsync(CefDevToolsSession tools, int id, string method, string? parameters,
+            TimeSpan timeout, CancellationToken token) => session.ExecuteDevToolsMethodAsync(tools, id, method, parameters, timeout, token);
 
         internal Task NavigateAsync(int id, string url) => session.LoadAsync(id, url);
 
         internal Task<ScriptEvaluation> EvaluateAsync(int id, string script, TimeSpan? timeout, bool useIife,
-            CancellationToken token) => session.EvaluateAsync(id, script, timeout, useIife, token);
+            CancellationToken token) => session.EvaluateWhenReadyAsync(id, script, timeout, useIife, Timeout, token);
 
         internal Task<byte[]> CaptureAsync(int id, string format, int? quality, ScreenshotClip? clip, CancellationToken token) =>
             session.CaptureScreenshotAsync(id, format, quality, clip, token);

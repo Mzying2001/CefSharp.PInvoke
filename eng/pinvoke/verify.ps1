@@ -46,6 +46,7 @@ if (-not $IsWindows -or $Rid -ne 'win-x64') {
 
 . "$PSScriptRoot/runtime-inputs.ps1"
 . "$PSScriptRoot/binding-probe.ps1"
+. "$PSScriptRoot/../../tests/Contracts/Read-ApiCoverage.ps1"
 
 if ($Suite -eq 'Packaging') {
     & "$PSScriptRoot/verify-wpf-package.ps1" -Rid $Rid
@@ -58,10 +59,12 @@ if ($Suite -eq 'WindowsControls') {
 }
 
 Initialize-RuntimeInputs
+$coverage = Get-ApiCoverage (Join-Path $repoRoot "contracts/$($versions.contractProfile)")
 
 $run = Join-Path $runtimeArtifacts "$Rid/contracts/$([guid]::NewGuid().ToString('N'))"
 $test = Join-Path $run 'test-runtime'
 $missing = Join-Path $run 'missing-runtime'
+$production = Join-Path $run 'production-runtime'
 $testProject = Join-Path $repoRoot 'tests/Contracts/TestRuntime/TestRuntime.csproj'
 $probeProject = Join-Path $repoRoot 'tests/Contracts/BindingProbe/BindingProbe.csproj'
 $probe = 'BindingProbe.exe'
@@ -106,6 +109,21 @@ if ($negative.exitCode -eq 0 -or $negative.error -ne 'System.IO.FileNotFoundExce
 
 $all = @($positive.references | ForEach-Object { $_.references })
 $resolved = @($all | Where-Object target).Count
+New-Item -ItemType Directory -Path $production | Out-Null
+foreach ($file in $probe, 'references.json', 'CefSharp.dll', 'CefSharp.Core.dll', 'CefSharp.Wpf.dll') {
+    Copy-Item -LiteralPath (Join-Path $test $file) -Destination $production
+}
+Initialize-WindowsBindings
+$properties = Get-RuntimeBuildProperties (Join-Path $run 'production-build')
+Invoke-Dotnet build $runtimeProject -c Release -o $production @properties
+$productionRuntime = Join-Path $production $runtimeName
+Assert-RuntimeIdentity $productionRuntime
+$productionReport = Invoke-BindingProbe $production $probe 'resolve'
+if ($productionReport.exitCode -ne 0) { throw "Production Runtime reference probe failed. See $production/resolve.json." }
+Assert-ProbeAssembly $productionReport $productionRuntime (Get-FileHash -LiteralPath $productionRuntime).Hash
+$productionReferences = @($productionReport.references | ForEach-Object { $_.references })
+if ($productionReferences.Count -ne $all.Count) { throw 'The production probe did not resolve the expected reference set.' }
+$productionResolved = @($productionReferences | Where-Object target).Count
 $report = [ordered]@{
     status = 'passed'
     upstreamCommit = $versions.upstreamCommit
@@ -116,10 +134,15 @@ $report = [ordered]@{
     dotnetFrameworkRelease = (Get-ItemProperty 'HKLM:/SOFTWARE/Microsoft/NET Framework Setup/NDP/v4/Full').Release
     resolvedReferences = $resolved
     unresolvedReferences = $all.Count - $resolved
+    productionResolvedReferences = $productionResolved
+    productionUnresolvedReferences = $productionReferences.Count - $productionResolved
+    production = $productionReport
     dispatch = $positive
     missingRuntime = $negative
 }
 $reportPath = Join-Path $run 'runtime-binding.json'
 $report | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $reportPath -Encoding utf8
+$coverage | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $run 'api-coverage.json') -Encoding utf8
 Write-Host "Dispatch and missing Runtime checks passed. Resolved $resolved of $($all.Count) references."
+Write-Host "Production Runtime resolves $productionResolved of $($productionReferences.Count) references."
 Write-Host $reportPath

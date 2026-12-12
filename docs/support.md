@@ -1,0 +1,14 @@
+# Verified CefSharp API scope
+
+The verification profile pairs CefSharp 156.0.300 with the CEF distribution and API hashes in the [version lock](../eng/pinvoke/versions.lock.json). The Windows comparison uses the official WPF facade on x64 with net462. Portable OffScreen is exercised on Linux x64 and macOS arm64 with .NET 8, including a separately published signed macOS app.
+
+The [verified member list](../contracts/156.0.300/verified-members.json) associates each Windows member with a comparison in `contracts.json` and each portable entry point with a fixture artifact. `Contracts` validates member identities by assembly asset and metadata token and writes `api-coverage.json` alongside the production Runtime binding report. `WindowsControls` compares behavior in separate official and replacement processes and writes the evidence from the desktop session.
+
+| Behavior | Windows WPF | Portable OffScreen |
+| --- | --- | --- |
+| Script and binding | Scalar and nested results, async Promise and object invocation, callbacks and their lifetimes | The portable script methods use the same renderer protocol. Navigation, timeout and origin checks run in the portable fixture. |
+| Requests | Request context identity, cookie isolation, interception and asynchronous resource reads | Shared request-context and network fixtures use the portable browser. Scoped browser callbacks receive a null control. |
+| Downloads | Handler approval and denial, direct start, deferred save, pause, resume and cancel | `StartDownloadAsync` submits the request and the handler reports its outcome. Portable tests use an explicit path and check cancellation and deferred callback release on close. |
+| DevTools | Typed client, raw messages, JSON and dictionary arguments, errors, events and PNG capture | `ExecuteDevToolsMethodAsync` returns response JSON, and protocol errors fault the Task. `DevToolsEvent` is raised on the CEF UI thread. Tests exercise concurrent commands, event isolation, timeout and close. |
+
+Synchronous WCF binding, the native DevTools window, further generated DevTools domain members, and platform dialog behavior remain pending. The full inventory records API classification separately from the verified scope above.

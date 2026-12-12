@@ -7,10 +7,12 @@
 #include "include/capi/cef_client_capi.h"
 #include "include/capi/cef_command_line_capi.h"
 #include "include/capi/cef_devtools_message_observer_capi.h"
+#include "include/capi/cef_download_handler_capi.h"
 #include "include/capi/cef_frame_capi.h"
 #include "include/capi/cef_frame_handler_capi.h"
 #include "include/capi/cef_life_span_handler_capi.h"
 #include "include/capi/cef_load_handler_capi.h"
+#include "include/capi/cef_parser_capi.h"
 #if defined(_WIN32)
 #include "include/capi/cef_navigation_entry_capi.h"
 #endif

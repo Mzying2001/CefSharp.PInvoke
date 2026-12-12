@@ -142,15 +142,27 @@ namespace Backend.Platform
             }
         }
 
-        internal async Task<int> CreateOffScreenBrowserAsync(string url, Action<int>? register = null)
+        internal CefContextReferences ContextReferences => session.ContextReferences;
+
+        internal async Task<int> CreateOffScreenBrowserAsync(string url, Action<int>? register = null, ScriptBinding? binding = null,
+            CefReference? requestContext = null, CefGetResourceRequestHandler? resources = null,
+            CefBeforeBrowse? beforeBrowse = null, CefDownloadCallbacks? download = null)
         {
+            using var context = requestContext;
             await UiReady.ConfigureAwait(false);
             int browserId = 0;
             await session.Post(Interlocked.Increment(ref nextRequest), cef_thread_id_t.TID_UI, () =>
             {
                 var window = new cef_window_info_t { windowless_rendering_enabled = 1 };
                 var settings = new cef_browser_settings_t { background_color = 0xffffffff };
-                browserId = session.CreateBrowser(ref window, ref settings, url);
+                using var extraInfo = binding?.Settings.CreateExtraInfo();
+                browserId = session.CreateBrowser(ref window, ref settings, url, extraInfo: extraInfo, requestContext: context,
+                    resourceRequestHandler: resources, beforeBrowse: beforeBrowse, download: download);
+                if (binding != null)
+                {
+                    int id = browserId;
+                    scripts.AttachBinding(id, binding, Post, frame => session.GetBrowser(id).GetFrame(frame));
+                }
                 register?.Invoke(browserId);
             }).ConfigureAwait(false);
             return browserId;
@@ -159,12 +171,45 @@ namespace Backend.Platform
         internal Task StopAsync(TimeSpan timeout) => session.StopAsync(timeout);
 
         internal Task CloseBrowserAsync(int browserId) => session.CloseBrowserAsync(browserId);
+
+        internal Task StartDownloadAsync(int browserId, string url) => Post(() => session.GetBrowser(browserId).UseHost(host =>
+        {
+            CefBrowser.StartDownload(host, url);
+            return 0;
+        }));
+
+        internal Task<string> ExecuteDevToolsMethodAsync(CefDevToolsSession tools, int browserId, string method, string? parameters,
+            TimeSpan timeout, CancellationToken token) =>
+            tools.ExecuteAsync(Post, () => session.GetBrowser(browserId), method, parameters, timeout, token);
         internal int PendingScriptCount => scripts.PendingCount;
 
         internal Task<ScriptEvaluation> EvaluateAsync(int browserId, string script, TimeSpan? timeout,
             bool useIife, CancellationToken cancellationToken = default) =>
             scripts.EvaluateAsync(Post, browserId, () => session.GetBrowser(browserId).GetMainFrame(),
                 null, script, "about:blank", 1, timeout, useIife, cancellationToken);
+
+        internal async Task<ScriptEvaluation> EvaluateWhenReadyAsync(int browserId, string script, TimeSpan? timeout,
+            bool useIife, TimeSpan contextTimeout, CancellationToken cancellationToken)
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (timeout.HasValue) { deadline.CancelAfter(timeout.Value); }
+
+            ScriptContext context;
+            try
+            {
+                // Navigation completion and renderer context creation arrive through separate callbacks.
+                var ready = scripts.WaitForMainContextAsync(browserId);
+                context = timeout.HasValue
+                    ? await ready.WaitAsync(deadline.Token).ConfigureAwait(false)
+                    : await ready.WaitAsync(contextTimeout, deadline.Token).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                return new ScriptEvaluation(false, "Unable to Enter Context", null);
+            }
+            return await scripts.EvaluateAsync(Post, browserId, () => session.GetBrowser(browserId).GetMainFrame(),
+                null, script, "about:blank", 1, null, useIife, deadline.Token, context).ConfigureAwait(false);
+        }
 
         internal unsafe Task ClickAsync(int browserId, int x, int y) => Post(() => session.GetBrowser(browserId).UseHost(host =>
         {
@@ -210,6 +255,6 @@ namespace Backend.Platform
             }
         }
 
-        private Task Post(Action action) => session.Post(Interlocked.Increment(ref nextRequest), cef_thread_id_t.TID_UI, action);
+        internal Task Post(Action action) => session.Post(Interlocked.Increment(ref nextRequest), cef_thread_id_t.TID_UI, action);
     }
 }

@@ -4,9 +4,19 @@
     <AssemblyName>CefSharp.OffScreen.Portable</AssemblyName>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../artifacts/runtime/inputs'))</CefSharpRuntimeInputs>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../CefSharp.Runtime/CefSharpBinding.cs" Link="CefSharpBinding.cs" />
+    <Compile Include="../CefSharp.Runtime/RequestContext.cs" Link="RequestContext.cs" />
+    <Compile Include="../CefSharp.Runtime/RequestBrowserView.cs" Link="RequestBrowserView.cs" />
+    <Compile Include="../CefSharp.Runtime/RuntimeCookieManager.cs" Link="RuntimeCookieManager.cs" />
+    <Compile Include="../CefSharp.Runtime/RuntimeDownloads.cs" Link="RuntimeDownloads.cs" />
+    <Compile Include="../CefSharp.Runtime/RuntimeFrame.cs" Link="RuntimeFrame.cs" />
+    <Compile Include="../CefSharp.Runtime/RuntimeRequest.cs" Link="RuntimeRequest.cs" />
+    <Compile Include="../CefSharp.Runtime/RuntimeResourceHandler.cs" Link="RuntimeResourceHandler.cs" />
+    <Compile Include="../CefSharp.Runtime/RuntimeResourceRequest.cs" Link="RuntimeResourceRequest.cs" />
     <ProjectReference Include="../Backend.Platform/Backend.Platform.csproj" />
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />

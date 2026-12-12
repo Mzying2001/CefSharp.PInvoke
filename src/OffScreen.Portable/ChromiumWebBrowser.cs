@@ -1,6 +1,9 @@
 using Backend.Cef;
 using Backend.Platform;
+using CefSharp.Core;
+using CefSharp.DevTools;
 using CefSharp.DevTools.Page;
+using CefSharp.PInvoke;
 using System;
 using System.Diagnostics;
 using System.Threading;
@@ -16,6 +19,9 @@ namespace CefSharp.OffScreen
         private readonly SemaphoreSlim navigationGate = new(1);
         private readonly CancellationTokenSource closing = new();
         private readonly CancellationToken lifetime;
+        private readonly CefDevToolsSession devTools;
+        internal CefSharpBinding Binding { get; }
+        internal CefDownloadCallbacks DownloadCallbacks { get; }
         private Task? disposal;
         private PendingNavigation? pending;
         private int browserId;
@@ -26,12 +32,39 @@ namespace CefSharp.OffScreen
             internal TaskCompletionSource<CefNavigation> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
-        public ChromiumWebBrowser(string address = "")
+        public ChromiumWebBrowser(string address = "") : this(address, null) { }
+
+        public ChromiumWebBrowser(string address, Action<IJavascriptObjectRepository>? configureBinding)
+            : this(address, configureBinding, null) { }
+
+        public ChromiumWebBrowser(string address, Action<IJavascriptObjectRepository>? configureBinding, IRequestContext? requestContext)
         {
             lifetime = closing.Token;
-            InitialLoad = string.IsNullOrEmpty(address) ? Task.CompletedTask : LoadAsync(address);
+            Binding = new CefSharpBinding();
+            DownloadCallbacks = new RuntimeDownloads(null, () => DownloadHandler, host.Post).Callbacks;
+            devTools = new CefDevToolsSession((method, json) => DevToolsEvent?.Invoke(this, new DevToolsEventArgs(method, json)));
+            RequestContext = requestContext;
+            try
+            {
+                configureBinding?.Invoke(Binding.Repository);
+                InitialLoad = string.IsNullOrEmpty(address) ? Task.CompletedTask : LoadAsync(address);
+            }
+            catch { Binding.Dispose(); throw; }
         }
 
+        public IJavascriptObjectRepository JavascriptObjectRepository => Binding.Repository;
+        public IRequestHandler? RequestHandler { get; set; }
+        public IDownloadHandler? DownloadHandler { get; set; }
+        public event EventHandler<DevToolsEventArgs>? DevToolsEvent;
+        public IResourceRequestHandlerFactory? ResourceRequestHandlerFactory { get; set; }
+        internal IRequestContext? RequestContext { get; }
+
+        internal nint SelectResource(nint browser, nint frame, nint request, bool navigation, bool download, string initiator,
+            ref bool disable) => RuntimeResourceRequest.Select(null, RequestHandler, ResourceRequestHandlerFactory, null, browser,
+                frame, request, navigation, download, initiator, ref disable);
+
+        internal bool BeforeBrowse(nint browser, nint frame, nint request, bool gesture, bool redirect) =>
+            RuntimeResourceRequest.Browse(null, RequestHandler, null, browser, frame, request, gesture, redirect);
         public Task InitialLoad { get; }
 
         public bool IsBrowserInitialized => Volatile.Read(ref browserId) != 0 && !IsDisposed;
@@ -39,6 +72,25 @@ namespace CefSharp.OffScreen
         public bool IsDisposed => lifetime.IsCancellationRequested;
 
         public string Address => Volatile.Read(ref address);
+
+        public Task StartDownloadAsync(string url)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(url);
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+            if (!IsBrowserInitialized) { throw new InvalidOperationException("The browser has not been initialized."); }
+            return host.StartDownloadAsync(browserId, url);
+        }
+
+        public async Task<string> ExecuteDevToolsMethodAsync(string method, string? parametersAsJson = null,
+            TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(method);
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+            if (!IsBrowserInitialized) { throw new InvalidOperationException("The browser has not been initialized."); }
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(lifetime, cancellationToken);
+            return await host.ExecuteDevToolsMethodAsync(devTools, browserId, method, parametersAsJson,
+                timeout ?? OffScreenHost.Timeout, linked.Token).ConfigureAwait(false);
+        }
 
         public void Load(string url)
         {
@@ -61,7 +113,9 @@ namespace CefSharp.OffScreen
                 Volatile.Write(ref pending, loaded);
                 if (browserId == 0)
                 {
+                    Binding.Initialize(url);
                     Volatile.Write(ref browserId, await host.OpenAsync(this, url).ConfigureAwait(false));
+                    Binding.Repository.IsBrowserInitialized = true;
                 }
                 else
                 {
@@ -103,6 +157,9 @@ namespace CefSharp.OffScreen
                 useImmediatelyInvokedFuncExpression, lifetime).ConfigureAwait(false);
             return new JavascriptResponse { Success = response.Success, Message = response.Message, Result = response.Result };
         }
+
+        public Task<JavascriptResponse> EvaluateScriptAsPromiseAsync(string script, TimeSpan? timeout = null) =>
+            EvaluateScriptAsync("(async function() {\n" + script + "\n})();", timeout);
 
         public Task<byte[]> CaptureScreenshotAsync(CaptureScreenshotFormat? format = null, int? quality = null, Viewport? viewport = null)
         {
@@ -154,6 +211,7 @@ namespace CefSharp.OffScreen
             }
             finally
             {
+                Binding.Dispose();
                 navigationGate.Release();
                 closing.Dispose();
             }

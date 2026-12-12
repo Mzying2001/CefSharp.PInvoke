@@ -36,8 +36,6 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Integration` on macOS a
 
 ## Project Structure
 
-- **compat/** — Compatibility changes to upstream components.
-  - **patches/** — Patches organized by upstream release tag.
 - **contracts/** — Published CefSharp assembly metadata, API contracts, and behavior baselines.
 - **docs/** — Project documentation and supported configurations.
 - **eng/** — Build and verification infrastructure.

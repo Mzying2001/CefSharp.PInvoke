@@ -1,117 +1,104 @@
 using Backend.Cef;
-using Backend.Cef.Interop;
 using CefSharp.Callback;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 
 namespace CefSharp.Core
 {
-    internal sealed unsafe class RuntimeDevToolsRegistration : IRegistration
+    internal sealed class RuntimeDevToolsRegistration : IRegistration
     {
         private readonly RuntimeBrowser browser;
+        private readonly RuntimeBrowserHost host;
+        private readonly IDevToolsMessageObserver observer;
+        private readonly HashSet<int>? pending;
         private CefReference? registration;
 
-        private RuntimeDevToolsRegistration(RuntimeBrowser browser, CefReference registration)
+        internal RuntimeDevToolsRegistration(RuntimeBrowser browser, RuntimeBrowserHost host, IDevToolsMessageObserver observer)
         {
             this.browser = browser;
-            this.registration = registration;
-            browser.BrowserClosed += Dispose;
-        }
-
-        internal static RuntimeDevToolsRegistration Register(RuntimeBrowser browser, IDevToolsMessageObserver observer)
-        {
-            if (observer == null) { throw new ArgumentNullException(nameof(observer)); }
-            using var callbacks = CefReference.Take(CefCallbackObject.Create<cef_dev_tools_message_observer_t>(new Callbacks(browser, observer)));
-            return browser.UseHost(host => callbacks.Use(pointer =>
-            {
-                var native = (cef_dev_tools_message_observer_t*)pointer;
-                native->on_dev_tools_message = Marshal.GetFunctionPointerForDelegate(Message);
-                native->on_dev_tools_method_result = Marshal.GetFunctionPointerForDelegate(MethodResult);
-                native->on_dev_tools_event = Marshal.GetFunctionPointerForDelegate(Event);
-                native->on_dev_tools_agent_attached = Marshal.GetFunctionPointerForDelegate(Attached);
-                native->on_dev_tools_agent_detached = Marshal.GetFunctionPointerForDelegate(Detached);
-                CefReference.AddRef(pointer);
-                nint handle = ((cef_browser_host_t*)host)->add_dev_tools_message_observer_fn(host, pointer);
-                if (handle == 0) { throw new InvalidOperationException("CEF did not register the DevTools observer."); }
-                return new RuntimeDevToolsRegistration(browser, CefReference.Take(handle));
-            }));
+            this.host = host;
+            this.observer = observer ?? throw new ArgumentNullException(nameof(observer));
+            // The official client lives in the facade, which depends on this Runtime.
+            if (observer.GetType().FullName == "CefSharp.DevTools.DevToolsClient") { pending = new HashSet<int>(); }
+            registration = browser.UseHost(native => CefDevTools.Register(native, OnResult, OnDetached, OnEvent, OnAttached, OnMessage));
+            if (pending != null) { host.DevToolsSubmitted += OnSubmitted; }
+            browser.BrowserClosed += OnClosed;
         }
 
         public void Dispose()
         {
-            var handle = Interlocked.Exchange(ref registration, null);
-            if (handle != null)
+            var native = Interlocked.Exchange(ref registration, null);
+            if (native != null)
             {
-                browser.BrowserClosed -= Dispose;
-                handle.Dispose();
+                host.DevToolsSubmitted -= OnSubmitted;
+                browser.BrowserClosed -= OnClosed;
+                native.Dispose();
             }
         }
 
-        private sealed class Callbacks(RuntimeBrowser browser, IDevToolsMessageObserver observer)
+        private void OnSubmitted(int id) => pending!.Add(id);
+
+        private void OnClosed()
         {
-            internal RuntimeBrowser Browser { get; } = browser;
-            internal IDevToolsMessageObserver Observer { get; } = observer;
+            try { FinishPending("The browser closed before the DevTools command returned."); }
+            finally { Dispose(); }
         }
 
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate int MessageHandler(nint self, nint browser, nint data, nuint size);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void ResultHandler(nint self, nint browser, int id, int success, nint data, nuint size);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void EventHandler(nint self, nint browser, nint name, nint data, nuint size);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void AgentHandler(nint self, nint browser);
-
-        private static readonly MessageHandler Message = (self, browser, data, size) =>
-            Invoke(self, browser, "on_dev_tools_message", state =>
-            {
-                using var stream = Read(data, size);
-                return state.Observer.OnDevToolsMessage(state.Browser, stream) ? 1 : 0;
-            });
-
-        private static readonly ResultHandler MethodResult = (self, browser, id, success, data, size) =>
-            Invoke(self, browser, "on_dev_tools_method_result", state =>
-            {
-                using var stream = Read(data, size);
-                state.Observer.OnDevToolsMethodResult(state.Browser, id, success != 0, stream);
-                return 0;
-            });
-
-        private static readonly EventHandler Event = (self, browser, name, data, size) =>
-            Invoke(self, browser, "on_dev_tools_event", state =>
-            {
-                using var stream = Read(data, size);
-                state.Observer.OnDevToolsEvent(state.Browser, CefStrings.Read((cef_string_utf16_t*)name), stream);
-                return 0;
-            });
-
-        private static readonly AgentHandler Attached = (self, browser) =>
-            Invoke(self, browser, "on_dev_tools_agent_attached", state =>
-            {
-                state.Observer.OnDevToolsAgentAttached(state.Browser);
-                return 0;
-            });
-
-        private static readonly AgentHandler Detached = (self, browser) =>
-            Invoke(self, browser, "on_dev_tools_agent_detached", state =>
-            {
-                state.Observer.OnDevToolsAgentDetached(state.Browser);
-                return 0;
-            });
-
-        private static Stream Read(nint data, nuint size)
+        private void OnDetached()
         {
-            var bytes = new byte[checked((int)size)];
-            if (bytes.Length > 0) { Marshal.Copy(data, bytes, 0, bytes.Length); }
+            FinishPending("The DevTools agent detached before the command returned.");
+            observer.OnDevToolsAgentDetached(browser);
+        }
+
+        // The official DevToolsClient completes queued Tasks through the method-result callback.
+        private void FinishPending(string message)
+        {
+            if (pending == null || pending.Count == 0) { return; }
+            var ids = new int[pending.Count];
+            pending.CopyTo(ids);
+            pending.Clear();
+            var json = Encoding.UTF8.GetBytes("{\"code\":-32000,\"message\":\"" + message + "\"}");
+            foreach (int id in ids)
+            {
+                try
+                {
+                    using var stream = new MemoryStream(json, writable: false);
+                    observer.OnDevToolsMethodResult(browser, id, false, stream);
+                }
+                catch (Exception error) { CefCallbackObject.Report("complete DevTools command", id, error); }
+            }
+        }
+
+        private bool OnMessage(nint data, int size)
+        {
+            using var stream = Copy(data, size);
+            return observer.OnDevToolsMessage(browser, stream);
+        }
+
+        private void OnResult(int id, bool success, nint data, int size)
+        {
+            pending?.Remove(id);
+            using var stream = Copy(data, size);
+            observer.OnDevToolsMethodResult(browser, id, success, stream);
+        }
+
+        private void OnEvent(string name, nint data, int size)
+        {
+            using var stream = Copy(data, size);
+            observer.OnDevToolsEvent(browser, name, stream);
+        }
+
+        private void OnAttached() => observer.OnDevToolsAgentAttached(browser);
+
+        private static Stream Copy(nint data, int size)
+        {
+            var bytes = new byte[size];
+            if (size != 0) { Marshal.Copy(data, bytes, 0, size); }
             return new MemoryStream(bytes, writable: false);
-        }
-
-        private static int Invoke(nint self, nint browser, string name, Func<Callbacks, int> callback)
-        {
-            try { return CefCallbackObject.Invoke(self, name, browser, callback, 0); }
-            finally { CefReference.Release(browser); }
         }
     }
 }

@@ -2,12 +2,15 @@
 param()
 
 . "$PSScriptRoot/runtime-inputs.ps1"
+. "$PSScriptRoot/../../tests/Contracts/Read-ApiCoverage.ps1"
 
 $run = Join-Path $repoRoot "artifacts/win-x64/controls/$([guid]::NewGuid().ToString('N'))"
 $app = Join-Path $run '控件 发布'
 $helper = Join-Path $app 'subprocess'
 $results = Join-Path $run 'results'
-New-Item -ItemType Directory -Path $app, $helper, $results -Force | Out-Null
+$officialApp = Join-Path $run 'official'
+$officialResults = Join-Path $run 'official-results'
+New-Item -ItemType Directory -Path $app, $helper, $results, $officialApp, $officialResults -Force | Out-Null
 Write-Host "Windows controls results in '$results'."
 
 Initialize-RuntimeInputs
@@ -18,6 +21,12 @@ $runtimeProperties = Get-RuntimeBuildProperties (Join-Path $run 'runtime-build')
 $bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
 $fixture = Join-Path $repoRoot 'tests/Gui/WindowsControls'
 Invoke-Dotnet build $fixture -c Release -o $app "-p:CefSharpRuntimeInputs=$inputRoot"
+Copy-Item -Path "$app/*" -Destination $officialApp -Recurse
+Export-OfficialFiles 'CefSharp.Common' @{
+    'CefSharp/x64/CefSharp.Core.Runtime.dll' = Join-Path $officialApp $runtimeName
+    'CefSharp/x64/CefSharp.BrowserSubprocess.exe' = Join-Path $officialApp 'CefSharp.BrowserSubprocess.exe'
+    'CefSharp/x64/CefSharp.BrowserSubprocess.Core.dll' = Join-Path $officialApp 'CefSharp.BrowserSubprocess.Core.dll'
+}
 Invoke-Dotnet build $runtimeProject -c Release -o $app @runtimeProperties
 Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c Release -o $helper --artifacts-path (Join-Path $run 'subprocess-build') '-p:CefRid=win-x64' "-p:CefBindings=$bindings"
 
@@ -30,7 +39,7 @@ foreach ($id in 'CefSharp.Common', 'CefSharp.Wpf', 'CefSharp.OffScreen') {
 }
 $entry = $versions.cef.distributions.'win-x64'
 $distribution = Join-Path $repoRoot "artifacts/cef-cache/$($entry.sha256)/$($entry.fileName -replace '\.tar\.bz2$', '')"
-foreach ($target in $app, $helper) {
+foreach ($target in $app, $helper, $officialApp) {
     Get-ChildItem -LiteralPath "$distribution/Release" | Where-Object Extension -in '.dll', '.bin', '.json' | Copy-Item -Destination $target
     Copy-Item -Path "$distribution/Resources/*" -Destination $target -Recurse
 }
@@ -47,10 +56,11 @@ function Wait-ForResult([string] $Path, [Diagnostics.Process] $Process, [int] $S
 
 $pages = Join-Path $repoRoot 'tests/Integration/BrowserLifecycle/fixture'
 $serverLog = Join-Path $results 'http.log'
-$serverArguments = @('-u', '-m', 'http.server', '0', '--bind', '127.0.0.1', '--directory', ('"{0}"' -f $pages))
+$serverArguments = @('-u', ('"{0}"' -f (Join-Path (Split-Path $pages) 'fixture_server.py')), ('"{0}"' -f $pages))
 $server = Start-Process python -ArgumentList $serverArguments -WindowStyle Hidden -PassThru -RedirectStandardOutput $serverLog -RedirectStandardError (Join-Path $results 'http-errors.log')
 $browser = $null
 $renderer = $null
+$officialBrowser = $null
 try {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     do {
@@ -58,6 +68,13 @@ try {
         if ($server.HasExited -or $timer.Elapsed.TotalSeconds -ge 10) { throw 'The loopback server did not start.' }
         if (-not $port) { Start-Sleep -Milliseconds 100 }
     } until ($port)
+
+    $officialArguments = @("http://127.0.0.1:$port/index.html", ('"{0}"' -f $officialResults), 'official-javascript')
+    $officialBrowser = Start-Process (Join-Path $officialApp 'WindowsControls.exe') -WorkingDirectory $officialApp -ArgumentList $officialArguments -PassThru
+    if (-not $officialBrowser.WaitForExit(35000) -or $officialBrowser.ExitCode -ne 0) {
+        throw "The official JavaScript fixture failed. See '$officialResults'."
+    }
+    $officialJavascript = Get-Content -LiteralPath "$officialResults/browser.json" -Raw | ConvertFrom-Json -AsHashtable
 
     $browserArguments = @("http://127.0.0.1:$port/index.html", ('"{0}"' -f $results))
     $browser = Start-Process (Join-Path $app 'WindowsControls.exe') -WorkingDirectory $app -ArgumentList $browserArguments -PassThru
@@ -100,20 +117,48 @@ try {
         $report.javascript.exception -cne $official.javascript.exception) {
         throw 'The JavaScript round trip differs from the frozen official Windows baseline.'
     }
+    if (($officialJavascript.promise | ConvertTo-Json -Compress) -cne ($report.promise | ConvertTo-Json -Compress) -or
+        $officialJavascript.iframePromise -cne $report.iframePromise) {
+        throw 'Promise behavior differs from the official Windows backend.'
+    }
+    foreach ($field in 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled',
+        'downloads', 'devTools', 'devToolsArguments', 'devToolsScreenshot', 'devToolsNavigation') {
+        if (($officialJavascript[$field] | ConvertTo-Json -Depth 5 -Compress) -cne ($report[$field] | ConvertTo-Json -Depth 5 -Compress)) {
+            throw "The Windows browser contract differs from the official backend ($field)."
+        }
+    }
+    $coverage = Get-ApiCoverage (Join-Path $repoRoot "contracts/$($versions.contractProfile)")
+    foreach ($field in $coverage.windows.members.evidence | Sort-Object -Unique) {
+        if (!$report.Contains($field) -or !$officialJavascript.Contains($field)) {
+            throw "The Windows comparison is missing evidence for '$field'."
+        }
+    }
+    $coverage.windows | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$results/api-coverage.json" -Encoding utf8
     [ordered]@{
         scenario = 'javascript-round-trip'
+        commit = (git -C $repoRoot rev-parse HEAD)
         rid = 'win-x64'
         tfm = 'net462'
         cefVersion = $versions.cef.version
         officialEvidence = $baseline
         official = $official.javascript
         replacement = $report.javascript
+        javascript = @{ official = $official.javascript; replacement = $report.javascript }
+        promise = @{ official = $officialJavascript.promise; replacement = $report.promise; iframe = $report.iframePromise }
+        binding = @{ official = $officialJavascript.binding; replacement = $report.binding; secondBrowser = $report.otherBinding }
+        cookies = @{ official = $officialJavascript.cookies; replacement = $report.cookies }
+        requests = @{ official = $officialJavascript.requests; replacement = $report.requests }
+        resources = @{ official = $officialJavascript.resources; replacement = $report.resources; closeCancelled = $report.resourceCloseCancelled }
+        downloads = @{ official = $officialJavascript.downloads; replacement = $report.downloads }
+        devTools = @{ official = $officialJavascript.devTools; replacement = $report.devTools; arguments = $report.devToolsArguments; closeSettled = $report.devToolsCloseSettled }
         passed = $true
+        devToolsScreenshot = $report.devToolsScreenshot
+        devToolsNavigation = $report.devToolsNavigation
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$results/contracts.json" -Encoding utf8
-    Write-Host 'Official WPF rendering and JavaScript, OffScreen Bitmap and DevTools PNG, and child HWND passed.'
+    Write-Host 'Windows controls and official JavaScript, network, download and DevTools comparisons passed.'
 }
 finally {
-    foreach ($process in $renderer, $browser, $server) {
+    foreach ($process in $renderer, $browser, $officialBrowser, $server) {
         if ($null -ne $process) {
             if (-not $process.HasExited) { $process.Kill($true) }
             $process.Dispose()

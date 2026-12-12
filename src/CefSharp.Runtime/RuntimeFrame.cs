@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace CefSharp.Core
 {
-    internal sealed unsafe class RuntimeFrame(RuntimeBrowser browser, CefReference owned) : IFrame
+    internal sealed unsafe class RuntimeFrame(IBrowser browser, CefReference owned) : IFrame
     {
         private CefReference? reference = owned;
 
@@ -28,11 +28,25 @@ namespace CefSharp.Core
         public void LoadUrl(string url)
         {
             if (url == null) { throw new ArgumentNullException(nameof(url)); }
+#if NETFRAMEWORK
+            if (browser is RuntimeBrowser runtime)
+            {
+                LoadUrl(runtime, url);
+                return;
+            }
+#endif
+            using var frame = new CefFrame((reference ?? throw new ObjectDisposedException(nameof(RuntimeFrame))).Use(CefReference.Retain));
+            frame.Load(url);
+        }
+
+#if NETFRAMEWORK
+        private void LoadUrl(RuntimeBrowser runtime, string url)
+        {
             var source = reference ?? throw new ObjectDisposedException(nameof(RuntimeFrame));
             var frame = new CefFrame(source.Use(CefReference.Retain));
             try
             {
-                Cef.Observe(browser.Post(() => frame.Load(url)).ContinueWith(task =>
+                Cef.Observe(runtime.Post(() => frame.Load(url)).ContinueWith(task =>
                 {
                     frame.Dispose();
                     task.GetAwaiter().GetResult();
@@ -44,6 +58,7 @@ namespace CefSharp.Core
                 throw;
             }
         }
+#endif
 
         public void Dispose() => Interlocked.Exchange(ref reference, null)?.Dispose();
         public void Undo() => throw new NotSupportedException();
@@ -63,6 +78,8 @@ namespace CefSharp.Core
         public Task<JavascriptResponse> EvaluateScriptAsync(string script, string scriptUrl, int startLine,
             TimeSpan? timeout, bool useImmediatelyInvokedFuncExpression)
         {
+#if NETFRAMEWORK
+            if (browser is not RuntimeBrowser runtime) { throw new NotSupportedException(); }
             var source = reference ?? throw new ObjectDisposedException(nameof(RuntimeFrame));
             var frame = source.Use(pointer =>
             {
@@ -72,8 +89,11 @@ namespace CefSharp.Core
                 }
                 return new CefFrame(CefReference.Retain(pointer));
             });
-            return RuntimeScriptResponse.MapAsync(browser.EvaluateAsync(frame, script ?? string.Empty, scriptUrl ?? string.Empty, startLine,
+            return RuntimeScriptResponse.MapAsync(runtime.EvaluateAsync(frame, script ?? string.Empty, scriptUrl ?? string.Empty, startLine,
                 timeout, useImmediatelyInvokedFuncExpression));
+#else
+            throw new NotSupportedException();
+#endif
         }
 
         public IRequest CreateRequest(bool initializePostData) => throw new NotSupportedException();

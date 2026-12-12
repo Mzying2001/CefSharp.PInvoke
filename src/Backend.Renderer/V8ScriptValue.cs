@@ -10,10 +10,10 @@ namespace Backend.Renderer
 {
     internal static unsafe class V8ScriptValue
     {
-        internal static void Write(nint value, MessageList list, int index) =>
-            Write(value, list, index, new List<nint>());
+        internal static void Write(nint value, MessageList list, int index, Func<nint, long>? register = null) =>
+            Write(value, list, index, new List<nint>(), register);
 
-        private static void Write(nint value, MessageList list, int index, List<nint> ancestors)
+        private static void Write(nint value, MessageList list, int index, List<nint> ancestors, Func<nint, long>? register)
         {
             var v8 = (cef_v8_value_t*)value;
             if (value == 0 || v8->is_null_fn(value) != 0 || v8->is_undefined_fn(value) != 0)
@@ -58,13 +58,17 @@ namespace Backend.Renderer
                 }
                 WriteComposite(list, index, ScriptValue.Composite.ArrayBuffer, Convert.ToBase64String(bytes));
             }
+            else if (v8->is_function_fn(value) != 0 && register != null)
+            {
+                WriteComposite(list, index, ScriptValue.Composite.Callback, register(value).ToString(CultureInfo.InvariantCulture));
+            }
             else if (v8->is_promise_fn(value) != 0 || v8->is_function_fn(value) != 0)
             {
                 throw new NotSupportedException("Promise and function results require JavaScript binding support.");
             }
             else if (v8->is_object_fn(value) != 0)
             {
-                WriteObject(value, list, index, ancestors);
+                WriteObject(value, list, index, ancestors, register);
             }
             else
             {
@@ -79,7 +83,7 @@ namespace Backend.Renderer
                 value.SetString(1, text);
             });
 
-        private static void WriteObject(nint value, MessageList list, int index, List<nint> ancestors)
+        private static void WriteObject(nint value, MessageList list, int index, List<nint> ancestors, Func<nint, long>? register)
         {
             var v8 = (cef_v8_value_t*)value;
             foreach (nint ancestor in ancestors)
@@ -106,7 +110,7 @@ namespace Backend.Renderer
                         array.SetInt(0, (int)ScriptValue.Composite.Array);
                         for (int i = 0; i < length; ++i)
                         {
-                            WriteChild(v8->get_value_byindex_fn(value, i), array, i + 1, ancestors);
+                            WriteChild(v8->get_value_byindex_fn(value, i), array, i + 1, ancestors, register);
                         }
                     });
                     return;
@@ -128,7 +132,7 @@ namespace Backend.Renderer
                         fixed (char* buffer = key)
                         {
                             var native = CefStrings.Borrow(buffer, key.Length);
-                            WriteChild(v8->get_value_bykey_fn(value, (nint)(&native)), dictionary, 2 + 2 * i, ancestors);
+                            WriteChild(v8->get_value_bykey_fn(value, (nint)(&native)), dictionary, 2 + 2 * i, ancestors, register);
                         }
                     }
                 });
@@ -181,11 +185,11 @@ namespace Backend.Renderer
             }
         }
 
-        private static void WriteChild(nint value, MessageList list, int index, List<nint> ancestors)
+        private static void WriteChild(nint value, MessageList list, int index, List<nint> ancestors, Func<nint, long>? register)
         {
             try
             {
-                Write(value, list, index, ancestors);
+                Write(value, list, index, ancestors, register);
             }
             finally
             {
@@ -194,6 +198,85 @@ namespace Backend.Renderer
                     CefReference.Release(value);
                 }
             }
+        }
+
+        internal static CefReference Create(object? value) => value switch
+        {
+            null => CefReference.Take(NativeMethods.cef_v8_value_create_null()),
+            bool boolean => CefReference.Take(NativeMethods.cef_v8_value_create_bool(boolean ? 1 : 0)),
+            int integer => CefReference.Take(NativeMethods.cef_v8_value_create_int(integer)),
+            double number => CefReference.Take(NativeMethods.cef_v8_value_create_double(number)),
+            string text => CreateString(text),
+            DateTime date => CefReference.Take(NativeMethods.cef_v8_value_create_date(new cef_basetime_t { val = ScriptValue.ToCefTime(date) })),
+            byte[] bytes => CreateBuffer(bytes),
+            IList<object?> array => CreateArray(array),
+            IDictionary<string, object?> dictionary => CreateObject(dictionary),
+            _ => throw new NotSupportedException($"Cannot create a V8 value for '{value.GetType().Name}'.")
+        };
+
+        internal static CefReference CreateString(string value)
+        {
+            fixed (char* text = value)
+            {
+                var native = CefStrings.Borrow(text, value.Length);
+                return CefReference.Take(NativeMethods.cef_v8_value_create_string((nint)(&native)));
+            }
+        }
+
+        private static CefReference CreateBuffer(byte[] bytes)
+        {
+            byte empty = 0;
+            fixed (byte* data = bytes)
+            {
+                return CefReference.Take(NativeMethods.cef_v8_value_create_array_buffer_with_copy(
+                    (nint)(bytes.Length == 0 ? &empty : data), (nuint)bytes.Length));
+            }
+        }
+
+        private static CefReference CreateArray(IList<object?> values)
+        {
+            var array = CefReference.Take(NativeMethods.cef_v8_value_create_array(values.Count));
+            try
+            {
+                array.Use(pointer =>
+                {
+                    for (int i = 0; i < values.Count; i++)
+                    {
+                        using var item = Create(values[i]);
+                        item.Use(value =>
+                        {
+                            CefReference.AddRef(value);
+                            if (((cef_v8_value_t*)pointer)->set_value_byindex_fn(pointer, i, value) == 0)
+                            {
+                                throw new InvalidOperationException("CEF could not set a JavaScript array element.");
+                            }
+                            return 0;
+                        });
+                    }
+                    return 0;
+                });
+                return array;
+            }
+            catch { array.Dispose(); throw; }
+        }
+
+        private static CefReference CreateObject(IDictionary<string, object?> values)
+        {
+            var result = CefReference.Take(NativeMethods.cef_v8_value_create_object(0, 0));
+            try
+            {
+                result.Use(pointer =>
+                {
+                    foreach (var property in values)
+                    {
+                        using var child = Create(property.Value);
+                        V8Function.Set(pointer, property.Key, child);
+                    }
+                    return 0;
+                });
+                return result;
+            }
+            catch { result.Dispose(); throw; }
         }
     }
 }

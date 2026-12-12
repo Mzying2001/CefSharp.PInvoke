@@ -5,8 +5,6 @@ using CefSharp.Enums;
 using CefSharp.Structs;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -15,11 +13,13 @@ namespace CefSharp.Core
     internal sealed class RuntimeBrowserHost(RuntimeBrowser browser, bool windowless) : IBrowserHost
     {
         private int nextDevToolsMessageId;
+        internal event Action<int>? DevToolsSubmitted;
         public bool IsDisposed => browser.IsDisposed;
         public bool WindowRenderingDisabled { get; } = windowless;
         public unsafe bool IsAudioMuted => Read((host, self) => host->is_audio_muted_fn(self) != 0);
         public unsafe bool HasDevTools => Read((host, self) => host->has_dev_tools_fn(self) != 0);
-        public IRequestContext RequestContext => throw new NotSupportedException();
+        public unsafe IRequestContext RequestContext => Read((host, self) =>
+            new RequestContext(browser.ContextReferences, host->get_request_context_fn(self)));
 
         public unsafe int WindowlessFrameRate
         {
@@ -75,52 +75,48 @@ namespace CefSharp.Core
 
         public void AddWordToDictionary(string word) => throw new NotSupportedException();
         public void CloseDevTools() => throw new NotSupportedException();
-        public unsafe bool SendDevToolsMessage(string message)
+        public bool SendDevToolsMessage(string messageAsJson)
         {
-            var bytes = Encoding.UTF8.GetBytes(message);
-            return Read((host, self) =>
-            {
-                fixed (byte* data = bytes) { return host->send_dev_tools_message_fn(self, (nint)data, (nuint)bytes.Length) != 0; }
-            });
+            RequireDevToolsUiThread(nameof(SendDevToolsMessage));
+            if (string.IsNullOrEmpty(messageAsJson)) { throw new ArgumentNullException(nameof(messageAsJson)); }
+            return browser.UseHost(host => CefDevTools.Send(host, messageAsJson));
         }
 
         public int ExecuteDevToolsMethod(int id, string method, string parameters)
         {
-            if (!Cef.CurrentlyOnThread(CefThreadIds.TID_UI)) { return 0; }
-            if (id == 0) { id = GetNextDevToolsMessageId(); }
-            if (string.IsNullOrEmpty(method) || method.IndexOfAny(new[] { '"', '\\', '\n', '\r', '\t' }) >= 0)
-            {
-                throw new ArgumentException("Invalid DevTools method name.", nameof(method));
-            }
-            string arguments = string.IsNullOrWhiteSpace(parameters) ? "{}" : parameters;
-            return SendDevToolsMessage("{\"id\":" + id.ToString(CultureInfo.InvariantCulture) +
-                ",\"method\":\"" + method + "\",\"params\":" + arguments + "}") ? id : 0;
+            RequireDevToolsUiThread(nameof(ExecuteDevToolsMethod));
+            using var arguments = CefDevTools.ParseArguments(parameters);
+            return ExecuteDevTools(id, method, arguments);
         }
 
-        public unsafe int ExecuteDevToolsMethod(int id, string method, IDictionary<string, object> parameters)
+        public int ExecuteDevToolsMethod(int id, string method, IDictionary<string, object> parameters)
         {
-            if (!Cef.CurrentlyOnThread(CefThreadIds.TID_UI)) { return 0; }
+            RequireDevToolsUiThread(nameof(ExecuteDevToolsMethod));
             using var arguments = parameters == null ? null : DevToolsDictionary.Create(parameters);
-            return Read((host, self) =>
-            {
-                fixed (char* chars = method)
-                {
-                    var name = CefStrings.Borrow(chars, method.Length);
-                    if (arguments == null) { return host->execute_dev_tools_method_fn(self, id, (nint)(&name), 0); }
-                    nint methodName = (nint)(&name);
-                    return arguments.Use(pointer =>
-                    {
-                        CefReference.AddRef(pointer);
-                        return host->execute_dev_tools_method_fn(self, id, methodName, pointer);
-                    });
-                }
-            });
+            return ExecuteDevTools(id, method, arguments);
+        }
+
+        private int ExecuteDevTools(int id, string method, CefReference? arguments)
+        {
+            int submitted = browser.UseHost(host => CefDevTools.Execute(host, id, method, arguments));
+            if (submitted != 0) { DevToolsSubmitted?.Invoke(submitted); }
+            return submitted;
+        }
+
+        private void RequireDevToolsUiThread(string method)
+        {
+            if (IsDisposed) { throw new ObjectDisposedException(nameof(IBrowser)); }
+            if (CefDevTools.IsOnUiThread) { return; }
+            throw new Exception(method + " must be called on the CEF UI Thread, by default this is different " +
+                "to your applications UI Thread. You can use Cef.UIThreadTaskFactory to execute code on the CEF UI Thread. " +
+                "IBrowserProcessHandler.OnContextInitialized/IRequestContextHandler.OnRequestContextInitialized/" +
+                "ILifeSpanHandler.OnAfterCreated are called directly on the CEF UI Thread.");
         }
 
         public int GetNextDevToolsMessageId() => Interlocked.Increment(ref nextDevToolsMessageId);
 
         public IRegistration AddDevToolsMessageObserver(IDevToolsMessageObserver observer) =>
-            QueryAsync(() => RuntimeDevToolsRegistration.Register(browser, observer)).GetAwaiter().GetResult();
+            QueryAsync(() => new RuntimeDevToolsRegistration(browser, this, observer)).GetAwaiter().GetResult();
         public void DragTargetDragEnter(IDragData data, MouseEvent mouseEvent, DragOperationsMask allowedOps) => throw new NotSupportedException();
         public void DragTargetDragOver(MouseEvent mouseEvent, DragOperationsMask allowedOps) => throw new NotSupportedException();
         public void DragTargetDragDrop(MouseEvent mouseEvent) => throw new NotSupportedException();
@@ -145,7 +141,7 @@ namespace CefSharp.Core
         public void SetAccessibilityState(CefState state) => throw new NotSupportedException();
         public void SetAutoResizeEnabled(bool enabled, Size minSize, Size maxSize) => throw new NotSupportedException();
         public void ShowDevTools(IWindowInfo windowInfo, int inspectElementAtX, int inspectElementAtY) => throw new NotSupportedException();
-        public void StartDownload(string url) => throw new NotSupportedException();
+        public unsafe void StartDownload(string url) => Queue((_, self) => CefBrowser.StartDownload(self, url ?? string.Empty));
         public void StopFinding(bool clearSelection) => throw new NotSupportedException();
         public void GetNavigationEntries(INavigationEntryVisitor visitor, bool currentOnly) => throw new NotSupportedException();
         public unsafe NavigationEntry? GetVisibleNavigationEntry() => Read((host, self) =>

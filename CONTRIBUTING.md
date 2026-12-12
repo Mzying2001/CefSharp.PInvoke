@@ -14,6 +14,8 @@ From the repository root, build the backend for your host. This example is for W
 pwsh ./eng/pinvoke/build.ps1 -Rid win-x64 -Configuration Release
 ```
 
+On Windows x64, run `open-vs.bat` or `pwsh ./open-vs.ps1` from the repository root to open the solution in Visual Studio 2022 17.14 or later. The launcher prepares missing CEF bindings and locked CefSharp inputs, then configures the IDE to build the .NET 8 backend and the signed .NET Framework 4.6.2 replacement Runtime together. Use `build.ps1` for the build that also publishes the subprocess apphost and verifies the Runtime's strong name.
+
 Run the checks that cover the change. For example, run the ABI suite after changing interop bindings.
 
 ```powershell

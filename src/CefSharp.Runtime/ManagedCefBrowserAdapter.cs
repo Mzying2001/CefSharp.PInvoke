@@ -2,6 +2,7 @@ using Backend.Cef;
 using Backend.Cef.Interop;
 using Backend.Platform;
 using CefSharp.Internals;
+using CefSharp.PInvoke;
 using CefSharp.Structs;
 using System;
 using System.Diagnostics;
@@ -12,19 +13,20 @@ namespace CefSharp.Core
     public sealed class ManagedCefBrowserAdapter(IWebBrowserInternal control, bool offScreen) : IBrowserAdapter
     {
         private RuntimeBrowser? browser;
+        private readonly CefSharpBinding binding = new();
         private int disposed;
 
         public bool IsDisposed => Volatile.Read(ref disposed) != 0;
-        public IJavascriptObjectRepositoryInternal JavascriptObjectRepository => throw new NotSupportedException();
-        public IJavascriptCallbackFactory JavascriptCallbackFactory => throw new NotSupportedException();
-        public IMethodRunnerQueue MethodRunnerQueue => throw new NotSupportedException();
+        public IJavascriptObjectRepositoryInternal JavascriptObjectRepository => binding.Repository;
+        public IJavascriptCallbackFactory JavascriptCallbackFactory => binding;
+        public IMethodRunnerQueue MethodRunnerQueue => binding.MethodRunner;
 
         public void CreateBrowser(IWindowInfo windowInfo, IBrowserSettings browserSettings, IRequestContext? requestContext, string address)
         {
             if (IsDisposed) { throw new ObjectDisposedException(nameof(ManagedCefBrowserAdapter)); }
-            if (requestContext != null || windowInfo.SharedTextureEnabled || windowInfo.ExternalBeginFrameEnabled)
+            if (windowInfo.SharedTextureEnabled || windowInfo.ExternalBeginFrameEnabled)
             {
-                throw new NotSupportedException("This Runtime supports the global request context and CPU rendering.");
+                throw new NotSupportedException("This Runtime supports CPU rendering.");
             }
 
             var viewport = control as IRenderWebBrowser;
@@ -53,7 +55,11 @@ namespace CefSharp.Core
                 Closing = identifier => GetBrowser(identifier) is IBrowser current &&
                     control.LifeSpanHandler?.DoClose(control, current) == true,
                 Closed = Close,
-                Navigation = Navigate
+                Navigation = Navigate,
+                Download = new RuntimeDownloads(control, () => control.DownloadHandler, session.Post, FindBrowser).Callbacks,
+                ResourceRequestHandler = SelectResource,
+                BeforeBrowse = (native, frame, request, gesture, redirect) =>
+                    RuntimeResourceRequest.Browse(control, control.RequestHandler, FindBrowser, native, frame, request, gesture, redirect)
             };
             if (windowless)
             {
@@ -67,12 +73,21 @@ namespace CefSharp.Core
                     if (change.Visible is bool visible) { viewport.OnPopupShow(visible); }
                 };
             }
-            Cef.Observe(session.CreateAsync(window, settings, string.IsNullOrWhiteSpace(address) ? "about:blank" : address,
+            string url = string.IsNullOrWhiteSpace(address) ? "about:blank" : address;
+            binding.Initialize(url);
+            Cef.Observe(session.CreateAsync(window, settings, url,
                 windowInfo.WindowName, callbacks, (id, pid) => Trace.TraceInformation("CEF renderer {0} for browser {1}.", pid, id),
-                (frameId, available) => control.SetCanExecuteJavascriptOnMainFrame(frameId, available)));
+                (frameId, available) => control.SetCanExecuteJavascriptOnMainFrame(frameId, available), binding,
+                RequestContext.Acquire(requestContext)));
         }
 
         public void Resize(int width, int height) => Volatile.Read(ref browser)?.GetHost().WasResized();
+
+        private IBrowser? FindBrowser(nint native) => native == 0 ? null : GetBrowser(CefBrowser.Identifier(native));
+
+        private nint SelectResource(nint native, nint frame, nint request, bool navigation, bool download, string initiator,
+            ref bool disable) => RuntimeResourceRequest.Select(control, control.RequestHandler, control.ResourceRequestHandlerFactory,
+                FindBrowser, native, frame, request, navigation, download, initiator, ref disable);
 
         public IBrowser? GetBrowser(int browserId)
         {
@@ -90,6 +105,7 @@ namespace CefSharp.Core
         {
             if (Interlocked.Exchange(ref disposed, 1) == 0)
             {
+                binding.Dispose();
                 Volatile.Read(ref browser)?.Dispose();
             }
         }
@@ -97,6 +113,7 @@ namespace CefSharp.Core
         private void Open(WindowsBrowserSession session, int identifier, bool windowless)
         {
             var created = new RuntimeBrowser(session, identifier, windowless);
+            binding.Repository.IsBrowserInitialized = true;
             Volatile.Write(ref browser, created);
             if (IsDisposed) { created.Dispose(); }
             else { OnAfterBrowserCreated(created); }

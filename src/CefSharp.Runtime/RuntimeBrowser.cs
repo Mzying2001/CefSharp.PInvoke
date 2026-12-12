@@ -55,6 +55,7 @@ namespace CefSharp.Core
         public IReadOnlyCollection<IFrame> GetAllFrames() => throw new NotSupportedException();
 
         internal TResult UseHost<TResult>(Func<nint, TResult> operation) => native.UseHost(operation);
+        internal CefContextReferences ContextReferences => session.ContextReferences;
         internal Task<ScriptEvaluation> EvaluateAsync(CefFrame frame, string script, string scriptUrl, int startLine,
             TimeSpan? timeout, bool useIife) => session.EvaluateAsync(Identifier, frame, script, scriptUrl, startLine, timeout, useIife);
 

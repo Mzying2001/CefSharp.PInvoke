@@ -8,6 +8,7 @@ namespace Backend.Cef
     {
         private readonly CefReference reference;
         private int closing;
+        private int nextDevToolsMessageId;
 
         private CefBrowser(CefReference reference)
         {
@@ -20,6 +21,7 @@ namespace Backend.Cef
 
         internal event Action? Closed;
         internal bool IsClosing => Volatile.Read(ref closing) != 0;
+        internal int NextDevToolsMessageId() => Interlocked.Increment(ref nextDevToolsMessageId);
 
         internal TResult Use<TResult>(Func<nint, TResult> operation) => reference.Use(operation);
 
@@ -46,7 +48,26 @@ namespace Backend.Cef
             return frame == 0 ? null : new CefFrame(CefReference.Take(frame));
         });
 
+        internal CefFrame? GetFrame(string id) => reference.Use(pointer =>
+        {
+            fixed (char* text = id)
+            {
+                var identifier = CefStrings.Borrow(text, id.Length);
+                nint frame = ((cef_browser_t*)pointer)->get_frame_by_identifier_fn(pointer, (nint)(&identifier));
+                return frame == 0 ? null : new CefFrame(CefReference.Take(frame));
+            }
+        });
+
         // CEF UI thread. The host returned by get_host is an owned reference.
+        internal static void StartDownload(nint host, string url)
+        {
+            fixed (char* text = url)
+            {
+                var native = CefStrings.Borrow(text, url.Length);
+                ((cef_browser_host_t*)host)->start_download_fn(host, (nint)(&native));
+            }
+        }
+
         internal void Close() => reference.TryUse(pointer =>
         {
             var browser = (cef_browser_t*)pointer;

@@ -2,15 +2,9 @@ using Backend.Cef;
 using Backend.Cef.Interop;
 using System;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
-#if CEF_WINDOWS
-using CefCallConv = System.Runtime.CompilerServices.CallConvStdcall;
-#else
-using CefCallConv = System.Runtime.CompilerServices.CallConvCdecl;
-#endif
 
 namespace Backend.Platform
 {
@@ -34,27 +28,15 @@ namespace Backend.Platform
             {
                 target.UseHost(host =>
                 {
-                    using var observer = CefReference.Take(CefCallbackObject.Create<cef_dev_tools_message_observer_t>(this));
-                    registration = observer.Use(pointer =>
-                    {
-                        var callbacks = (cef_dev_tools_message_observer_t*)pointer;
-#if CEF_WINDOWS
-                        callbacks->on_dev_tools_method_result =
-                            (nint)(delegate* unmanaged[Stdcall]<nint, nint, int, int, nint, nuint, void>)&OnResult;
-                        callbacks->on_dev_tools_agent_detached = (nint)(delegate* unmanaged[Stdcall]<nint, nint, void>)&OnDetached;
-#else
-                        callbacks->on_dev_tools_method_result =
-                            (nint)(delegate* unmanaged[Cdecl]<nint, nint, int, int, nint, nuint, void>)&OnResult;
-                        callbacks->on_dev_tools_agent_detached = (nint)(delegate* unmanaged[Cdecl]<nint, nint, void>)&OnDetached;
-#endif
-                        CefReference.AddRef(pointer);
-                        nint registered = ((cef_browser_host_t*)host)->add_dev_tools_message_observer_fn(host, pointer);
-                        return registered != 0 ? CefReference.Take(registered) :
-                            throw new InvalidOperationException("CEF did not register the screenshot observer.");
-                    });
+                    registration = CefDevTools.Register(host, OnResult, OnDetached);
                     using var arguments = CefReference.Take(NativeMethods.cef_dictionary_value_create());
-                    messageId = arguments.Use(pointer => Execute(host, pointer, format, quality, clip));
-                    if (messageId == 0)
+                    arguments.Use(pointer =>
+                    {
+                        SetArguments(pointer, format, quality, clip);
+                        return 0;
+                    });
+                    messageId = target.NextDevToolsMessageId();
+                    if (CefDevTools.Execute(host, messageId, "Page.captureScreenshot", arguments) != messageId)
                     {
                         throw new InvalidOperationException("CEF did not submit Page.captureScreenshot.");
                     }
@@ -68,7 +50,7 @@ namespace Backend.Platform
             }
         }
 
-        private static int Execute(nint host, nint args, string format, int? quality, ScreenshotClip? clip)
+        private static void SetArguments(nint args, string format, int? quality, ScreenshotClip? clip)
         {
             fixed (char* formatText = format)
             {
@@ -98,13 +80,6 @@ namespace Backend.Platform
                     });
                     return 0;
                 });
-            }
-            const string method = "Page.captureScreenshot";
-            fixed (char* text = method)
-            {
-                var name = CefStrings.Borrow(text, method.Length);
-                CefReference.AddRef(args);
-                return ((cef_browser_host_t*)host)->execute_dev_tools_method_fn(host, 0, (nint)(&name), args);
             }
         }
 
@@ -144,7 +119,7 @@ namespace Backend.Platform
 
         private void BrowserClosed() => Cancel();
 
-        private void Complete(int id, int success, ReadOnlySpan<byte> payload)
+        private void Complete(int id, bool success, ReadOnlySpan<byte> payload)
         {
             if (id != messageId || registration == null)
             {
@@ -152,7 +127,7 @@ namespace Backend.Platform
             }
             try
             {
-                if (success == 0)
+                if (!success)
                 {
                     throw new InvalidOperationException($"Page.captureScreenshot failed: {Encoding.UTF8.GetString(payload)}");
                 }
@@ -177,45 +152,19 @@ namespace Backend.Platform
             }
         }
 
-        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
-        private static void OnResult(nint self, nint browser, int id, int success, nint result, nuint length)
-        {
-            try
-            {
-                CefCallbackObject.Invoke<CefScreenshotRequest, int>(self, "on_dev_tools_method_result", id, request =>
-                {
-                    request.Complete(id, success, new ReadOnlySpan<byte>((void*)result, checked((int)length)));
-                    return 0;
-                }, 0);
-            }
-            finally
-            {
-                CefReference.Release(browser);
-            }
-        }
+        private void OnResult(int id, bool success, nint payload, int length) =>
+            Complete(id, success, new ReadOnlySpan<byte>((void*)payload, length));
 
-        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
-        private static void OnDetached(nint self, nint browser)
+        private void OnDetached()
         {
-            try
+            if (browser?.IsClosing == true)
             {
-                CefCallbackObject.Invoke<CefScreenshotRequest, int>(self, "on_dev_tools_agent_detached", browser, request =>
-                {
-                    if (request.browser?.IsClosing == true)
-                    {
-                        request.Cancel();
-                    }
-                    else
-                    {
-                        request.Detach();
-                        request.completion.TrySetException(new InvalidOperationException("The DevTools agent detached before the screenshot returned."));
-                    }
-                    return 0;
-                }, 0);
+                Cancel();
             }
-            finally
+            else
             {
-                CefReference.Release(browser);
+                Detach();
+                completion.TrySetException(new InvalidOperationException("The DevTools agent detached before the screenshot returned."));
             }
         }
     }

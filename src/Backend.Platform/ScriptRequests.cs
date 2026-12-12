@@ -17,11 +17,12 @@ namespace Backend.Platform
         internal object? Result { get; } = result;
     }
 
-    internal sealed class ScriptRequests
+    internal sealed partial class ScriptRequests
     {
         private sealed class Pending(ScriptContext context)
         {
             internal ScriptContext Context { get; } = context;
+            internal CefReference? SentFrame { get; set; }
             internal readonly TaskCompletionSource<ScriptEvaluation> Completion =
                 new TaskCompletionSource<ScriptEvaluation>(TaskCreationOptions.RunContinuationsAsynchronously);
         }
@@ -30,6 +31,8 @@ namespace Backend.Platform
         {
             internal readonly Dictionary<string, Guid> Frames = new Dictionary<string, Guid>(StringComparer.Ordinal);
             internal string? MainFrame;
+            internal TaskCompletionSource<ScriptContext>? MainContextReady;
+            internal BindingConnection? Binding;
         }
 
         private readonly object gate = new object();
@@ -50,9 +53,39 @@ namespace Backend.Platform
             }
         }
 
-        internal async Task<ScriptEvaluation> EvaluateAsync(Func<Action, Task> post, int browserId,
+        internal Task<ScriptEvaluation> EvaluateAsync(Func<Action, Task> post, int browserId,
             Func<CefFrame?>? getFrame, CefFrame? ownedFrame, string script, string scriptUrl, int startLine,
-            TimeSpan? timeout, bool useIife, CancellationToken cancellationToken = default)
+            TimeSpan? timeout, bool useIife, CancellationToken cancellationToken = default, ScriptContext? expected = null) =>
+            SendAsync(post, browserId, getFrame, ownedFrame, expected, timeout, cancellationToken,
+                ScriptMessageKind.Evaluate, 4, (list, id) =>
+                {
+                    string code = useIife ? "(function() { let cefSharpInternalCallbackId = " + id.ToString(CultureInfo.InvariantCulture) +
+                        "; " + script + " })();" : script;
+                    list.SetString(ScriptMessage.HeaderSize + 1, code);
+                    list.SetString(ScriptMessage.HeaderSize + 2, scriptUrl);
+                    list.SetInt(ScriptMessage.HeaderSize + 3, startLine);
+                });
+
+        internal Task<ScriptContext> WaitForMainContextAsync(int browserId)
+        {
+            lock (gate)
+            {
+                if (!browsers.TryGetValue(browserId, out var browser))
+                {
+                    throw new InvalidOperationException($"CEF browser {browserId} is unavailable.");
+                }
+                if (browser.MainFrame is string frameId && browser.Frames.TryGetValue(frameId, out Guid generation))
+                {
+                    return Task.FromResult(new ScriptContext(browserId, frameId, generation));
+                }
+                browser.MainContextReady ??= new TaskCompletionSource<ScriptContext>(TaskCreationOptions.RunContinuationsAsynchronously);
+                return browser.MainContextReady.Task;
+            }
+        }
+
+        private async Task<ScriptEvaluation> SendAsync(Func<Action, Task> post, int browserId, Func<CefFrame?>? getFrame,
+            CefFrame? ownedFrame, ScriptContext? expected, TimeSpan? timeout, CancellationToken cancellationToken,
+            ScriptMessageKind kind, int size, Action<MessageList, long> write)
         {
             long id = Interlocked.Increment(ref nextId);
             Pending request;
@@ -60,7 +93,7 @@ namespace Backend.Platform
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                string? frameId = null;
+                string? frameId = expected?.FrameId;
                 if (ownedFrame != null && !ownedFrame.TryGetIdentifier(out frameId))
                 {
                     throw new InvalidOperationException("The CEF frame is no longer valid.");
@@ -72,7 +105,8 @@ namespace Backend.Platform
                         throw new InvalidOperationException($"CEF browser {browserId} is unavailable.");
                     }
                     frameId ??= browser.MainFrame;
-                    if (frameId == null || !browser.Frames.TryGetValue(frameId, out Guid generation))
+                    if (frameId == null || !browser.Frames.TryGetValue(frameId, out Guid generation) ||
+                        (expected.HasValue && generation != expected.Value.Generation))
                     {
                         ownedFrame?.Dispose();
                         return new ScriptEvaluation(false, "Unable to Enter Context", null);
@@ -117,7 +151,7 @@ namespace Backend.Platform
                                 }
                                 frame.Use(pointer =>
                                 {
-                                    Send(pointer, id, request, script, scriptUrl, startLine, useIife);
+                                    Send(pointer, id, request, kind, size, write);
                                     return 0;
                                 });
                             }).ConfigureAwait(false);
@@ -142,18 +176,21 @@ namespace Backend.Platform
 
             void Cancel()
             {
+                CefReference? sentFrame = null;
                 lock (gate)
                 {
                     if (pending.Remove(id))
                     {
+                        sentFrame = request.SentFrame;
+                        request.SentFrame = null;
                         request.Completion.SetCanceled();
                     }
                 }
+                if (sentFrame != null) { _ = NotifyCancellationAsync(post, sentFrame, request.Context, id); }
             }
         }
 
-        private unsafe void Send(nint frame, long id, Pending request, string script, string scriptUrl,
-            int startLine, bool useIife)
+        private unsafe void Send(nint frame, long id, Pending request, ScriptMessageKind kind, int size, Action<MessageList, long> write)
         {
             lock (gate)
             {
@@ -168,18 +205,40 @@ namespace Backend.Platform
                     request.Completion.SetCanceled();
                     return;
                 }
-                if (useIife)
-                {
-                    script = "(function() { let cefSharpInternalCallbackId = " + id.ToString(CultureInfo.InvariantCulture) +
-                        "; " + script + " })();";
-                }
-                ScriptMessage.Send(frame, cef_process_id_t.PID_RENDERER, ScriptMessageKind.Evaluate, request.Context, 4, list =>
+                ScriptMessage.Send(frame, cef_process_id_t.PID_RENDERER, kind, request.Context, size, list =>
                 {
                     ScriptMessage.WriteRequestId(list, id);
-                    list.SetString(ScriptMessage.HeaderSize + 1, script);
-                    list.SetString(ScriptMessage.HeaderSize + 2, scriptUrl);
-                    list.SetInt(ScriptMessage.HeaderSize + 3, startLine);
+                    write(list, id);
                 });
+                request.SentFrame = CefReference.Retain(frame);
+            }
+        }
+
+        private static async Task NotifyCancellationAsync(Func<Action, Task> post, CefReference frame, ScriptContext context, long id)
+        {
+            using (frame)
+            {
+                try
+                {
+                    await post(() => frame.Use(pointer =>
+                    {
+                        SendCancellation(pointer, context, id);
+                        return 0;
+                    })).ConfigureAwait(false);
+                }
+                catch (Exception error)
+                {
+                    CefCallbackObject.Report("Cancel script request", id, error);
+                }
+            }
+        }
+
+        private static unsafe void SendCancellation(nint frame, ScriptContext context, long id)
+        {
+            if (((cef_frame_t*)frame)->is_valid_fn(frame) != 0)
+            {
+                ScriptMessage.Send(frame, cef_process_id_t.PID_RENDERER, ScriptMessageKind.Cancel, context, 1,
+                    list => ScriptMessage.WriteRequestId(list, id));
             }
         }
 
@@ -211,6 +270,11 @@ namespace Backend.Platform
                     case ScriptMessageKind.Result when list.Count == ScriptMessage.HeaderSize + 3:
                         Receive(context, list);
                         break;
+                    case ScriptMessageKind.Bind when list.Count == ScriptMessage.HeaderSize + 2:
+                    case ScriptMessageKind.Invoke when list.Count == ScriptMessage.HeaderSize + 4:
+                    case ScriptMessageKind.ObjectsBound when list.Count == ScriptMessage.HeaderSize + 1:
+                        OnBindingMessage(frame, kind, context, list);
+                        break;
                     default:
                         throw new InvalidOperationException("Invalid CEF script response.");
                 }
@@ -233,11 +297,14 @@ namespace Backend.Platform
                         return false;
                     }
                     CancelMatching(context.BrowserId, context.FrameId, old);
+                    browser.Binding?.Handler.Retire(context.FrameId);
                 }
                 browser.Frames[context.FrameId] = context.Generation;
                 if (isMain)
                 {
                     browser.MainFrame = context.FrameId;
+                    browser.MainContextReady?.TrySetResult(context);
+                    browser.MainContextReady = null;
                 }
                 return isMain;
             }
@@ -255,6 +322,7 @@ namespace Backend.Platform
                 }
                 browser.Frames.Remove(frameId);
                 CancelMatching(browserId, frameId, current);
+                browser.Binding?.Handler.Retire(frameId);
                 if (browser.MainFrame == frameId)
                 {
                     browser.MainFrame = null;
@@ -274,14 +342,16 @@ namespace Backend.Platform
                     request.Context.BrowserId != context.BrowserId || request.Context.FrameId != context.FrameId ||
                     request.Context.Generation != context.Generation)
                 {
+                    ReleaseUnreadCallbacks(context, list);
                     return;
                 }
                 pending.Remove(id);
+                request.SentFrame?.Dispose();
                 try
                 {
                     bool success = list.Bool(ScriptMessage.HeaderSize + 1);
                     int value = ScriptMessage.HeaderSize + 2;
-                    request.Completion.SetResult(success ? new ScriptEvaluation(true, null, ScriptValue.Read(list, value)) :
+                    request.Completion.SetResult(success ? new ScriptEvaluation(true, null, ReadValue(context, list, value)) :
                         new ScriptEvaluation(false, list.String(value), null));
                 }
                 catch (Exception error)
@@ -300,6 +370,8 @@ namespace Backend.Platform
                 {
                     mainFrame = state.MainFrame;
                     browsers.Remove(browserId);
+                    state.MainContextReady?.TrySetCanceled();
+                    state.Binding?.Handler.Retire(null);
                 }
                 CancelMatching(browserId, null, default);
             }
@@ -342,7 +414,10 @@ namespace Backend.Platform
                 mainFrame = state.MainFrame;
                 state.MainFrame = null;
                 state.Frames.Clear();
+                state.MainContextReady?.TrySetCanceled();
+                state.MainContextReady = null;
                 CancelMatching(id, null, default);
+                state.Binding?.Handler.Retire(null);
             }
             if (mainFrame != null)
             {
@@ -367,6 +442,7 @@ namespace Backend.Platform
             {
                 var request = pending[id];
                 pending.Remove(id);
+                request.SentFrame?.Dispose();
                 request.Completion.SetCanceled();
             }
         }

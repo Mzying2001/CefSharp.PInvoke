@@ -3,7 +3,7 @@
 import argparse
 from contextlib import contextmanager
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -212,6 +212,11 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
                                                        (240 * scale, 120 * scale, b"\x24\x68\xbc")])
             if mode == "portable":
                 report["clipBytes"] = check_png(directory / "clip.png", 64, 40, [(32, 20, b"\xdb\x34\x12")])
+                trace = (directory / "stderr.log").read_text(errors="replace")
+                if "CEF Shutdown completed with 0 callback roots." not in trace:
+                    raise RuntimeError("The portable host did not report a clean CEF Shutdown.")
+                report["network"] = {name: json.loads((directory / f"{name}.json").read_text())
+                                     for name in ("cookies", "requests", "resources")}
             if mode == "repeated":
                 report["cycles"] = json.loads((directory / "cycles.json").read_text())
                 if len(report["cycles"]["samples"]) != cycles:
@@ -279,7 +284,10 @@ def main():
     print(f"Integration results in {run}", flush=True)
     versions = json.loads((REPO / "eng" / "pinvoke" / "versions.lock.json").read_text(encoding="utf-8-sig"))
     install = publish(run, versions, REPO / "artifacts" / "cef-cache")
-    with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=PROJECT / "fixture")) as server:
+    sys.path.insert(0, str(PROJECT))
+    from fixture_server import FixtureHandler
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(FixtureHandler, directory=PROJECT / "fixture")) as server:
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         url = f"http://127.0.0.1:{server.server_port}/index.html"

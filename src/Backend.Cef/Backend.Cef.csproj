@@ -23,5 +23,5 @@
       <BuildOutputInPackage Include="$(TargetDir)Backend.Cef.Interop.dll" />
     </ItemGroup>
   </Target>
-  <Import Project="../WindowsRuntimeSigning.props" Condition="'$(CefRuntimeBuild)' == 'true'" />
+  <Import Project="../WindowsRuntimeSigning.props" Condition="'$(CefRuntimeBuild)' == 'true' Or '$(CefBuildWindowsSolution)' == 'true'" />
 </Project>

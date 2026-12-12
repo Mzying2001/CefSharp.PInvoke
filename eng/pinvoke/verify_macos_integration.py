@@ -4,7 +4,7 @@ import argparse
 import ctypes
 from functools import partial
 import hashlib
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -208,10 +208,12 @@ def run_case(run, app, url, mode, name=None, cycles=3):
                 (directory / "processes-inspected").touch()
             if browser.wait(timeout=180 if mode == "repeated" and cycles > 3 else 40) != 0:
                 raise RuntimeError(f"CEF app exited with code {browser.returncode}.")
-            if mode == "portable-app":
+            if mode in ("portable", "portable-app"):
                 trace = (directory / "stderr.log").read_text(errors="replace")
                 if "CEF Shutdown completed with 0 callback roots." not in trace:
-                    raise RuntimeError("The standalone app did not report a clean CEF Shutdown.")
+                    raise RuntimeError("The portable host did not report a clean CEF Shutdown.")
+                report["network"] = {name: json.loads((directory / f"{name}.json").read_text())
+                                     for name in ("cookies", "requests", "resources")}
             elif "readiness" in report:
                 report["shutdown"] = json.loads((directory / "closed.json").read_text())
             if "readiness" in report or mode == "portable":
@@ -269,7 +271,10 @@ def main():
     app = publish(run, versions, REPO / "artifacts/cef-cache", args.configuration, args.portable_app)
     if args.build_only:
         return 0
-    with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=PROJECT / "fixture")) as server:
+    sys.path.insert(0, str(PROJECT))
+    from fixture_server import FixtureHandler
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(FixtureHandler, directory=PROJECT / "fixture")) as server:
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:

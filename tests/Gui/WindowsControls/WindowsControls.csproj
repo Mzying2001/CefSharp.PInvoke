@@ -9,6 +9,13 @@
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Integration/PortableOffScreenSmoke/JavascriptBindingFixture.cs" Link="JavascriptBindingFixture.cs" />
+    <Compile Include="../../Integration/PortableOffScreenSmoke/CookieFixture.cs" Link="CookieFixture.cs" />
+    <Compile Include="../../Integration/PortableOffScreenSmoke/RequestFixture.cs" Link="RequestFixture.cs" />
+    <Compile Include="../../Integration/PortableOffScreenSmoke/ResourceFixture.cs" Link="ResourceFixture.cs" />
+    <Compile Include="../../Integration/PortableOffScreenSmoke/DownloadFixture.cs" Link="DownloadFixture.cs" />
+    <Compile Include="../../Integration/PortableOffScreenSmoke/DevToolsFixture.cs" Link="DevToolsFixture.cs" />
+    <Reference Include="System.Net.Http" />
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
     <Reference Include="CefSharp.Wpf" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Wpf.dll" />

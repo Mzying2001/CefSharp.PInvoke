@@ -1,4 +1,6 @@
 using CefSharp;
+using CefSharp.Callback;
+using CefSharp.DevTools;
 using CefSharp.Handler;
 using CefSharp.Wpf;
 using System;
@@ -41,7 +43,7 @@ namespace CefSharp.PInvoke.WindowsControls
             {
                 try
                 {
-                    await VerifyAsync(window, url, output, report);
+                    await VerifyAsync(window, url, output, report, args.Length > 2 && args[2] == "official-javascript");
                     exit = 0;
                 }
                 catch (Exception error)
@@ -72,9 +74,10 @@ namespace CefSharp.PInvoke.WindowsControls
             return app.Run(window);
         }
 
-        private static async Task VerifyAsync(Window window, string url, string output, IDictionary<string, object> report)
+        private static async Task VerifyAsync(Window window, string url, string output, IDictionary<string, object> report, bool officialJavascript)
         {
             CefSharpSettings.WcfEnabled = false;
+            CefSharpSettings.ConcurrentTaskExecution = true;
             CefSharpSettings.ShutdownOnExit = false;
             using (var settings = new CefSettings
             {
@@ -82,13 +85,35 @@ namespace CefSharp.PInvoke.WindowsControls
                 LogFile = Path.Combine(output, "cef.log")
             })
             {
+                if (officialJavascript)
+                {
+                    settings.BrowserSubprocessPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CefSharp.BrowserSubprocess.exe");
+                }
                 Require(Cef.Initialize(settings), "Cef.Initialize");
             }
 
             var painted = new TaskCompletionSource<uint>(TaskCreationOptions.RunContinuationsAsynchronously);
             var loaded = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var browser = new ChromiumWebBrowser(url) { Width = 320, Height = 240 };
-            using var other = new ChromiumWebBrowser(url + "?second=1") { Width = 160, Height = 120 };
+            var contextHandler = new ResourceFixture.ContextHandler();
+            using var firstContext = new RequestContext(contextHandler);
+            using var secondContext = new RequestContext(new RequestContextSettings());
+            using var sharedContext = new RequestContext(firstContext);
+            await CookieFixture.SeedAsync(url, firstContext, "first");
+            await CookieFixture.SeedAsync(url, secondContext, "second");
+            await ResourceFixture.RegisterAsync(url, firstContext, contextHandler);
+            var requests = new RequestFixture(() => Cef.CurrentlyOnThread(CefThreadIds.TID_IO));
+            using var browser = new ChromiumWebBrowser(url)
+            {
+                Width = 320, Height = 240, RequestContext = firstContext, RequestHandler = requests
+            };
+            using var other = new ChromiumWebBrowser(url + "?second=1")
+            {
+                Width = 160, Height = 120, RequestContext = secondContext, RequestHandler = requests
+            };
+            var binding = new JavascriptBindingFixture("first");
+            binding.Configure(browser.JavascriptObjectRepository);
+            var otherBinding = new JavascriptBindingFixture("second");
+            otherBinding.Configure(other.JavascriptObjectRepository, "FixtureBridge");
             browser.Paint += (_, frame) =>
             {
                 if (!frame.IsPopup && frame.Width >= 320 && frame.Height >= 240 &&
@@ -124,6 +149,17 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(!failure.Success && failure.Message == "Uncaught Error: fixture-js-error\n@ about:blank:1:0",
                 "frozen JavaScript error message");
             report["javascript"] = new { javascript.Result, exception = failure.Message };
+            var resolved = await browser.EvaluateScriptAsync("new Promise(resolve => setTimeout(() => resolve(42), 20))",
+                timeout: TimeSpan.FromSeconds(5));
+            var rejected = await browser.EvaluateScriptAsPromiseAsync("await Promise.resolve(); throw new Error('fixture-rejected');",
+                TimeSpan.FromSeconds(5));
+            var wrapped = await browser.EvaluateScriptAsPromiseAsync("return await Promise.resolve('wrapped');", TimeSpan.FromSeconds(5));
+            var timedOut = browser.EvaluateScriptAsPromiseAsync("await new Promise(() => {});", TimeSpan.FromMilliseconds(300));
+            try { await Within(timedOut, "Promise timeout"); }
+            catch (OperationCanceledException) { }
+            Require(resolved.Success && resolved.Result is 42 && wrapped.Success && wrapped.Result is "wrapped" &&
+                !rejected.Success && rejected.Message == "Error: fixture-rejected" && timedOut.IsCanceled, "Promise evaluation, rejection and timeout");
+            report["promise"] = new { direct = resolved.Result, wrapped = wrapped.Result, rejection = rejected.Message, timeoutCanceled = timedOut.IsCanceled };
             using (var frame = browser.GetBrowser().GetFrameByName("script-frame"))
             {
                 Require(frame != null, "script iframe is available");
@@ -136,6 +172,102 @@ namespace CefSharp.PInvoke.WindowsControls
                 await Within(childError, "iframe script error");
                 Require((await childError).Message == "Uncaught Error: frame-error\n@ https://fixture.invalid/child.js:10:0",
                     "script error preserves resource name and line");
+                var childPromise = await frame.EvaluateScriptAsPromiseAsync("return await Promise.resolve(window.scope);", TimeSpan.FromSeconds(5));
+                Require(childPromise.Success && childPromise.Result is "child", "Promise executed in the named iframe");
+                report["iframePromise"] = childPromise.Result;
+            }
+
+            report["binding"] = await binding.VerifyAsync((code, timeout) => browser.EvaluateScriptAsPromiseAsync(code, timeout));
+            using var callback = binding.TakeCallback();
+            var retained = await callback.ExecuteWithTimeoutAsync(TimeSpan.FromSeconds(5), "retained");
+            Require(callback.CanExecute && retained.Success && retained.Result is "retained", "retained callback execution");
+            callback.Dispose();
+            Require(callback.IsDisposed && !callback.CanExecute, "disposed callback state");
+
+            await WaitForVisualAsync(other, 160, 120);
+            report["otherBinding"] = await otherBinding.VerifyAsync((code, timeout) => other.EvaluateScriptAsPromiseAsync(code, timeout),
+                "FixtureBridge", pascalCase: true);
+            using var otherCallback = otherBinding.TakeCallback();
+            using (var browserContext = browser.GetBrowser().GetHost().RequestContext)
+            {
+                Require(browserContext.IsSame(firstContext), "Browser host request context identity");
+            }
+            report["cookies"] = await CookieFixture.VerifyAsync(url, firstContext, secondContext, sharedContext,
+                () => browser.EvaluateScriptAsPromiseAsync(CookieFixture.ReadHeader),
+                () => other.EvaluateScriptAsPromiseAsync(CookieFixture.ReadHeader));
+            report["requests"] = await requests.VerifyAsync(code => browser.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)));
+            report["resources"] = await requests.Resources.VerifyAsync(
+                code => browser.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)),
+                () => browser.LoadUrlAsync(url + "?resource-navigation=1"));
+            var downloads = new DownloadFixture(url, output, () => Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
+            browser.DownloadHandler = downloads;
+            report["downloads"] = await downloads.VerifyAsync(StartDownload, ClickDownload);
+            Require((await browser.LoadUrlAsync(url)).Success, "return to the browser fixture after downloads");
+            using (var tools = browser.GetDevToolsClient())
+            using (var otherTools = other.GetDevToolsClient())
+            {
+                var json = new JavaScriptSerializer();
+                Task<string> Execute(DevToolsClient target, string method, string? parameters) =>
+                    ExecuteDevToolsAsync(target, method, parameters == null ? null : json.Deserialize<Dictionary<string, object>>(parameters));
+                report["devTools"] = await DevToolsFixture.VerifyAsync(
+                    (method, parameters) => Execute(tools, method, parameters),
+                    (method, parameters) => Execute(otherTools, method, parameters),
+                    handler => tools.DevToolsEvent += handler, handler => tools.DevToolsEvent -= handler,
+                    () => browser.LoadUrlAsync(url + "?devtools=first"));
+                report["devToolsArguments"] = await VerifyDevToolsArgumentsAsync(browser, tools, json);
+                string next = url + "?devtools-context=2";
+                Require((await other.LoadUrlAsync(next)).Success, "navigate the second browser with DevTools enabled");
+                var context = await EvaluateAfterNavigationAsync(other);
+                Require(context.Success && Equals(context.Result, next), "JavaScript after DevTools navigation: " + context.Message);
+                report["devToolsNavigation"] = true;
+                await WaitForVisualAsync(browser);
+                var screenshot = await tools.Page.CaptureScreenshotAsync();
+                using var picture = new MemoryStream(screenshot.Data);
+                using var image = new Bitmap(picture);
+                Require(image.RawFormat.Guid == System.Drawing.Imaging.ImageFormat.Png.Guid && HasExpectedColors(image),
+                    "official Page.captureScreenshot PNG pixels");
+                report["devToolsScreenshot"] = true;
+            }
+
+            Task StartDownload(string address)
+            {
+                browser.GetBrowser().GetHost().StartDownload(address);
+                return Task.CompletedTask;
+            }
+
+            async Task ClickDownload(string address)
+            {
+                var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                uint color = address.EndsWith("-deny", StringComparison.Ordinal) ? 0x45AC31u : 0x805EACu;
+                void OnPaint(object? sender, PaintEventArgs frame)
+                {
+                    if (!frame.IsPopup && frame.Width > 20 && frame.Height > 20 &&
+                        Pixel(frame.Buffer, frame.Width, 20, 20) == color)
+                    {
+                        ready.TrySetResult(true);
+                    }
+                }
+                browser.Paint += OnPaint;
+                try
+                {
+                    var link = await browser.LoadUrlAsync(address.Replace("/download?", "/download-link?"));
+                    Require(link.Success, "navigate to the download link");
+                    await Within(ready.Task, "render the download link");
+                }
+                finally { browser.Paint -= OnPaint; }
+                await Cef.UIThreadTaskFactory.StartNew(() =>
+                {
+                    var host = browser.GetBrowser().GetHost();
+                    var mouse = new MouseEvent(20, 20, CefEventFlags.None);
+                    host.SendMouseMoveEvent(mouse, false);
+                    host.SendMouseClickEvent(mouse, MouseButtonType.Left, false, 1);
+                    host.SendMouseClickEvent(mouse, MouseButtonType.Left, true, 1);
+                });
+            }
+            if (officialJavascript)
+            {
+                await CloseOtherAsync();
+                return;
             }
 
             var bitmap = await WaitForVisualAsync(browser);
@@ -148,8 +280,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 bitmap.PixelWidth == 2 * otherBitmap.PixelWidth && bitmap.PixelHeight == 2 * otherBitmap.PixelHeight,
                 "independent WPF view sizes and browser identities");
             report["secondWpfBrowserId"] = other.GetBrowser().Identifier;
-            views.Children.Remove(other);
-            other.Dispose();
+            await CloseOtherAsync();
             var reload = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             browser.FrameLoadEnd += (_, frame) =>
             {
@@ -169,6 +300,110 @@ namespace CefSharp.PInvoke.WindowsControls
             File.WriteAllText(Path.Combine(output, "ready.json"), new JavaScriptSerializer().Serialize(report));
             await Within(WaitForFileAsync(Path.Combine(output, "processes-inspected")), "helper process inspection");
             window.Content = null;
+
+            async Task CloseOtherAsync()
+            {
+                using var tools = officialJavascript ? null : other.GetDevToolsClient();
+                var pending = tools?.ExecuteDevToolsMethodAsync<DevToolsMethodResponse>("Runtime.evaluate", new Dictionary<string, object>
+                {
+                    ["expression"] = "new Promise(() => {})",
+                    ["awaitPromise"] = true
+                });
+                if (tools != null) { await ExecuteDevToolsAsync(tools, "Page.enable", null); }
+                await requests.Resources.VerifyCloseAsync(code => other.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)), () =>
+                {
+                    views.Children.Remove(other);
+                    other.Dispose();
+                    return Task.CompletedTask;
+                });
+                report["resourceCloseCancelled"] = true;
+                if (pending != null)
+                {
+                    try { await DevToolsFixture.Wait(pending, "DevTools command on closing WPF browser"); }
+                    catch (DevToolsClientException error) when (error.Response?.Code == -32000)
+                    {
+                        report["devToolsCloseSettled"] = true;
+                    }
+                    Require(report.ContainsKey("devToolsCloseSettled"), "in-flight DevTools command closed with a protocol error");
+                }
+            }
+        }
+
+        private static async Task<string> ExecuteDevToolsAsync(DevToolsClient tools, string method, IDictionary<string, object>? parameters) =>
+            (await tools.ExecuteDevToolsMethodAsync(method, parameters)).ResponseAsJsonString;
+
+        private static async Task<JavascriptResponse> EvaluateAfterNavigationAsync(ChromiumWebBrowser browser)
+        {
+            var timer = Stopwatch.StartNew();
+            JavascriptResponse result;
+            do
+            {
+                result = await browser.EvaluateScriptAsPromiseAsync("return location.href;", TimeSpan.FromSeconds(2));
+                if (result.Success || result.Message?.IndexOf("context", StringComparison.OrdinalIgnoreCase) < 0) { break; }
+                await Task.Delay(20);
+            } while (timer.Elapsed < TimeSpan.FromSeconds(5));
+            return result;
+        }
+
+        private static async Task<object> VerifyDevToolsArgumentsAsync(ChromiumWebBrowser browser, DevToolsClient tools, JavaScriptSerializer json)
+        {
+            string instance = await ExecuteDevToolsAsync(tools, "Runtime.evaluate", new Dictionary<string, object> { ["expression"] = "({})" });
+            string id = (string)((Dictionary<string, object>)json.Deserialize<Dictionary<string, object>>(instance)["result"])["objectId"];
+            var result = await ExecuteDevToolsAsync(tools, "Runtime.callFunctionOn", new Dictionary<string, object>
+            {
+                ["objectId"] = id,
+                ["functionDeclaration"] = "function(x) { return JSON.stringify(x); }",
+                ["returnByValue"] = true,
+                ["arguments"] = new object[] { new Dictionary<string, object>
+                    { ["value"] = new object?[] { new Dictionary<string, object> { ["text"] = "测试" }, 42, null } } }
+            });
+            var nested = (string)((Dictionary<string, object>)json.Deserialize<Dictionary<string, object>>(result)["result"])["value"];
+            Require(nested == "[{\"text\":\"测试\"},42,null]", "nested DevTools list and dictionary parameters");
+            var host = browser.GetBrowser().GetHost();
+            int messageId = host.GetNextDevToolsMessageId();
+            int jsonId = host.GetNextDevToolsMessageId();
+            using var observer = new DevToolsObserver(messageId, jsonId);
+            using var registration = host.AddDevToolsMessageObserver(observer);
+            await Cef.UIThreadTaskFactory.StartNew(() =>
+            {
+                Require(host.SendDevToolsMessage("{\"id\":" + messageId +
+                    ",\"method\":\"Runtime.evaluate\",\"params\":{\"expression\":\"'raw'\"}}"), "send a raw DevTools message");
+                Require(host.ExecuteDevToolsMethod(jsonId, "Runtime.evaluate", "{\"expression\":\"'json'\"}") == jsonId,
+                    "send a DevTools command with JSON arguments");
+            });
+            Require((await DevToolsFixture.Wait(observer.Raw.Task, "raw DevTools reply")).Contains("\"raw\"") &&
+                (await DevToolsFixture.Wait(observer.Json.Task, "JSON DevTools reply")).Contains("\"json\""),
+                "raw and structured DevTools results");
+            string invalid = await Cef.UIThreadTaskFactory.StartNew(() =>
+            {
+                try { host.ExecuteDevToolsMethod(0, "Runtime.evaluate", "[]"); }
+                catch (Exception error) { return error.Message; }
+                throw new InvalidOperationException("DevTools accepted a non-object parameter");
+            });
+            string wrongThread;
+            try { host.ExecuteDevToolsMethod(0, "Runtime.evaluate", "{}"); throw new InvalidOperationException("Wrong-thread call succeeded"); }
+            catch (Exception error) { wrongThread = error.Message; }
+            Require(wrongThread.Contains("must be called on the CEF UI Thread"), "direct DevTools command requires CEF UI");
+            return new { nested, invalid, wrongThread, rawMessage = true, jsonArguments = true };
+        }
+
+        private sealed class DevToolsObserver(int raw, int json) : IDevToolsMessageObserver
+        {
+            internal TaskCompletionSource<string> Raw { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal TaskCompletionSource<string> Json { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public bool OnDevToolsMessage(IBrowser browser, Stream message) => false;
+            public void OnDevToolsAgentAttached(IBrowser browser) { }
+            public void OnDevToolsAgentDetached(IBrowser browser) { }
+            public void OnDevToolsEvent(IBrowser browser, string method, Stream parameters) { }
+            public void OnDevToolsMethodResult(IBrowser browser, int messageId, bool success, Stream result)
+            {
+                if (success && (messageId == raw || messageId == json))
+                {
+                    using var reader = new StreamReader(result);
+                    (messageId == raw ? Raw : Json).TrySetResult(reader.ReadToEnd());
+                }
+            }
+            public void Dispose() { }
         }
 
         private static async Task WaitForFileAsync(string path)

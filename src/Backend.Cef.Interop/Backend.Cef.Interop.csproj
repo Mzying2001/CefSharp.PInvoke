@@ -15,5 +15,5 @@
     <Error Condition="'$(CefBindings)' == '' Or !Exists('$(CefBindings)/Bindings.g.cs')"
            Text="Generate the CEF bindings first with eng/pinvoke/verify.ps1 -Rid &lt;rid&gt; -Suite Abi." />
   </Target>
-  <Import Project="../WindowsRuntimeSigning.props" Condition="'$(CefRuntimeBuild)' == 'true'" />
+  <Import Project="../WindowsRuntimeSigning.props" Condition="'$(CefRuntimeBuild)' == 'true' Or '$(CefBuildWindowsSolution)' == 'true'" />
 </Project>
