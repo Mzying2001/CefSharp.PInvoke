@@ -119,7 +119,8 @@ def generate(rid, cef, distribution, output):
     }
     record_types = RECORDS
     if rid == "win-x64":
-        record_types += ("cef_navigation_entry_t", "cef_key_event_t", "cef_range_t", "cef_composition_underline_t")
+        record_types += ("cef_navigation_entry_t", "cef_key_event_t", "cef_range_t", "cef_composition_underline_t",
+                         "cef_display_handler_t", "cef_point_t", "cef_size_t", "cef_cursor_info_t")
     record_names = {aliases[name].removeprefix("struct "): name for name in record_types}
     functions = {
         node["name"]: node for node in declarations if node["kind"] == "FunctionDecl"

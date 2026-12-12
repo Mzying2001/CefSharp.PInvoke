@@ -33,6 +33,7 @@ namespace Backend.Cef
     }
 
     internal delegate bool CefMessageHandler(nint browser, nint frame, cef_process_id_t source, nint message);
+    internal delegate bool CefCursorChange(nint browser, nint cursor, int type, nint info);
     internal delegate bool CefScreenPoint(int x, int y, out int screenX, out int screenY);
 
     internal readonly struct CefViewport(cef_rect_t bounds, float scale)
@@ -64,11 +65,17 @@ namespace Backend.Cef
             internal nint Load;
             internal nint Frame;
             internal nint Request;
+#if CEF_WINDOWS
+            internal nint Display;
+#endif
             internal nint Download;
             internal CefMessageHandler? Message;
 
             public void Dispose()
             {
+#if CEF_WINDOWS
+                if (Display != 0) { CefReference.Release(Display); }
+#endif
                 if (Download != 0) { CefReference.Release(Download); }
                 if (Request != 0)
                 {
@@ -138,7 +145,7 @@ namespace Backend.Cef
             Action<nint, cef_termination_status_t, int, string>? rendererTerminated = null,
             CefGetResourceRequestHandler? resourceRequestHandler = null, CefBeforeBrowse? beforeBrowse = null,
             CefDownloadCallbacks? download = null, Action<int, bool, bool, bool>? loadingStateChanged = null,
-            Action<int, int, cef_rect_t[]>? imeRangeChanged = null)
+            Action<int, int, cef_rect_t[]>? imeRangeChanged = null, CefCursorChange? cursorChange = null)
         {
             bool windowless = paint != null || scaleFactor.HasValue || popup != null || viewport != null;
             if (windowless && (width <= 0 || height <= 0))
@@ -194,6 +201,9 @@ namespace Backend.Cef
                 {
                     handlers.Request = CreateRequestHandler(rendererTerminated, resourceRequestHandler, beforeBrowse);
                 }
+#if CEF_WINDOWS
+                if (cursorChange != null) { handlers.Display = CreateDisplayHandler(cursorChange); }
+#endif
                 if (download != null) { handlers.Download = CreateDownloadHandler(download); }
 
                 nint pointer = CefCallbackObject.Create<cef_client_t>(handlers);
@@ -210,6 +220,9 @@ namespace Backend.Cef
                 }
                 if (handlers.Frame != 0) { client->get_frame_handler = GetFrameHandlerAddress; }
                 if (handlers.Request != 0) { client->get_request_handler = GetRequestHandlerAddress; }
+#if CEF_WINDOWS
+                if (handlers.Display != 0) { client->get_display_handler = Marshal.GetFunctionPointerForDelegate(GetDisplayHandler); }
+#endif
                 if (handlers.Download != 0) { client->get_download_handler = GetDownloadHandlerAddress; }
                 return CefReference.Take(pointer);
             }

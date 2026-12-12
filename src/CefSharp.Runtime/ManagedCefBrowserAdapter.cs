@@ -1,6 +1,7 @@
 using Backend.Cef;
 using Backend.Cef.Interop;
 using Backend.Platform;
+using CefSharp.Enums;
 using CefSharp.Internals;
 using CefSharp.PInvoke;
 using CefSharp.Structs;
@@ -69,6 +70,7 @@ namespace CefSharp.Core
                 BeforeBrowse = (native, frame, request, gesture, redirect) =>
                     RuntimeResourceRequest.Browse(control, control.RequestHandler, FindBrowser, native, frame, request, gesture, redirect)
             };
+            callbacks.CursorChange = CursorChanged;
             if (windowless)
             {
                 callbacks.Viewport = () => GetViewport(viewport!);
@@ -94,6 +96,23 @@ namespace CefSharp.Core
                 windowInfo.WindowName, callbacks, (id, pid) => Trace.TraceInformation("CEF renderer {0} for browser {1}.", pid, id),
                 (frameId, available) => control.SetCanExecuteJavascriptOnMainFrame(frameId, available), binding,
                 RequestContext.Acquire(requestContext)));
+        }
+
+        private unsafe bool CursorChanged(nint native, nint cursor, int value, nint info)
+        {
+            if (IsDisposed || FindBrowser(native) is not IBrowser target) { return false; }
+            var type = (CursorType)value;
+            CursorInfo custom = default;
+            // CEF owns the cursor handle and custom pixels for the duration of this callback.
+            if (type == CursorType.Custom && info != 0)
+            {
+                var data = (cef_cursor_info_t*)info;
+                custom = new CursorInfo(data->buffer, new Point(data->hotspot.x, data->hotspot.y),
+                    data->image_scale_factor, new Size(data->size.width, data->size.height));
+            }
+            if (control.DisplayHandler?.OnCursorChange(control, target, cursor, type, custom) == true) { return true; }
+            (control as IRenderWebBrowser)?.OnCursorChange(cursor, type, custom);
+            return false;
         }
 
         public void Resize(int width, int height)

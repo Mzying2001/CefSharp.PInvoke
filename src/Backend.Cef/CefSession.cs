@@ -42,7 +42,7 @@ namespace Backend.Cef
             }, callbacks.Width, callbacks.Height, callbacks.Paint, callbacks.ScaleFactor, callbacks.Navigation, message,
                 callbacks.Popup, callbacks.Viewport, callbacks.ScreenPoint, callbacks.Closing,
                 callbacks.FrameConnection, callbacks.RendererTerminated, callbacks.ResourceRequestHandler, callbacks.BeforeBrowse, callbacks.Download,
-                callbacks.LoadingStateChanged, callbacks.ImeRangeChanged);
+                callbacks.LoadingStateChanged, callbacks.ImeRangeChanged, callbacks.CursorChange);
 
         private void ReleaseClient()
         {
@@ -164,6 +164,7 @@ namespace Backend.Cef
         internal Action<CefNavigation>? Navigation { get; set; }
         internal Action<CefPopupChange>? Popup { get; set; }
         internal Func<CefViewport>? Viewport { get; set; }
+        internal CefCursorChange? CursorChange { get; set; }
         internal CefScreenPoint? ScreenPoint { get; set; }
         internal Action<int, int, cef_rect_t[]>? ImeRangeChanged { get; set; }
         internal Action<nint, nint, bool>? FrameConnection { get; set; }
