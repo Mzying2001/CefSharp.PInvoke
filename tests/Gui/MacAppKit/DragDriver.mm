@@ -13,14 +13,13 @@ static void post(CGEventType type, CGPoint point, NSMutableArray* events) {
         CGEventSetIntegerValueField(event, kCGMouseEventDeltaX, point.x - [events.lastObject[@"x"] doubleValue]);
     }
     CGEventSetIntegerValueField(event, kCGMouseEventClickState, 1);
-    if (getenv("NUMBER") && type == kCGEventLeftMouseDown) CGEventSetIntegerValueField(event, kCGMouseEventNumber, 123);
     if (type == kCGEventLeftMouseDragged || type == kCGEventLeftMouseUp) {
         CGEventSetIntegerValueField(event, kCGMouseEventNumber, [events[1][@"number"] longLongValue]);
     }
     [events addObject:@{@"time": @(uptime()), @"type": @(type),
                         @"number": @(CGEventGetIntegerValueField(event, kCGMouseEventNumber)),
                         @"deltaX": @(CGEventGetIntegerValueField(event, kCGMouseEventDeltaX)), @"x": @(point.x), @"y": @(point.y)}];
-    CGEventPost(getenv("SESSION") ? kCGSessionEventTap : kCGHIDEventTap, event);
+    CGEventPost(kCGHIDEventTap, event);
     CFRelease(event);
 }
 
@@ -55,7 +54,6 @@ int main(int argc, char** argv) {
                                                              options:0 error:nil];
         NSNumber* window = info[@"window"];
         CGPoint point = CGPointMake([info[@"x"] doubleValue], [info[@"y"] doubleValue]);
-        if (getenv("OFFSET")) point.x += 200;
         NSDictionary* session = CFBridgingRelease(CGSessionCopyCurrentDictionary());
         BOOL desktop = [session[(__bridge id)kCGSessionOnConsoleKey] boolValue] &&
                        [session[(__bridge id)kCGSessionLoginDoneKey] boolValue] && CGMainDisplayID() != kCGNullDirectDisplay;
@@ -77,7 +75,11 @@ int main(int argc, char** argv) {
                 if (delay > 0) [NSThread sleepForTimeInterval:delay];
                 point.x += 3;
                 post(kCGEventLeftMouseDragged, point, events);
-                if (step == 20) images[@"dragging"] = capture(window, @"dragging.png");
+                if (step == 20) {
+                    NSArray* list = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionIncludingWindow, window.intValue));
+                    NSLog(@"[DEBUG-drag] server bounds=%@ cursor=%@", list.firstObject[(__bridge id)kCGWindowBounds], NSStringFromPoint(NSEvent.mouseLocation));
+                    images[@"dragging"] = capture(window, @"dragging.png");
+                }
             }
         } @finally {
             post(kCGEventLeftMouseUp, point, events);

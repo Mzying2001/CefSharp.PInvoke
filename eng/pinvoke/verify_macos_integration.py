@@ -183,6 +183,8 @@ def drive_window(browser, directory, stdout, stderr):
         if browser.poll() is not None or time.monotonic() >= deadline:
             raise RuntimeError("The AppKit probe did not publish an active window.")
         time.sleep(0.05)
+    if os.environ.get("DELAY"):
+        time.sleep(2)
     subprocess.run([driver, str(browser.pid)], cwd=directory, check=True, stdout=stdout, stderr=stderr, timeout=25)
 
 
@@ -206,7 +208,7 @@ def run_case(run, app, url, mode, name=None, cycles=3):
         fixture_args = [url, directory] if mode == "portable-app" else [mode, url, directory]
         args = [app, *report["switches"], "--", *fixture_args]
         env = dict(os.environ, CEF_PINVOKE_TEST_CYCLES=str(cycles))
-        browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
+        browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, **({"process_group": 0} if os.environ.get("GROUP") else {"start_new_session": True}))
         report["browserPid"] = browser.pid
         try:
             if mode == "automated-drag":
@@ -318,6 +320,13 @@ def main():
         worker.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/index.html"
+            if args.automated_drag:
+                for variant in ("NORMAL", "PERFORM", "EARLY", "DELAY", "GROUP"):
+                    os.environ[variant] = "1"
+                    diagnostic = run_case(run, app, url, "automated-drag", name=variant)
+                    del os.environ[variant]
+                    print(variant, diagnostic.get("readiness", {}).get("messagePump"))
+                    print("\n".join(s for s in (run / variant / "stderr.log").read_text(errors="replace").splitlines() if "[DEBUG-drag]" in s)[:1050])
             if args.gui:
                 modes = ["sandboxed", "scaled", "popup", "nested-loop", "tracking-loop"]
                 if args.interactive:
