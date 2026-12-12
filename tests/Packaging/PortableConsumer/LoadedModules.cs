@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 internal static class LoadedModules
 {
@@ -35,10 +36,25 @@ internal static class LoadedModules
         }
     }
 
+    private sealed class HandshakeListener : TraceListener
+    {
+        public readonly TaskCompletionSource<bool> Ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override void Write(string message) => WriteLine(message);
+
+        public override void WriteLine(string message)
+        {
+            if (message?.Contains("is ready for browser") == true) { Ready.TrySetResult(true); }
+            if (message?.Contains("Renderer protocol version mismatch") == true)
+            {
+                Ready.TrySetException(new InvalidOperationException(message));
+            }
+        }
+    }
+
     internal static int Probe(string directory)
     {
-        using var log = new StringWriter();
-        using var listener = new TextWriterTraceListener(log);
+        using var listener = new HandshakeListener();
         Trace.Listeners.Add(listener);
         try
         {
@@ -46,10 +62,8 @@ internal static class LoadedModules
             {
                 await using var browser = new ChromiumWebBrowser("data:text/html,<title>Probe</title>");
                 await browser.InitialLoad;
-                if (!log.ToString().Contains("is ready for browser"))
-                {
-                    throw new InvalidOperationException("Missing renderer handshake.");
-                }
+                // CEF can report the navigation before the renderer sends its ready message.
+                await listener.Ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
             }, headless: true);
         }
         catch (Exception error)
