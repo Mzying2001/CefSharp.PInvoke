@@ -227,11 +227,12 @@ namespace CefSharp.PInvoke.WindowsControls
                 var context = await EvaluateAfterNavigationAsync(other);
                 Require(context.Success && Equals(context.Result, next), "JavaScript after DevTools navigation: " + context.Message);
                 report["devToolsNavigation"] = true;
-                await WaitForVisualAsync(browser);
+                var view = await WaitForVisualAsync(browser);
                 var screenshot = await tools.Page.CaptureScreenshotAsync();
                 using var picture = new MemoryStream(screenshot.Data);
                 using var image = new Bitmap(picture);
-                Require(image.RawFormat.Guid == System.Drawing.Imaging.ImageFormat.Png.Guid && HasExpectedColors(image),
+                Require(image.RawFormat.Guid == System.Drawing.Imaging.ImageFormat.Png.Guid &&
+                    HasExpectedColors(image, view.PixelWidth, view.PixelHeight),
                     "official Page.captureScreenshot PNG pixels");
                 report["devToolsScreenshot"] = true;
             }
@@ -511,8 +512,10 @@ namespace CefSharp.PInvoke.WindowsControls
             report["devToolsPngBytes"] = encoded.Length;
         }
 
-        private static bool HasExpectedColors(Bitmap bitmap) => bitmap.Width == 320 && bitmap.Height == 240 &&
-            (bitmap.GetPixel(80, 120).ToArgb() & 0xFFFFFF) == Left && (bitmap.GetPixel(240, 120).ToArgb() & 0xFFFFFF) == Right;
+        private static bool HasExpectedColors(Bitmap bitmap, int width = 320, int height = 240) =>
+            bitmap.Width == width && bitmap.Height == height &&
+            (bitmap.GetPixel(width / 4, height / 2).ToArgb() & 0xFFFFFF) == Left &&
+            (bitmap.GetPixel(width * 3 / 4, height / 2).ToArgb() & 0xFFFFFF) == Right;
 
         private static async Task VerifyChildWindowAsync(Window window, string url, IDictionary<string, object> report)
         {

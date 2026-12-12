@@ -23,7 +23,8 @@ if ($Suite -eq 'Gui') {
         return
     }
     if ($IsMacOS -and $Rid -eq 'osx-arm64') {
-        $options = if ($Interactive) { @('--gui', '--interactive') } else { @('--gui') }
+        $options = @('--gui')
+        if ($Interactive) { $options += '--interactive' }
         & python3 "$PSScriptRoot/verify_macos_integration.py" @options
     }
     elseif ($IsLinux -and $Rid -eq 'linux-x64' -and !$Interactive) {
@@ -45,7 +46,8 @@ if ($Suite -eq 'Abi') {
 
 if ($Suite -eq 'Integration') {
     $ErrorActionPreference = 'Stop'
-    $arguments = if ($Stability) { @('--stability') } else { @() }
+    $arguments = @()
+    if ($Stability) { $arguments += '--stability' }
     if ($IsMacOS -and $Rid -eq 'osx-arm64') {
         & python3 "$PSScriptRoot/verify_macos_integration.py" @arguments
         if ($LASTEXITCODE -ne 0) { throw "macOS CEF integration failed (exit code $LASTEXITCODE)." }

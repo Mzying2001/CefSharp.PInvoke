@@ -285,7 +285,8 @@ def main():
         finally:
             server.shutdown()
             worker.join()
-    report = dict(rid=RID, os=platform.platform(), distribution=platform.freedesktop_os_release(),
+    report = dict(rid=RID, commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
+                  os=platform.platform(), distribution=platform.freedesktop_os_release(),
                   upstreamCommit=versions["upstreamCommit"], cefVersion=versions["cef"]["version"],
                   cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
     (run / "processes.json").write_text(json.dumps(report, indent=2) + "\n")

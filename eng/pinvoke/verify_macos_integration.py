@@ -270,7 +270,7 @@ def main():
     parser.add_argument("--interactive", action="store_true", help="Require a real title-bar drag")
     parser.add_argument("--portable-app", action="store_true", help="Publish and verify the independent portable app")
     args = parser.parse_args()
-    if args.interactive and not args.gui or args.portable_app and args.gui:
+    if (args.interactive and not args.gui) or (args.portable_app and args.gui):
         parser.error("--interactive requires --gui and --gui requires the lifecycle app")
     if host_rid() != RID:
         parser.error(f"{RID} requires a macOS arm64 host")
@@ -307,12 +307,13 @@ def main():
         finally:
             server.shutdown()
             worker.join()
-    info = dict(rid=RID, os=platform.platform(), app=str(app), portableApp=args.portable_app, upstreamCommit=versions["upstreamCommit"],
+    info = dict(rid=RID, commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
+                os=platform.platform(), app=str(app), portableApp=args.portable_app, upstreamCommit=versions["upstreamCommit"],
                 cefVersion=versions["cef"]["version"], cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
     (run / "processes.json").write_text(json.dumps(info, indent=2) + "\n")
     if not args.portable_app:
         gui = {**info, "interactive": args.interactive, "desktopReview": "pending",
-               "cases": [row for row in reports if row["mode"] in
+               "cases": [row for row in reports if row["name"] in
                          ("sandboxed", "scaled", "popup", "nested-loop", "tracking-loop", "desktop-drag")]}
         (run / "gui.json").write_text(json.dumps(gui, indent=2) + "\n")
     return 0 if write_trx(run / "integration.trx", reports, name="macOS CEF OffScreen") else 1

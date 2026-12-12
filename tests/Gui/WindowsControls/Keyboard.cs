@@ -73,9 +73,13 @@ namespace CefSharp.PInvoke.WindowsControls
             host.ImeSetComposition("好", Array.Empty<CefSharp.Structs.CompositionUnderline>(), invalid, new Range(1, 1));
             await WaitForValueAsync(browser, "ab你好");
             host.ImeFinishComposingText(false);
-            var state = await browser.EvaluateScriptAsync("events.join(',') + ':' + editor.value");
-            Require(state.Success && state.Result is string text && text.StartsWith("keydown,keyup,compositionstart") &&
-                text.EndsWith("compositionend:ab你好"), $"keyboard and composition event order {state.Result}");
+            var state = await browser.EvaluateScriptAsPromiseAsync(@"
+                for (let i = 0; i < 100 && events[events.length - 1] !== 'compositionend'; ++i)
+                    await new Promise(resolve => setTimeout(resolve, 20));
+                return events.join(',') + ':' + editor.value;", TimeSpan.FromSeconds(5));
+            const string cycle = ",compositionstart,compositionend";
+            Require(state.Success && Equals(state.Result, "keydown,keyup" + cycle + cycle + cycle + ":ab你好"),
+                $"keyboard and composition event order {state.Result}");
             await browser.EvaluateScriptAsync("editor.remove()");
             return new { events = state.Result, bounds = await browser.Characters.Task };
         }

@@ -63,6 +63,7 @@ namespace CefSharp.PInvoke.WindowsControls
             host.SendKeyEvent(0x102, 'w', 0x110001);
             host.SendKeyEvent(0x101, 'W', unchecked((int)0xc0110001));
             await WaitForValueAsync(forms, "w");
+            await forms.EvaluateScriptAsync("editor.remove()");
             var formsReview = interactive ? await ReviewAsync(forms, form.Handle) : null;
             form.Close();
             var timer = Stopwatch.StartNew();

@@ -3,6 +3,7 @@
 static NSWindow* window;
 static NSPoint initial;
 static NSUInteger moves;
+static NSPoint lastOrigin;
 static id observer;
 
 extern "C" void RunEventTrackingMode() {
@@ -23,11 +24,14 @@ extern "C" int ShowDragWindow() {
         [window center];
         [window makeKeyAndOrderFront:nil];
         [NSApp activateIgnoringOtherApps:YES];
-        initial = window.frame.origin;
+        initial = lastOrigin = window.frame.origin;
         moves = 0;
         observer = [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidMoveNotification
             object:window queue:nil usingBlock:^(NSNotification* note) {
-                if ([NSEvent pressedMouseButtons] & 1) ++moves;
+                if (([NSEvent pressedMouseButtons] & 1) && !NSEqualPoints(window.frame.origin, lastOrigin)) {
+                    lastOrigin = window.frame.origin;
+                    ++moves;
+                }
             }];
         return window != nil;
     }

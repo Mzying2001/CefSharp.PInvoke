@@ -48,18 +48,25 @@ namespace BrowserLifecycle
             try
             {
                 var clock = Stopwatch.StartNew();
-                int responses = 0, calls = 0;
+                int responses = 0;
+                int? firstWork = null;
                 while (clock.Elapsed < TimeSpan.FromSeconds(90))
                 {
                     await Task.Delay(80);
                     var before = await OnMain(Sample);
-                    if (!before.down || before.moves == 0) { continue; }
+                    if (!before.down || before.moves == 0)
+                    {
+                        responses = 0;
+                        firstWork = null;
+                        continue;
+                    }
+                    firstWork ??= before.work;
                     var result = await session.EvaluateAsync(browserId, "window.fixtureResult.count", TimeSpan.FromSeconds(3), false);
                     var after = await OnMain(Sample);
                     if (!result.Success || result.Result is not 42) { throw new InvalidOperationException("Script failed during drag."); }
                     if (!after.down) { continue; }
                     responses++;
-                    calls += after.work - before.work;
+                    int calls = after.work - firstWork.Value;
                     if (responses >= 3 && calls > 0 && after.moves >= 2 && Math.Abs(after.dx) + Math.Abs(after.dy) >= 24)
                     {
                         return new { physicalDrag = true, after.moves, after.dx, after.dy, after.scale, responses, calls };
