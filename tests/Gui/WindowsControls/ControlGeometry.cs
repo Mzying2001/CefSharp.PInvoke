@@ -32,13 +32,13 @@ namespace CefSharp.PInvoke.WindowsControls
             })()");
             string backend = official ? "官方" : "替换";
             string Prompt(string control, IntPtr handle) =>
-                $"{backend} {control} {GetDpiForWindow(handle) * 100 / 96}% 拖窗 输入测试 再回车";
+                $"{backend} {control} {GetDpiForWindow(handle) * 100 / 96}% ";
             object? wpfReview = null;
             if (interactive)
             {
                 window.Activate();
                 var handle = new WindowInteropHelper(window).Handle;
-                wpfReview = await ReviewAsync(browser, handle, () => window.Title = Prompt("WPF", handle));
+                wpfReview = await ReviewAsync(browser, handle, step => window.Title = Prompt("WPF", handle) + step);
                 window.Title = "CefSharp Windows controls";
             }
 
@@ -70,7 +70,7 @@ namespace CefSharp.PInvoke.WindowsControls
             await WaitForValueAsync(forms, "w");
             await forms.EvaluateScriptAsync("editor.remove()");
             var formsReview = interactive
-                ? await ReviewAsync(forms, form.Handle, () => form.Text = Prompt("WinForms", form.Handle))
+                ? await ReviewAsync(forms, form.Handle, step => form.Text = Prompt("WinForms", form.Handle) + step)
                 : null;
             form.Close();
             var timer = Stopwatch.StartNew();
@@ -137,7 +137,7 @@ namespace CefSharp.PInvoke.WindowsControls
             throw new TimeoutException($"WinForms client size {size}");
         }
 
-        private static async Task<object> ReviewAsync(IWebBrowser browser, IntPtr window, Action prompt)
+        private static async Task<object> ReviewAsync(IWebBrowser browser, IntPtr window, Action<string> prompt)
         {
             Require(GetWindowRect(window, out var start), "initial window position");
             var dpi = GetDpiForWindow(window);
@@ -150,29 +150,39 @@ namespace CefSharp.PInvoke.WindowsControls
                 };
                 true");
             Require(ready.Success, "interactive confirmation handler");
-            prompt();
+            string? pending = null;
             var clock = Stopwatch.StartNew();
             while (clock.Elapsed < TimeSpan.FromMinutes(2))
             {
                 await Task.Delay(200);
                 var state = await browser.EvaluateScriptAsync(@"
-                    done && editor.value === '测试' && events.includes('compositionstart') &&
-                    events.lastIndexOf('compositionend') > events.indexOf('compositionstart') &&
-                    events.filter(e => e.startsWith('composition')).join(',')");
-                if (state.Result is string events && GetWindowRect(window, out var end) &&
-                    (start.Left != end.Left || start.Top != end.Top))
+                    !events.includes('compositionstart') ? '中文输入测试' :
+                    events.lastIndexOf('compositionend') < events.lastIndexOf('compositionstart') ? '选词上屏' :
+                    editor.value !== '测试' ? '输入测试' : !done ? '按回车' : ''");
+                Require(state.Success && state.Result is string, "interactive status");
+                Require(GetWindowRect(window, out var end), "current window position");
+                var step = start.Left == end.Left && start.Top == end.Top ? "拖动窗口" : (string)state.Result;
+                if (step != pending)
                 {
+                    pending = step;
+                    Trace.TraceInformation($"Desktop review at {dpi} DPI, next step [{step}]");
+                    prompt(step);
+                }
+                if (step.Length == 0)
+                {
+                    var events = await browser.EvaluateScriptAsync("events.filter(e => e.startsWith('composition')).join(',')");
+                    Require(events.Success && events.Result is string, "composition event history");
                     var text = await browser.EvaluateScriptAsync("editor.value");
                     Require(Equals(text.Result, "测试"), "committed IME text");
                     await browser.EvaluateScriptAsync("editor.remove()");
                     return new
                     {
                         initialDpi = dpi, finalDpi = GetDpiForWindow(window), dx = end.Left - start.Left,
-                        dy = end.Top - start.Top, composition = true, events, text = text.Result
+                        dy = end.Top - start.Top, composition = true, events = events.Result, text = text.Result
                     };
                 }
             }
-            throw new TimeoutException("Missing window movement, IME composition or confirmation");
+            throw new TimeoutException($"Desktop review timed out waiting for {pending} at {dpi} DPI");
         }
 
         [DllImport("user32.dll")]
