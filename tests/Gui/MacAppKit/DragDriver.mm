@@ -46,19 +46,16 @@ static NSString* capture(NSNumber* window, NSString* name) {
 static BOOL ownsWindow(pid_t pid, NSNumber* window, CGPoint point) {
     if (NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != pid) return NO;
     // A system panel can cover the key window even when the app is frontmost.
-    NSPoint screen = NSMakePoint(point.x, NSMaxY(NSScreen.screens.firstObject.frame) - point.y);
-    NSInteger hit = [NSWindow windowNumberAtPoint:screen belowWindowWithWindowNumber:0];
-    if (hit != window.integerValue) {
-        NSLog(@"Point %@ hits window %ld instead of %@", NSStringFromPoint(screen), (long)hit, window);
-        return NO;
-    }
     NSArray* list = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID));
     for (NSDictionary* item in list) {
         CGRect bounds;
         if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)item[(__bridge id)kCGWindowBounds], &bounds) ||
             !CGRectContainsPoint(bounds, point)) continue;
-        if ([item[(__bridge id)kCGWindowNumber] integerValue] != hit) continue;
-        return [item[(__bridge id)kCGWindowOwnerPID] intValue] == pid && [item[(__bridge id)kCGWindowNumber] isEqual:window];
+        if ([item[(__bridge id)kCGWindowAlpha] doubleValue] == 0) continue;
+        if ([item[(__bridge id)kCGWindowOwnerPID] intValue] == pid && [item[(__bridge id)kCGWindowNumber] isEqual:window]) return YES;
+        NSLog(@"Obstructed at %@ by window %@ level %@ bounds %@", NSStringFromPoint(point),
+              item[(__bridge id)kCGWindowNumber], item[(__bridge id)kCGWindowLayer], NSStringFromRect(bounds));
+        return NO;
     }
     return NO;
 }

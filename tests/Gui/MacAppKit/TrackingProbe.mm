@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
+#include <initializer_list>
 
 static NSWindow* window;
 static NSPoint initial;
@@ -45,6 +46,17 @@ extern "C" int ShowDragWindow(int automated) {
 extern "C" int PublishDragWindow(const char* path) {
     @autoreleasepool {
         if (!NSApp.active || !window.keyWindow || !(window.occlusionState & NSWindowOcclusionStateVisible)) return 0;
+        NSRect frame = window.frame;
+        double titleHeight = NSHeight(frame) - NSHeight([window contentRectForFrameRect:frame]);
+        NSPoint title = NSMakePoint(NSMinX(frame) + 90, NSMaxY(frame) - titleHeight / 2);
+        for (double offset : {0.0, 60.0}) {
+            NSPoint point = NSMakePoint(title.x, title.y - offset);
+            NSInteger hit = [NSWindow windowNumberAtPoint:point belowWindowWithWindowNumber:0];
+            if (hit != window.windowNumber) {
+                NSLog(@"AppKit point %@ hits %ld instead of %ld", NSStringFromPoint(point), (long)hit, (long)window.windowNumber);
+                return 0;
+            }
+        }
         window.title = @"Checking renderer responsiveness during an automated drag";
         NSString* ready = [[[NSString stringWithUTF8String:path] stringByDeletingLastPathComponent]
             stringByAppendingPathComponent:@"pointer.json"];
@@ -67,12 +79,10 @@ extern "C" int PublishDragWindow(const char* path) {
                 }
                 return event;
             }];
-        NSRect frame = window.frame;
-        double titleHeight = NSHeight(frame) - NSHeight([window contentRectForFrameRect:frame]);
-        double top = NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(frame);
+        double top = NSMaxY(NSScreen.screens.firstObject.frame) - title.y;
         NSDictionary* info = @{
             @"pid": @(NSProcessInfo.processInfo.processIdentifier), @"window": @(window.windowNumber),
-            @"x": @(NSMinX(frame) + 90), @"y": @(top + titleHeight / 2),
+            @"x": @(title.x), @"y": @(top),
             @"scale": @(window.backingScaleFactor), @"screen": window.screen.localizedName
         };
         NSData* json = [NSJSONSerialization dataWithJSONObject:info options:0 error:nil];
