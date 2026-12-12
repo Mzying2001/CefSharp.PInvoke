@@ -12,46 +12,32 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
 
 ## Project Structure
 
-- **contracts/** — Published CefSharp assembly metadata, API contracts, and behavior baselines.
-- **docs/** — Build and test instructions, supported configurations, and verification details.
+- **contracts/** — Versioned CefSharp API contracts, assembly metadata, and behavior baselines.
+- **docs/** — Project documentation.
 - **eng/** — Build and verification infrastructure.
-  - **pinvoke/** — Dependency version locks and verification scripts.
-- **packaging/** — NuGet package definitions, native assets, and build targets.
-  - **Windows/** — Common and control package definitions, Runtime deployment targets and framework marker.
-- **src/** — Standalone backend, CefSharp compatibility adapter, and OffScreen host.
+  - **pinvoke/** — Dependency locks and scripts for building, packaging, and verification.
+- **packaging/** — NuGet packaging.
+  - **Windows/** — Windows package definitions and Runtime deployment targets.
+- **src/** — Backend and CefSharp compatibility layer.
   - **Backend.Cef/** — CEF object lifetime, threading, and browser operations.
   - **Backend.Cef.Interop/** — CEF C ABI bindings and native library loading.
-  - **Backend.Ipc/** — Messaging between browser and renderer processes.
-  - **Backend.Platform/** — Platform-specific startup and message loops.
-  - **Backend.Renderer/** — V8 execution and renderer callbacks.
-  - **Backend.Subprocess/** — CEF helper executable and startup.
-  - **CefSharp.Runtime/** — Maps CefSharp interfaces to the backend and provides `CefSharp.Core.Runtime.dll`.
+  - **Backend.Ipc/** — Message types shared by browser and renderer processes.
+  - **Backend.Platform/** — Platform startup, browser sessions, and message loops.
+  - **Backend.Renderer/** — Renderer callbacks, V8 execution, and JavaScript bindings.
+  - **Backend.Subprocess/** — CEF helper executable.
+  - **CefSharp.Runtime/** — Replacement `CefSharp.Core.Runtime.dll` that maps CefSharp APIs to the backend.
   - **OffScreen.Portable/** — Cross-platform subset of the CefSharp OffScreen API.
-- **tests/** — Verification suites for the backend and its distribution.
-  - **Abi/** — Native and managed ABI comparisons.
-  - **Contracts/** — CefSharp assembly and API compatibility checks.
-    - **BindingProbe/** — Consumer compiled against the official CefSharp facade.
-    - **TestRuntime/** — Binding probe implementation.
-  - **Gui/** — Desktop host and control tests, review templates and interactive evidence checks.
-    - **WindowsControls/** — Official WPF and WinForms controls with both Windows backends.
-    - **MacAppKit/** — Test-only AppKit event tracking, manual window drag probe and CoreGraphics mouse driver.
-  - **Integration/** — Browser lifecycle and runtime behavior tests.
-    - **BrowserLifecycle/** — CPU OffScreen and helper lifecycle fixture for Windows, Linux, and macOS.
-    - **CoreSmoke/** — Published consumer of the independent core package.
-    - **PortableOffScreenSmoke/** — Linux and macOS consumer of the portable CefSharp OffScreen subset.
-    - **SharedOffScreen/** — UI-independent OffScreen scenario compared with the Windows official backend.
-  - **Packaging/** — NuGet installation, asset selection, and publish checks.
-    - **PackageConsumer/** — WPF package consumer built from the binding probe source.
-  - **Switch/** — Checks for swapping to the replacement package and back without consumer source changes.
-    - **OfficialFixture/** — Frozen WPF `net462` consumer and its locked NuGet inputs.
-    - **WinFormsFixture/** — Frozen WinForms x64 consumer and HWND checks.
-    - **OffScreenFixture/** — Frozen OffScreen x64 consumer with central package management.
-    - **FrozenPlugin/** — Source of the plugin loaded from frozen bytes by the fixture.
-    - **evidence/** — Recorded Windows official baseline and acceptance results.
-- **tools/** — CEF binding generation and ABI verification tools.
-  - **AbiProbe/** — Native probes for CEF type layouts and calling conventions.
-  - **ContractExtractor/** — Reads metadata from locked CefSharp packages without loading their assemblies.
-  - **InteropGen/** — Generates interop bindings from CEF headers.
+- **tests/** — Test suites, fixtures, and verification records.
+  - **Abi/** — Managed ABI and object lifetime checks.
+  - **Contracts/** — Runtime binding probes and CefSharp API coverage checks.
+  - **Gui/** — Desktop control tests and interactive review tools.
+  - **Integration/** — Browser lifecycle, OffScreen scenarios, and package smoke tests.
+  - **Packaging/** — NuGet restore, asset selection, publish, and load checks.
+  - **Switch/** — Round trips between official and replacement packages with unchanged consumer code.
+- **tools/** — Code generation and verification tools.
+  - **AbiProbe/** — Native CEF probes and ABI comparisons.
+  - **ContractExtractor/** — API contract extraction from CefSharp assembly metadata.
+  - **InteropGen/** — CEF binding generation from C headers.
 
 ## Development Guidelines
 
