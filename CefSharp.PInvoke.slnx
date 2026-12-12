@@ -17,6 +17,12 @@
     <Project Path="tests/Integration/BrowserLifecycle/BrowserLifecycle.csproj" />
   </Folder>
   <Folder Name="/tests/Switch/">
+    <Project Path="tests/Switch/OffScreenFixture/OffScreenFixture.csproj">
+      <Platform Project="x64" />
+    </Project>
+    <Project Path="tests/Switch/WinFormsFixture/WinFormsFixture.csproj">
+      <Platform Project="x64" />
+    </Project>
     <Project Path="tests/Switch/OfficialFixture/OfficialFixture.csproj">
       <Platform Project="x64" />
     </Project>

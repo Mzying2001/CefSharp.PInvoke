@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "dependencies": {
+    ".NETFramework,Version=v4.6.2": {
+      "CefSharp.WinForms": {
+        "type": "Direct",
+        "requested": "[156.0.300, 156.0.300]",
+        "resolved": "156.0.300",
+        "contentHash": "nJHZZ8gkoxkopni35m9Zra8GJhcjQIrOpoBAfDolhGcwATgK2rT1SBZB8b4aRR29iC7MgVHXguv3Kf6K/6vRNQ==",
+        "dependencies": {
+          "CefSharp.Common": "[156.0.300]"
+        }
+      },
+      "CefSharp.Common": {
+        "type": "Transitive",
+        "resolved": "156.0.300",
+        "contentHash": "lNMa3ovZbUwZfJTfiEZ7Q9NWRs2ft4iHzy77etGB2QWORLEREffrf3qxntcdDnaB/WZAaNG9aZ8CZiAgFUxabQ==",
+        "dependencies": {
+          "System.Runtime.InteropServices.RuntimeInformation": "4.3.0",
+          "chromiumembeddedframework.runtime.win-arm64": "[156.0.30]",
+          "chromiumembeddedframework.runtime.win-x64": "[156.0.30]",
+          "chromiumembeddedframework.runtime.win-x86": "[156.0.30]"
+        }
+      },
+      "chromiumembeddedframework.runtime.win-arm64": {
+        "type": "Transitive",
+        "resolved": "156.0.30",
+        "contentHash": "jA58karyBCbaI4H6lP/E7UIAnE7GN5u4/dR25iYuihFl2RM7PMn3py4q+jidiGKavj6LE1pZPYKlrdXkPBUAew=="
+      },
+      "chromiumembeddedframework.runtime.win-x64": {
+        "type": "Transitive",
+        "resolved": "156.0.30",
+        "contentHash": "7gpCyFe1/PnJXqZqjpnKKZUa78YbEZN3RH9yi3I8cxB3ZB3W5jLzCUNpM8mjUEr2gGnHfO0YWK0pSNOqSFdWYw=="
+      },
+      "chromiumembeddedframework.runtime.win-x86": {
+        "type": "Transitive",
+        "resolved": "156.0.30",
+        "contentHash": "tx8bjfXbB0/rwElldExDYH/aPJcg6fxjHVpD0lGu7uyNZXO9hmB31n0017xDi4LkONjfMg2UYGvyoa5u3fXJxg=="
+      },
+      "System.Runtime.InteropServices.RuntimeInformation": {
+        "type": "Transitive",
+        "resolved": "4.3.0",
+        "contentHash": "cbz4YJMqRDR7oLeMRbdYv7mYzc++17lNhScCX0goO2XpGWdvAt60CGN+FHdePUEHCe/Jy9jUlvNAiNdM+7jsOw=="
+      }
+    },
+    ".NETFramework,Version=v4.6.2/win-x64": {
+      "chromiumembeddedframework.runtime.win-arm64": {
+        "type": "Transitive",
+        "resolved": "156.0.30",
+        "contentHash": "jA58karyBCbaI4H6lP/E7UIAnE7GN5u4/dR25iYuihFl2RM7PMn3py4q+jidiGKavj6LE1pZPYKlrdXkPBUAew=="
+      },
+      "chromiumembeddedframework.runtime.win-x64": {
+        "type": "Transitive",
+        "resolved": "156.0.30",
+        "contentHash": "7gpCyFe1/PnJXqZqjpnKKZUa78YbEZN3RH9yi3I8cxB3ZB3W5jLzCUNpM8mjUEr2gGnHfO0YWK0pSNOqSFdWYw=="
+      },
+      "chromiumembeddedframework.runtime.win-x86": {
+        "type": "Transitive",
+        "resolved": "156.0.30",
+        "contentHash": "tx8bjfXbB0/rwElldExDYH/aPJcg6fxjHVpD0lGu7uyNZXO9hmB31n0017xDi4LkONjfMg2UYGvyoa5u3fXJxg=="
+      },
+      "System.Runtime.InteropServices.RuntimeInformation": {
+        "type": "Transitive",
+        "resolved": "4.3.0",
+        "contentHash": "cbz4YJMqRDR7oLeMRbdYv7mYzc++17lNhScCX0goO2XpGWdvAt60CGN+FHdePUEHCe/Jy9jUlvNAiNdM+7jsOw=="
+      }
+    }
+  }
+}

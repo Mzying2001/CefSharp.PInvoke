@@ -1,4 +1,8 @@
-# Official Windows baseline
+# Official Windows baselines
+
+The WinForms and OffScreen fixtures use the WPF fixture's HTML and frozen plugin. Both verify the main-frame request, JavaScript value and exception, PNG dimensions and color, and browser shutdown. WinForms checks the child HWND before and after resizing. OffScreen checks the CPU Bitmap and uses central package management. The additional input hashes are in `hosts.lock.json`. Publish either project with `dotnet publish tests/Switch/WinFormsFixture -c Release -p:Platform=x64 -p:RestoreLockedMode=true` (substitute `OffScreenFixture` for OffScreen). Run its executable with an absolute empty evidence directory as the sole argument.
+
+## WPF
 
 The `OfficialFixture` mirrors MonkeySharp Demo's WPF host, `net462` target, x64 process, CEF subdirectory and dispatcher-owned initialization and shutdown. It exercises a repository-owned local page and a small separately compiled plugin. `fixture.lock.json` records the fixture inputs, plugin SHA256, official assembly identities and default helper. `OfficialFixture/packages.lock.json` records the exact NuGet graph selected for this fixture. The original Demo restore graph is in `eng/pinvoke/versions.lock.json`.
 

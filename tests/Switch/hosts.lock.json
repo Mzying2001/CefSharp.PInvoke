@@ -1,0 +1,12 @@
+{
+  "files": {
+    "BrowserChecks.cs": "1f7a6966ecf67e476f3a8a7d460fc13b0653fdda3249ba803eef913173f48bed",
+    "OffScreenFixture/Directory.Packages.props": "dd9b030a6259090b4dcc666f0d2a32640ca17e73ec21f0345b69156a3db88725",
+    "OffScreenFixture/OffScreenFixture.csproj": "b9b66d050c434534b2b708f4193ec8bf780623a1fd6fc6040fd0c1be99e1dc91",
+    "OffScreenFixture/packages.lock.json": "5a1eb0d755a468f78c3fbe2f3f4730d5eff9c974f59ce15224d2f1ad1ddf4d42",
+    "OffScreenFixture/Program.cs": "1373127169422caea8052e0c98adfeb47fb0704e65f7859ef6c8e3423c740ef1",
+    "WinFormsFixture/packages.lock.json": "c486f56d7e672a967e58f5692951f48a2a6c6b2cdaa7e0b167bef346a2d2ea1f",
+    "WinFormsFixture/Program.cs": "16f6d2b716daaa7bd5f7f4c3c2db1f924081dbead9e4d01e6d47e582b87b8e78",
+    "WinFormsFixture/WinFormsFixture.csproj": "a7244ac84346c43bd5e49a1687b0a8a90e8c187929d4be9d5ba7502d913d9a8a"
+  }
+}

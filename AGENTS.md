@@ -66,6 +66,8 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Integration` on macOS a
     - **PackageConsumer/** — WPF draft consumer built from the binding probe source.
   - **Switch/** — Checks for swapping to the replacement package and back without consumer source changes.
     - **OfficialFixture/** — Frozen WPF `net462` consumer and its locked NuGet inputs.
+    - **WinFormsFixture/** — Frozen WinForms x64 consumer and HWND checks.
+    - **OffScreenFixture/** — Frozen OffScreen x64 consumer with central package management.
     - **FrozenPlugin/** — Source of the plugin loaded from frozen bytes by the fixture.
     - **evidence/** — Recorded Windows official baseline and acceptance results.
 - **tools/** — CEF binding generation and ABI verification tools.
