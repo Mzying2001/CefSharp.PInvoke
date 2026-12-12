@@ -6,6 +6,6 @@
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Team.CefSharp.PInvoke.Core.$(CefRid)" Version="[$(CefCoreVersion)]" />
+    <PackageReference Include="CefSharp.PInvoke.Core.$(CefRid)" Version="[$(CefCoreVersion)]" />
   </ItemGroup>
 </Project>

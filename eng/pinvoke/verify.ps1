@@ -93,7 +93,7 @@ if ($Suite -eq 'Switch') {
 }
 
 if ($Suite -eq 'Packaging') {
-    & "$PSScriptRoot/verify-wpf-package.ps1" -Rid $Rid
+    & "$PSScriptRoot/verify-windows-package.ps1" -Rid $Rid
     return
 }
 

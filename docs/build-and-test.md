@@ -55,7 +55,7 @@ pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Abi
 | `Gui` | All | [Windows controls, Linux Xvfb rendering and macOS AppKit behavior](../tests/Gui/README.md) |
 | `Stability` | All | 20 cold starts and 100 create/close cycles only |
 | `Contracts` | Windows | [Runtime binding and reference resolution](runtime-binding.md#facade-binding) |
-| `Packaging` | Windows | [Package manifests and WPF restore, publish and load](runtime-binding.md#windows-packages) |
+| `Packaging` | Windows | [Package manifests and independent WPF, WinForms and OffScreen restore, publish and load](runtime-binding.md#windows-packages) |
 | `WindowsControls` | Windows | [Official and replacement WPF, WinForms and shared OffScreen behavior](runtime-binding.md#acceptance) |
 | `Switch` | Windows | [WPF, WinForms and OffScreen package round trips](../tests/Switch/README.md) |
 

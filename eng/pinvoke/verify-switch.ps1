@@ -61,7 +61,7 @@ function Set-ReplacementReferences([string] $Project, [string] $Component) {
                 $original += " Version=""[$($versions.officialVersion)]"""
             }
             if (!$text.Contains($original)) { throw "Missing $original in $file." }
-            $updated = $original.Replace('CefSharp.', 'Team.CefSharp.PInvoke.').Replace($versions.officialVersion, $version)
+            $updated = $original.Replace('CefSharp.', 'CefSharp.PInvoke.').Replace($versions.officialVersion, $version)
             $text = $text.Replace($original, $updated)
         }
         [IO.File]::WriteAllText($file, $text)
