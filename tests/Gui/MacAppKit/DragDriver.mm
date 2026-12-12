@@ -51,6 +51,14 @@ static BOOL ownsWindow(pid_t pid, NSNumber* window, CGPoint point) {
         CGRect bounds;
         if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)item[(__bridge id)kCGWindowBounds], &bounds) ||
             !CGRectContainsPoint(bounds, point)) continue;
+        // AppKit hit-tests both points before publication. Quartz also lists the transparent
+        // full-display Dock surface above them. Keep actual panels and Dock controls blocking.
+        if ([item[(__bridge id)kCGWindowLayer] intValue] == kCGDockWindowLevel &&
+            CGRectEqualToRect(bounds, CGDisplayBounds(CGMainDisplayID()))) {
+            pid_t owner = [item[(__bridge id)kCGWindowOwnerPID] intValue];
+            if ([[NSRunningApplication runningApplicationWithProcessIdentifier:owner].bundleIdentifier
+                    isEqualToString:@"com.apple.dock"]) continue;
+        }
         if ([item[(__bridge id)kCGWindowAlpha] doubleValue] == 0) continue;
         if ([item[(__bridge id)kCGWindowOwnerPID] intValue] == pid && [item[(__bridge id)kCGWindowNumber] isEqual:window]) return YES;
         NSLog(@"Obstructed at %@ by window %@ level %@ bounds %@", NSStringFromPoint(point),
