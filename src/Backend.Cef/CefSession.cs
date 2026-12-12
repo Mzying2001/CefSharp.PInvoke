@@ -41,7 +41,8 @@ namespace Backend.Cef
                 callbacks.Closed?.Invoke(CefBrowser.Identifier(browser));
             }, callbacks.Width, callbacks.Height, callbacks.Paint, callbacks.ScaleFactor, callbacks.Navigation, message,
                 callbacks.Popup, callbacks.Viewport, callbacks.ScreenPoint, callbacks.Closing,
-                callbacks.FrameConnection, callbacks.RendererTerminated, callbacks.ResourceRequestHandler, callbacks.BeforeBrowse, callbacks.Download);
+                callbacks.FrameConnection, callbacks.RendererTerminated, callbacks.ResourceRequestHandler, callbacks.BeforeBrowse, callbacks.Download,
+                callbacks.LoadingStateChanged);
 
         private void ReleaseClient()
         {
@@ -157,6 +158,7 @@ namespace Backend.Cef
         internal float? ScaleFactor { get; set; }
         internal Action<int>? Opened { get; set; }
         internal Func<int, bool>? Closing { get; set; }
+        internal Action<int, bool, bool, bool>? LoadingStateChanged { get; set; }
         internal Action<int>? Closed { get; set; }
         internal Action<CefPaintFrame>? Paint { get; set; }
         internal Action<CefNavigation>? Navigation { get; set; }

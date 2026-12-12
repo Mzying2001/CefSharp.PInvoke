@@ -135,7 +135,7 @@ namespace Backend.Cef
             Action<nint, nint, bool>? frameConnection = null,
             Action<nint, cef_termination_status_t, int, string>? rendererTerminated = null,
             CefGetResourceRequestHandler? resourceRequestHandler = null, CefBeforeBrowse? beforeBrowse = null,
-            CefDownloadCallbacks? download = null)
+            CefDownloadCallbacks? download = null, Action<int, bool, bool, bool>? loadingStateChanged = null)
         {
             bool windowless = paint != null || scaleFactor.HasValue || popup != null || viewport != null;
             if (windowless && (width <= 0 || height <= 0))
@@ -176,9 +176,9 @@ namespace Backend.Cef
                     }
                     render->on_paint = OnPaintAddress;
                 }
-                if (navigation != null)
+                if (navigation != null || loadingStateChanged != null)
                 {
-                    handlers.Load = CefLoadHandler.Create(navigation);
+                    handlers.Load = CefLoadHandler.Create(navigation, loadingStateChanged);
                 }
                 if (frameConnection != null)
                 {
@@ -194,7 +194,7 @@ namespace Backend.Cef
                 var client = (cef_client_t*)pointer;
                 client->get_life_span_handler = GetLifeSpanAddress;
                 client->get_render_handler = GetRenderAddress;
-                if (navigation != null)
+                if (navigation != null || loadingStateChanged != null)
                 {
                     client->get_load_handler = GetLoadAddress;
                 }

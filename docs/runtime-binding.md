@@ -8,6 +8,8 @@ On Windows with the .NET 8 SDK and .NET Framework 4.6.2 Developer Pack, run `pws
 
 The Windows x64 build passed with identity `CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138`.
 
+The net462 adapter resolves the default helper relative to its own assembly. It reports the version and API constants checked by the native loader. When the application enables close tracking before initialization, the adapter increments the official browser counter on creation and decrements it after the final close callback. Native loading-state notifications drive the facade's navigation tasks independently of main-frame load events. WinForms resize requests update the child HWND on the CEF UI thread.
+
 ## Facade binding
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts`. The verifier compiles the probe against the official assemblies and runs the same EXE in separate Windows x64 processes with the signed test Runtime and with the Runtime absent. The official `Cef.CefSharpVersion` returned the test marker. The official `RequestContext(IRequestContextHandler)` constructor forwarded the supplied handler to the test Runtime, which invoked it once with the marker and checked the by-reference return value. The process with the Runtime absent produced a `FileNotFoundException` at the getter.

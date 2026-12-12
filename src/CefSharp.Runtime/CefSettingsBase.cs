@@ -1,4 +1,5 @@
 using CefSharp.Internals;
+using System.IO;
 
 namespace CefSharp.Core
 {
@@ -8,7 +9,14 @@ namespace CefSharp.Core
         public bool CommandLineArgsDisabled { get; set; }
         public bool ExternalMessagePump { get; set; }
         public bool MultiThreadedMessageLoop { get; set; } = true;
-        public string BrowserSubprocessPath { get; set; } = @"subprocess\Backend.Subprocess.exe";
+        private static readonly string RuntimeDirectory = Path.GetDirectoryName(typeof(CefSettingsBase).Assembly.Location)!;
+        private static readonly string HelperDirectory = Path.Combine(RuntimeDirectory, "subprocess");
+
+        // Direct builds stage CEF beside the adapter. Packages share the helper's CEF installation.
+        internal static string InstallationDirectory => File.Exists(Path.Combine(RuntimeDirectory, "libcef.dll"))
+            ? RuntimeDirectory : HelperDirectory;
+
+        public string BrowserSubprocessPath { get; set; } = Path.Combine(HelperDirectory, "Backend.Subprocess.exe");
         public string CachePath { get; set; } = string.Empty;
         public string RootCachePath { get; set; } = string.Empty;
         public string Locale { get; set; } = string.Empty;
