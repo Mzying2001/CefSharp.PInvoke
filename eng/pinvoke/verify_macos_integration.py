@@ -4,7 +4,7 @@ import argparse
 import ctypes
 from functools import partial
 import hashlib
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -269,7 +269,10 @@ def main():
     app = publish(run, versions, REPO / "artifacts/cef-cache", args.configuration, args.portable_app)
     if args.build_only:
         return 0
-    with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=PROJECT / "fixture")) as server:
+    sys.path.insert(0, str(PROJECT))
+    from fixture_server import FixtureHandler
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(FixtureHandler, directory=PROJECT / "fixture")) as server:
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:

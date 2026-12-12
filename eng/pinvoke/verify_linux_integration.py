@@ -3,7 +3,7 @@
 import argparse
 from contextlib import contextmanager
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -279,7 +279,10 @@ def main():
     print(f"Integration results in {run}", flush=True)
     versions = json.loads((REPO / "eng" / "pinvoke" / "versions.lock.json").read_text(encoding="utf-8-sig"))
     install = publish(run, versions, REPO / "artifacts" / "cef-cache")
-    with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=PROJECT / "fixture")) as server:
+    sys.path.insert(0, str(PROJECT))
+    from fixture_server import FixtureHandler
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(FixtureHandler, directory=PROJECT / "fixture")) as server:
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         url = f"http://127.0.0.1:{server.server_port}/index.html"

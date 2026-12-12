@@ -55,7 +55,7 @@ function Wait-ForResult([string] $Path, [Diagnostics.Process] $Process, [int] $S
 
 $pages = Join-Path $repoRoot 'tests/Integration/BrowserLifecycle/fixture'
 $serverLog = Join-Path $results 'http.log'
-$serverArguments = @('-u', '-m', 'http.server', '0', '--bind', '127.0.0.1', '--directory', ('"{0}"' -f $pages))
+$serverArguments = @('-u', ('"{0}"' -f (Join-Path (Split-Path $pages) 'fixture_server.py')), ('"{0}"' -f $pages))
 $server = Start-Process python -ArgumentList $serverArguments -WindowStyle Hidden -PassThru -RedirectStandardOutput $serverLog -RedirectStandardError (Join-Path $results 'http-errors.log')
 $browser = $null
 $renderer = $null
@@ -120,7 +120,7 @@ try {
         $officialJavascript.iframePromise -cne $report.iframePromise) {
         throw 'Promise behavior differs from the official Windows backend.'
     }
-    foreach ($field in 'binding', 'otherBinding') {
+    foreach ($field in 'binding', 'otherBinding', 'cookies') {
         if (($officialJavascript[$field] | ConvertTo-Json -Depth 5 -Compress) -cne ($report[$field] | ConvertTo-Json -Depth 5 -Compress)) {
             throw "JavaScript object binding differs from the official Windows backend ($field)."
         }
@@ -135,6 +135,7 @@ try {
         replacement = $report.javascript
         promise = @{ official = $officialJavascript.promise; replacement = $report.promise; iframe = $report.iframePromise }
         binding = @{ official = $officialJavascript.binding; replacement = $report.binding; secondBrowser = $report.otherBinding }
+        cookies = @{ official = $officialJavascript.cookies; replacement = $report.cookies }
         passed = $true
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$results/contracts.json" -Encoding utf8
     Write-Host 'Official WPF rendering and JavaScript, OffScreen Bitmap and DevTools PNG, and child HWND passed.'

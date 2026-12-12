@@ -15,7 +15,13 @@ internal static class PortableBrowserFixture
             CefSharpSettings.ConcurrentTaskExecution = true;
             var binding = new JavascriptBindingFixture("portable");
             string origin = new Uri(url).GetLeftPart(UriPartial.Authority);
-            await using var browser = new ChromiumWebBrowser(url, repository => binding.Configure(repository, origins: new[] { origin }));
+            using var firstContext = OffScreenHost.CreateRequestContext();
+            using var secondContext = OffScreenHost.CreateRequestContext();
+            using var sharedContext = OffScreenHost.CreateSharedRequestContext(firstContext);
+            await CookieFixture.SeedAsync(url, firstContext, "first");
+            await CookieFixture.SeedAsync(url, secondContext, "second");
+            await using var browser = new ChromiumWebBrowser(url,
+                repository => binding.Configure(repository, origins: new[] { origin }), firstContext);
             try
             {
                 await browser.InitialLoad.WaitAsync(TimeSpan.FromSeconds(15));
@@ -103,13 +109,17 @@ internal static class PortableBrowserFixture
             }
 
             await using var second = new ChromiumWebBrowser(url, repository =>
-                repository.Settings.JavascriptBindingApiAllowOrigins = new[] { "https://fixture.invalid" });
+                repository.Settings.JavascriptBindingApiAllowOrigins = new[] { "https://fixture.invalid" }, secondContext);
             await second.InitialLoad.WaitAsync(TimeSpan.FromSeconds(15));
             var denied = await second.EvaluateScriptAsync("typeof cefSharp + ',' + typeof CefSharp", TimeSpan.FromSeconds(5));
             if (!denied.Success || denied.Result is not "undefined,undefined")
             {
                 throw new InvalidOperationException("The binding API was exposed to a denied origin.");
             }
+            var cookies = await CookieFixture.VerifyAsync(url, firstContext, secondContext, sharedContext,
+                () => browser.EvaluateScriptAsPromiseAsync(CookieFixture.ReadHeader),
+                () => second.EvaluateScriptAsPromiseAsync(CookieFixture.ReadHeader));
+            await File.WriteAllTextAsync(Path.Combine(directory, "cookies.json"), JsonSerializer.Serialize(cookies));
             await File.WriteAllTextAsync(Path.Combine(directory, "binding.json"), JsonSerializer.Serialize(new
             {
                 binding = bindingReport, retained = retained.Result, timedOut = timedOut.IsCanceled,

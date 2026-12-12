@@ -92,8 +92,13 @@ namespace CefSharp.PInvoke.WindowsControls
 
             var painted = new TaskCompletionSource<uint>(TaskCreationOptions.RunContinuationsAsynchronously);
             var loaded = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var browser = new ChromiumWebBrowser(url) { Width = 320, Height = 240 };
-            using var other = new ChromiumWebBrowser(url + "?second=1") { Width = 160, Height = 120 };
+            using var firstContext = new RequestContext();
+            using var secondContext = new RequestContext(new RequestContextSettings());
+            using var sharedContext = new RequestContext(firstContext);
+            await CookieFixture.SeedAsync(url, firstContext, "first");
+            await CookieFixture.SeedAsync(url, secondContext, "second");
+            using var browser = new ChromiumWebBrowser(url) { Width = 320, Height = 240, RequestContext = firstContext };
+            using var other = new ChromiumWebBrowser(url + "?second=1") { Width = 160, Height = 120, RequestContext = secondContext };
             var binding = new JavascriptBindingFixture("first");
             binding.Configure(browser.JavascriptObjectRepository);
             var otherBinding = new JavascriptBindingFixture("second");
@@ -172,6 +177,13 @@ namespace CefSharp.PInvoke.WindowsControls
             report["otherBinding"] = await otherBinding.VerifyAsync((code, timeout) => other.EvaluateScriptAsPromiseAsync(code, timeout),
                 "FixtureBridge", pascalCase: true);
             using var otherCallback = otherBinding.TakeCallback();
+            using (var browserContext = browser.GetBrowser().GetHost().RequestContext)
+            {
+                Require(browserContext.IsSame(firstContext), "Browser host request context identity");
+            }
+            report["cookies"] = await CookieFixture.VerifyAsync(url, firstContext, secondContext, sharedContext,
+                () => browser.EvaluateScriptAsPromiseAsync(CookieFixture.ReadHeader),
+                () => other.EvaluateScriptAsPromiseAsync(CookieFixture.ReadHeader));
             if (officialJavascript) { return; }
 
             var bitmap = await WaitForVisualAsync(browser);
