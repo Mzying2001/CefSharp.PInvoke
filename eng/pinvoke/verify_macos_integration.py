@@ -206,7 +206,7 @@ def run_case(run, app, url, mode, name=None, cycles=3):
         fixture_args = [url, directory] if mode == "portable-app" else [mode, url, directory]
         args = [app, *report["switches"], "--", *fixture_args]
         env = dict(os.environ, CEF_PINVOKE_TEST_CYCLES=str(cycles))
-        browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
+        browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, **({"process_group": 0} if os.environ.get("GROUP") else {"start_new_session": True}))
         report["browserPid"] = browser.pid
         try:
             if mode == "automated-drag":
@@ -318,6 +318,12 @@ def main():
         worker.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/index.html"
+            if args.automated_drag:
+                for variant in ("SESSION", "GROUP", "NORMAL", "OFFSET", "FRONT", "NORMAL2", "SESSION2", "NORMAL3"):
+                    os.environ[variant] = "1"
+                    diagnostic = run_case(run, app, url, "automated-drag", name=variant)
+                    del os.environ[variant]
+                    print(variant, diagnostic.get("readiness", {}).get("messagePump"))
             if args.gui:
                 modes = ["sandboxed", "scaled", "popup", "nested-loop", "tracking-loop"]
                 if args.interactive:

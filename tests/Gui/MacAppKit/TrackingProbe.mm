@@ -46,8 +46,11 @@ extern "C" int PublishDragWindow(const char* path) {
         NSString* ready = [[[NSString stringWithUTF8String:path] stringByDeletingLastPathComponent]
             stringByAppendingPathComponent:@"pointer.json"];
         __block double pressed = 0;
-        mouseMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp
+        window.acceptsMouseMovedEvents = YES;
+        mouseMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskMouseMoved
             handler:^NSEvent*(NSEvent* event) {
+                NSLog(@"[DEBUG-drag] type=%lu target=%d location=%@", event.type, event.window == window, NSStringFromPoint(event.locationInWindow));
+                if (event.type == NSEventTypeMouseMoved) return event;
                 if (event.window == window && NSPointInRect(event.locationInWindow, window.contentView.bounds)) {
                     if (event.type == NSEventTypeLeftMouseDown) {
                         pressed = NSProcessInfo.processInfo.systemUptime;

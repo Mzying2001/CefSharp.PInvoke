@@ -23,7 +23,7 @@ static void post(CGEventType type, CGPoint point, NSMutableArray* events) {
     [events addObject:@{@"time": @(uptime()), @"type": @(type),
                         @"number": @(CGEventGetIntegerValueField(event, kCGMouseEventNumber)),
                         @"deltaX": @(CGEventGetIntegerValueField(event, kCGMouseEventDeltaX)), @"x": @(point.x), @"y": @(point.y)}];
-    CGEventPost(kCGHIDEventTap, event);
+    CGEventPost((getenv("SESSION") || getenv("SESSION2")) ? kCGSessionEventTap : kCGHIDEventTap, event);
     CFRelease(event);
 }
 
@@ -73,13 +73,18 @@ int main(int argc, char** argv) {
         NSMutableArray* events = [NSMutableArray array];
         NSMutableDictionary* images = [NSMutableDictionary dictionary];
         // Hover alone does not prove that a freshly activated application receives button events.
+        if (getenv("FRONT")) {
+            NSRunningApplication* target = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+            [target activateWithOptions:NSApplicationActivateIgnoringOtherApps];
+        }
+        if (getenv("OFFSET")) point.x += 200;
         double started = uptime();
         NSMutableArray* focus = [NSMutableArray array];
         CGPoint interior = CGPointMake(point.x, point.y + 60);
         while (![[NSFileManager defaultManager] fileExistsAtPath:@"pointer.json"]) {
-            if (uptime() - started > 30) {
+            if (uptime() - started > 4) {
                 NSLog(@"AppKit did not receive a click in the probe content");
-                return 6;
+                break;
             }
             if (!ownsWindow(pid, window, interior)) return 4;
             post(kCGEventMouseMoved, interior, focus);
