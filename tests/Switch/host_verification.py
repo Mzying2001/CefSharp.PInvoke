@@ -13,7 +13,26 @@ import automated_drag
 PLUGIN_SOURCE = f"OfficialFixture/{PLUGIN}"
 
 
-def summarize(root, commit, require_drag=False):
+RIDS = ("win-x64", "linux-x64", "osx-arm64")
+
+
+def verify_stability(report, rid, commit):
+    require(report["rid"] == rid and report["commit"] == commit, f"Mixed stability evidence for {rid}")
+    cases = report["cases"]
+    expected = {"repeated"} | {f"cold-{n:02}" for n in range(1, 21)}
+    require(len(cases) == len(expected) and {case["name"] for case in cases} == expected,
+            f"Incomplete stability coverage for {rid}")
+    for case in cases:
+        require(case["outcome"] == "Passed" and case["browserExitCode"] == 0 and not case["forcedCleanup"]
+                and not case.get("remainingHelpers"), f"Unclean {rid} stability case: {case['name']}")
+    cycles = next(case["cycles"] for case in cases if case["name"] == "repeated")
+    require(len(cycles["samples"]) == 100 and cycles["finalRoots"] == 0 and
+            cycles["ownerThread"] == cycles["shutdownThread"] and cycles["shutdownTimeout"],
+            f"Invalid cycle count or shutdown for {rid}")
+    return dict(coldStarts=len(cases) - 1, cycles=len(cycles["samples"]))
+
+
+def summarize(root, commit, require_drag=False, require_stability=False):
     shared = read(root / "shared-comparison.json")
     require(shared["status"] == "passed" and shared["commit"] == commit, "Unexpected shared comparison")
     result = dict(commit=commit, upstreamCommit=VERSIONS["upstreamCommit"], officialVersion=VERSIONS["officialVersion"],
@@ -43,8 +62,17 @@ def summarize(root, commit, require_drag=False):
         result["windows"].append(dict(host=host, rid=report["rid"], tfm=report["tfm"], phases=list(phases),
                                       pluginSha256=INPUTS[PLUGIN_SOURCE], withoutRecompilation="out-of-scope",
                                       report=path.relative_to(root).as_posix(), **comparison))
-    for rid in ("win-x64", "linux-x64", "osx-arm64"):
-        folder = "shared-offscreen-win-x64" if rid == "win-x64" else f"browser-lifecycle-{rid}"
+    # Archived runs stored GUI evidence alongside shared or lifecycle results.
+    split = any(root.glob("gui-*"))
+    for rid in RIDS:
+        if require_stability:
+            path, = (root / f"stability-{rid}").rglob("processes.json")
+            counts = verify_stability(read(path), rid, commit)
+            result.setdefault("stability", {})[rid] = dict(**counts, report=path.relative_to(root).as_posix())
+        if split:
+            folder = f"gui-{rid}"
+        else:
+            folder = "shared-offscreen-win-x64" if rid == "win-x64" else f"browser-lifecycle-{rid}"
         path, = (root / folder).rglob("gui.json")
         report = read(path)
         require(report["rid"] == rid and report["commit"] == commit, f"Mixed GUI evidence for {rid}")
@@ -71,7 +99,8 @@ if __name__ == "__main__":
     parser.add_argument("directory", type=Path)
     parser.add_argument("commit")
     parser.add_argument("--require-drag", action="store_true")
+    parser.add_argument("--require-stability", action="store_true")
     args = parser.parse_args()
     directory = args.directory
-    summary = summarize(directory, args.commit, args.require_drag)
+    summary = summarize(directory, args.commit, args.require_drag, args.require_stability)
     (directory / "host-verification.json").write_text(json.dumps(summary, indent=2) + "\n")

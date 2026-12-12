@@ -5,7 +5,7 @@ param(
     [string] $Rid,
 
     [Parameter(Mandatory)]
-    [ValidateSet('Abi', 'Contracts', 'Integration', 'Packaging', 'WindowsControls', 'Gui', 'Switch')]
+    [ValidateSet('Abi', 'Contracts', 'Integration', 'Stability', 'Packaging', 'WindowsControls', 'Gui', 'Switch')]
     [string] $Suite,
 
     [ValidateSet('Wpf', 'WinForms', 'OffScreen')]
@@ -13,9 +13,14 @@ param(
 
     [switch] $Interactive,
     [switch] $AutomatedDrag,
+    [switch] $ExcludeGui,
     [switch] $Stability
 )
 
+if ($Stability -and $Suite -ne 'Integration') { throw '-Stability requires -Suite Integration.' }
+if ($ExcludeGui -and ($Suite -ne 'Integration' -or $AutomatedDrag -or $Stability)) {
+    throw '-ExcludeGui requires basic Integration without -AutomatedDrag or -Stability.'
+}
 if ($AutomatedDrag -and ($Interactive -or $Rid -ne 'osx-arm64' -or $Suite -notin 'Gui', 'Integration')) {
     throw '-AutomatedDrag requires osx-arm64 Gui or Integration without -Interactive.'
 }
@@ -49,9 +54,11 @@ if ($Suite -eq 'Abi') {
     return
 }
 
-if ($Suite -eq 'Integration') {
+if ($Suite -in 'Integration', 'Stability') {
     $ErrorActionPreference = 'Stop'
     $arguments = @()
+    if ($Suite -eq 'Stability') { $arguments += '--stability-only' }
+    if ($ExcludeGui) { $arguments += '--exclude-gui' }
     if ($AutomatedDrag) { $arguments += '--automated-drag' }
     if ($Stability) { $arguments += '--stability' }
     if ($IsMacOS -and $Rid -eq 'osx-arm64') {
@@ -67,7 +74,7 @@ if ($Suite -eq 'Integration') {
     if (-not $IsWindows -or $Rid -ne 'win-x64') {
         throw 'The browser lifecycle integration suite requires a matching Windows x64, Linux x64 or macOS arm64 host.'
     }
-    & "$PSScriptRoot/verify-integration.ps1" -Stability:$Stability
+    & "$PSScriptRoot/verify-integration.ps1" -Stability:$Stability -StabilityOnly:($Suite -eq 'Stability')
     return
 }
 

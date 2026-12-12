@@ -1,7 +1,8 @@
 ﻿[CmdletBinding()]
-param([switch] $Stability)
+param([switch] $Stability, [switch] $StabilityOnly)
 
 Set-StrictMode -Version Latest
+if ($StabilityOnly -and $Stability) { throw 'Select either extended Integration or Stability only.' }
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path "$PSScriptRoot/../..").Path
 $output = Join-Path $repoRoot 'artifacts/win-x64'
@@ -265,11 +266,13 @@ try {
     } until ($port)
     $url = "http://127.0.0.1:$port/index.html"
     $reports = @(
-        foreach ($mode in 'dedicated-helper', 'same-entry', 'custom-scheme', 'script-lifecycle', 'missing-helper', 'protocol-mismatch') {
-            Invoke-Case $mode $url
+        if (-not $StabilityOnly) {
+            foreach ($mode in 'dedicated-helper', 'same-entry', 'custom-scheme', 'script-lifecycle', 'missing-helper', 'protocol-mismatch') {
+                Invoke-Case $mode $url
+            }
         }
-        Invoke-Case repeated $url -Cycles $(if ($Stability) { 100 } else { 3 })
-        if ($Stability) {
+        Invoke-Case repeated $url -Cycles $(if ($Stability -or $StabilityOnly) { 100 } else { 3 })
+        if ($Stability -or $StabilityOnly) {
             foreach ($number in 1..20) {
                 Invoke-Case ('cold-{0:00}' -f $number) $url -Mode dedicated-helper
             }
@@ -286,6 +289,7 @@ finally {
 
 [ordered]@{
     rid = 'win-x64'
+    commit = (git -C $repoRoot rev-parse HEAD)
     os = [Runtime.InteropServices.RuntimeInformation]::OSDescription
     upstreamCommit = $versions.upstreamCommit
     cefVersion = $versions.cef.version

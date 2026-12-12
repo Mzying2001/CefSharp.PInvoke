@@ -291,15 +291,20 @@ def main():
     parser.add_argument("--output", type=Path, default=REPO / "artifacts" / RID / "integration")
     parser.add_argument("--configuration", choices=("Release", "Debug"), default="Release")
     parser.add_argument("--build-only", action="store_true", help="Assemble the app bundles without running them")
-    parser.add_argument("--stability", action="store_true", help="Run 20 cold starts and 100 create/close cycles")
-    parser.add_argument("--gui", action="store_true", help="Run geometry and AppKit loop cases only")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--stability", action="store_true", help="Run 20 cold starts and 100 create/close cycles")
+    selection.add_argument("--exclude-gui", action="store_true", help="Run only non-GUI integration cases")
+    selection.add_argument("--stability-only", action="store_true", help="Run only repeated and cold-start cases")
+    selection.add_argument("--gui", action="store_true", help="Run geometry and AppKit loop cases only")
     parser.add_argument("--automated-drag", action="store_true", help="Drag the AppKit title bar with system mouse events")
     parser.add_argument("--interactive", action="store_true", help="Require a real title-bar drag")
-    parser.add_argument("--portable-app", action="store_true", help="Publish and verify the independent portable app")
+    selection.add_argument("--portable-app", action="store_true", help="Publish and verify the independent portable app")
     args = parser.parse_args()
-    if (args.interactive and not args.gui) or (args.portable_app and args.gui):
+    extended = args.stability or args.stability_only
+    if args.interactive and not args.gui:
         parser.error("--interactive requires --gui and --gui requires the lifecycle app")
-    if args.automated_drag and (args.interactive or args.portable_app or args.build_only):
+    if args.automated_drag and (args.interactive or args.portable_app or args.build_only or
+                                args.exclude_gui or args.stability_only):
         parser.error("--automated-drag requires a noninteractive lifecycle run")
     if host_rid() != RID:
         parser.error(f"{RID} requires a macOS arm64 host")
@@ -318,20 +323,23 @@ def main():
         worker.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/index.html"
-            if args.gui:
-                modes = ["sandboxed", "scaled", "popup", "nested-loop", "tracking-loop"]
+            modes = []
+            if args.portable_app:
+                modes.append("portable-app")
+            elif not args.stability_only:
+                if not args.gui:
+                    modes.append("unsandboxed")
+                if not args.exclude_gui:
+                    modes.extend(["sandboxed", "scaled", "popup", "nested-loop", "tracking-loop"])
                 if args.interactive:
                     print("Drag the probe window by its title bar for at least two seconds.", flush=True)
                     modes.append("desktop-drag")
-                reports = [run_case(run, app, url, mode) for mode in modes]
-            elif args.portable_app:
-                reports = [run_case(run, app, url, "portable-app")]
-            else:
-                reports = [run_case(run, app, url, mode) for mode in ("unsandboxed", "sandboxed", "scaled", "popup", "nested-loop", "tracking-loop",
-                                                                     "custom-scheme", "script-lifecycle", "missing-helper", "protocol-mismatch")]
-                reports.append(run_case(run, app, url, "portable"))
-                reports.append(run_case(run, app, url, "repeated", cycles=100 if args.stability else 3))
-                if args.stability and all(report["outcome"] == "Passed" for report in reports):
+                if not args.gui:
+                    modes.extend(["custom-scheme", "script-lifecycle", "missing-helper", "protocol-mismatch", "portable"])
+            reports = [run_case(run, app, url, mode) for mode in modes]
+            if not (args.gui or args.portable_app):
+                reports.append(run_case(run, app, url, "repeated", cycles=100 if extended else 3))
+                if extended and all(report["outcome"] == "Passed" for report in reports):
                     reports.extend(run_case(run, app, url, "sandboxed", name=f"cold-{number:02}") for number in range(1, 21))
             if args.automated_drag:
                 reports.append(run_case(run, app, url, "automated-drag"))
@@ -342,7 +350,7 @@ def main():
                 os=platform.platform(), app=str(app), portableApp=args.portable_app, upstreamCommit=versions["upstreamCommit"],
                 cefVersion=versions["cef"]["version"], cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
     (run / "processes.json").write_text(json.dumps(info, indent=2) + "\n")
-    if not args.portable_app:
+    if not (args.portable_app or args.exclude_gui or args.stability_only):
         gui = {**info, "interactive": args.interactive, "desktopReview": "pending",
                "cases": [row for row in reports if row["name"] in
                          ("sandboxed", "scaled", "popup", "nested-loop", "tracking-loop", "desktop-drag", "automated-drag")]}

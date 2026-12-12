@@ -243,10 +243,16 @@ def write_trx(path, reports, name="Linux CEF OffScreen"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=REPO / "artifacts" / RID / "integration")
-    parser.add_argument("--gui", action="store_true", help="Run the Xvfb geometry and popup cases only")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--exclude-gui", action="store_true", help="Run only non-GUI integration cases")
+    selection.add_argument("--stability-only", action="store_true", help="Run only repeated and cold-start cases")
+    selection.add_argument("--gui", action="store_true", help="Run the Xvfb geometry and popup cases only")
     parser.add_argument("--experiments", action="store_true", help="Record zygote and display failure experiments")
-    parser.add_argument("--stability", action="store_true", help="Run 20 cold starts and 100 create/close cycles")
+    selection.add_argument("--stability", action="store_true", help="Run 20 cold starts and 100 create/close cycles")
     args = parser.parse_args()
+    extended = args.stability or args.stability_only
+    if args.experiments and (args.gui or args.stability_only):
+        parser.error("--experiments requires integration cases")
     if host_rid() != RID:
         parser.error(f"{RID} requires a native Linux x64 execution environment")
     run = args.output.resolve() / uuid.uuid4().hex
@@ -265,17 +271,20 @@ def main():
         try:
             with virtual_display(run) as display:
                 x11 = ["--no-zygote", "--ozone-platform=x11"]
-                reports = [run_case("dedicated-helper", "dedicated-helper", display, x11),
-                           run_case("scale-two", "scaled", display, x11),
-                           run_case("popup", "popup", display, x11)]
-                if not args.gui:
+                reports = []
+                if not (args.exclude_gui or args.stability_only):
+                    reports.extend([run_case("dedicated-helper", "dedicated-helper", display, x11),
+                                    run_case("scale-two", "scaled", display, x11),
+                                    run_case("popup", "popup", display, x11)])
+                if not (args.gui or args.stability_only):
                     reports.extend(run_case(mode, mode, display, x11) for mode in ("same-entry", "script-lifecycle", "custom-scheme"))
                     reports.append(run_case("headless", "dedicated-helper", None, ["--no-zygote", "--ozone-platform=headless"]))
                     reports.append(run_case("portable", "portable", None, []))
                     reports.extend(run_case(mode, mode, None, x11) for mode in ("missing-helper", "protocol-mismatch"))
                     reports.append(run_case("utf8-argv", "utf8-argv", None, ["--probe=中文 空格", ""]))
-                    reports.append(run_case("repeated", "repeated", display, x11, cycles=100 if args.stability else 3))
-                    if args.stability:
+                if not args.gui:
+                    reports.append(run_case("repeated", "repeated", display, x11, cycles=100 if extended else 3))
+                    if extended:
                         reports.extend(run_case(f"cold-{number:02}", "dedicated-helper", display, x11) for number in range(1, 21))
                     if args.experiments:
                         reports.append(run_case("zygote", "same-entry", display, ["--ozone-platform=x11"], experimental=True))
@@ -290,9 +299,10 @@ def main():
                   upstreamCommit=versions["upstreamCommit"], cefVersion=versions["cef"]["version"],
                   cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
     (run / "processes.json").write_text(json.dumps(report, indent=2) + "\n")
-    gui = {**report, "display": "Xvfb/X11", "desktopReview": "pending",
-           "cases": [row for row in reports if row["name"] in ("dedicated-helper", "scale-two", "popup")]}
-    (run / "gui.json").write_text(json.dumps(gui, indent=2) + "\n")
+    if not (args.exclude_gui or args.stability_only):
+        gui = {**report, "display": "Xvfb/X11", "desktopReview": "pending",
+               "cases": [row for row in reports if row["name"] in ("dedicated-helper", "scale-two", "popup")]}
+        (run / "gui.json").write_text(json.dumps(gui, indent=2) + "\n")
     return 0 if write_trx(run / "integration.trx", reports) else 1
 
 
