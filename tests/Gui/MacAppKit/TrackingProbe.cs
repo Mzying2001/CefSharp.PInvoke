@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace BrowserLifecycle
@@ -110,9 +111,8 @@ namespace BrowserLifecycle
         {
             var clock = Stopwatch.StartNew();
             var events = new List<object>();
-            int responses = 0;
-            SamplePoint? first = null;
-            SamplePoint? last = null;
+            var replies = new List<(SamplePoint Start, SamplePoint End)>();
+            string driver = Path.Combine(directory, "automation.json");
             try
             {
                 // Keep sampling until the driver has released the button and finished capturing the window.
@@ -123,13 +123,23 @@ namespace BrowserLifecycle
                     if (!before.down || before.moves == 0)
                     {
                         events.Add(new { before });
-                        if (!before.down && File.Exists(Path.Combine(directory, "automation.json")))
+                        if (!before.down && File.Exists(driver))
                         {
-                            if (first == null || last == null || last.time - first.time < 1.5 || last.moves < 2 ||
-                                Math.Abs(last.dx) + Math.Abs(last.dy) < 24 || responses < 3 || last.work <= first.work)
+                            // AppKit may observe mouse up slightly after Quartz posted it. Retain all raw
+                            // samples but only count complete replies within both views of the press.
+                            using var report = JsonDocument.Parse(File.ReadAllBytes(driver));
+                            var inputs = report.RootElement.GetProperty("events");
+                            double down = inputs[1].GetProperty("time").GetDouble();
+                            double up = inputs[inputs.GetArrayLength() - 1].GetProperty("time").GetDouble();
+                            replies.RemoveAll(pair => pair.Start.time < down || pair.End.time >= up);
+                            int responses = replies.Count;
+                            if (responses < 3) { throw new InvalidOperationException($"Only {responses} replies during drag."); }
+                            var first = replies[0].Start;
+                            var last = replies[responses - 1].End;
+                            if (last.time - first.time < 1.5 || last.moves < 2 ||
+                                Math.Abs(last.dx) + Math.Abs(last.dy) < 24 || last.work <= first.work)
                             {
-                                throw new InvalidOperationException(
-                                    $"Drag failed with {responses} replies. First {first}, last {last}, released {before}.");
+                                throw new InvalidOperationException($"Insufficient movement or CEF activity from {first} to {last}.");
                             }
                             return new
                             {
@@ -140,14 +150,11 @@ namespace BrowserLifecycle
                         }
                         continue;
                     }
-                    first ??= before;
                     var result = await session.EvaluateAsync(browserId, "window.fixtureResult.count", TimeSpan.FromSeconds(3), false);
                     var after = await sample();
                     events.Add(new { before, after, value = result.Result });
                     if (!result.Success || result.Result is not 42) { throw new InvalidOperationException("Script failed during drag."); }
-                    if (!after.down) { continue; }
-                    last = after;
-                    responses++;
+                    if (after.down) { replies.Add((before, after)); }
                 }
                 throw new TimeoutException("The drag driver did not finish or release the mouse.");
             }

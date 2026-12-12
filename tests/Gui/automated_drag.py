@@ -39,11 +39,12 @@ def verify_timeline(window, driver, samples, pump):
         if not after:
             continue
         require(item["value"] == 42 and before["down"] is True and before["moves"] > 0
-                and start["time"] <= before["time"] < end["time"], "Invalid renderer request")
+                and start["time"] <= before["time"], "Invalid renderer request")
         if not after["down"]:
             require(after["time"] >= end["time"], "Premature button release")
             continue
-        require(after["time"] <= end["time"], "Renderer reply outside drag")
+        if after["time"] >= end["time"]:
+            continue  # A pending mouse up may still be in transit to AppKit.
         first = first or before
         last = after
         responses += 1

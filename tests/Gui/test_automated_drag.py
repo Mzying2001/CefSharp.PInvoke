@@ -81,6 +81,19 @@ class AutomatedDrag(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             self.verify()
 
+    def test_release_delivery_lag_does_not_count(self):
+        # Quartz posted mouse up at 3.0, but AppKit still saw down as the next request started.
+        late = copy.deepcopy(self.samples[-2])
+        late["before"]["time"] = 3.0004
+        late["after"].update(time=3.01, down=False)
+        self.samples.insert(-1, late)
+        self.assertEqual(self.verify()["messagePump"]["responses"], 3)
+        late["after"]["down"] = True
+        self.assertEqual(self.verify()["messagePump"]["responses"], 3)
+        self.pump["responses"] = 4
+        with self.assertRaises(ValueError):
+            self.verify()
+
     def test_rejects_invalid_samples(self):
         for index, phase, key, bad in ((2, "after", "time", 3.1), (2, "after", "dx", 23),
                                        (1, "before", "down", False), (3, "before", "down", True),
