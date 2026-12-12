@@ -1,6 +1,6 @@
 # Desktop checks
 
-Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host with the [integration prerequisites](../../AGENTS.md). The [CI workflow](../../.github/workflows/ci.yml) calls [GUI Tests](../../.github/workflows/gui.yml) on all three platforms and collects `gui-<rid>` artifacts. Manual and scheduled CI runs also require the automated macOS drag and [Stability Tests](../../.github/workflows/stability.yml). Scheduling applies on the default branch. Interactive checks run separately on a logged-in desktop.
+Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host with the [integration prerequisites](../../docs/build-and-test.md#prerequisites). The [CI workflow](../../.github/workflows/ci.yml) calls [GUI Tests](../../.github/workflows/gui.yml) on all three platforms and collects `gui-<rid>` artifacts. Manual and scheduled CI runs also require the automated macOS drag and [Stability Tests](../../.github/workflows/stability.yml). Scheduling applies on the default branch. Interactive checks run separately on a logged-in desktop.
 
 | RID | Automatic checks | Evidence under `artifacts/<rid>/` |
 | --- | --- | --- |

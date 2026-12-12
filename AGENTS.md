@@ -4,46 +4,16 @@
 
 CefSharp.PInvoke is a standalone CEF P/Invoke backend with a compatibility layer for existing CefSharp applications.
 
-## Build Commands
+## Build and Test
 
-Build the CefSharp API contract extractor with `dotnet build tools/ContractExtractor -c Release` using the .NET 8 SDK.
+See [Build and test](docs/build-and-test.md) for prerequisites, build and packaging commands, and verification suites.
 
-Build the Windows fixture with `dotnet build tests/Switch/OfficialFixture -c Release -p:Platform=x64` using the .NET Framework 4.6.2 Developer Pack.
-
-Build the independent backend with `pwsh ./eng/pinvoke/build.ps1 -Rid <rid> -Configuration Release`. Windows x64 and Linux x64 also build the subprocess apphost. Windows x64 verifies the replacement Runtime strong name. macOS arm64 assembles the host and its helper app bundles.
-
-Pack the independent core into a local feed with `pwsh ./eng/pinvoke/pack.ps1 -Rid <rid> -Configuration Release -Core`.
-
-Pack the Windows x64 Common, WPF, WinForms, OffScreen and Runtime packages into a local feed with `pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -Configuration Release`.
-
-## Test Commands
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Abi` on a matching Windows x64, Linux x64, or macOS arm64 host. It requires Clang, the platform SDK, Python 3.12 and .NET 8. See [CEF ABI verification](docs/cef-abi.md) for input caching and reports.
-
-Run `pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke` for the official Windows fixture. See [the Switch fixture](tests/Switch/README.md) for measurement runs and frozen inputs.
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch` in a Windows x64 desktop session for the WPF, WinForms and OffScreen package round trips.
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts` for the Runtime binding probes and reference resolution report. See [Runtime binding](docs/runtime-binding.md) for evidence and coverage.
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` for the Windows package manifest checks and WPF restore, publish and load check.
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Integration` with .NET 8 and the Windows Desktop runtime for the independent browser lifecycle. See [Windows CEF OffScreen](docs/windows-offscreen.md) for the fixture and reports.
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls` for official and replacement WPF, WinForms and shared OffScreen comparisons.
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` for Windows controls, Linux Xvfb or macOS AppKit. Add `-AutomatedDrag` on macOS arm64 to exercise a real title bar. See [desktop checks](tests/Gui/README.md) for required permissions and interactive runs.
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid linux-x64 -Suite Integration` with .NET 8, Python 3.12, Clang, Xvfb and xauth. See [Linux CEF OffScreen](docs/linux-offscreen.md) for the display and subprocess configurations.
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Integration` on macOS arm64 with .NET 8, Python 3.12 and Xcode command-line tools. The suite builds and runs a CEF `.app` bundle.
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Stability` for 20 cold starts and 100 create/close cycles only. Use `-Suite Integration -Stability` to include them in a local integration run. CI uses `-Suite Integration -ExcludeGui` alongside the separate GUI suite.
+Run the scripts under `eng/pinvoke/` from the repository root on a host matching the target RID. Run the suites relevant to your changes and report any checks you could not run.
 
 ## Project Structure
 
 - **contracts/** — Published CefSharp assembly metadata, API contracts, and behavior baselines.
-- **docs/** — Project documentation and supported configurations.
+- **docs/** — Build and test instructions, supported configurations, and verification details.
 - **eng/** — Build and verification infrastructure.
   - **pinvoke/** — Dependency version locks and verification scripts.
 - **packaging/** — NuGet package definitions, native assets, and build targets.

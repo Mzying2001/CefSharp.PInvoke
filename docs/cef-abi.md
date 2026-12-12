@@ -1,6 +1,6 @@
 # CEF ABI verification
 
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Abi` on a matching host. Supported RID inputs are `win-x64`, `linux-x64` and `osx-arm64`. Install Python 3.12, Clang and the platform SDK, and the .NET 8 SDK or a newer SDK with the .NET 8 runtime. Windows also builds and runs the .NET Framework 4.6.2 probe.
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Abi` on a [matching host](build-and-test.md#prerequisites). You can use a newer .NET SDK with the .NET 8 runtime for this suite. Windows also builds and runs the .NET Framework 4.6.2 probe.
 
 The verifier caches the locked distribution under `artifacts/cef-cache` and can reuse archives already downloaded to `artifacts/p0/downloads`. It checks the archive before extraction and validates the version header digests before each generation. The `generation.json` output records the full header set, Clang command and version.
 
@@ -14,6 +14,6 @@ Browser and frame table results transfer a reference. The lifecycle and paint ca
 
 The lifecycle fixture checks double disposal, invalid frames, compacting GC, release during native callbacks, invalid paint data, handler exceptions and task completion. The shutdown test waits for the last close callback before releasing roots and invokes shutdown on the owner thread. Its dispatcher controls the order independently of a desktop host.
 
-Build the core with `pwsh ./eng/pinvoke/build.ps1 -Rid <rid> -Configuration Release` and pack it with `pwsh ./eng/pinvoke/pack.ps1 -Rid <rid> -Configuration Release -Core`. The local feed contains `Team.CefSharp.PInvoke.Core.<rid>` with the managed backend and interop assembly. All three packages target .NET 8, and the Windows package also provides .NET Framework 4.6.2 assets. Pass the locked distribution's `Release` directory to `Backend.Cef.CefRuntime.Load` to validate the library and read its version.
+Follow the instructions to [build](build-and-test.md#build) and [pack the independent core](build-and-test.md#pack). The local feed contains `Team.CefSharp.PInvoke.Core.<rid>` with the managed backend and interop assembly. All three packages target .NET 8, and the Windows package also provides .NET Framework 4.6.2 assets. Pass the locked distribution's `Release` directory to `Backend.Cef.CefRuntime.Load` to validate the library and read its version.
 
 The ABI suite compares the generated source digest with the recorded baseline for the current RID. It restores the core package in an isolated cache, publishes and runs the .NET 8 consumer, checks the dependency graph, and records the loaded assemblies and SHA256 of the package. The [CI workflow](../.github/workflows/ci.yml) publishes one report per native runner.

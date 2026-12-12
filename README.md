@@ -6,7 +6,7 @@ CefSharp.PInvoke is a standalone backend that calls the Chromium Embedded Framew
 
 ## Contributing
 
-See the [contribution guide](CONTRIBUTING.md) for reporting issues, building the project, and submitting pull requests.
+See [Build and test](docs/build-and-test.md) for local development and the [contribution guide](CONTRIBUTING.md) for reporting issues and submitting pull requests.
 
 ## License
 

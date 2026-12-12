@@ -4,7 +4,7 @@ The validation target is CefSharp 156.0.300 on WPF, .NET Framework 4.6.2 and Win
 
 ## Runtime build
 
-On Windows with the .NET 8 SDK and .NET Framework 4.6.2 Developer Pack, run `pwsh ./eng/pinvoke/build.ps1 -Rid win-x64 -Configuration Release`. The script extracts the locked inputs, builds `CefSharp.Core.Runtime.dll` from the [Runtime adapter](../src/CefSharp.Runtime/CefSharp.Runtime.csproj), compares its assembly name and full public key with the x64 official Runtime, and verifies the resulting strong-name signature using `sn.exe -vf`. The upstream signing key is fetched from the locked commit and verified against its SHA256.
+The [Windows x64 build](build-and-test.md#build) extracts the locked inputs, builds `CefSharp.Core.Runtime.dll` from the [Runtime adapter](../src/CefSharp.Runtime/CefSharp.Runtime.csproj), compares its assembly name and full public key with the x64 official Runtime, and verifies the resulting strong-name signature using `sn.exe -vf`. The upstream signing key is fetched from the locked commit and verified against its SHA256.
 
 The Windows x64 build passed with identity `CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138`.
 
@@ -18,7 +18,7 @@ The [binding report](../tests/Contracts/evidence/win-x64/runtime-binding.json) r
 
 ## Windows packages
 
-Run `pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -Configuration Release` to create a local feed under `artifacts/runtime/win-x64/pack/`. The Windows x64 preview targets net462. Replace each direct `CefSharp.Common`, `CefSharp.Wpf`, `CefSharp.WinForms` or `CefSharp.OffScreen` reference with the matching `Team.CefSharp.PInvoke.*` package at the same preview version. A control package references Common transitively, which supplies the original interface and facade assemblies and depends on the signed replacement Runtime.
+[Packing the Windows compatibility packages](build-and-test.md#pack) creates a local feed under `artifacts/runtime/win-x64/pack/`. The Windows x64 preview targets net462. Replace each direct `CefSharp.Common`, `CefSharp.Wpf`, `CefSharp.WinForms` or `CefSharp.OffScreen` reference with the matching `Team.CefSharp.PInvoke.*` package at the same preview version. A control package references Common transitively, which supplies the original interface and facade assemblies and depends on the signed replacement Runtime.
 
 The Runtime package deploys its net462 assemblies to the application's existing `CefSharpTargetDir` (the executable directory by default). The `subprocess` directory underneath contains the helper, its separate .NET 8 assemblies and the shared CEF installation. The helper requires the Windows x64 .NET 8 runtime. The preview uses the unsandboxed Windows test configuration. For a custom subdirectory the existing application configuration must allow the CLR to probe that directory.
 

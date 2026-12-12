@@ -1,6 +1,6 @@
 # Windows package switching
 
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch` with the Windows build prerequisites, the x64 .NET 8 runtime and a logged-in desktop. Add `-Control Wpf`, `-Control WinForms` or `-Control OffScreen` for a single host. The runner builds a local feed, verifies the frozen inputs and publishes three independent copies of each consumer under `artifacts/win-x64/switch/<run>/`. A local run with all three hosts retained about 23 GiB of isolated package caches, build outputs and CEF installations.
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch` with the [Windows build prerequisites](../../docs/build-and-test.md#prerequisites), the x64 .NET 8 runtime and a logged-in desktop. Add `-Control Wpf`, `-Control WinForms` or `-Control OffScreen` for a single host. The runner builds a local feed, verifies the frozen inputs and publishes three independent copies of each consumer under `artifacts/win-x64/switch/<run>/`. A local run with all three hosts retained about 23 GiB of isolated package caches, build outputs and CEF installations.
 
 The official and restored stages use the original project and locked graph. Only the replacement copy changes the entry references and matching central versions before resolving a new lock file. Each stage launches the published executable with a fresh browser profile, checks the default helper and renderer, and waits for a clean exit. The WPF consumer references both Common and Wpf. Each other consumer directly references its control package.
 
