@@ -12,7 +12,7 @@ The [Switch suite](../tests/Switch/README.md) exercises CefSharp 156.0.300 and `
 | WinForms | WinForms | Child HWND parenting and resize, request handler and PNG |
 | OffScreen | OffScreen, centrally versioned | CPU Bitmap, request handler and PNG |
 
-All three check local navigation, JavaScript values and errors, browser disposal and helper exit. These results apply to the frozen samples. Consumer binaries without recompilation and in-place DLL replacement remain outside this scope. The [GUI checks](../tests/Gui/README.md) distinguish automatic input and geometry comparisons from physical desktop review. Real IME candidate placement, compositor and GPU behavior, high DPI and macOS title-bar dragging require separate [desktop sign-off](../tests/Gui/README.md#review-evidence). Windows review covers both backends at 100% and 150% scaling. macOS review covers a physical drag with active renderer replies.
+All three check local navigation, JavaScript values and errors, browser disposal and helper exit. These results apply to the frozen samples. Consumer binaries without recompilation and in-place DLL replacement remain outside this scope. The [GUI checks](../tests/Gui/README.md) distinguish automatic input and geometry comparisons from physical desktop review. Real IME candidate placement, compositor and GPU behavior, high DPI and macOS title-bar dragging require separate [desktop sign-off](../tests/Gui/README.md#review-evidence). Windows review covers both backends at 100% and 150% scaling. Run the frozen package switch at 100% scaling. The official WinForms sample failed its fixed 320×240 PNG check at 150% on Windows 10. The separate GUI fixture uses a 360×270 WinForms view at 150% to keep the color boundary on an integer CSS pixel. macOS review covers a physical drag with active renderer replies.
 
 ## Shared OffScreen scenario
 
@@ -28,7 +28,7 @@ The [verified member list](../contracts/156.0.300/verified-members.json) associa
 
 | Behavior | Windows WPF | Portable OffScreen |
 | --- | --- | --- |
-| Keyboard and IME | Both `SendKeyEvent` overloads, set, commit, cancel and finish composition, and character bounds on a focused editor | No desktop input surface |
+| Keyboard and IME | WPF text cursor on editor hover, both `SendKeyEvent` overloads, set, commit, cancel and finish composition, and character bounds on a focused editor | No desktop input surface |
 | Script and binding | Scalar and nested results, async Promise and object invocation, callbacks and their lifetimes | The portable script methods use the same renderer protocol. Navigation, timeout and origin checks run in the portable fixture. |
 | Requests | Request context identity, cookie isolation, interception and asynchronous resource reads | Shared request-context and network fixtures use the portable browser. Scoped browser callbacks receive a null control. |
 | Downloads | Handler approval and denial, direct start, deferred save, pause, resume and cancel | `StartDownloadAsync` submits the request and the handler reports its outcome. Portable tests use an explicit path and check cancellation and deferred callback release on close. |

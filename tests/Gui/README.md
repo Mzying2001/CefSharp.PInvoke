@@ -4,7 +4,7 @@ Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host wit
 
 | RID | Automatic checks | Evidence under `artifacts/<rid>/` |
 | --- | --- | --- |
-| win-x64 | Official and replacement WPF CPU paint at two sizes, both key overloads, composition updates and callback bounds, WinForms HWND parent, resize, PNG, key input and disposal | `controls/<run>/results/gui.json`, `contracts.json` and PNGs in both result directories |
+| win-x64 | Official and replacement WPF CPU paint at two sizes, editor hover cursor, both key overloads, composition updates and callback bounds, WinForms HWND parent, resize, PNG, key input and disposal | `controls/<run>/results/gui.json`, `contracts.json` and PNGs in both result directories |
 | linux-x64 | X11 via Xvfb, 1× and 2× OSR, scaled popup bounds and dismissal | `integration/<run>/gui.json` and per-case PNGs |
 | osx-arm64 | Signed lifecycle app, scaled OSR and popup, AppKit modal and event tracking loops | `integration/<run>/gui.json` and per-case PNGs |
 
@@ -12,7 +12,7 @@ Check solid interiors and the split at half width against exact RGB `db3412` and
 
 ## Interactive review
 
-On Windows select a Chinese IME and run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Gui -Interactive` at 100%, then start a fresh run at 150%. Each run prompts for official WPF, official WinForms, replacement WPF and replacement WinForms in order. Wait for the title to identify the backend and scale. Drag the window, click the editor, compose `测试` with the IME, commit the candidate and press Enter. Each prompt waits up to two minutes. Check candidate placement at the caret, focus, geometry, clipping, repaint during movement, compositor and graphics behavior. Keep both runs on the selected display. If another display is available, review cross-monitor movement separately.
+On Windows select a Chinese IME and run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Gui -Interactive` at 100%, then start a fresh run at 150%. Each run prompts for official WPF, official WinForms, replacement WPF and replacement WinForms in order. Wait for the title to identify the backend and scale. Drag the window, hover over the editor to check for an I-beam, click once, compose `测试` with the IME, commit the candidate and press Enter. Each prompt waits up to two minutes. Check candidate placement at the caret on first focus before switching away from the window. Check geometry, clipping, repaint during movement, compositor and graphics behavior. Keep both runs on the selected display. If another display is available, review cross-monitor movement separately.
 
 On a logged-in macOS arm64 desktop run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Gui -Interactive`. Drag the titled probe window slowly by at least 24 points for two seconds. The `desktop-drag` case requires movement with the button down, at least three renderer replies and CEF work. The automated `tracking-loop` case covers a synthetic event loop. The window is a test fixture. Linux and macOS have no shipped desktop control or IME integration.
 
