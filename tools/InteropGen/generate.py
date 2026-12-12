@@ -30,6 +30,7 @@ RECORDS = (
     "cef_callback_t", "cef_resource_request_handler_t", "cef_cookie_access_filter_t", "cef_response_filter_t",
     "cef_resource_read_callback_t", "cef_resource_skip_callback_t",
     "cef_download_handler_t", "cef_download_item_t", "cef_before_download_callback_t", "cef_download_item_callback_t",
+    "cef_value_t",
 )
 FUNCTIONS = (
     "cef_api_hash", "cef_api_version", "cef_version_info", "cef_execute_process",
@@ -37,7 +38,8 @@ FUNCTIONS = (
     "cef_run_message_loop", "cef_quit_message_loop", "cef_currently_on", "cef_post_task",
     "cef_post_delayed_task", "cef_task_runner_get_for_current_thread", "cef_task_runner_get_for_thread",
     "cef_browser_host_create_browser_sync", "cef_process_message_create",
-    "cef_dictionary_value_create", "cef_list_value_create",
+    "cef_dictionary_value_create", "cef_list_value_create", "cef_value_create",
+    "cef_parse_json",
     "cef_v8_value_create_function", "cef_v8_value_create_object",
     "cef_v8_value_create_null", "cef_v8_value_create_bool", "cef_v8_value_create_int",
     "cef_v8_value_create_double", "cef_v8_value_create_string", "cef_v8_value_create_date",

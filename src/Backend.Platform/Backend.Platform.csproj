@@ -20,7 +20,7 @@
     <InternalsVisibleTo Include="CefSharp.OffScreen.Portable" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net462'">
-    <Compile Remove="CefProcess.cs;CefScreenshotRequest.cs;MacMessageLoop.cs;OffScreenSession.cs" />
+    <Compile Remove="CefDevToolsSession.cs;CefProcess.cs;CefScreenshotRequest.cs;MacMessageLoop.cs;OffScreenSession.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' != 'net462'">
     <Compile Remove="WindowsBrowserSession.cs" />

@@ -177,6 +177,10 @@ namespace Backend.Platform
             CefBrowser.StartDownload(host, url);
             return 0;
         }));
+
+        internal Task<string> ExecuteDevToolsMethodAsync(CefDevToolsSession tools, int browserId, string method, string? parameters,
+            TimeSpan timeout, CancellationToken token) =>
+            tools.ExecuteAsync(Post, () => session.GetBrowser(browserId), method, parameters, timeout, token);
         internal int PendingScriptCount => scripts.PendingCount;
 
         internal Task<ScriptEvaluation> EvaluateAsync(int browserId, string script, TimeSpan? timeout,

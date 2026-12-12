@@ -149,6 +149,9 @@ namespace CefSharp.OffScreen
 
         internal Task StartDownloadAsync(int id, string url) => session.StartDownloadAsync(id, url);
 
+        internal Task<string> ExecuteDevToolsMethodAsync(CefDevToolsSession tools, int id, string method, string? parameters,
+            TimeSpan timeout, CancellationToken token) => session.ExecuteDevToolsMethodAsync(tools, id, method, parameters, timeout, token);
+
         internal Task NavigateAsync(int id, string url) => session.LoadAsync(id, url);
 
         internal Task<ScriptEvaluation> EvaluateAsync(int id, string script, TimeSpan? timeout, bool useIife,

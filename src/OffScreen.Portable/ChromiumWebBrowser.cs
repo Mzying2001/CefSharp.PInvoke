@@ -1,6 +1,7 @@
 using Backend.Cef;
 using Backend.Platform;
 using CefSharp.Core;
+using CefSharp.DevTools;
 using CefSharp.DevTools.Page;
 using CefSharp.PInvoke;
 using System;
@@ -18,6 +19,7 @@ namespace CefSharp.OffScreen
         private readonly SemaphoreSlim navigationGate = new(1);
         private readonly CancellationTokenSource closing = new();
         private readonly CancellationToken lifetime;
+        private readonly CefDevToolsSession devTools;
         internal CefSharpBinding Binding { get; }
         internal CefDownloadCallbacks DownloadCallbacks { get; }
         private Task? disposal;
@@ -40,6 +42,7 @@ namespace CefSharp.OffScreen
             lifetime = closing.Token;
             Binding = new CefSharpBinding();
             DownloadCallbacks = new RuntimeDownloads(null, () => DownloadHandler, host.Post).Callbacks;
+            devTools = new CefDevToolsSession((method, json) => DevToolsEvent?.Invoke(this, new DevToolsEventArgs(method, json)));
             RequestContext = requestContext;
             try
             {
@@ -52,6 +55,7 @@ namespace CefSharp.OffScreen
         public IJavascriptObjectRepository JavascriptObjectRepository => Binding.Repository;
         public IRequestHandler? RequestHandler { get; set; }
         public IDownloadHandler? DownloadHandler { get; set; }
+        public event EventHandler<DevToolsEventArgs>? DevToolsEvent;
         public IResourceRequestHandlerFactory? ResourceRequestHandlerFactory { get; set; }
         internal IRequestContext? RequestContext { get; }
 
@@ -75,6 +79,17 @@ namespace CefSharp.OffScreen
             ObjectDisposedException.ThrowIf(IsDisposed, this);
             if (!IsBrowserInitialized) { throw new InvalidOperationException("The browser has not been initialized."); }
             return host.StartDownloadAsync(browserId, url);
+        }
+
+        public async Task<string> ExecuteDevToolsMethodAsync(string method, string? parametersAsJson = null,
+            TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(method);
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+            if (!IsBrowserInitialized) { throw new InvalidOperationException("The browser has not been initialized."); }
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(lifetime, cancellationToken);
+            return await host.ExecuteDevToolsMethodAsync(devTools, browserId, method, parametersAsJson,
+                timeout ?? OffScreenHost.Timeout, linked.Token).ConfigureAwait(false);
         }
 
         public void Load(string url)

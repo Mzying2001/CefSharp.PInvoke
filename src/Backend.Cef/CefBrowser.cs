@@ -8,6 +8,7 @@ namespace Backend.Cef
     {
         private readonly CefReference reference;
         private int closing;
+        private int nextDevToolsMessageId;
 
         private CefBrowser(CefReference reference)
         {
@@ -20,6 +21,7 @@ namespace Backend.Cef
 
         internal event Action? Closed;
         internal bool IsClosing => Volatile.Read(ref closing) != 0;
+        internal int NextDevToolsMessageId() => Interlocked.Increment(ref nextDevToolsMessageId);
 
         internal TResult Use<TResult>(Func<nint, TResult> operation) => reference.Use(operation);
 
