@@ -39,6 +39,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging
+      - name: Compare official and replacement Windows controls
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls
       - name: Verify Windows CEF browser lifecycle
         if: runner.os == 'Windows'
         shell: pwsh
@@ -49,6 +53,19 @@ jobs:
       - name: Verify macOS CEF app bundle
         if: runner.os == 'macOS'
         run: python3 ./eng/pinvoke/verify_macos_integration.py --stability
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: shared-offscreen-win-x64
+          path: |
+            artifacts/win-x64/controls/*/*results/*.json
+            artifacts/win-x64/controls/*/*results/*.png
+            artifacts/win-x64/controls/*/*results/*.log
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: shared-offscreen-linux-x64
+          path: artifacts/linux-x64/integration/*/portable/shared-offscreen.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -165,6 +182,7 @@ jobs:
             artifacts/osx-arm64/integration/*/integration.trx
             artifacts/osx-arm64/integration/*/processes.json
             artifacts/osx-arm64/integration/*/*/bundle-identities.json
+            artifacts/osx-arm64/integration/*/*/shared-offscreen.json
             artifacts/osx-arm64/integration/*/*/portable-ready.json
             artifacts/osx-arm64/integration/*/*/binding.json
             artifacts/osx-arm64/integration/*/*/cookies.json
@@ -175,3 +193,26 @@ jobs:
             artifacts/osx-arm64/integration/*/*/*.log
             artifacts/osx-arm64/integration/*/*/*.png
             artifacts/osx-arm64/integration/*/*/failure-tree.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shared-offscreen-osx-arm64
+          path: artifacts/osx-arm64/integration/*/portable-app/shared-offscreen.json
+  shared-offscreen:
+    needs: [native, macos-portable]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shared-offscreen-*
+          path: evidence
+      - run: python -B tests/Integration/SharedOffScreen/test_comparison.py
+      - run: python -B eng/pinvoke/shared_offscreen.py compare evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shared-comparison
+          path: evidence/shared-comparison.json
