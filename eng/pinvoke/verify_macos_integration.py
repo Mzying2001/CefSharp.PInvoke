@@ -93,6 +93,19 @@ def drive_window(browser, directory, stdout, stderr):
     subprocess.run([driver, str(browser.pid)], cwd=directory, check=True, stdout=stdout, stderr=stderr, timeout=40)
 
 
+def sample_slow_shutdown(process, directory, log):
+    while process.poll() is None:
+        if b"Entering cef_shutdown" in log.read_bytes():
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                if b"Returned from cef_shutdown" not in log.read_bytes():
+                    subprocess.run(["sample", str(process.pid), "1", "-file", directory / "shutdown-sample.log"],
+                                   check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        time.sleep(0.25)
+
+
 def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, environment=None):
     name = name or mode
     directory = run / name
@@ -116,6 +129,8 @@ def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, e
         browser = subprocess.Popen(args, cwd=working_directory or app.parent, env={**env, **(environment or {})},
                                    stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
+        threading.Thread(target=sample_slow_shutdown, args=(browser, directory, directory / "stderr.log"),
+                         daemon=True).start()
         try:
             if mode == "automated-drag":
                 drive_window(browser, directory, stdout, stderr)

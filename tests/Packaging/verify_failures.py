@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import threading
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools/AbiProbe"))
@@ -43,6 +44,11 @@ def execute(command, directory, expected):
     with (directory / "diagnostic.log").open("wb") as output:
         process = subprocess.Popen(command, cwd=directory, stdout=output, stderr=subprocess.STDOUT,
                                    start_new_session=os.name != "nt")
+        if sys.platform == "darwin" and directory.name == "wrong-helper":
+            sys.path.insert(0, str(REPO / "eng/pinvoke"))
+            from verify_macos_integration import sample_slow_shutdown
+            threading.Thread(target=sample_slow_shutdown, args=(process, directory, directory / "diagnostic.log"),
+                             daemon=True).start()
         try:
             code = process.wait(timeout=45)
         except subprocess.TimeoutExpired:
