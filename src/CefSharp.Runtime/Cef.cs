@@ -60,9 +60,9 @@ namespace CefSharp.Core
                 var dispatcher = Dispatcher.CurrentDispatcher;
                 string installation = CefSettingsBase.InstallationDirectory;
                 string helper = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, settings.BrowserSubprocessPath));
-                if (performDependencyCheck && !File.Exists(helper))
+                if (performDependencyCheck)
                 {
-                    throw new FileNotFoundException("The Windows CEF subprocess apphost is missing.", helper);
+                    CefDeployment.Check(installation, helper);
                 }
                 owner = dispatcher;
                 var native = new cef_settings_t

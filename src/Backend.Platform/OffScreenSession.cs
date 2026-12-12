@@ -36,10 +36,13 @@ namespace Backend.Platform
             if (helperPath != null)
             {
                 helperPath = Path.GetFullPath(helperPath);
-                if (!File.Exists(helperPath))
-                {
-                    throw new FileNotFoundException($"The {NativeMethods.Rid} CEF subprocess apphost is missing: '{helperPath}'.", helperPath);
-                }
+                CefDeployment.Check(root, helperPath);
+            }
+            else if (mac)
+            {
+                string role = Path.GetFileName(Environment.ProcessPath) + " Helper (Renderer)";
+                CefDeployment.Check(Path.Combine(root, "Chromium Embedded Framework.framework", "Resources"),
+                    Path.Combine(root, role + ".app", "Contents", "MacOS", role));
             }
 
             CefLibrary.Load(root);
