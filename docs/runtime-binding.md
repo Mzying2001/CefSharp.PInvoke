@@ -16,11 +16,13 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts`. The verifier 
 
 The [binding report](../tests/Contracts/evidence/win-x64/runtime-binding.json) records process exit codes, loaded assembly identities and SHA256 hashes, and CLR resolution of the TypeRef, MemberRef, TypeSpec and MethodSpec records that reference Runtime. Four of 295 references resolved against the test Runtime. The 291 unresolved entries identify the missing types and methods by token and signature. Calls that require these references can fail during type loading or JIT compilation. Areas covered by those entries include initialization and shutdown, browser adapters, settings, cookie and request contexts, and native wrappers.
 
-## WPF package draft
+## Windows packages
 
-Run `pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -Configuration Release` to create a local feed under `artifacts/runtime/win-x64/pack/`. `Team.CefSharp.PInvoke.Wpf` carries the three locked official managed DLLs and their license. It depends on the matching `Team.CefSharp.PInvoke.Runtime` draft, which supplies the signed adapter and its signed Windows .NET Framework backend assemblies under `runtimes/win-x64/lib/net462/`. The browser fixture stages the locked CEF distribution beside the consumer and beside the .NET 8 apphost in the `subprocess` directory.
+Run `pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -Configuration Release` to create a local feed under `artifacts/runtime/win-x64/pack/`. The Windows x64 preview targets net462. Replace each direct `CefSharp.Common`, `CefSharp.Wpf`, `CefSharp.WinForms` or `CefSharp.OffScreen` reference with the matching `Team.CefSharp.PInvoke.*` package at the same preview version. A control package references Common transitively, which supplies the original interface and facade assemblies and depends on the signed replacement Runtime.
 
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` to restore a consumer through the WPF entry package into a fresh NuGet package cache and publish it to an isolated directory. The [publish report](../tests/Packaging/evidence/win-x64/package-publish.json) records the `156.0.300-preview.2` package payloads, selected RID asset, file hashes and actual loaded Runtime. The published consumer returned the official baseline value `156.0.300.0`. The verifier checked all three official DLL hashes and compared the selected Runtime with the production adapter build.
+The Runtime package deploys its net462 assemblies to the application's existing `CefSharpTargetDir` (the executable directory by default). The `subprocess` directory underneath contains the helper, its separate .NET 8 assemblies and the shared CEF installation. The helper requires the Windows x64 .NET 8 runtime. The preview uses the unsandboxed Windows test configuration. For a custom subdirectory the existing application configuration must allow the CLR to probe that directory.
+
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` to check the package payloads, restore through the WPF entry in an isolated NuGet cache, publish and run a getter probe. The [archived publish report](../tests/Packaging/evidence/win-x64/package-publish.json) covers the earlier WPF draft.
 
 ## Acceptance
 

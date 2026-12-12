@@ -14,7 +14,7 @@ Build the independent backend with `pwsh ./eng/pinvoke/build.ps1 -Rid <rid> -Con
 
 Pack the independent core into a local feed with `pwsh ./eng/pinvoke/pack.ps1 -Rid <rid> -Configuration Release -Core`.
 
-Pack the Windows x64 WPF draft into a local feed with `pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -Configuration Release`.
+Pack the Windows x64 Common, WPF, WinForms, OffScreen and Runtime packages into a local feed with `pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -Configuration Release`.
 
 ## Test Commands
 
@@ -24,7 +24,7 @@ Run `pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke` for the official Windows f
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts` for the Runtime binding probes and reference resolution report. See [Runtime binding](docs/runtime-binding.md) for evidence and coverage.
 
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` for the WPF draft restore, publish and load check.
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` for the Windows package manifest checks and WPF restore, publish and load check.
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Integration` with .NET 8 and the Windows Desktop runtime for the independent browser lifecycle. See [Windows CEF OffScreen](docs/windows-offscreen.md) for the fixture and reports.
 
@@ -41,7 +41,7 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Integration` on macOS a
 - **eng/** — Build and verification infrastructure.
   - **pinvoke/** — Dependency version locks and verification scripts.
 - **packaging/** — NuGet package definitions, native assets, and build targets.
-  - **Wpf/** — Windows WPF entry package draft.
+  - **Windows/** — Common and control package definitions, Runtime deployment targets and framework marker.
 - **src/** — Standalone backend, CefSharp compatibility adapter, and OffScreen host.
   - **Backend.Cef/** — CEF object lifetime, threading, and browser operations.
   - **Backend.Cef.Interop/** — CEF C ABI bindings and native library loading.
@@ -63,7 +63,7 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Integration` on macOS a
     - **CoreSmoke/** — Published consumer of the independent core package.
     - **PortableOffScreenSmoke/** — Linux consumer of the portable CefSharp OffScreen subset.
   - **Packaging/** — NuGet installation, asset selection, and publish checks.
-    - **PackageConsumer/** — WPF draft consumer built from the binding probe source.
+    - **PackageConsumer/** — WPF package consumer built from the binding probe source.
   - **Switch/** — Checks for swapping to the replacement package and back without consumer source changes.
     - **OfficialFixture/** — Frozen WPF `net462` consumer and its locked NuGet inputs.
     - **WinFormsFixture/** — Frozen WinForms x64 consumer and HWND checks.

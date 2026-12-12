@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net462</TargetFramework>
+    <PackageId>Team.CefSharp.PInvoke.$(CefSharpComponent)</PackageId>
+    <Version>$(CefSharpPInvokePackageVersion)</Version>
+    <Description>CefSharp $(CefSharpComponent) with the replacement Runtime for Windows x64.</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CefSharpComponent)' == 'Common'">
+    <PackageReference Include="Team.CefSharp.PInvoke.Runtime" Version="[$(CefSharpPInvokePackageVersion)]" />
+    <PackageReference Include="System.Runtime.InteropServices.RuntimeInformation" Version="[4.3.0]" />
+    <None Include="$(CefSharpRuntimeInputs)/CefSharp.dll;$(CefSharpRuntimeInputs)/CefSharp.Core.dll" Pack="true" PackagePath="lib/net462/" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(CefSharpComponent)' != 'Common'">
+    <PackageReference Include="Team.CefSharp.PInvoke.Common" Version="[$(CefSharpPInvokePackageVersion)]" />
+    <None Include="$(CefSharpRuntimeInputs)/CefSharp.$(CefSharpComponent).dll" Pack="true" PackagePath="lib/net462/" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(CefSharpRuntimeInputs)/LICENSE" Pack="true" PackagePath="" />
+  </ItemGroup>
+</Project>

@@ -48,6 +48,7 @@ $nugetConfig = Join-Path $OutputRoot 'NuGet.Config'
   <packageSourceMapping>
     <packageSource key="local-feed">
       <package pattern="Team.CefSharp.PInvoke.*" />
+      <package pattern="System.Runtime.InteropServices.RuntimeInformation" />
     </packageSource>
     <packageSource key="nuget.org">
       <package pattern="*" />
@@ -60,25 +61,46 @@ $nugetConfig = Join-Path $OutputRoot 'NuGet.Config'
 '@ | Set-Content -LiteralPath $nugetConfig -Encoding utf8
 
 Initialize-RuntimeInputs
+Copy-Item -LiteralPath (Get-OfficialPackage 'System.Runtime.InteropServices.RuntimeInformation') -Destination $feed -Force
 Initialize-WindowsBindings
 Export-OfficialFiles 'CefSharp.Common' @{ 'LICENSE' = Join-Path $inputRoot 'LICENSE' }
-Export-OfficialFiles 'CefSharp.Wpf' @{
-    'lib/net462/CefSharp.Wpf.dll' = Join-Path $inputRoot 'CefSharp.Wpf.dll'
-    'LICENSE' = Join-Path $inputRoot 'Wpf.LICENSE'
+foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
+    $dll = "CefSharp.$component.dll"
+    Export-OfficialFiles "CefSharp.$component" @{
+        "lib/net462/$dll" = Join-Path $inputRoot $dll
+        'LICENSE' = Join-Path $inputRoot "$component.LICENSE"
+    }
+    Assert-FileHash (Join-Path $inputRoot "$component.LICENSE") (Get-FileHash -LiteralPath "$inputRoot/LICENSE").Hash
 }
-Assert-FileHash (Join-Path $inputRoot 'Wpf.LICENSE') (Get-FileHash -LiteralPath (Join-Path $inputRoot 'LICENSE')).Hash
+
+$payload = Join-Path $OutputRoot 'subprocess'
+if (Test-Path -LiteralPath $payload) { throw "Use a fresh output root to avoid mixing helper versions: $OutputRoot" }
+$bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
+Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c $Configuration -o $payload --artifacts-path "$OutputRoot/helper-build" "-p:CefRid=$Rid" "-p:CefBindings=$bindings"
+$cef = Get-LockedPackage 'chromiumembeddedframework.runtime.win-x64'
+$files = @{ 'LICENSE.txt' = Join-Path $payload 'CEF-LICENSE.txt' }
+foreach ($asset in $cef.winX64Assets.Keys) {
+    $path = $asset -replace '^(runtimes/win-x64/native|CEF/win-x64)/', ''
+    if ($path -eq $asset) { throw "Unknown CEF asset: $asset" }
+    $files[$asset] = Join-Path $payload $path
+    New-Item -ItemType Directory -Path (Split-Path $files[$asset]) -Force | Out-Null
+}
+Export-OfficialFiles $cef.id $files
 
 $runtimeOutput = Join-Path $OutputRoot 'runtime'
 $runtimeProperties = Get-RuntimeBuildProperties (Join-Path $OutputRoot 'runtime-build')
-Invoke-Dotnet pack $runtimeProject -c $Configuration -o $feed @runtimeProperties
+Invoke-Dotnet pack $runtimeProject -c $Configuration -o $feed @runtimeProperties "-p:WindowsCefPayload=$payload"
 $compiledRuntime = Join-Path $OutputRoot "runtime-build/bin/CefSharp.Runtime/$($Configuration.ToLowerInvariant())"
 New-Item -ItemType Directory -Path $runtimeOutput -Force | Out-Null
 Get-ChildItem -LiteralPath $compiledRuntime -Filter '*.dll' | Copy-Item -Destination $runtimeOutput
 $builtRuntime = Join-Path $runtimeOutput $runtimeName
 Assert-RuntimeIdentity $builtRuntime
 $version = Invoke-Dotnet msbuild $runtimeProject -nologo '-getProperty:Version'
-$entry = Join-Path $repoRoot 'packaging/Wpf/Wpf.Package.csproj'
-$properties = @("-p:CefSharpPInvokePackageVersion=$version", "-p:CefSharpRuntimeInputs=$inputRoot", "-p:BaseIntermediateOutputPath=$OutputRoot/wpf-obj/")
-Invoke-Dotnet restore $entry --packages "$OutputRoot/pack-cache" --configfile $nugetConfig @properties
-Invoke-Dotnet pack $entry --no-build -c $Configuration -o $feed @properties
-Write-Host "Draft packages: $feed"
+$entry = Join-Path $repoRoot 'packaging/Windows/Facade.Package.csproj'
+foreach ($component in 'Common', 'Wpf', 'WinForms', 'OffScreen') {
+    $properties = @("-p:CefSharpPInvokePackageVersion=$version", "-p:CefSharpRuntimeInputs=$inputRoot",
+        "-p:CefSharpComponent=$component", "-p:BaseIntermediateOutputPath=$OutputRoot/$component-obj/")
+    Invoke-Dotnet restore $entry --packages "$OutputRoot/pack-cache" --configfile $nugetConfig @properties
+    Invoke-Dotnet pack $entry --no-build -c $Configuration -o $feed @properties
+}
+Write-Host "Windows packages: $feed"
