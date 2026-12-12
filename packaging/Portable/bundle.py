@@ -107,6 +107,10 @@ def assemble_bundle(run, native, main_publish, helper_publish, name, portable, b
     if (native / "licenses").exists():
         shutil.copytree(native / "licenses", contents / "Resources/licenses")
     shutil.copy2(bridge, main)
+    # .NET resolves the entry DLL symlink and probes for native imports beside it.
+    if (resources / f"{name}.dll").is_file():
+        for library in main.glob("*.dylib"):
+            (resources / library.name).symlink_to(Path("../MacOS") / library.name)
     sign_bundle(app)
     subprocess.run(["codesign", "--verify", "--strict", app], check=True)
     link = framework / "Versions" / "Current"
