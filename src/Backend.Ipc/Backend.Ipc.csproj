@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework Condition="'$(CefBuildWindowsSolution)' != 'true'">net8.0</TargetFramework>
     <TargetFramework Condition="'$(CefRuntimeBuild)' == 'true'">net462</TargetFramework>
+    <TargetFrameworks Condition="'$(CefBuildWindowsSolution)' == 'true' And '$(CefRuntimeBuild)' != 'true'">net8.0;net462</TargetFrameworks>
     <LangVersion>12.0</LangVersion>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -16,5 +17,5 @@
     <InternalsVisibleTo Include="BrowserLifecycle" />
     <InternalsVisibleTo Include="CefSharp.OffScreen.Portable" />
   </ItemGroup>
-  <Import Project="../WindowsRuntimeSigning.props" Condition="'$(CefRuntimeBuild)' == 'true'" />
+  <Import Project="../WindowsRuntimeSigning.props" Condition="'$(CefRuntimeBuild)' == 'true' Or '$(CefBuildWindowsSolution)' == 'true'" />
 </Project>

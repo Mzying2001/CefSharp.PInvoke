@@ -22,10 +22,19 @@ if ($LASTEXITCODE -ne 0 -or -not $devenv) {
 }
 
 $repo = $PSScriptRoot
+. "$repo/eng/pinvoke/runtime-inputs.ps1"
+
 $bindings = Join-Path $repo 'artifacts/win-x64/generated'
 if (-not (Test-Path -LiteralPath (Join-Path $bindings 'Bindings.g.cs') -PathType Leaf)) {
-    . "$repo/eng/pinvoke/runtime-inputs.ps1"
     Initialize-WindowsBindings
+}
+
+$requiredRuntimeInputs = 'CefSharp.dll', 'CefSharp.Core.dll', 'CefSharp.snk'
+$missingRuntimeInputs = $requiredRuntimeInputs | Where-Object {
+    -not (Test-Path -LiteralPath (Join-Path $inputRoot $_) -PathType Leaf)
+}
+if ($missingRuntimeInputs) {
+    Initialize-RuntimeInputs
 }
 
 $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
@@ -34,5 +43,7 @@ $startInfo.WorkingDirectory = $repo
 $startInfo.ArgumentList.Add((Join-Path $repo 'CefSharp.PInvoke.slnx'))
 $startInfo.Environment['CefRid'] = 'win-x64'
 $startInfo.Environment['CefBindings'] = $bindings
+$startInfo.Environment['CefBuildWindowsSolution'] = 'true'
+$startInfo.Environment['CefSharpRuntimeInputs'] = $inputRoot
 $process = [System.Diagnostics.Process]::Start($startInfo)
 $process.Dispose()
