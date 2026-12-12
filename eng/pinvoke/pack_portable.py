@@ -47,11 +47,12 @@ def contract_files(run, versions):
 
 
 def linux_payload(native, helper, runtime, tools, configuration):
+    # The renderer cannot depend on DLLs embedded in the consumer or a machine-wide runtime.
+    build = next((helper.parent / "build/bin/Backend.Subprocess").glob("*/Backend.Subprocess.dll")).parent
     for name in BACKEND:
-        if sha256(runtime / name) != sha256(helper / name):
+        if sha256(runtime / name) != sha256(build / name):
             raise ValueError(f"Inconsistent helper and browser build: {name}")
-    for suffix in ("", ".dll", ".deps.json", ".runtimeconfig.json"):
-        shutil.copy2(helper / ("Backend.Subprocess" + suffix), tools)
+    shutil.copy2(helper / "Backend.Subprocess", tools)
     # The locked Linux build includes DWARF data larger than the NuGet.org upload limit.
     original, packaged = native / "Release/libcef.so", tools / "libcef.so"
     if configuration == "Release":
@@ -100,8 +101,7 @@ def pack(run, rid, configuration):
     generate(rid, versions["cef"], native, generated)
     main, helper = run / "host", run / "helper"
     for project, output in (("OffScreen.Portable", main), ("Backend.Subprocess", helper)):
-        options = ["--self-contained", "true", "-p:PublishSingleFile=true"] if (
-            rid == "osx-arm64" and output == helper) else []
+        options = ["--self-contained", "true", "-p:PublishSingleFile=true"] if output == helper else []
         subprocess.run(["dotnet", "publish", REPO / "src" / project, "-c", configuration, "-o", output,
                         "--artifacts-path", run / "build", f"-p:CefRid={rid}", f"-p:CefBindings={generated}",
                         f"-p:CefSharpRuntimeInputs={contract}", "-p:DebugType=embedded", *options], check=True)

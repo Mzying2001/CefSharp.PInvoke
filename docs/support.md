@@ -9,7 +9,7 @@ The `156.0.300-preview.5` local feed uses the `CefSharp.PInvoke.` prefix. The fo
 | TFM and RID | Package suffix | Deployment |
 | --- | --- | --- |
 | net462 / win-x64 | Wpf, WinForms or OffScreen | Common and Runtime are transitive. The helper uses .NET 8 x64. |
-| net8.0 / linux-x64 | OffScreen.Portable.linux-x64 | Framework-dependent executable, helper and adjacent CEF resources |
+| net8.0 / linux-x64 | OffScreen.Portable.linux-x64 | Executable with a separate self-contained helper and adjacent CEF resources |
 | net8.0 / osx-arm64 | OffScreen.Portable.osx-arm64 | Published app with embedded framework and helper bundles |
 
 The Windows x64 and Ubuntu 24.04 x64 (WSL2) package checks passed locally. The macOS package awaits native verification. Windows and Linux currently use the unsandboxed test configuration. macOS uses ad hoc signing. These previews have no production deployment sign-off.
