@@ -114,8 +114,9 @@ def verify(run, rid, version, full=True):
 </configuration>""")
     modes = [("framework", False, False)]
     if full:
-        modes.extend([("framework-single", True, False), ("self-contained", False, True),
-                      ("self-contained-single", True, True)])
+        # Keep the default publish tree just long enough for the final fault checks.
+        modes[:0] = [("framework-single", True, False), ("self-contained", False, True),
+                     ("self-contained-single", True, True)]
     reports = []
     for mode, single, standalone in modes:
         evidence = run if mode == "framework" else run / mode
@@ -124,10 +125,10 @@ def verify(run, rid, version, full=True):
             workspace = Path(temp).resolve()
             reports.append(verify_deployment(run, evidence, workspace, rid, version, key, package, expected,
                                              config, mode, single, standalone))
+            (run / "deployment-report.json").write_text(json.dumps(reports, indent=2) + "\n")
             if full and mode == "framework":
                 subprocess.run([sys.executable, "-B", REPO / "tests/Packaging/verify_failures.py",
                                 run, rid, workspace / "浏览器 发布"], check=True)
-        (run / "deployment-report.json").write_text(json.dumps(reports, indent=2) + "\n")
     subprocess.run([sys.executable, "-B", REPO / "tests/Packaging/verify_conflicts.py", run, rid, version], check=True)
 
 

@@ -2,6 +2,7 @@
 
 import json
 import os
+import plistlib
 from pathlib import Path
 import re
 import shutil
@@ -13,6 +14,8 @@ import tempfile
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools/AbiProbe"))
 from verify import get_distribution, sha256
+sys.path.insert(0, str(REPO / "packaging/Portable"))
+from bundle import set_apphost_uuid, sign_bundle
 
 APP = "PortableOffScreenSmoke"
 
@@ -101,6 +104,9 @@ def verify(run, rid, published, work):
                 renderer = frameworks / f"{role}.app"
                 helper = renderer / "Contents/MacOS" / role
             command = [app] if windows else [app, "deployment-probe", directory]
+            if mac:
+                # Match the packaged browser run, including its direct connection settings.
+                command[1:1] = ["--no-proxy-server", "--"]
             if case == "intact":
                 expected = ["is ready for browser", "Shutdown completed with 0 callback roots"]
             elif case == "missing-library":
@@ -124,14 +130,17 @@ def verify(run, rid, published, work):
                     helper.unlink()
                     shutil.copy2(bad / "Backend.Subprocess", helper)
                 if mac:
-                    subprocess.run(["codesign", "--force", "--sign", "-", renderer], check=True)
-                    subprocess.run(["codesign", "--force", "--sign", "-", bundle], check=True)
+                    info = plistlib.loads((renderer / "Contents/Info.plist").read_bytes())
+                    set_apphost_uuid(helper, info["CFBundleIdentifier"])
+                    sign_bundle(renderer)
+                    subprocess.run(["codesign", "--verify", "--strict", renderer], check=True)
+                    sign_bundle(bundle)
                     subprocess.run(["codesign", "--verify", "--strict", bundle], check=True)
-                expected = [rid, mismatch]
+                expected = [rid, mismatch, "callback roots: 0" if windows else "Shutdown completed with 0 callback roots"]
             else:
                 sidecar = bundle / "Contents/Resources" / f"{APP}.runtimeconfig.json"
                 sidecar.write_bytes(b"damaged")
-                command = ["codesign", "--verify", "--strict", bundle]
+                command = ["codesign", "--verify", "--verbose=2", "--strict", bundle]
                 expected = ["runtimeconfig.json"]
             reports.append(execute(command, directory, expected))
             (run / "failure-report.json").write_text(json.dumps(reports, indent=2) + "\n")
