@@ -2,6 +2,20 @@
 
 The verification profile pairs CefSharp 156.0.300 with the CEF distribution and API hashes in the [version lock](../eng/pinvoke/versions.lock.json). The Windows comparison uses the official WPF facade on x64 with net462. Portable OffScreen is exercised on Linux x64 and macOS arm64 with .NET 8, including a separately published signed macOS app.
 
+## Windows package switching
+
+The [Switch suite](../tests/Switch/README.md) exercises CefSharp 156.0.300 and `156.0.300-preview.4` on Windows x64 with net462 and CEF 156.0.30 (API 999999). All three consumers are rebuilt for the official, replacement and restored stages. Each loads the unchanged frozen plugin and invokes its `IWebBrowser` initialization check. The helper requires .NET 8 x64.
+
+| Host | Direct packages replaced | Verified behavior |
+| --- | --- | --- |
+| WPF | Common and Wpf | XAML/BAML lookup, CPU paint, PNG and custom CEF subdirectory |
+| WinForms | WinForms | Child HWND parenting and resize, request handler and PNG |
+| OffScreen | OffScreen, centrally versioned | CPU Bitmap, request handler and PNG |
+
+All three check local navigation, JavaScript values and errors, browser disposal and helper exit. These results apply to the frozen samples. Consumer binaries without recompilation, in-place DLL replacement, desktop IME, GPU and high-DPI behavior remain unverified.
+
+## API comparisons
+
 The [verified member list](../contracts/156.0.300/verified-members.json) associates each Windows member with a comparison in `contracts.json` and each portable entry point with a fixture artifact. `Contracts` validates member identities by assembly asset and metadata token and writes `api-coverage.json` alongside the production Runtime binding report. `WindowsControls` compares behavior in separate official and replacement processes and writes the evidence from the desktop session.
 
 | Behavior | Windows WPF | Portable OffScreen |

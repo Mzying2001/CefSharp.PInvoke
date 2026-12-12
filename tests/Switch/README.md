@@ -1,8 +1,14 @@
 # Windows package switching
 
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch` with the Windows build prerequisites, the x64 .NET 8 runtime and a logged-in desktop. Add `-Control Wpf`, `-Control WinForms` or `-Control OffScreen` for a single host. The runner builds a local feed, verifies the frozen inputs and publishes three independent copies of each consumer under `artifacts/win-x64/switch/<run>/`. Allow space for separate NuGet caches, build outputs and CEF installations.
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch` with the Windows build prerequisites, the x64 .NET 8 runtime and a logged-in desktop. Add `-Control Wpf`, `-Control WinForms` or `-Control OffScreen` for a single host. The runner builds a local feed, verifies the frozen inputs and publishes three independent copies of each consumer under `artifacts/win-x64/switch/<run>/`. A local run with all three hosts retained about 23 GiB of isolated package caches, build outputs and CEF installations.
 
 The official and restored stages use the original project and locked graph. Only the replacement copy changes the entry references and matching central versions before resolving a new lock file. Each stage launches the published executable with a fresh browser profile, checks the default helper and renderer, and waits for a clean exit. The WPF consumer references both Common and Wpf. Each other consumer directly references its control package.
+
+### Reading the report
+
+The runner writes `switch-report.json` even if a phase fails. A successful report includes exact project and central-version diffs, frozen input hashes, the restore graph, the package member and SHA256 of each deployed DLL, loaded assemblies and modules, browser observations and helper PIDs. The WPF case checks compiled BAML and the XAML type lookup inside the running application. Screenshots compare decoded dimensions and the center pixel. Encoded PNG hashes and timings are diagnostic.
+
+The report compares event order, defaults, versions, script results and exceptions against the official run. Paths are checked against each backend's layout. The restored package files must match the official files byte for byte. CI runs one job per host and archives the report, lock files, restore graphs and diagnostics. Run `python -B tests/Switch/test_report.py` to check rejection of unrelated edits, changed plugin bytes, behavior differences and rollback contamination.
 
 ## Official baselines
 

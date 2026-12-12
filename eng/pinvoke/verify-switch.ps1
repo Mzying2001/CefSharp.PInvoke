@@ -28,6 +28,12 @@ $report = [ordered]@{
     tfm = 'net462'
     cefVersion = $versions.cef.version
     os = [Environment]::OSVersion.VersionString
+    apiVersion = $versions.cef.apiVersion
+    cefCommit = $versions.cef.distributions.'win-x64'.commit
+    apiHash = $versions.cef.distributions.'win-x64'.apiHash
+    sdk = (dotnet --version)
+    session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    display = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution)
     hosts = [ordered]@{}
 }
 
@@ -80,7 +86,7 @@ function Invoke-SwitchPhase([string] $Component, [string] $ProjectName, [string]
         $helper = $prefix + 'subprocess/Backend.Subprocess.exe'
         $restore = @('--force-evaluate', '--source', "$run/pack/feed")
     }
-    Invoke-Dotnet restore $project --packages $packages @restore '-p:Platform=x64' '-p:NuGetAudit=false' | Out-Host
+    Invoke-Dotnet restore $project --packages $packages --configfile "$run/NuGet.Config" @restore '-p:Platform=x64' '-p:NuGetAudit=false' | Out-Host
     Invoke-Dotnet publish $project --no-restore -c Release '-p:Platform=x64' -o $publish | Out-Host
 
     $projectRoot = Split-Path $project
@@ -102,6 +108,8 @@ function Invoke-SwitchPhase([string] $Component, [string] $ProjectName, [string]
 New-Item -ItemType Directory -Path "$run/official-feed" | Out-Null
 Write-Host "Switch results in $run"
 try {
+    '<configuration><packageSources><clear /></packageSources><fallbackPackageFolders><clear /></fallbackPackageFolders></configuration>' |
+        Set-Content -LiteralPath "$run/NuGet.Config" -Encoding utf8
     foreach ($file in $inputs.GetEnumerator()) { Assert-FileHash (Join-Path $fixtures $file.Key) $file.Value }
     & "$PSScriptRoot/pack.ps1" -Rid win-x64 -OutputRoot "$run/pack"
     foreach ($package in $versions.packages + $versions.fixturePackages) {
@@ -115,7 +123,7 @@ try {
             $phases[$phase] = Invoke-SwitchPhase $entry.Key $entry.Value $phase
         }
     }
-    $report.status = 'passed'
+    $report.status = 'comparing'
 }
 catch {
     $report.error = $_.Exception.Message
@@ -124,4 +132,7 @@ catch {
 finally {
     Write-Json "$run/switch-report.json" $report
 }
+$requested = @($report.hosts.Keys)
+& python -B "$fixtures/verify_report.py" $run @requested
+if ($LASTEXITCODE -ne 0) { throw "Windows switch comparison failed. See $run/switch-report.json" }
 Write-Host "Windows host switch checks passed. See $run/switch-report.json"

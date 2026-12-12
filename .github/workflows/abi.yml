@@ -35,7 +35,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts
-      - name: Verify Windows WPF package
+      - name: Verify Windows package payloads and WPF consumer
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging
@@ -114,6 +114,37 @@ jobs:
             artifacts/osx-arm64/integration/*/*/downloads.json
             artifacts/osx-arm64/integration/*/*/devtools.json
             artifacts/osx-arm64/integration/*/*/failure-tree.json
+  switch:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        control: [Wpf, WinForms, OffScreen]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check rejected Switch changes
+        run: python -B tests/Switch/test_report.py
+      - name: Verify package switch and rollback
+        shell: pwsh
+        run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch -Control ${{ matrix.control }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: switch-win-x64-${{ matrix.control }}
+          path: |
+            artifacts/win-x64/switch/*/switch-report.json
+            artifacts/win-x64/switch/*/*/*/evidence/*.json
+            artifacts/win-x64/switch/*/*/*/evidence/*.log
+            artifacts/win-x64/switch/*/*/*/evidence/*.txt
+            artifacts/win-x64/switch/*/*/*/evidence/*.png
+            artifacts/win-x64/switch/*/*/*/source/*/packages.lock.json
+            artifacts/win-x64/switch/*/*/*/source/*/obj/project.assets.json
   macos-portable:
     runs-on: macos-15
     steps:
