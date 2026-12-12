@@ -25,7 +25,15 @@ if ($Core) {
     return
 }
 
-if (-not $IsWindows -or $Rid -ne 'win-x64') {
+if ($Rid -in 'linux-x64', 'osx-arm64') {
+    $options = @($Rid, '--configuration', $Configuration)
+    if ($OutputRoot) { $options += @('--output', $OutputRoot) }
+    & python3 -B "$PSScriptRoot/pack_portable.py" @options
+    if ($LASTEXITCODE -ne 0) { throw "Portable packaging failed for $Rid." }
+    return
+}
+
+if (-not $IsWindows) {
     throw "$Rid packaging requires Windows and the .NET Framework 4.6.2 Developer Pack."
 }
 

@@ -2,6 +2,18 @@
 
 The verification profile pairs CefSharp 156.0.300 with the CEF distribution and API hashes in the [version lock](../eng/pinvoke/versions.lock.json). The Windows comparison uses the official WPF facade on x64 with net462. Portable OffScreen is exercised on Linux x64 and macOS arm64 with .NET 8, including a separately published signed macOS app.
 
+## Preview packages
+
+The `156.0.300-preview.5` local feed uses the `CefSharp.PInvoke.` prefix. The former `Team.` prefix appears in earlier evidence. Use matching versions across all direct references. The [Packaging suite](build-and-test.md#pack) checks consumption separately from source-based integration.
+
+| TFM and RID | Package suffix | Deployment |
+| --- | --- | --- |
+| net462 / win-x64 | Wpf, WinForms or OffScreen | Common and Runtime are transitive. The helper uses .NET 8 x64. |
+| net8.0 / linux-x64 | OffScreen.Portable.linux-x64 | Framework-dependent executable, helper and adjacent CEF resources |
+| net8.0 / osx-arm64 | OffScreen.Portable.osx-arm64 | Published app with embedded framework and helper bundles |
+
+The Windows x64 and Ubuntu 24.04 x64 (WSL2) package checks passed locally. The macOS package awaits native verification. Windows and Linux currently use the unsandboxed test configuration. macOS uses ad hoc signing. These previews have no production deployment sign-off.
+
 ## Windows package switching
 
 The [Switch suite](../tests/Switch/README.md) exercises CefSharp 156.0.300 and `156.0.300-preview.4` on Windows x64 with net462 and CEF 156.0.30 (API 999999). All three consumers are rebuilt for the official, replacement and restored stages. Each loads the unchanged frozen plugin and invokes its `IWebBrowser` initialization check. The helper requires .NET 8 x64.

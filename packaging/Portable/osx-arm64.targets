@@ -1,0 +1,9 @@
+<Project>
+  <Target Name="CefSharpMacCheck" BeforeTargets="PrepareForBuild;Publish">
+    <Error Condition="'$(RuntimeIdentifier)' != 'osx-arm64'" Text="CefSharp.PInvoke.OffScreen.Portable.osx-arm64 requires RuntimeIdentifier osx-arm64. Got '$(RuntimeIdentifier)'." />
+  </Target>
+  <Target Name="CefSharpMacBundle" AfterTargets="Publish" Condition="'$(OutputType)' == 'Exe'">
+    <Exec Command="python3 -B &quot;$(MSBuildThisFileDirectory)../../tools/osx-arm64/bundle.py&quot; &quot;$(PublishDir)&quot; &quot;$(AssemblyName)&quot;" />
+    <Message Importance="high" Text="CefSharp application: $(PublishDir)$(AssemblyName).app" />
+  </Target>
+</Project>

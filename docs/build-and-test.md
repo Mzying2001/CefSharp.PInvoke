@@ -34,9 +34,13 @@ Choose the command for the local NuGet feed you need.
 # Independent core on any supported host
 pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release -Core
 
-# Windows x64 only: Common, WPF, WinForms, OffScreen and Runtime
-pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -Configuration Release
+# Compatibility packages for the current host
+pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release
 ```
+
+The script prints the local feed path. Use a fresh `-OutputRoot` to choose its parent. On Windows the feed contains Common, Runtime and the three [control packages](runtime-binding.md#windows-packages). On Linux and macOS use `CefSharp.PInvoke.OffScreen.Portable.<rid>` with the matching .NET 8 executable RID. The packages supply the [verified portable subset](support.md#shared-offscreen-scenario). Linux deploys files beside the executable. macOS runs the bundled Python script after publish to create and ad hoc sign `<AssemblyName>.app` inside the publish directory. Use Python 3.12 and the Xcode command-line tools on the publishing Mac.
+
+The Packaging suite builds a new feed under `artifacts/runtime/<rid>/packaging/<run>/`, restores each entry with an isolated cache, publishes and runs the consumer. Its `publish-manifest.json` records origins, hashes, loaded modules and platform file attributes or modes. Windows writes one manifest per control. The portable consumers also run the shared browser scenario and record renderer and shutdown evidence.
 
 ## Test
 
@@ -55,7 +59,7 @@ pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Abi
 | `Gui` | All | [Windows controls, Linux Xvfb rendering and macOS AppKit behavior](../tests/Gui/README.md) |
 | `Stability` | All | 20 cold starts and 100 create/close cycles only |
 | `Contracts` | Windows | [Runtime binding and reference resolution](runtime-binding.md#facade-binding) |
-| `Packaging` | Windows | [Package manifests and independent WPF, WinForms and OffScreen restore, publish and load](runtime-binding.md#windows-packages) |
+| `Packaging` | All | [NuGet assets, published consumers and loaded modules](#pack) |
 | `WindowsControls` | Windows | [Official and replacement WPF, WinForms and shared OffScreen behavior](runtime-binding.md#acceptance) |
 | `Switch` | Windows | [WPF, WinForms and OffScreen package round trips](../tests/Switch/README.md) |
 
