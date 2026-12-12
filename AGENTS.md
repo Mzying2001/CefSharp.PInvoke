@@ -38,6 +38,8 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid linux-x64 -Suite Integration` with .NET 
 
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Integration` on macOS arm64 with .NET 8, Python 3.12 and Xcode command-line tools. The suite builds and runs a CEF `.app` bundle.
 
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Stability` for 20 cold starts and 100 create/close cycles only. Use `-Suite Integration -Stability` to include them in a local integration run. CI uses `-Suite Integration -ExcludeGui` alongside the separate GUI suite.
+
 ## Project Structure
 
 - **contracts/** — Published CefSharp assembly metadata, API contracts, and behavior baselines.

@@ -1,6 +1,6 @@
 # Desktop checks
 
-Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host with the [integration prerequisites](../../AGENTS.md). The pull request, manual and nightly workflows run the Windows checks and the same Linux and macOS scenarios inside Integration. Manual and scheduled workflows also run the automated macOS drag. Scheduling applies on the default branch. Interactive checks run separately on a logged-in desktop.
+Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host with the [integration prerequisites](../../AGENTS.md). The [CI workflow](../../.github/workflows/ci.yml) calls [GUI Tests](../../.github/workflows/gui.yml) on all three platforms and collects `gui-<rid>` artifacts. Manual and scheduled CI runs also require the automated macOS drag and [Stability Tests](../../.github/workflows/stability.yml). Scheduling applies on the default branch. Interactive checks run separately on a logged-in desktop.
 
 | RID | Automatic checks | Evidence under `artifacts/<rid>/` |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ Check solid interiors and the split at half width against exact RGB `db3412` and
 
 ## Automated macOS drag
 
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Gui -AutomatedDrag` on a logged-in Apple Silicon desktop with permission to post mouse events. Leave the pointer idle while the test runs. For the complete suite use `-Suite Integration -Stability -AutomatedDrag`. To reproduce on Actions, run **CEF ABI** manually on the branch under test. Pull requests keep the synthetic tracking loop.
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Gui -AutomatedDrag` on a logged-in Apple Silicon desktop with permission to post mouse events. Leave the pointer idle while the test runs. For the complete suite use `-Suite Integration -Stability -AutomatedDrag`. To reproduce on Actions, run **GUI Tests** manually with `automated_drag` enabled (the default). Pull requests keep the synthetic tracking loop.
 
 The `automated-drag` case opens a visible AppKit window. An independent CoreGraphics driver checks the foreground process and window at the title bar, waits for AppKit to acknowledge a click in its empty content area, then drags the pointer about 120 points over two seconds. The observer requires at least two move notifications, 24 points of displacement, 1.5 seconds of samples during one press, increasing CEF work, at least three JavaScript replies equal to 42 and a confirmed release. Missing input permission, a stalled renderer or an unclean exit fails the run.
 
