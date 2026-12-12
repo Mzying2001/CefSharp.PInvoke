@@ -60,7 +60,7 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Integration` on macOS a
   - **Contracts/** — CefSharp assembly and API compatibility checks.
     - **BindingProbe/** — Consumer compiled against the official CefSharp facade.
     - **TestRuntime/** — Binding probe implementation.
-  - **Gui/** — Desktop host and control behavior tests.
+  - **Gui/** — Desktop host and control tests, review templates and interactive evidence checks.
     - **WindowsControls/** — Official WPF and WinForms controls with both Windows backends.
     - **MacAppKit/** — Test-only event tracking and interactive window drag probe.
   - **Integration/** — Browser lifecycle and runtime behavior tests.

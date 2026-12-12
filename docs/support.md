@@ -12,7 +12,7 @@ The [Switch suite](../tests/Switch/README.md) exercises CefSharp 156.0.300 and `
 | WinForms | WinForms | Child HWND parenting and resize, request handler and PNG |
 | OffScreen | OffScreen, centrally versioned | CPU Bitmap, request handler and PNG |
 
-All three check local navigation, JavaScript values and errors, browser disposal and helper exit. These results apply to the frozen samples. Consumer binaries without recompilation and in-place DLL replacement remain outside this scope. The [GUI checks](../tests/Gui/README.md) distinguish automatic input and geometry comparisons from physical desktop review. Real IME candidate placement, compositor and GPU behavior, high DPI and macOS title-bar dragging require separate evidence.
+All three check local navigation, JavaScript values and errors, browser disposal and helper exit. These results apply to the frozen samples. Consumer binaries without recompilation and in-place DLL replacement remain outside this scope. The [GUI checks](../tests/Gui/README.md) distinguish automatic input and geometry comparisons from physical desktop review. Real IME candidate placement, compositor and GPU behavior, high DPI and macOS title-bar dragging require separate [desktop sign-off](../tests/Gui/README.md#review-evidence). Windows review covers both backends at 100% and 150% scaling. macOS review covers a physical drag with active renderer replies.
 
 ## Shared OffScreen scenario
 
