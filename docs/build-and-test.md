@@ -48,7 +48,7 @@ The Packaging suite builds a new feed under `artifacts/runtime/<rid>/packaging/<
 
 The portable suite tests framework-dependent and self-contained consumers with `PublishSingleFile` both off and on. The single-file setting bundles managed code. Keep the published helper, native libraries, resources and macOS bundle layout intact. See `deployment-report.json` for mode-specific manifests and process reports. The portable consumers also run the shared browser scenario and record renderer and shutdown evidence.
 
-The full suite also runs copies of the framework-dependent OffScreen deployment with a missing native library, missing helper, corrupt ICU data, wrong CEF API hash or incompatible renderer handshake. macOS checks a broken bundle signature separately. See `failure-report.json` and `failures/<case>/diagnostic.log`. A crash or timeout fails the test.
+The full suite also runs copies of the framework-dependent OffScreen deployment with a missing native library, missing helper, corrupt ICU data, wrong CEF API hash or incompatible renderer handshake. macOS checks a broken bundle signature separately. See `failure-report.json` and `failures/<case>/diagnostic.log`. A crash, timeout or surviving helper fails the test. macOS process reports record the application path alongside the system process lookup.
 
 `conflict-report.json` covers direct and transitive conflicts, a corrected dependency, and a wrong RID. Windows also tests the locked official Common package as a transitive dependency. See [dependency compatibility](support.md#dependency-compatibility).
 

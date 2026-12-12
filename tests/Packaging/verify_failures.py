@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools/AbiProbe"))
@@ -58,6 +59,24 @@ def execute(command, directory, expected):
                 os.killpg(process.pid, signal.SIGKILL)
             process.wait()
             raise
+    if os.name != "nt":
+        # An exited parent can still have helpers in its process group writing logs.
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                os.killpg(process.pid, 0)
+            except ProcessLookupError:
+                break
+            table = subprocess.check_output(["ps", "-eo", "pid=,ppid=,pgid=,state=,comm="], text=True)
+            children = [line for line in table.splitlines() if line.split()[2] == str(process.pid)
+                        and not line.split()[3].startswith("Z")]
+            if not children:
+                break
+            if time.monotonic() >= deadline:
+                (directory / "failure-tree.json").write_text(json.dumps(children))
+                os.killpg(process.pid, signal.SIGKILL)
+                raise RuntimeError(f"Orphan processes after {directory.name}: {children}")
+            time.sleep(0.1)
     log = (directory / "diagnostic.log").read_text(encoding="utf-8", errors="replace")
     expected_code = 0 if directory.name == "intact" else 1
     if code != expected_code or not all(value in log for value in expected):

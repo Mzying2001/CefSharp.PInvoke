@@ -130,8 +130,15 @@ def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, e
                 if mode == "portable-app":
                     trace = (directory / "stderr.log").read_text(errors="replace")
                     renderer_pids = [int(pid) for pid in re.findall(r"CEF renderer (\d+) is ready", trace)]
-                    if not renderer_pids or report["readiness"]["processId"] != browser.pid or executable(browser.pid) != str(app):
-                        raise RuntimeError("The standalone app did not report its executable and renderer handshake.")
+                    observed = executable(browser.pid)
+                    report["executable"] = observed
+                    actual = report["readiness"].get("executablePath")
+                    if not renderer_pids or report["readiness"]["processId"] != browser.pid:
+                        raise RuntimeError(f"Missing renderer handshake for process {browser.pid}: {report['readiness']}")
+                    # proc_pidpath can return an alias for an app in the temporary directory.
+                    if (not actual or not app.samefile(actual) or
+                            (observed and Path(observed).exists() and not app.samefile(observed))):
+                        raise RuntimeError(f"Expected {app}, observed process path {actual}, proc_pidpath {observed}")
                     report["readiness"]["rendererPid"] = renderer_pids[-1]
                 renderer_pid = report["readiness"]["rendererPid"]
                 renderer_name = f"{app.name} Helper (Renderer)"

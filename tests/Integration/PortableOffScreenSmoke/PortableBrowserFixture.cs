@@ -86,6 +86,7 @@ internal static class PortableBrowserFixture
                 await File.WriteAllTextAsync(readyPath + ".tmp", JsonSerializer.Serialize(new
                 {
                     processId = Environment.ProcessId,
+                    executablePath = Environment.ProcessPath,
                     initialUrl = url,
                     finalUrl = browser.Address
                 }));
