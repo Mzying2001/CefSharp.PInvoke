@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <LangVersion>latest</LangVersion>
     <TargetFramework>net462</TargetFramework>
     <OutputType>Exe</OutputType>
     <UseWindowsForms Condition="'$(CefSharpComponent)' == 'WinForms'">true</UseWindowsForms>

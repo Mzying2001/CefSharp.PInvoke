@@ -90,11 +90,14 @@ $packageFiles = @(
     @{ id = $runtimeId; files = @(Read-PackageManifest "$run/feed/$runtimeId.$version.nupkg" $runtimePayload) }
 )
 
-$project = Join-Path $repoRoot 'tests/Packaging/PackageConsumer/PackageConsumer.csproj'
+$workspace = [IO.Directory]::CreateTempSubdirectory('CefSharp-').FullName
+$project = Join-Path $workspace 'PackageConsumer.csproj'
+Copy-Item "$repoRoot/tests/Packaging/PackageConsumer/*.cs*" -Destination $workspace
 $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
     $entryId = "CefSharp.PInvoke.$component"
     $consumer = Join-Path $run $component
-    $publish = Join-Path $consumer 'publish'
+    $publish = Join-Path $workspace "$component/浏览器 发布"
+    $work = (New-Item -ItemType Directory -Path "$workspace/$component/工作 目录").FullName
     $properties = @("-p:CefSharpPInvokePackageVersion=$version", "-p:CefSharpComponent=$component",
         "-p:BaseIntermediateOutputPath=$consumer/obj/", "-p:BaseOutputPath=$consumer/bin/")
     Invoke-Dotnet restore $project --packages "$consumer/cache" --configfile "$run/NuGet.Config" @properties | Out-Host
@@ -189,9 +192,34 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
     $baselinePath = Join-Path $repoRoot "tests/Switch/evidence/$Rid/smoke-1/browser.json"
     $baseline = Get-Content -LiteralPath $baselinePath -Raw | ConvertFrom-Json -AsHashtable
     $expectedVersion = $baseline.cef.CefSharpVersion
-    $process = Invoke-BindingProbe $publish 'PackageConsumer.exe' 'getter'
+    $stdout = "$consumer/browser.json"
+    $stderr = "$consumer/browser.log"
+    $browser = Start-Process -FilePath "$publish/PackageConsumer.exe" -WorkingDirectory $work -PassThru `
+        -RedirectStandardOutput $stdout -RedirectStandardError $stderr -WindowStyle Hidden
+    try {
+        if (!$browser.WaitForExit(45000)) {
+            Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -eq $browser.Id -or $_.ExecutablePath -like "$publish\*" -or $_.ParentProcessId -eq $browser.Id } |
+                Select-Object ProcessId, ParentProcessId, ExecutablePath, CommandLine | ConvertTo-Json | Set-Content "$consumer/failure-tree.json"
+            $browser.Kill($true)
+            throw "Browser timeout. See $consumer."
+        }
+        if ($browser.ExitCode -ne 0) { throw "Browser failed. See $stderr. $(Get-Content $stderr -Tail 10)" }
+        $process = Get-Content $stdout -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
+        $process.exitCode = $browser.ExitCode
+        if ($process.rendererPath -ne [IO.Path]::GetFullPath("$publish/subprocess/Backend.Subprocess.exe") -or
+            $process.javascript -cne '页面 42' -or (Get-Process -Id $process.rendererPid -ErrorAction SilentlyContinue)) {
+            throw "Incorrect renderer or failed shutdown. See $stdout."
+        }
+        $remaining = @(Get-Process -Name Backend.Subprocess -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $process.rendererPath })
+        if ($remaining.Count) { throw "Orphan helper in $publish." }
+    }
+    finally {
+        $browser.Dispose()
+        if (Test-Path "$work/cef.log") { Copy-Item "$work/cef.log" $consumer }
+    }
     if ($process.exitCode -ne 0 -or -not $process.is64BitProcess -or $process.getter -cne $expectedVersion) {
-        throw "Published getter did not match the official value '$expectedVersion'. See $publish/getter.json."
+        throw "Published getter did not match the official value '$expectedVersion'. See $stdout."
     }
     if ($process.library -ne [IO.Path]::GetFullPath("$publish/subprocess/libcef.dll")) {
         throw "Unexpected loaded CEF module: $($process.library)"
@@ -220,6 +248,8 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
     $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$consumer/publish-manifest.json" -Encoding utf8
     $report
 }
+$reports | ConvertTo-Json -Depth 10 | Set-Content "$run/deployment-report.json"
+[IO.Directory]::Delete($workspace, $true)
 $official = foreach ($package in $versions.packages) {
     if ($package.id -eq 'CefSharp.Common' -or $package.id -like 'chromiumembeddedframework.runtime.*') {
         Get-OfficialPackage $package.id

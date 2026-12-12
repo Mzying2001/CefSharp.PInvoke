@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading.Tasks;
+using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 #if Wpf
 using CefSharp.Wpf;
@@ -17,20 +19,46 @@ namespace CefSharp.PInvoke.PackageConsumer
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static int Main()
+        {
+            Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+            Trace.Listeners.Add(new TextWriterTraceListener(TraceLog));
+            Trace.AutoFlush = true;
+            try
+            {
+                Run();
+                return 0;
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine(error);
+                return 1;
+            }
+            finally { Console.Error.WriteLine(TraceLog.ToString()); }
+        }
+
+        private static readonly StringWriter TraceLog = new StringWriter();
+        private static string javascript;
+        private static int rendererPid;
+        private static string rendererPath;
+
+        private static void Run()
         {
             string library;
             CefSharpSettings.WcfEnabled = false;
             CefSharpSettings.ShutdownOnExit = false;
+            Cef.EnableWaitForBrowsersToClose();
             using (var settings = new CefSettings())
             {
-                var output = Directory.GetParent(Environment.CurrentDirectory).FullName;
+                var output = Environment.CurrentDirectory;
                 settings.RootCachePath = Path.Combine(output, "profile");
                 settings.LogFile = Path.Combine(output, "cef.log");
                 if (!Cef.Initialize(settings)) { throw new InvalidOperationException("CEF initialization failed."); }
             }
             try
             {
+                RunBrowser();
+                Cef.WaitForBrowsersToClose(10000);
                 library = Process.GetCurrentProcess().Modules.Cast<ProcessModule>()
                     .Single(module => string.Equals(module.ModuleName, "libcef.dll", StringComparison.OrdinalIgnoreCase)).FileName;
             }
@@ -41,6 +69,9 @@ namespace CefSharp.PInvoke.PackageConsumer
             var report = new
             {
                 library,
+                rendererPid,
+                rendererPath,
+                javascript,
                 is64BitProcess = Environment.Is64BitProcess,
                 getter = Cef.CefSharpVersion,
                 control = typeof(ChromiumWebBrowser).FullName,
@@ -49,6 +80,61 @@ namespace CefSharp.PInvoke.PackageConsumer
                     .Select(a => new { identity = a.FullName, path = a.Location, sha256 = Hash(a.Location) }).ToArray()
             };
             Console.WriteLine(new JavaScriptSerializer().Serialize(report));
+        }
+
+        private static void RunBrowser()
+        {
+            const string page = "data:text/html,<title>Package</title>";
+#if OffScreen
+            using var browser = new ChromiumWebBrowser(page, automaticallyCreateBrowser: false);
+            var loaded = browser.WaitForInitialLoadAsync();
+            browser.CreateBrowser();
+            if (!loaded.GetAwaiter().GetResult().Success) { throw new InvalidOperationException("Navigation failed."); }
+            CheckAsync(browser).GetAwaiter().GetResult();
+#else
+            Exception failure = null;
+            using var browser = new ChromiumWebBrowser(page);
+            var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            browser.FrameLoadEnd += (s, e) =>
+            {
+                if (e.Frame.IsMain && e.Url.StartsWith("data:")) { loaded.TrySetResult(true); }
+            };
+#if Wpf
+            var window = new System.Windows.Window { Width = 320, Height = 240, Content = browser, ShowInTaskbar = false };
+            window.Loaded += async (sender, args) =>
+#else
+            using var window = new System.Windows.Forms.Form { ShowInTaskbar = false };
+            window.Controls.Add(browser);
+            window.Shown += async (sender, args) =>
+#endif
+            {
+                try
+                {
+                    await loaded.Task;
+                    await CheckAsync(browser);
+                }
+                catch (Exception error) { failure = error; }
+                finally { window.Close(); }
+            };
+#if Wpf
+            window.ShowDialog();
+#else
+            System.Windows.Forms.Application.Run(window);
+#endif
+            if (failure != null) { throw new InvalidOperationException("Browser failed.", failure); }
+#endif
+        }
+
+        private static async Task CheckAsync(IWebBrowser browser)
+        {
+            var js = await browser.EvaluateScriptAsync("document.title === 'Package' ? '页面 ' + (6 * 7) : 'failed'");
+            if (!js.Success || (string)js.Result != "页面 42") { throw new InvalidOperationException("JS failed: " + js.Message); }
+            javascript = (string)js.Result;
+            var matches = Regex.Matches(TraceLog.ToString(), @"CEF renderer (\d+) for browser");
+            if (matches.Count == 0) { throw new InvalidOperationException("Missing renderer handshake."); }
+            rendererPid = int.Parse(matches[matches.Count - 1].Groups[1].Value);
+            using var process = Process.GetProcessById(rendererPid);
+            rendererPath = process.MainModule.FileName;
         }
 
         private static string Hash(string path)
