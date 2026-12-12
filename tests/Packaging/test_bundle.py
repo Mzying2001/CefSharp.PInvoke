@@ -27,6 +27,7 @@ class BundleLayout(unittest.TestCase):
             sidecars = ("Demo.runtimeconfig.json", "Demo.deps.json", "Demo.dll", "Demo.pdb")
             for name in sidecars:
                 (publish / name).write_text(name)
+            (publish / "libcoreclr.dylib").touch()
             # Minimal arm64 header with one LC_UUID command.
             header = struct.pack("<8I", 0xFEEDFACF, 0x0100000C, 0, 2, 1, 24, 0, 0)
             for exe in (publish / "Demo", root / "helper/Backend.Subprocess"):
@@ -43,6 +44,10 @@ class BundleLayout(unittest.TestCase):
                 link = app / "Contents/MacOS" / name
                 self.assertEqual(link.readlink(), Path("../Resources") / name)
                 self.assertEqual(link.read_text(), name)
+            for name in ("libBackend.AppKit.dylib", "libcoreclr.dylib"):
+                link = app / "Contents/Resources" / name
+                self.assertEqual(link.readlink(), Path("../MacOS") / name)
+                self.assertEqual(link.resolve(strict=True), app / "Contents/MacOS" / name)
             current = app / "Contents/Frameworks" / bundle.FRAMEWORK / "Versions/Current"
             self.assertEqual(current.readlink(), Path("A"))
             ids, hosts = set(), set()
