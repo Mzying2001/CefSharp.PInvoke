@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <_PInvokeTargetDir>$([MSBuild]::EnsureTrailingSlash('$(CefSharpTargetDir)'))</_PInvokeTargetDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)..\..\tools\win-x64\subprocess\**\*">
+      <Link>$(_PInvokeTargetDir)subprocess\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+  <Target Name="PlaceCefSharpRuntime" BeforeTargets="ResolveLockFileCopyLocalFiles" DependsOnTargets="ResolvePackageAssets" Condition="'$(_PInvokeTargetDir)' != ''">
+    <ItemGroup>
+      <RuntimeCopyLocalItems Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' == 'Team.CefSharp.PInvoke.Runtime'">
+        <DestinationSubDirectory>$(_PInvokeTargetDir)</DestinationSubDirectory>
+        <DestinationSubPath>$(_PInvokeTargetDir)%(Filename)%(Extension)</DestinationSubPath>
+      </RuntimeCopyLocalItems>
+    </ItemGroup>
+  </Target>
+</Project>

@@ -14,4 +14,4 @@ if (args.Length != 2)
 
 Trace.Listeners.Add(new TextWriterTraceListener(Console.Error));
 Trace.AutoFlush = true;
-return PortableBrowserFixture.Run(args[0], args[1], inspectProcesses: OperatingSystem.IsMacOS());
+return PortableBrowserFixture.Run(args[0], args[1], inspectProcesses: true);

@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param()
+param([switch] $Interactive)
 
 . "$PSScriptRoot/runtime-inputs.ps1"
 . "$PSScriptRoot/../../tests/Contracts/Read-ApiCoverage.ps1"
@@ -14,6 +14,7 @@ New-Item -ItemType Directory -Path $app, $helper, $results, $officialApp, $offic
 Write-Host "Windows controls results in '$results'."
 
 Initialize-RuntimeInputs
+Export-OfficialFiles 'CefSharp.WinForms' @{ 'lib/net462/CefSharp.WinForms.dll' = Join-Path $inputRoot 'CefSharp.WinForms.dll' }
 Export-OfficialFiles 'CefSharp.Wpf' @{ 'lib/net462/CefSharp.Wpf.dll' = Join-Path $inputRoot 'CefSharp.Wpf.dll' }
 Export-OfficialFiles 'CefSharp.OffScreen' @{ 'lib/net462/CefSharp.OffScreen.dll' = Join-Path $inputRoot 'CefSharp.OffScreen.dll' }
 Initialize-WindowsBindings
@@ -31,7 +32,7 @@ Invoke-Dotnet build $runtimeProject -c Release -o $app @runtimeProperties
 Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c Release -o $helper --artifacts-path (Join-Path $run 'subprocess-build') '-p:CefRid=win-x64' "-p:CefBindings=$bindings"
 
 Assert-RuntimeIdentity (Join-Path $app $runtimeName)
-foreach ($id in 'CefSharp.Common', 'CefSharp.Wpf', 'CefSharp.OffScreen') {
+foreach ($id in 'CefSharp.Common', 'CefSharp.Wpf', 'CefSharp.WinForms', 'CefSharp.OffScreen') {
     $package = Get-LockedPackage $id
     foreach ($asset in $package.winX64Assets.Keys | Where-Object { $_ -like 'lib/net462/*.dll' }) {
         Assert-FileHash (Join-Path $app ([IO.Path]::GetFileName($asset))) $package.winX64Assets[$asset]
@@ -70,16 +71,22 @@ try {
     } until ($port)
 
     $officialArguments = @("http://127.0.0.1:$port/index.html", ('"{0}"' -f $officialResults), 'official-javascript')
+    if ($Interactive) {
+        $officialArguments += 'interactive'
+        Write-Host 'Review official WPF and WinForms, then replacement WPF and WinForms. Drag each window, compose 测试 and press Enter.'
+    }
     $officialBrowser = Start-Process (Join-Path $officialApp 'WindowsControls.exe') -WorkingDirectory $officialApp -ArgumentList $officialArguments -PassThru
-    if (-not $officialBrowser.WaitForExit(35000) -or $officialBrowser.ExitCode -ne 0) {
+    $officialStarted = $officialBrowser.StartTime
+    if (-not $officialBrowser.WaitForExit($(if ($Interactive) { 360000 } else { 60000 })) -or $officialBrowser.ExitCode -ne 0) {
         throw "The official JavaScript fixture failed. See '$officialResults'."
     }
     $officialJavascript = Get-Content -LiteralPath "$officialResults/browser.json" -Raw | ConvertFrom-Json -AsHashtable
 
     $browserArguments = @("http://127.0.0.1:$port/index.html", ('"{0}"' -f $results))
+    if ($Interactive) { $browserArguments += 'interactive' }
     $browser = Start-Process (Join-Path $app 'WindowsControls.exe') -WorkingDirectory $app -ArgumentList $browserArguments -PassThru
     $browserStarted = $browser.StartTime
-    Wait-ForResult (Join-Path $results 'ready.json') $browser 30
+    Wait-ForResult (Join-Path $results 'ready.json') $browser $(if ($Interactive) { 360 } else { 60 })
     $ready = Get-Content -LiteralPath "$results/ready.json" -Raw | ConvertFrom-Json -AsHashtable
     $trace = Get-Content -LiteralPath "$results/runtime.log" -Raw
     $rendererMatch = [regex]::Match($trace, "CEF renderer (\d+) for browser $($ready.browserId)\.")
@@ -97,18 +104,27 @@ try {
     if ($ready.runtime.Location -ne (Join-Path $app $runtimeName)) { throw 'An unexpected Runtime was loaded.' }
     Assert-FileHash $ready.runtime.Location $ready.runtime.sha256
     New-Item -ItemType File -Path (Join-Path $results 'processes-inspected') | Out-Null
-    if (-not $browser.WaitForExit(35000) -or $browser.ExitCode -ne 0) { throw 'The Windows controls fixture failed.' }
+    if (-not $browser.WaitForExit(50000)) { throw 'Windows controls timed out after renderer inspection.' }
+    if ($browser.ExitCode -ne 0) { throw "Windows controls failed with exit $($browser.ExitCode). See '$results'." }
     if (-not $renderer.WaitForExit(5000) -or $renderer.ExitCode -ne 0) { throw 'The renderer did not shut down cleanly.' }
     $remaining = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($browser.Id)" |
         Where-Object CreationDate -ge $browserStarted)
     if ($remaining.Count -ne 0) { throw 'The controls fixture left child processes running.' }
     $report = Get-Content -LiteralPath "$results/browser.json" -Raw | ConvertFrom-Json -AsHashtable
     $trace = Get-Content -LiteralPath "$results/runtime.log" -Raw
+    if ($trace -match 'CEF callback .*Exception') { throw "CEF callback failed. See '$results/runtime.log'." }
     if (-not $report.isShutdown -or $report.shutdownThread -ne $report.ownerThread -or $report.childCloseThread -ne $report.cefUiThread -or
         $trace -notmatch "CEF browser $($report.browserId) closed on native thread $($report.cefUiThread)\." -or
         $trace -notmatch "CEF Shutdown on native thread $($report.ownerThread); callback roots: 0\.") {
         throw 'The WPF close callback, Shutdown thread or callback root count did not match.'
     }
+    if ($officialJavascript.exitCode -ne 0 -or !$officialJavascript.isShutdown -or
+        @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($officialBrowser.Id)" |
+            Where-Object CreationDate -ge $officialStarted).Count -ne 0) {
+        throw 'Official Windows controls failed to shut down cleanly.'
+    }
+    & python -B "$PSScriptRoot/shared_offscreen.py" windows $officialResults $results
+    if ($LASTEXITCODE -ne 0) { throw "Shared OffScreen comparison failed in '$run'." }
     $baseline = 'tests/Switch/evidence/win-x64/smoke-1/browser.json'
     $official = Get-Content -LiteralPath (Join-Path $repoRoot $baseline) -Raw | ConvertFrom-Json -AsHashtable
     if ($official.cef.CefCommitHash -cne $entry.commit -or $official.cef.ApiHashPlatform -cne $entry.apiHash -or
@@ -121,10 +137,23 @@ try {
         $officialJavascript.iframePromise -cne $report.iframePromise) {
         throw 'Promise behavior differs from the official Windows backend.'
     }
-    foreach ($field in 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled',
+    foreach ($field in 'keyboard', 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled',
         'downloads', 'devTools', 'devToolsArguments', 'devToolsScreenshot', 'devToolsNavigation') {
         if (($officialJavascript[$field] | ConvertTo-Json -Depth 5 -Compress) -cne ($report[$field] | ConvertTo-Json -Depth 5 -Compress)) {
             throw "The Windows browser contract differs from the official backend ($field)."
+        }
+    }
+    if (($officialJavascript.gui.checks | ConvertTo-Json -Depth 6 -Compress) -cne ($report.gui.checks | ConvertTo-Json -Depth 6 -Compress)) {
+        throw "Control geometry or keyboard input differs. See '$results'."
+    }
+    if ($Interactive) {
+        foreach ($control in 'wpfReview', 'formsReview') {
+            $before = $officialJavascript.gui[$control]
+            $after = $report.gui[$control]
+            if (!$before.composition -or !$after.composition -or $before.text -cne $after.text -or
+                $before.initialDpi -ne $after.initialDpi -or $before.finalDpi -ne $after.finalDpi) {
+                throw "Interactive input or DPI differs for $control. See '$run'."
+            }
         }
     }
     $coverage = Get-ApiCoverage (Join-Path $repoRoot "contracts/$($versions.contractProfile)")
@@ -145,6 +174,7 @@ try {
         replacement = $report.javascript
         javascript = @{ official = $official.javascript; replacement = $report.javascript }
         promise = @{ official = $officialJavascript.promise; replacement = $report.promise; iframe = $report.iframePromise }
+        keyboard = @{ official = $officialJavascript.keyboard; replacement = $report.keyboard }
         binding = @{ official = $officialJavascript.binding; replacement = $report.binding; secondBrowser = $report.otherBinding }
         cookies = @{ official = $officialJavascript.cookies; replacement = $report.cookies }
         requests = @{ official = $officialJavascript.requests; replacement = $report.requests }
@@ -155,9 +185,37 @@ try {
         devToolsScreenshot = $report.devToolsScreenshot
         devToolsNavigation = $report.devToolsNavigation
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$results/contracts.json" -Encoding utf8
+    [ordered]@{
+        commit = (git -C $repoRoot rev-parse HEAD)
+        upstreamCommit = $versions.upstreamCommit
+        rid = 'win-x64'
+        os = [Environment]::OSVersion.VersionString
+        cefVersion = $versions.cef.version
+        apiHash = $entry.apiHash
+        adapters = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution)
+        official = $officialJavascript.gui
+        replacement = $report.gui
+        keyboard = $report.keyboard
+        remainingHelpers = $remaining.Count
+        exitCode = $browser.ExitCode
+        forcedCleanup = $false
+        interactive = [bool]$Interactive
+        desktopReview = 'pending'
+    } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$results/gui.json" -Encoding utf8
+    Write-Host "GUI evidence in '$results/gui.json'."
     Write-Host 'Windows controls and official JavaScript, network, download and DevTools comparisons passed.'
 }
 finally {
+    foreach ($item in @(@($officialBrowser, $officialResults), @($browser, $results))) {
+        $process = $item[0]
+        if ($null -ne $process -and !$process.HasExited) {
+            $process.Threads | Select-Object Id, ThreadState, WaitReason, TotalProcessorTime |
+                ConvertTo-Json -AsArray | Set-Content -LiteralPath "$($item[1])/failure-threads.json" -Encoding utf8
+            Get-CimInstance Win32_Process -Filter "ProcessId=$($process.Id) OR ParentProcessId=$($process.Id)" |
+                Select-Object ProcessId, ParentProcessId, ExecutablePath, CommandLine |
+                ConvertTo-Json -AsArray | Set-Content -LiteralPath "$($item[1])/failure-tree.json" -Encoding utf8
+        }
+    }
     foreach ($process in $renderer, $browser, $officialBrowser, $server) {
         if ($null -ne $process) {
             if (-not $process.HasExited) { $process.Kill($true) }

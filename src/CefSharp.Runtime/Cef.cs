@@ -21,6 +21,10 @@ namespace CefSharp.Core
         private static bool stopping;
 
         public static string CefSharpVersion => typeof(Cef).Assembly.GetName().Version.ToString();
+        public static string CefVersion => "r" + NativeMethods.CefVersion;
+        public static string CefCommitHash => NativeMethods.CefCommit;
+        public static int ApiVersion => NativeMethods.ApiVersion;
+        public static string ApiHashPlatform => NativeMethods.ApiHash;
         public static bool? IsInitialized { get; private set; }
         public static bool IsShutdown { get; private set; }
         public static TaskFactory UIThreadTaskFactory { get; } = new(new CefTaskScheduler());
@@ -54,8 +58,8 @@ namespace CefSharp.Core
             {
                 if (owner != null) { throw new InvalidOperationException("CEF initialization has already been attempted."); }
                 var dispatcher = Dispatcher.CurrentDispatcher;
-                string installation = AppDomain.CurrentDomain.BaseDirectory;
-                string helper = Path.GetFullPath(Path.Combine(installation, settings.BrowserSubprocessPath));
+                string installation = CefSettingsBase.InstallationDirectory;
+                string helper = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, settings.BrowserSubprocessPath));
                 if (performDependencyCheck && !File.Exists(helper))
                 {
                     throw new FileNotFoundException("The Windows CEF subprocess apphost is missing.", helper);
@@ -127,6 +131,25 @@ namespace CefSharp.Core
             lock (Gate) { Disposables.Remove(item); }
         }
 
+        public static void EnableWaitForBrowsersToClose()
+        {
+            lock (Gate)
+            {
+                if (owner != null) { throw new InvalidOperationException("Enable browser tracking before Cef.Initialize."); }
+                if (!(BrowserRefCounter.Instance is BrowserRefCounter)) { BrowserRefCounter.Instance = new BrowserRefCounter(); }
+            }
+        }
+
+        public static void WaitForBrowsersToClose() => WaitForBrowsersToClose(500);
+
+        public static void WaitForBrowsersToClose(int timeoutInMiliseconds)
+        {
+            PreShutdown();
+            BrowserRefCounter.Instance.WaitForBrowsersToClose(timeoutInMiliseconds);
+            // The facade allows CEF a final cleanup interval after the last close callback.
+            Thread.Sleep(50);
+        }
+
         public static void PreShutdown()
         {
             IDisposable[] items;
@@ -157,6 +180,7 @@ namespace CefSharp.Core
                 }
                 stop.GetAwaiter().GetResult();
                 IsShutdown = true;
+                Trace.TraceInformation("Stopping CefSharp task dispatch.");
                 CefThread.Shutdown();
                 session = null;
                 Trace.TraceInformation("CEF Shutdown on native thread {0}; callback roots: {1}.", CefThreads.ThreadId, CefCallbackObject.LiveCount);

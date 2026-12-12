@@ -498,6 +498,15 @@
   ],
   "fixturePackages": [
     {
+      "id": "CefSharp.WinForms",
+      "version": "156.0.300",
+      "url": "https://api.nuget.org/v3-flatcontainer/cefsharp.winforms/156.0.300/cefsharp.winforms.156.0.300.nupkg",
+      "sha256": "af6ff82a1af0b3e54314203513bd27bff640069ea183a2b629445d53ade4869a",
+      "winX64Assets": {
+        "lib/net462/CefSharp.WinForms.dll": "aa1765afd547f1b4d02ff8d896ba1219cbb26189def11e845270679da0ef4c1d"
+      }
+    },
+    {
       "id": "CefSharp.OffScreen",
       "version": "156.0.300",
       "url": "https://api.nuget.org/v3-flatcontainer/cefsharp.offscreen/156.0.300/cefsharp.offscreen.156.0.300.nupkg",

@@ -12,6 +12,31 @@ namespace CefSharp.Core
             Buffer.MemoryCopy((void*)source, (void*)destination, numberOfBytes, numberOfBytes);
         }
 
+        public static bool IsFocused(IntPtr handle)
+        {
+            var focused = GetFocus();
+            return focused != IntPtr.Zero && IsChild(handle, focused);
+        }
+
+        public static void RemoveExNoActivateStyle(IntPtr browserHwnd)
+        {
+            const int extendedStyle = -20, noActivate = 0x08000000;
+            int style = GetWindowLongW(browserHwnd, extendedStyle);
+            if ((style & noActivate) != 0)
+            {
+                SetWindowLongW(browserHwnd, extendedStyle, style & ~noActivate);
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetFocus();
+        [DllImport("user32.dll")]
+        private static extern bool IsChild(IntPtr parent, IntPtr child);
+        [DllImport("user32.dll", ExactSpelling = true)]
+        private static extern int GetWindowLongW(IntPtr window, int index);
+        [DllImport("user32.dll", ExactSpelling = true)]
+        private static extern int SetWindowLongW(IntPtr window, int index, int value);
+
         public static void SetWindowPosition(IntPtr window, int x, int y, int width, int height)
         {
             if (!SetWindowPos(window, IntPtr.Zero, x, y, width, height, 0x0014))

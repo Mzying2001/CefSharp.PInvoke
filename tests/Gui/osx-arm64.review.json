@@ -1,0 +1,13 @@
+{
+  "commit": "",
+  "rid": "osx-arm64",
+  "reviewer": "",
+  "date": "",
+  "display": "",
+  "runs": {
+    "appkit": {
+      "report": "",
+      "drag": "pending"
+    }
+  }
+}

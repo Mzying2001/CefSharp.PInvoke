@@ -1,4 +1,3 @@
-using CefSharp.DevTools.Page;
 using CefSharp;
 using CefSharp.OffScreen;
 using System;
@@ -37,18 +36,6 @@ internal static class PortableBrowserFixture
             {
                 throw new InvalidOperationException("Portable OffScreen navigation did not complete.");
             }
-            var script = await browser.EvaluateScriptAsync("return window.fixtureResult.count;",
-                timeout: TimeSpan.FromSeconds(10), useImmediatelyInvokedFuncExpression: true);
-            if (!script.Success || script.Result is not 42)
-            {
-                throw new InvalidOperationException($"Portable OffScreen JavaScript evaluation failed. {script.Message}");
-            }
-            var promise = await browser.EvaluateScriptAsPromiseAsync("return await Promise.resolve(window.fixtureResult.count);",
-                TimeSpan.FromSeconds(10));
-            if (!promise.Success || promise.Result is not 42)
-            {
-                throw new InvalidOperationException($"Portable OffScreen Promise evaluation failed. {promise.Message}");
-            }
             var bindingReport = await binding.VerifyAsync(browser.EvaluateScriptAsPromiseAsync);
             using var callback = binding.TakeCallback();
             var retained = await callback.ExecuteAsync("retained");
@@ -63,12 +50,8 @@ internal static class PortableBrowserFixture
             catch (OperationCanceledException) when (timedOut.IsCanceled) { }
             if (!timedOut.IsCanceled) { throw new InvalidOperationException("The pending callback did not time out."); }
 
-            await File.WriteAllBytesAsync(Path.Combine(directory, "screenshot.png"), await browser.CaptureScreenshotAsync());
-            var viewport = new Viewport { X = 12, Y = 8, Width = 64, Height = 40, Scale = 1 };
-            await File.WriteAllBytesAsync(Path.Combine(directory, "clip.png"),
-                await browser.CaptureScreenshotAsync(CaptureScreenshotFormat.Png, viewport: viewport));
-
-            await browser.LoadAsync(url + "?reload=1");
+            var shared = await SharedOffScreen.BrowserScenario.RunAsync(browser, () => browser.LoadAsync(url + "?reload=1"), directory);
+            await File.WriteAllTextAsync(Path.Combine(directory, "observations.json"), JsonSerializer.Serialize(shared));
             if (!browser.Address.EndsWith("?reload=1", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException("The portable browser did not navigate again.");

@@ -1,11 +1,13 @@
 using Backend.Cef;
 using Backend.Cef.Interop;
 using Backend.Platform;
+using CefSharp.Enums;
 using CefSharp.Internals;
 using CefSharp.PInvoke;
 using CefSharp.Structs;
 using System;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace CefSharp.Core
@@ -56,16 +58,31 @@ namespace CefSharp.Core
                     control.LifeSpanHandler?.DoClose(control, current) == true,
                 Closed = Close,
                 Navigation = Navigate,
+                LoadingStateChanged = (id, loading, back, forward) =>
+                {
+                    if (!IsDisposed && GetBrowser(id) is IBrowser target)
+                    {
+                        control.SetLoadingStateChange(new LoadingStateChangedEventArgs(target, back, forward, loading));
+                    }
+                },
                 Download = new RuntimeDownloads(control, () => control.DownloadHandler, session.Post, FindBrowser).Callbacks,
                 ResourceRequestHandler = SelectResource,
                 BeforeBrowse = (native, frame, request, gesture, redirect) =>
                     RuntimeResourceRequest.Browse(control, control.RequestHandler, FindBrowser, native, frame, request, gesture, redirect)
             };
+            callbacks.CursorChange = CursorChanged;
             if (windowless)
             {
                 callbacks.Viewport = () => GetViewport(viewport!);
                 callbacks.ScreenPoint = viewport!.GetScreenPoint;
                 callbacks.Paint = frame => Paint(viewport, frame);
+                callbacks.ImeRangeChanged = (from, to, bounds) =>
+                {
+                    if (!IsDisposed)
+                    {
+                        viewport.OnImeCompositionRangeChanged(new Range(from, to), Array.ConvertAll(bounds, ToRect));
+                    }
+                };
                 callbacks.Popup = change =>
                 {
                     if (IsDisposed) { return; }
@@ -81,7 +98,47 @@ namespace CefSharp.Core
                 RequestContext.Acquire(requestContext)));
         }
 
-        public void Resize(int width, int height) => Volatile.Read(ref browser)?.GetHost().WasResized();
+        private unsafe bool CursorChanged(nint native, nint cursor, int value, nint info)
+        {
+            if (IsDisposed || FindBrowser(native) is not IBrowser target) { return false; }
+            var type = (CursorType)value;
+            CursorInfo custom = default;
+            // CEF owns the cursor handle and custom pixels for the duration of this callback.
+            if (type == CursorType.Custom && info != 0)
+            {
+                var data = (cef_cursor_info_t*)info;
+                custom = new CursorInfo(data->buffer, new Point(data->hotspot.x, data->hotspot.y),
+                    data->image_scale_factor, new Size(data->size.width, data->size.height));
+            }
+            if (control.DisplayHandler?.OnCursorChange(control, target, cursor, type, custom) == true) { return true; }
+            (control as IRenderWebBrowser)?.OnCursorChange(cursor, type, custom);
+            return false;
+        }
+
+        public void Resize(int width, int height)
+        {
+            var target = Volatile.Read(ref browser);
+            if (target == null || target.IsDisposed) { return; }
+            var host = target.GetHost();
+            if (host.WindowRenderingDisabled)
+            {
+                host.WasResized();
+                return;
+            }
+
+            target.Queue(() =>
+            {
+                const uint noMoveOrZOrderOrActivation = 0x0002 | 0x0004 | 0x0010;
+                var handle = host.GetWindowHandle();
+                if (handle != IntPtr.Zero && !SetWindowPos(handle, IntPtr.Zero, 0, 0, width, height, noMoveOrZOrderOrActivation))
+                {
+                    Trace.TraceError("Resize of browser {0} failed with Win32 error {1}.", target.Identifier, Marshal.GetLastWin32Error());
+                }
+            });
+        }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 
         private IBrowser? FindBrowser(nint native) => native == 0 ? null : GetBrowser(CefBrowser.Identifier(native));
 
@@ -114,6 +171,7 @@ namespace CefSharp.Core
         {
             var created = new RuntimeBrowser(session, identifier, windowless);
             binding.Repository.IsBrowserInitialized = true;
+            BrowserRefCounter.Instance.Increment(control.GetType());
             Volatile.Write(ref browser, created);
             if (IsDisposed) { created.Dispose(); }
             else { OnAfterBrowserCreated(created); }
@@ -124,9 +182,13 @@ namespace CefSharp.Core
             var closed = Interlocked.Exchange(ref browser, null);
             if (closed != null)
             {
-                closed.Closed();
-                Trace.TraceInformation("CEF browser {0} closed on native thread {1}.", identifier, CefThreads.ThreadId);
-                control.LifeSpanHandler?.OnBeforeClose(control, closed);
+                try
+                {
+                    closed.Closed();
+                    Trace.TraceInformation("CEF browser {0} closed on native thread {1}.", identifier, CefThreads.ThreadId);
+                    control.LifeSpanHandler?.OnBeforeClose(control, closed);
+                }
+                finally { BrowserRefCounter.Instance.Decrement(control.GetType()); }
             }
         }
 
@@ -145,7 +207,6 @@ namespace CefSharp.Core
             {
                 control.OnLoadError(new LoadErrorEventArgs(target, frame, (CefErrorCode)navigation.StatusCode, navigation.Error, navigation.Url));
             }
-            control.SetLoadingStateChange(new LoadingStateChangedEventArgs(target, target.CanGoBack, target.CanGoForward, false));
         }
 
         private static CefViewport GetViewport(IRenderWebBrowser target)

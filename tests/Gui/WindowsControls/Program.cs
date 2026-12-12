@@ -22,7 +22,7 @@ using OffScreenBrowser = CefSharp.OffScreen.ChromiumWebBrowser;
 
 namespace CefSharp.PInvoke.WindowsControls
 {
-    internal static class Program
+    internal static partial class Program
     {
         private const int Left = 0xDB3412;
         private const int Right = 0x2468BC;
@@ -33,6 +33,7 @@ namespace CefSharp.PInvoke.WindowsControls
             string url = args[0];
             string output = args[1];
             int exit = 1;
+            bool interactive = Array.IndexOf(args, "interactive") >= 0;
             using var trace = new TextWriterTraceListener(Path.Combine(output, "runtime.log"));
             Trace.Listeners.Add(trace);
             Trace.AutoFlush = true;
@@ -43,7 +44,7 @@ namespace CefSharp.PInvoke.WindowsControls
             {
                 try
                 {
-                    await VerifyAsync(window, url, output, report, args.Length > 2 && args[2] == "official-javascript");
+                    await VerifyAsync(window, url, output, report, args.Length > 2 && args[2] == "official-javascript", interactive);
                     exit = 0;
                 }
                 catch (Exception error)
@@ -56,6 +57,11 @@ namespace CefSharp.PInvoke.WindowsControls
                     {
                         try
                         {
+                            window.Close();
+                            await app.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                            Trace.TraceInformation("Waiting for browser disposal on the initialization STA.");
+                            Cef.WaitForBrowsersToClose(10000);
+                            Trace.TraceInformation("Starting CEF shutdown.");
                             Cef.Shutdown();
                             report["shutdownThread"] = GetCurrentThreadId();
                             report["isShutdown"] = Cef.IsShutdown;
@@ -74,11 +80,12 @@ namespace CefSharp.PInvoke.WindowsControls
             return app.Run(window);
         }
 
-        private static async Task VerifyAsync(Window window, string url, string output, IDictionary<string, object> report, bool officialJavascript)
+        private static async Task VerifyAsync(Window window, string url, string output, IDictionary<string, object> report, bool officialJavascript, bool interactive)
         {
             CefSharpSettings.WcfEnabled = false;
             CefSharpSettings.ConcurrentTaskExecution = true;
             CefSharpSettings.ShutdownOnExit = false;
+            Cef.EnableWaitForBrowsersToClose();
             using (var settings = new CefSettings
             {
                 RootCachePath = Path.Combine(output, "profile"),
@@ -102,7 +109,7 @@ namespace CefSharp.PInvoke.WindowsControls
             await CookieFixture.SeedAsync(url, secondContext, "second");
             await ResourceFixture.RegisterAsync(url, firstContext, contextHandler);
             var requests = new RequestFixture(() => Cef.CurrentlyOnThread(CefThreadIds.TID_IO));
-            using var browser = new ChromiumWebBrowser(url)
+            using var browser = new InputBrowser(url)
             {
                 Width = 320, Height = 240, RequestContext = firstContext, RequestHandler = requests
             };
@@ -220,11 +227,12 @@ namespace CefSharp.PInvoke.WindowsControls
                 var context = await EvaluateAfterNavigationAsync(other);
                 Require(context.Success && Equals(context.Result, next), "JavaScript after DevTools navigation: " + context.Message);
                 report["devToolsNavigation"] = true;
-                await WaitForVisualAsync(browser);
+                var view = await WaitForVisualAsync(browser);
                 var screenshot = await tools.Page.CaptureScreenshotAsync();
                 using var picture = new MemoryStream(screenshot.Data);
                 using var image = new Bitmap(picture);
-                Require(image.RawFormat.Guid == System.Drawing.Imaging.ImageFormat.Png.Guid && HasExpectedColors(image),
+                Require(image.RawFormat.Guid == System.Drawing.Imaging.ImageFormat.Png.Guid &&
+                    HasExpectedColors(image, view.PixelWidth, view.PixelHeight),
                     "official Page.captureScreenshot PNG pixels");
                 report["devToolsScreenshot"] = true;
             }
@@ -264,6 +272,9 @@ namespace CefSharp.PInvoke.WindowsControls
                     host.SendMouseClickEvent(mouse, MouseButtonType.Left, true, 1);
                 });
             }
+            report["keyboard"] = await VerifyInputAsync(browser);
+            report["gui"] = await VerifyGuiAsync(window, browser, url, output, interactive, officialJavascript);
+            await VerifySharedOffScreenAsync(url, output);
             if (officialJavascript)
             {
                 await CloseOtherAsync();
@@ -444,6 +455,23 @@ namespace CefSharp.PInvoke.WindowsControls
             throw new InvalidOperationException("The WPF image source did not display the expected pixels.");
         }
 
+        private static async Task VerifySharedOffScreenAsync(string url, string output)
+        {
+            using var browser = new OffScreenBrowser(url, automaticallyCreateBrowser: false)
+            {
+                Size = new System.Drawing.Size(320, 240)
+            };
+            var initial = browser.WaitForInitialLoadAsync();
+            browser.CreateBrowser();
+            await Within(initial, "shared OffScreen navigation");
+            Require((await initial).Success, "shared OffScreen page loaded");
+            var observations = await SharedOffScreen.BrowserScenario.RunAsync(browser, async () =>
+            {
+                Require((await browser.LoadUrlAsync(url + "?reload=1")).Success, "shared OffScreen reload");
+            }, output);
+            File.WriteAllText(Path.Combine(output, "observations.json"), new JavaScriptSerializer().Serialize(observations));
+        }
+
         private static async Task VerifyOffScreenAsync(string url, string output, IDictionary<string, object> report)
         {
             using var browser = new OffScreenBrowser(url + "?bitmap=1", automaticallyCreateBrowser: false)
@@ -484,8 +512,10 @@ namespace CefSharp.PInvoke.WindowsControls
             report["devToolsPngBytes"] = encoded.Length;
         }
 
-        private static bool HasExpectedColors(Bitmap bitmap) => bitmap.Width == 320 && bitmap.Height == 240 &&
-            (bitmap.GetPixel(80, 120).ToArgb() & 0xFFFFFF) == Left && (bitmap.GetPixel(240, 120).ToArgb() & 0xFFFFFF) == Right;
+        private static bool HasExpectedColors(Bitmap bitmap, int width = 320, int height = 240) =>
+            bitmap.Width == width && bitmap.Height == height &&
+            (bitmap.GetPixel(width / 4, height / 2).ToArgb() & 0xFFFFFF) == Left &&
+            (bitmap.GetPixel(width * 3 / 4, height / 2).ToArgb() & 0xFFFFFF) == Right;
 
         private static async Task VerifyChildWindowAsync(Window window, string url, IDictionary<string, object> report)
         {

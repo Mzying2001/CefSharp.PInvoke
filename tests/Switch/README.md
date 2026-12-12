@@ -1,4 +1,24 @@
-# Official Windows baseline
+# Windows package switching
+
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch` with the [Windows build prerequisites](../../docs/build-and-test.md#prerequisites), the x64 .NET 8 runtime and a logged-in desktop. Add `-Control Wpf`, `-Control WinForms` or `-Control OffScreen` for a single host. The runner builds a local feed, verifies the frozen inputs and publishes three independent copies of each consumer under `artifacts/win-x64/switch/<run>/`. A local run with all three hosts retained about 23 GiB of isolated package caches, build outputs and CEF installations.
+
+The official and restored stages use the original project and locked graph. Only the replacement copy changes the entry references and matching central versions before resolving a new lock file. Each stage launches the published executable with a fresh browser profile, checks the default helper and renderer, and waits for a clean exit. The WPF consumer references both Common and Wpf. Each other consumer directly references its control package.
+
+### Reading the report
+
+The runner writes `switch-report.json` even if a phase fails. A successful report includes exact project and central-version diffs, frozen input hashes, the restore graph, the package member and SHA256 of each deployed DLL, loaded assemblies and modules, browser observations and helper PIDs. The WPF case checks compiled BAML and the XAML type lookup inside the running application. Screenshots compare decoded dimensions and the center pixel. Encoded PNG hashes and timings are diagnostic.
+
+The report compares event order, defaults, versions, script results and exceptions against the official run. Paths are checked against each backend's layout. The restored package files must match the official files byte for byte. CI runs one job per host and archives the report, lock files, restore graphs and diagnostics. Run `python -B tests/Switch/test_report.py` to check rejection of unrelated edits, changed plugin bytes, behavior differences and rollback contamination.
+
+### Combined verification
+
+The `shared-comparison` workflow artifact contains `shared-comparison.json` for the four OffScreen runs and `host-verification.json` for the Windows round trips and automated GUI checks. The latter requires the same checkout commit in every report, records the frozen plugin digest per host and keeps [interactive review](../Gui/README.md) pending. On a pull request the checkout commit is the test merge commit. Manual and scheduled CI runs also verify the macOS drag and all three `stability-<rid>` reports. To replay the full check, extract the GUI, Switch, stability and shared OffScreen artifacts by name into one directory, copy `shared-comparison.json` to its root and run `python -B tests/Switch/host_verification.py <directory> <commit> --require-drag --require-stability`.
+
+## Official baselines
+
+The WinForms and OffScreen fixtures use the WPF fixture's HTML and frozen plugin. Both verify the main-frame request, JavaScript value and exception, PNG dimensions and color, and browser shutdown. WinForms checks the child HWND before and after resizing. OffScreen checks the CPU Bitmap and uses central package management. The additional input hashes are in `hosts.lock.json`. Publish either project with `dotnet publish tests/Switch/WinFormsFixture -c Release -p:Platform=x64 -p:RestoreLockedMode=true` (substitute `OffScreenFixture` for OffScreen). Run its executable with an absolute empty evidence directory as the sole argument.
+
+### WPF
 
 The `OfficialFixture` mirrors MonkeySharp Demo's WPF host, `net462` target, x64 process, CEF subdirectory and dispatcher-owned initialization and shutdown. It exercises a repository-owned local page and a small separately compiled plugin. `fixture.lock.json` records the fixture inputs, plugin SHA256, official assembly identities and default helper. `OfficialFixture/packages.lock.json` records the exact NuGet graph selected for this fixture. The original Demo restore graph is in `eng/pinvoke/versions.lock.json`.
 

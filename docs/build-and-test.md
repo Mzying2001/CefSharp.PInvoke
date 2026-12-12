@@ -1,0 +1,85 @@
+# Build and test
+
+## Prerequisites
+
+Run the commands from the repository root in PowerShell 7. Use the .NET 8 SDK, Python 3.12, Clang and the platform SDK for backend development. Set `$rid` to the runtime identifier (RID) matching your host.
+
+| RID | Additional requirements |
+| --- | --- |
+| [`win-x64`](windows-offscreen.md) | Windows SDK and .NET Framework 4.6.2 Developer Pack. Integration uses the .NET 8 Desktop runtime. Sign in to a desktop session for GUI, control and package switching tests. |
+| [`linux-x64`](linux-offscreen.md) | Install the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. |
+| [`osx-arm64`](macos-offscreen.md) | Install the Xcode command-line tools. See [desktop checks](../tests/Gui/README.md) for mouse permissions and interactive runs. |
+
+```powershell
+$rid = 'win-x64' # Use 'linux-x64' or 'osx-arm64' on the corresponding host.
+```
+
+## Build
+
+```powershell
+pwsh ./eng/pinvoke/build.ps1 -Rid $rid -Configuration Release
+```
+
+Windows and Linux builds publish the subprocess apphost. Windows also builds the replacement Runtime and [verifies its strong name](runtime-binding.md#runtime-build). macOS assembles the host and helper app bundles.
+
+### Visual Studio
+
+On Windows x64, run `open-vs.bat` or `pwsh ./open-vs.ps1` to open the solution in Visual Studio 2022 17.14 or later. The launcher prepares missing CEF bindings and locked CefSharp inputs, then configures the IDE to build the .NET 8 backend and signed .NET Framework 4.6.2 Runtime together. Use `build.ps1` to also publish the subprocess apphost and verify the signature.
+
+## Pack
+
+Choose the command for the local NuGet feed you need.
+
+```powershell
+# Independent core on any supported host
+pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release -Core
+
+# Windows x64 only: Common, WPF, WinForms, OffScreen and Runtime
+pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -Configuration Release
+```
+
+## Test
+
+Replace `Abi` in the example below with the suite that covers your changes. Use `Abi` for interop bindings.
+
+```powershell
+pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Abi
+```
+
+### Verification suites
+
+| Suite | Hosts | What it checks |
+| --- | --- | --- |
+| `Abi` | All | [Generated bindings, native layouts, calling conventions and core package](cef-abi.md) |
+| `Integration` | All | Browser lifecycle, renderer and OffScreen behavior on [Windows](windows-offscreen.md#verification), [Linux](linux-offscreen.md#verification) and [macOS](macos-offscreen.md#verification) |
+| `Gui` | All | [Windows controls, Linux Xvfb rendering and macOS AppKit behavior](../tests/Gui/README.md) |
+| `Stability` | All | 20 cold starts and 100 create/close cycles only |
+| `Contracts` | Windows | [Runtime binding and reference resolution](runtime-binding.md#facade-binding) |
+| `Packaging` | Windows | [Package manifests and WPF restore, publish and load](runtime-binding.md#windows-packages) |
+| `WindowsControls` | Windows | [Official and replacement WPF, WinForms and shared OffScreen behavior](runtime-binding.md#acceptance) |
+| `Switch` | Windows | [WPF, WinForms and OffScreen package round trips](../tests/Switch/README.md) |
+
+On Windows, `Gui` and `WindowsControls` run the same automated checks. Choose `Gui` for interactive review.
+
+### Verification options
+
+| Option | Suite | When to use it |
+| --- | --- | --- |
+| `-Stability` | `Integration` | Include the stability checks in a local integration run. |
+| `-ExcludeGui` | `Integration` | Match [CI](../.github/workflows/ci.yml), which runs `Gui` separately. Use without `-Stability` or `-AutomatedDrag`. |
+| `-Interactive` | `Gui` | Perform [manual checks](../tests/Gui/README.md#interactive-review) on Windows or macOS. |
+| `-AutomatedDrag` | `Gui`, `Integration` | [Drag a real macOS title bar](../tests/Gui/README.md#automated-macos-drag) without `-Interactive`. |
+| `-Control` | `Switch` | Limit the run to `Wpf`, `WinForms` or `OffScreen`. |
+
+## Tools and fixtures
+
+```powershell
+# Extractor for the CefSharp API contract (.NET 8 SDK)
+dotnet build tools/ContractExtractor -c Release
+
+# Official WPF fixture and smoke test (Windows x64)
+dotnet build tests/Switch/OfficialFixture -c Release -p:Platform=x64
+pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke
+```
+
+See [official baselines](../tests/Switch/README.md#official-baselines) for frozen inputs and measurement runs.

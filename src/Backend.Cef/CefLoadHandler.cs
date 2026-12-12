@@ -30,20 +30,56 @@ namespace Backend.Cef
 
     internal static unsafe class CefLoadHandler
     {
-        internal static nint Create(Action<CefNavigation> navigation)
+        private sealed class Callbacks
         {
-            nint handler = CefCallbackObject.Create<cef_load_handler_t>(navigation);
+            internal Action<CefNavigation>? Navigation;
+            internal Action<int, bool, bool, bool>? Loading;
+        }
+
+        internal static nint Create(Action<CefNavigation>? navigation, Action<int, bool, bool, bool>? loading)
+        {
+            nint handler = CefCallbackObject.Create<cef_load_handler_t>(new Callbacks { Navigation = navigation, Loading = loading });
             var load = (cef_load_handler_t*)handler;
-            load->on_load_end = LoadEndAddress;
-            load->on_load_error = LoadErrorAddress;
+            if (navigation != null)
+            {
+                load->on_load_end = LoadEndAddress;
+                load->on_load_error = LoadErrorAddress;
+            }
+            if (loading != null) { load->on_loading_state_change = LoadingAddress; }
             return handler;
+        }
+
+#if NET8_0_OR_GREATER
+#if CEF_WINDOWS
+        private static nint LoadingAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, int, int, int, void>)&Loading;
+#else
+        private static nint LoadingAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, int, int, int, void>)&Loading;
+#endif
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+#else
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate void LoadingCallback(nint self, nint browser, int loading, int back, int forward);
+        private static readonly LoadingCallback LoadingRoot = Loading;
+        private static readonly nint LoadingAddress = Marshal.GetFunctionPointerForDelegate(LoadingRoot);
+#endif
+        private static void Loading(nint self, nint browser, int loading, int back, int forward)
+        {
+            try
+            {
+                CefCallbackObject.Invoke<Callbacks, int>(self, "on_loading_state_change", browser, callbacks =>
+                {
+                    callbacks.Loading!(CefBrowser.Identifier(browser), loading != 0, back != 0, forward != 0);
+                    return 0;
+                }, 0);
+            }
+            finally { CefReference.Release(browser); }
         }
 
         private static void Complete(nint self, nint browser, nint frame, int status, nint text, nint failedUrl)
         {
             try
             {
-                CefCallbackObject.Invoke<Action<CefNavigation>, int>(self, "on_load_complete", browser, deliver =>
+                CefCallbackObject.Invoke<Callbacks, int>(self, "on_load_complete", browser, deliver =>
                 {
                     var nativeFrame = (cef_frame_t*)frame;
                     if (nativeFrame->is_main_fn(frame) != 0)
@@ -52,7 +88,7 @@ namespace Backend.Cef
                         string url = failedUrl == 0 ? CefStrings.TakeUserFree(nativeFrame->get_url_fn(frame)) ?? string.Empty :
                             CefStrings.Read((cef_string_utf16_t*)failedUrl);
                         string frameId = CefStrings.TakeUserFree(nativeFrame->get_identifier_fn(frame)) ?? string.Empty;
-                        deliver(new CefNavigation(CefBrowser.Identifier(browser), frameId, url, status, error));
+                        deliver.Navigation!(new CefNavigation(CefBrowser.Identifier(browser), frameId, url, status, error));
                     }
                     return 0;
                 }, 0);

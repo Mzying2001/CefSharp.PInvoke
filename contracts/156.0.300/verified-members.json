@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "windows": [
     {
+      "evidence": "keyboard",
+      "interface": {
+        "CefSharp.IBrowserHost": ["0x060001c3", "0x060001c4", "ImeSetComposition", "ImeCommitText", "ImeFinishComposingText", "ImeCancelComposition"],
+        "CefSharp.Internals.IRenderWebBrowser": ["OnImeCompositionRangeChanged"]
+      }
+    },
+    {
       "evidence": "javascript",
       "interface": {
         "CefSharp.WebBrowserExtensions": ["0x0600050c", "0x060004d1"],

@@ -2,10 +2,33 @@
 
 The verification profile pairs CefSharp 156.0.300 with the CEF distribution and API hashes in the [version lock](../eng/pinvoke/versions.lock.json). The Windows comparison uses the official WPF facade on x64 with net462. Portable OffScreen is exercised on Linux x64 and macOS arm64 with .NET 8, including a separately published signed macOS app.
 
+## Windows package switching
+
+The [Switch suite](../tests/Switch/README.md) exercises CefSharp 156.0.300 and `156.0.300-preview.4` on Windows x64 with net462 and CEF 156.0.30 (API 999999). All three consumers are rebuilt for the official, replacement and restored stages. Each loads the unchanged frozen plugin and invokes its `IWebBrowser` initialization check. The helper requires .NET 8 x64.
+
+| Host | Direct packages replaced | Verified behavior |
+| --- | --- | --- |
+| WPF | Common and Wpf | XAML/BAML lookup, CPU paint, PNG and custom CEF subdirectory |
+| WinForms | WinForms | Child HWND parenting and resize, request handler and PNG |
+| OffScreen | OffScreen, centrally versioned | CPU Bitmap, request handler and PNG |
+
+All three check local navigation, JavaScript values and errors, browser disposal and helper exit. These results apply to the frozen samples. Consumer binaries without recompilation and in-place DLL replacement remain outside this scope. The [GUI checks](../tests/Gui/README.md) distinguish automatic input and geometry comparisons from physical desktop review. Windows [desktop sign-off](../tests/Gui/README.md#review-evidence) covers IME candidate placement, compositor and GPU behavior on both backends at 100% and 150% scaling. Run the frozen package switch at 100% scaling. The official WinForms sample failed its fixed 320×240 PNG check at 150% on Windows 10. The separate GUI fixture uses a 360×270 WinForms view at 150% to keep the color boundary on an integer CSS pixel. On macOS the [drag probe](../tests/Gui/README.md#automated-macos-drag) verifies AppKit and renderer responsiveness during system-driven or manual title-bar movement. The probe window is a test fixture only.
+
+## Shared OffScreen scenario
+
+[SharedOffScreen](../tests/Integration/SharedOffScreen) builds the same C# source against the official OffScreen type on Windows x64 (net462) and the portable type on Linux x64 and macOS arm64 (net8.0). Hosts initialize CEF, supply the browser and wait for navigation. The scenario calls the common script and Promise methods, checks an exception and a second document, and captures a 320×240 PNG and a 64×40 clip at scale 1. The portable clip must fit within the view. Windows controls, HWNDs, XAML, System.Drawing Bitmap and desktop input are outside this shared API.
+
+WindowsControls runs the official and replacement hosts separately. The portable integration runners use the same loopback page. After clean shutdown each runner saves `shared-offscreen.json` with the scenario and page hashes. Compare the four reports with `python -B eng/pinvoke/shared_offscreen.py compare <directory>`. The [allowed differences](../tests/Integration/SharedOffScreen/platform-differences.json) cover the runner, backend and PNG encoding. Script results, decoded colors, geometry and exit status must match.
+
+The [native verification run](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/48944665249) passed the three Windows package round trips, both Windows control backends, the four-way OffScreen comparison and the signed macOS app. Use the automated drag result in the manual or scheduled workflow's `host-verification.json` to check desktop movement separately.
+
+## API comparisons
+
 The [verified member list](../contracts/156.0.300/verified-members.json) associates each Windows member with a comparison in `contracts.json` and each portable entry point with a fixture artifact. `Contracts` validates member identities by assembly asset and metadata token and writes `api-coverage.json` alongside the production Runtime binding report. `WindowsControls` compares behavior in separate official and replacement processes and writes the evidence from the desktop session.
 
 | Behavior | Windows WPF | Portable OffScreen |
 | --- | --- | --- |
+| Keyboard and IME | WPF text cursor on editor hover, both `SendKeyEvent` overloads, set, commit, cancel and finish composition, and character bounds on a focused editor | No desktop input surface |
 | Script and binding | Scalar and nested results, async Promise and object invocation, callbacks and their lifetimes | The portable script methods use the same renderer protocol. Navigation, timeout and origin checks run in the portable fixture. |
 | Requests | Request context identity, cookie isolation, interception and asynchronous resource reads | Shared request-context and network fixtures use the portable browser. Scoped browser callbacks receive a null control. |
 | Downloads | Handler approval and denial, direct start, deferred save, pause, resume and cancel | `StartDownloadAsync` submits the request and the handler reports its outcome. Portable tests use an explicit path and check cancellation and deferred callback release on close. |

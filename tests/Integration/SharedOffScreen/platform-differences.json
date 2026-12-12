@@ -1,0 +1,8 @@
+{
+  "rid": "Native runner and CEF distribution",
+  "tfm": "Windows uses net462. Linux and macOS use net8.0.",
+  "backend": "Official Windows reference, Windows replacement or portable backend",
+  "os": "Operating system build",
+  "apiHash": "Checked against the version lock for the target RID",
+  "pngSha256": "Encoder output can differ. Compare decoded RGB and geometry."
+}

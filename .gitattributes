@@ -4,4 +4,7 @@
 contracts/**/*.json text eol=lf
 tests/Switch/OfficialFixture/** text eol=crlf
 tests/Switch/FrozenPlugin/** text eol=crlf
+tests/Switch/BrowserChecks.cs text eol=crlf
+tests/Switch/WinFormsFixture/** text eol=crlf
+tests/Switch/OffScreenFixture/** text eol=crlf
 tests/Switch/OfficialFixture/plugins/*.dll binary

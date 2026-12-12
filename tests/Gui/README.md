@@ -1,0 +1,31 @@
+# Desktop checks
+
+Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host with the [integration prerequisites](../../docs/build-and-test.md#prerequisites). The [CI workflow](../../.github/workflows/ci.yml) calls [GUI Tests](../../.github/workflows/gui.yml) on all three platforms and collects `gui-<rid>` artifacts. Manual and scheduled CI runs also require the automated macOS drag and [Stability Tests](../../.github/workflows/stability.yml). Scheduling applies on the default branch. Interactive checks run separately on a logged-in desktop.
+
+| RID | Automatic checks | Evidence under `artifacts/<rid>/` |
+| --- | --- | --- |
+| win-x64 | Official and replacement WPF CPU paint at two sizes, editor hover cursor, both key overloads, composition updates and callback bounds, WinForms HWND parent, resize, PNG, key input and disposal | `controls/<run>/results/gui.json`, `contracts.json` and PNGs in both result directories |
+| linux-x64 | X11 via Xvfb, 1× and 2× OSR, scaled popup bounds and dismissal | `integration/<run>/gui.json` and per-case PNGs |
+| osx-arm64 | Signed lifecycle app, scaled OSR and popup, AppKit modal and event tracking loops | `integration/<run>/gui.json` and per-case PNGs |
+
+Check solid interiors and the split at half width against exact RGB `db3412` and `2468bc`. Compare popup dimensions to the view coordinates multiplied by the scale. Exclude text glyphs and their antialiased edges from color comparison. During visual review allow smoothing differences within the same text bounds, and reject clipped or displaced text. A WebGL renderer string and a GPU process are diagnostics. WPF uses CPU OSR.
+
+## Automated macOS drag
+
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Gui -AutomatedDrag` on a logged-in Apple Silicon desktop with permission to post mouse events. Leave the pointer idle while the test runs. For the complete suite use `-Suite Integration -Stability -AutomatedDrag`. To reproduce on Actions, run **GUI Tests** manually with `automated_drag` enabled (the default). Pull requests keep the synthetic tracking loop.
+
+The `automated-drag` case opens a visible AppKit window. An independent CoreGraphics driver checks the foreground process and window at the title bar, waits for AppKit to acknowledge a click in its empty content area, then drags the pointer about 120 points over two seconds. The observer requires at least two move notifications, 24 points of displacement, 1.5 seconds of samples during one press, increasing CEF work, at least three JavaScript replies equal to 42 and a confirmed release. Missing input permission, a stalled renderer or an unclean exit fails the run.
+
+Keep `gui.json`, `drag.verified.json` and the `automated-drag/` directory together. The directory contains the window identity, driver events in `automation.json`, AppKit and script samples in `events.json`, logs and three window captures when permitted. Window-only captures show content. Use the sampled origins to check movement. The host comparison repeats verification after download and records the hashes under `gui.osx-arm64.automatedDrag`. This verifies system-driven movement with `physicalDrag=false`. The manual review remains separate.
+
+## Interactive review
+
+On Windows select a Chinese IME and run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Gui -Interactive` at 100%, then start a fresh run at 150%. Each run prompts for official WPF, official WinForms, replacement WPF and replacement WinForms in order. Wait for the title to identify the backend and scale. Drag the window, hover over the editor to check for an I-beam, click once, compose `测试` with the IME, commit the candidate and press Enter. Each prompt waits up to two minutes. Check candidate placement at the caret on first focus before switching away from the window. Check geometry, clipping, repaint during movement, compositor and graphics behavior. Keep both runs on the selected display. If another display is available, review cross-monitor movement separately.
+
+On a logged-in macOS arm64 desktop run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Gui -Interactive`. Drag the titled probe window slowly by at least 24 points for two seconds. The `desktop-drag` case requires movement with the button down, at least three renderer replies and CEF work. The automated `tracking-loop` case covers a synthetic event loop. The window is a test fixture. Linux and macOS have no shipped desktop control or IME integration.
+
+### Review evidence
+
+Start from a clean checkout of the reviewed commit. Copy [win-x64.review.json](win-x64.review.json) or [osx-arm64.review.json](osx-arm64.review.json) to `artifacts/review.json`. Enter the full commit SHA, reviewer, ISO date, display and Windows IME where applicable. For each run, set `report` to its `gui.json` path relative to the copy. Mark an observation `passed` only after reviewing all prompts for that run. Keep missing observations `pending` and record failures as `failed`. A timeout, forced cleanup or orphaned helper fails the run.
+
+Run `python -B tests/Gui/desktop_review.py artifacts/review.json --commit <full-sha>` (use `python3` on macOS). Retain the signed review, raw reports, optional recording and the resulting `review.verified.json` together. The validator checks the build, both Windows DPI levels and input evidence or the physical drag on macOS. Its result applies only to the selected platform. Automated reports retain `desktopReview: pending`. Compare local and CI commits using the PR head and test merge trees when their SHAs differ.

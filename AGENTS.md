@@ -4,74 +4,40 @@
 
 CefSharp.PInvoke is a standalone CEF P/Invoke backend with a compatibility layer for existing CefSharp applications.
 
-## Build Commands
+## Build and Test
 
-Build the CefSharp API contract extractor with `dotnet build tools/ContractExtractor -c Release` using the .NET 8 SDK.
+See [Build and test](docs/build-and-test.md) for prerequisites, build and packaging commands, and verification suites.
 
-Build the Windows fixture with `dotnet build tests/Switch/OfficialFixture -c Release -p:Platform=x64` using the .NET Framework 4.6.2 Developer Pack.
-
-Build the independent backend with `pwsh ./eng/pinvoke/build.ps1 -Rid <rid> -Configuration Release`. Windows x64 and Linux x64 also build the subprocess apphost. Windows x64 verifies the replacement Runtime strong name. macOS arm64 assembles the host and its helper app bundles.
-
-Pack the independent core into a local feed with `pwsh ./eng/pinvoke/pack.ps1 -Rid <rid> -Configuration Release -Core`.
-
-Pack the Windows x64 WPF draft into a local feed with `pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -Configuration Release`.
-
-## Test Commands
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Abi` on a matching Windows x64, Linux x64, or macOS arm64 host. It requires Clang, the platform SDK, Python 3.12 and .NET 8. See [CEF ABI verification](docs/cef-abi.md) for input caching and reports.
-
-Run `pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke` for the official Windows fixture. See [the Switch fixture](tests/Switch/README.md) for measurement runs and frozen inputs.
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts` for the Runtime binding probes and reference resolution report. See [Runtime binding](docs/runtime-binding.md) for evidence and coverage.
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` for the WPF draft restore, publish and load check.
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Integration` with .NET 8 and the Windows Desktop runtime for the independent browser lifecycle. See [Windows CEF OffScreen](docs/windows-offscreen.md) for the fixture and reports.
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls` in a Windows desktop session to verify the official WPF control with the replacement Runtime.
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid linux-x64 -Suite Integration` with .NET 8, Python 3.12, Clang, Xvfb and xauth. See [Linux CEF OffScreen](docs/linux-offscreen.md) for the display and subprocess configurations.
-
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Integration` on macOS arm64 with .NET 8, Python 3.12 and Xcode command-line tools. The suite builds and runs a CEF `.app` bundle.
+Run the scripts under `eng/pinvoke/` from the repository root on a host matching the target RID. Run the suites relevant to your changes and report any checks you could not run.
 
 ## Project Structure
 
-- **contracts/** — Published CefSharp assembly metadata, API contracts, and behavior baselines.
-- **docs/** — Project documentation and supported configurations.
+- **contracts/** — Versioned CefSharp API contracts, assembly metadata, and behavior baselines.
+- **docs/** — Project documentation.
 - **eng/** — Build and verification infrastructure.
-  - **pinvoke/** — Dependency version locks and verification scripts.
-- **packaging/** — NuGet package definitions, native assets, and build targets.
-  - **Wpf/** — Windows WPF entry package draft.
-- **src/** — Standalone backend, CefSharp compatibility adapter, and OffScreen host.
+  - **pinvoke/** — Dependency locks and scripts for building, packaging, and verification.
+- **packaging/** — NuGet packaging.
+  - **Windows/** — Windows package definitions and Runtime deployment targets.
+- **src/** — Backend and CefSharp compatibility layer.
   - **Backend.Cef/** — CEF object lifetime, threading, and browser operations.
   - **Backend.Cef.Interop/** — CEF C ABI bindings and native library loading.
-  - **Backend.Ipc/** — Messaging between browser and renderer processes.
-  - **Backend.Platform/** — Platform-specific startup and message loops.
-  - **Backend.Renderer/** — V8 execution and renderer callbacks.
-  - **Backend.Subprocess/** — CEF helper executable and startup.
-  - **CefSharp.Runtime/** — Maps CefSharp interfaces to the backend and provides `CefSharp.Core.Runtime.dll`.
+  - **Backend.Ipc/** — Message types shared by browser and renderer processes.
+  - **Backend.Platform/** — Platform startup, browser sessions, and message loops.
+  - **Backend.Renderer/** — Renderer callbacks, V8 execution, and JavaScript bindings.
+  - **Backend.Subprocess/** — CEF helper executable.
+  - **CefSharp.Runtime/** — Replacement `CefSharp.Core.Runtime.dll` that maps CefSharp APIs to the backend.
   - **OffScreen.Portable/** — Cross-platform subset of the CefSharp OffScreen API.
-- **tests/** — Verification suites for the backend and its distribution.
-  - **Abi/** — Native and managed ABI comparisons.
-  - **Contracts/** — CefSharp assembly and API compatibility checks.
-    - **BindingProbe/** — Consumer compiled against the official CefSharp facade.
-    - **TestRuntime/** — Binding probe implementation.
-  - **Gui/** — Desktop host and control behavior tests.
-    - **WindowsControls/** — Official CefSharp WPF controls with the replacement Runtime.
-  - **Integration/** — Browser lifecycle and runtime behavior tests.
-    - **BrowserLifecycle/** — CPU OffScreen and helper lifecycle fixture for Windows, Linux, and macOS.
-    - **CoreSmoke/** — Published consumer of the independent core package.
-    - **PortableOffScreenSmoke/** — Linux consumer of the portable CefSharp OffScreen subset.
-  - **Packaging/** — NuGet installation, asset selection, and publish checks.
-    - **PackageConsumer/** — WPF draft consumer built from the binding probe source.
-  - **Switch/** — Checks for swapping to the replacement package and back without consumer source changes.
-    - **OfficialFixture/** — Frozen WPF `net462` consumer and its locked NuGet inputs.
-    - **FrozenPlugin/** — Source of the plugin loaded from frozen bytes by the fixture.
-    - **evidence/** — Recorded Windows official baseline and acceptance results.
-- **tools/** — CEF binding generation and ABI verification tools.
-  - **AbiProbe/** — Native probes for CEF type layouts and calling conventions.
-  - **ContractExtractor/** — Reads metadata from locked CefSharp packages without loading their assemblies.
-  - **InteropGen/** — Generates interop bindings from CEF headers.
+- **tests/** — Test suites, fixtures, and verification records.
+  - **Abi/** — Managed ABI and object lifetime checks.
+  - **Contracts/** — Runtime binding probes and CefSharp API coverage checks.
+  - **Gui/** — Desktop control tests and interactive review tools.
+  - **Integration/** — Browser lifecycle, OffScreen scenarios, and package smoke tests.
+  - **Packaging/** — NuGet restore, asset selection, publish, and load checks.
+  - **Switch/** — Round trips between official and replacement packages with unchanged consumer code.
+- **tools/** — Code generation and verification tools.
+  - **AbiProbe/** — Native CEF probes and ABI comparisons.
+  - **ContractExtractor/** — API contract extraction from CefSharp assembly metadata.
+  - **InteropGen/** — CEF binding generation from C headers.
 
 ## Development Guidelines
 

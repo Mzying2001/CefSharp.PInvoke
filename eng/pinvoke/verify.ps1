@@ -5,11 +5,45 @@ param(
     [string] $Rid,
 
     [Parameter(Mandatory)]
-    [ValidateSet('Abi', 'Contracts', 'Integration', 'Packaging', 'WindowsControls')]
+    [ValidateSet('Abi', 'Contracts', 'Integration', 'Stability', 'Packaging', 'WindowsControls', 'Gui', 'Switch')]
     [string] $Suite,
 
+    [ValidateSet('Wpf', 'WinForms', 'OffScreen')]
+    [string] $Control,
+
+    [switch] $Interactive,
+    [switch] $AutomatedDrag,
+    [switch] $ExcludeGui,
     [switch] $Stability
 )
+
+if ($Stability -and $Suite -ne 'Integration') { throw '-Stability requires -Suite Integration.' }
+if ($ExcludeGui -and ($Suite -ne 'Integration' -or $AutomatedDrag -or $Stability)) {
+    throw '-ExcludeGui requires basic Integration without -AutomatedDrag or -Stability.'
+}
+if ($AutomatedDrag -and ($Interactive -or $Rid -ne 'osx-arm64' -or $Suite -notin 'Gui', 'Integration')) {
+    throw '-AutomatedDrag requires osx-arm64 Gui or Integration without -Interactive.'
+}
+if ($Interactive -and $Suite -ne 'Gui') { throw '-Interactive requires -Suite Gui.' }
+if ($Suite -eq 'Gui') {
+    $ErrorActionPreference = 'Stop'
+    if ($IsWindows -and $Rid -eq 'win-x64') {
+        & "$PSScriptRoot/verify-windows-controls.ps1" -Interactive:$Interactive
+        return
+    }
+    if ($IsMacOS -and $Rid -eq 'osx-arm64') {
+        $options = @('--gui')
+        if ($AutomatedDrag) { $options += '--automated-drag' }
+        if ($Interactive) { $options += '--interactive' }
+        & python3 "$PSScriptRoot/verify_macos_integration.py" @options
+    }
+    elseif ($IsLinux -and $Rid -eq 'linux-x64' -and !$Interactive) {
+        & python3 "$PSScriptRoot/verify_linux_integration.py" --gui
+    }
+    else { throw 'GUI checks require a matching host. Interactive mode requires Windows x64 or macOS arm64.' }
+    if ($LASTEXITCODE -ne 0) { throw "GUI verification failed for $Rid." }
+    return
+}
 
 if ($Suite -eq 'Abi') {
     $python = if ($IsWindows) { 'python' } else { 'python3' }
@@ -20,9 +54,13 @@ if ($Suite -eq 'Abi') {
     return
 }
 
-if ($Suite -eq 'Integration') {
+if ($Suite -in 'Integration', 'Stability') {
     $ErrorActionPreference = 'Stop'
-    $arguments = if ($Stability) { @('--stability') } else { @() }
+    $arguments = @()
+    if ($Suite -eq 'Stability') { $arguments += '--stability-only' }
+    if ($ExcludeGui) { $arguments += '--exclude-gui' }
+    if ($AutomatedDrag) { $arguments += '--automated-drag' }
+    if ($Stability) { $arguments += '--stability' }
     if ($IsMacOS -and $Rid -eq 'osx-arm64') {
         & python3 "$PSScriptRoot/verify_macos_integration.py" @arguments
         if ($LASTEXITCODE -ne 0) { throw "macOS CEF integration failed (exit code $LASTEXITCODE)." }
@@ -36,7 +74,7 @@ if ($Suite -eq 'Integration') {
     if (-not $IsWindows -or $Rid -ne 'win-x64') {
         throw 'The browser lifecycle integration suite requires a matching Windows x64, Linux x64 or macOS arm64 host.'
     }
-    & "$PSScriptRoot/verify-integration.ps1" -Stability:$Stability
+    & "$PSScriptRoot/verify-integration.ps1" -Stability:$Stability -StabilityOnly:($Suite -eq 'Stability')
     return
 }
 
@@ -47,6 +85,12 @@ if (-not $IsWindows -or $Rid -ne 'win-x64') {
 . "$PSScriptRoot/runtime-inputs.ps1"
 . "$PSScriptRoot/binding-probe.ps1"
 . "$PSScriptRoot/../../tests/Contracts/Read-ApiCoverage.ps1"
+
+if ($Suite -eq 'Switch') {
+    if ($Control) { & "$PSScriptRoot/verify-switch.ps1" -Control $Control }
+    else { & "$PSScriptRoot/verify-switch.ps1" }
+    return
+}
 
 if ($Suite -eq 'Packaging') {
     & "$PSScriptRoot/verify-wpf-package.ps1" -Rid $Rid

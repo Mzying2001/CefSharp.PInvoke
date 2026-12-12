@@ -8,10 +8,10 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import select
 import shutil
 import signal
-import struct
 import subprocess
 import sys
 import threading
@@ -20,7 +20,6 @@ import urllib.request
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
-import zlib
 
 
 REPO = Path(__file__).resolve().parents[2]
@@ -28,6 +27,7 @@ RID = "linux-x64"
 PROJECT = REPO / "tests" / "Integration" / "BrowserLifecycle"
 sys.path.insert(0, str(REPO / "tools" / "AbiProbe"))
 sys.dont_write_bytecode = True
+from shared_offscreen import check_png, record_shared
 from verify import generate, get_distribution, host_rid, sha256
 
 
@@ -121,49 +121,6 @@ def process_tree(root):
     return report
 
 
-def check_png(path, width, height, points):
-    image = path.read_bytes()
-    if image[:8] != b"\x89PNG\r\n\x1a\n" or image[12:16] != b"IHDR":
-        raise ValueError("DevTools did not return a PNG")
-    actual_width, actual_height, depth, color_type, compression, filter_method, interlace = struct.unpack_from(">IIBBBBB", image, 16)
-    if ((actual_width, actual_height, depth, compression, filter_method, interlace) != (width, height, 8, 0, 0, 0)
-            or color_type not in (2, 6)):
-        raise ValueError("Unexpected DevTools PNG layout")
-    chunks = []
-    position = 8
-    while position < len(image):
-        length, kind = struct.unpack_from(">I4s", image, position)
-        if kind == b"IDAT":
-            chunks.append(image[position + 8:position + 8 + length])
-        position += length + 12
-    pixels = zlib.decompress(b"".join(chunks))
-    channels = 3 if color_type == 2 else 4
-    stride = width * channels
-    previous = bytearray(stride)
-    points_by_row = {}
-    for x, y, rgb in points:
-        points_by_row.setdefault(y, []).append((x, rgb))
-    for y in range(height):
-        offset = y * (stride + 1)
-        filter_type, row = pixels[offset], bytearray(pixels[offset + 1:offset + 1 + stride])
-        for x in range(stride):
-            left = row[x - channels] if x >= channels else 0
-            up = previous[x]
-            upper_left = previous[x - channels] if x >= channels else 0
-            if filter_type == 4:
-                center = left + up - upper_left
-                distances = (abs(center - left), abs(center - up), abs(center - upper_left))
-                predictor = (left, up, upper_left)[distances.index(min(distances))]
-            else:
-                predictor = (0, left, up, (left + up) // 2)[filter_type]
-            row[x] = (row[x] + predictor) & 255
-        for x, rgb in points_by_row.get(y, ()):
-            if bytes(row[x * channels:x * channels + 3]) != rgb:
-                raise ValueError(f"DevTools screenshot color differs at {x},{y}")
-        previous = row
-    return len(image)
-
-
 def case(run, install, url, name, mode, display, switches, experimental=False, cycles=3):
     directory = run / name
     directory.mkdir()
@@ -186,16 +143,24 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
         browser = subprocess.Popen(args, cwd=install, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
         try:
-            ready = directory / "ready.json"
+            ready = directory / ("portable-ready.json" if mode == "portable" else "ready.json")
             expects_browser = mode in ("dedicated-helper", "same-entry", "scaled", "sandboxed", "popup", "custom-scheme", "script-lifecycle")
             wait_limit = 180 if mode == "repeated" else 45
             while browser.poll() is None and not ready.is_file() and time.monotonic() - start < wait_limit:
                 if experimental:
                     observed.update((row["pid"], row) for row in process_tree(browser.pid) if row["executable"])
                 time.sleep(0.1)
-            if expects_browser and ready.is_file():
+            if expects_browser or mode == "portable":
+                if not ready.is_file():
+                    raise RuntimeError(f"Missing renderer readiness for {mode} (exit {browser.poll()})")
                 report["readiness"] = json.loads(ready.read_text())
                 observed.update((row["pid"], row) for row in process_tree(browser.pid))
+                if mode == "portable":
+                    trace = (directory / "stderr.log").read_text(errors="replace")
+                    pids = re.findall(r"CEF renderer (\d+) is ready", trace)
+                    if not pids or report["readiness"]["processId"] != browser.pid:
+                        raise RuntimeError("Missing portable renderer handshake")
+                    report["readiness"]["rendererPid"] = int(pids[-1])
                 renderer = observed.get(report["readiness"]["rendererPid"])
                 exe = install / ("BrowserLifecycle" if mode == "same-entry" else "Backend.Subprocess")
                 if not renderer or renderer["role"] != "renderer" or renderer["executable"] != str(exe):
@@ -208,7 +173,9 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
             if expects_browser or mode == "portable":
                 scale = 2 if mode in ("scaled", "popup") else 1
                 report["screenshotBytes"] = check_png(directory / "screenshot.png", 320 * scale, 240 * scale,
-                                                      [(80 * scale, 120 * scale, b"\xdb\x34\x12"),
+                                                      [(160 * scale - 1, 120 * scale, b"\xdb\x34\x12"),
+                                                        (160 * scale, 120 * scale, b"\x24\x68\xbc"),
+                                                        (80 * scale, 120 * scale, b"\xdb\x34\x12"),
                                                        (240 * scale, 120 * scale, b"\x24\x68\xbc")])
             if mode == "portable":
                 report["clipBytes"] = check_png(directory / "clip.png", 64, 40, [(32, 20, b"\xdb\x34\x12")])
@@ -226,6 +193,8 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
                 if time.monotonic() >= end:
                     raise RuntimeError(f"CEF left {len(remaining)} child processes after shutdown")
                 time.sleep(0.05)
+            if mode == "portable":
+                record_shared(directory, RID, "portable")
             report["outcome"] = "Passed"
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
             report["outcome"] = "Failed"
@@ -274,9 +243,16 @@ def write_trx(path, reports, name="Linux CEF OffScreen"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=REPO / "artifacts" / RID / "integration")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--exclude-gui", action="store_true", help="Run only non-GUI integration cases")
+    selection.add_argument("--stability-only", action="store_true", help="Run only repeated and cold-start cases")
+    selection.add_argument("--gui", action="store_true", help="Run the Xvfb geometry and popup cases only")
     parser.add_argument("--experiments", action="store_true", help="Record zygote and display failure experiments")
-    parser.add_argument("--stability", action="store_true", help="Run 20 cold starts and 100 create/close cycles")
+    selection.add_argument("--stability", action="store_true", help="Run 20 cold starts and 100 create/close cycles")
     args = parser.parse_args()
+    extended = args.stability or args.stability_only
+    if args.experiments and (args.gui or args.stability_only):
+        parser.error("--experiments requires integration cases")
     if host_rid() != RID:
         parser.error(f"{RID} requires a native Linux x64 execution environment")
     run = args.output.resolve() / uuid.uuid4().hex
@@ -295,29 +271,38 @@ def main():
         try:
             with virtual_display(run) as display:
                 x11 = ["--no-zygote", "--ozone-platform=x11"]
-                reports = [run_case(mode, mode, display, x11) for mode in ("dedicated-helper", "same-entry", "script-lifecycle")]
-                reports.append(run_case("custom-scheme", "custom-scheme", display, x11))
-                reports.append(run_case("scale-two", "scaled", display, x11))
-                reports.append(run_case("popup", "popup", display, x11))
-                reports.append(run_case("headless", "dedicated-helper", None, ["--no-zygote", "--ozone-platform=headless"]))
-                reports.append(run_case("portable", "portable", None, []))
-                reports.extend(run_case(mode, mode, None, x11) for mode in ("missing-helper", "protocol-mismatch"))
-                reports.append(run_case("utf8-argv", "utf8-argv", None, ["--probe=中文 空格", ""]))
-                reports.append(run_case("repeated", "repeated", display, x11, cycles=100 if args.stability else 3))
-                if args.stability:
-                    reports.extend(run_case(f"cold-{number:02}", "dedicated-helper", display, x11) for number in range(1, 21))
-                if args.experiments:
-                    reports.append(run_case("zygote", "same-entry", display, ["--ozone-platform=x11"], experimental=True))
-                    reports.append(run_case("namespace-sandbox", "sandboxed", display,
-                                            ["--disable-setuid-sandbox", "--ozone-platform=x11"], experimental=True))
-                    reports.append(run_case("x11-without-display", "dedicated-helper", None, x11, experimental=True))
+                reports = []
+                if not (args.exclude_gui or args.stability_only):
+                    reports.extend([run_case("dedicated-helper", "dedicated-helper", display, x11),
+                                    run_case("scale-two", "scaled", display, x11),
+                                    run_case("popup", "popup", display, x11)])
+                if not (args.gui or args.stability_only):
+                    reports.extend(run_case(mode, mode, display, x11) for mode in ("same-entry", "script-lifecycle", "custom-scheme"))
+                    reports.append(run_case("headless", "dedicated-helper", None, ["--no-zygote", "--ozone-platform=headless"]))
+                    reports.append(run_case("portable", "portable", None, []))
+                    reports.extend(run_case(mode, mode, None, x11) for mode in ("missing-helper", "protocol-mismatch"))
+                    reports.append(run_case("utf8-argv", "utf8-argv", None, ["--probe=中文 空格", ""]))
+                if not args.gui:
+                    reports.append(run_case("repeated", "repeated", display, x11, cycles=100 if extended else 3))
+                    if extended:
+                        reports.extend(run_case(f"cold-{number:02}", "dedicated-helper", display, x11) for number in range(1, 21))
+                    if args.experiments:
+                        reports.append(run_case("zygote", "same-entry", display, ["--ozone-platform=x11"], experimental=True))
+                        reports.append(run_case("namespace-sandbox", "sandboxed", display,
+                                                ["--disable-setuid-sandbox", "--ozone-platform=x11"], experimental=True))
+                        reports.append(run_case("x11-without-display", "dedicated-helper", None, x11, experimental=True))
         finally:
             server.shutdown()
             worker.join()
-    report = dict(rid=RID, os=platform.platform(), distribution=platform.freedesktop_os_release(),
+    report = dict(rid=RID, commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
+                  os=platform.platform(), distribution=platform.freedesktop_os_release(),
                   upstreamCommit=versions["upstreamCommit"], cefVersion=versions["cef"]["version"],
                   cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
     (run / "processes.json").write_text(json.dumps(report, indent=2) + "\n")
+    if not (args.exclude_gui or args.stability_only):
+        gui = {**report, "display": "Xvfb/X11", "desktopReview": "pending",
+               "cases": [row for row in reports if row["name"] in ("dedicated-helper", "scale-two", "popup")]}
+        (run / "gui.json").write_text(json.dumps(gui, indent=2) + "\n")
     return 0 if write_trx(run / "integration.trx", reports) else 1
 
 

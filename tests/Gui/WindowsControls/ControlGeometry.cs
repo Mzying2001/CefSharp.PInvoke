@@ -1,0 +1,193 @@
+using CefSharp;
+using CefSharp.Wpf;
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Forms = System.Windows.Forms;
+using FormsBrowser = CefSharp.WinForms.ChromiumWebBrowser;
+using Size = System.Drawing.Size;
+
+namespace CefSharp.PInvoke.WindowsControls
+{
+    internal static partial class Program
+    {
+        private static async Task<object> VerifyGuiAsync(Window window, ChromiumWebBrowser browser, string url,
+            string output, bool interactive, bool official)
+        {
+            var resized = await ResizeWpfAsync(browser, 256, 192);
+            var restored = await ResizeWpfAsync(browser, 320, 240);
+            var scale = PresentationSource.FromVisual(window).CompositionTarget.TransformToDevice.M11;
+            var renderer = await browser.EvaluateScriptAsync(@"(() => {
+                const gl = document.createElement('canvas').getContext('webgl');
+                if (!gl) return 'unavailable';
+                const info = gl.getExtension('WEBGL_debug_renderer_info');
+                return gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+            })()");
+            string backend = official ? "官方" : "替换";
+            string Prompt(string control, IntPtr handle) =>
+                $"{backend} {control} {GetDpiForWindow(handle) * 100 / 96}% ";
+            object? wpfReview = null;
+            if (interactive)
+            {
+                window.Activate();
+                var handle = new WindowInteropHelper(window).Handle;
+                wpfReview = await ReviewAsync(browser, handle, step => window.Title = Prompt("WPF", handle) + step);
+                window.Title = "CefSharp Windows controls";
+            }
+
+            using var form = new Forms.Form
+            {
+                ClientSize = new Size(400, 300), AutoScaleMode = Forms.AutoScaleMode.None,
+                Text = "CefSharp Windows controls"
+            };
+            using var forms = new FormsBrowser(url) { Dock = Forms.DockStyle.Fill };
+            var loaded = forms.WaitForInitialLoadAsync();
+            form.Controls.Add(forms);
+            form.Show();
+            await Within(loaded, "WinForms navigation");
+            Require((await loaded).Success, "WinForms initial load");
+            var host = forms.GetBrowser().GetHost();
+            var child = host.GetWindowHandle();
+            Require(child != IntPtr.Zero && GetParent(child) == forms.Handle, "WinForms child HWND parent");
+            await WaitForSizeAsync(child, form.ClientSize);
+            // Use an even number of CSS pixels on both sides of the split at 150%.
+            form.ClientSize = GetDpiForWindow(form.Handle) == 144 ? new Size(360, 270) : new Size(320, 240);
+            await WaitForSizeAsync(child, form.ClientSize);
+            var size = await CaptureFormsAsync(forms, output);
+            forms.Focus();
+            host.SetFocus(true);
+            Require((await forms.EvaluateScriptAsync(CreateEditor)).Result is true, "WinForms editor focus");
+            host.SendKeyEvent(0x100, 'W', 0x110001);
+            host.SendKeyEvent(0x102, 'w', 0x110001);
+            host.SendKeyEvent(0x101, 'W', unchecked((int)0xc0110001));
+            await WaitForValueAsync(forms, "w");
+            await forms.EvaluateScriptAsync("editor.remove()");
+            var formsReview = interactive
+                ? await ReviewAsync(forms, form.Handle, step => form.Text = Prompt("WinForms", form.Handle) + step)
+                : null;
+            form.Close();
+            var timer = Stopwatch.StartNew();
+            while (IsWindow(child) && timer.Elapsed < TimeSpan.FromSeconds(5)) { await Task.Delay(20); }
+            Require(!IsWindow(child), "WinForms child destroyed");
+            return new
+            {
+                checks = new { resized, restored, winForms = new { size.Width, size.Height, input = "w", closed = true } },
+                dpi = 96 * scale, rendering = "WPF CPU OSR and WinForms HWND", webgl = renderer.Result,
+                wpfReview, formsReview
+            };
+        }
+
+        private static async Task<Size> CaptureFormsAsync(FormsBrowser browser, string output)
+        {
+            var timer = Stopwatch.StartNew();
+            while (timer.Elapsed < TimeSpan.FromSeconds(8))
+            {
+                var data = await browser.CaptureScreenshotAsync();
+                using var stream = new MemoryStream(data);
+                using var bitmap = new System.Drawing.Bitmap(stream);
+                if (bitmap.Size == browser.ClientSize &&
+                    (bitmap.GetPixel(bitmap.Width / 2 - 1, bitmap.Height / 2).ToArgb() & 0xffffff) == Left &&
+                    (bitmap.GetPixel(bitmap.Width / 2, bitmap.Height / 2).ToArgb() & 0xffffff) == Right)
+                {
+                    File.WriteAllBytes(Path.Combine(output, "winforms.png"), data);
+                    return bitmap.Size;
+                }
+                await Task.Delay(50);
+            }
+            throw new TimeoutException("WinForms screenshot size or center boundary");
+        }
+
+        private static async Task<object> ResizeWpfAsync(ChromiumWebBrowser browser, int width, int height)
+        {
+            browser.Width = width;
+            browser.Height = height;
+            var timer = Stopwatch.StartNew();
+            while (timer.Elapsed < TimeSpan.FromSeconds(8))
+            {
+                await browser.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                var view = browser.Template?.FindName(ChromiumWebBrowser.PartImageName, browser) as Image;
+                double scale = PresentationSource.FromVisual(browser).CompositionTarget.TransformToDevice.M11;
+                if (view?.Source is BitmapSource bitmap && bitmap.PixelWidth == Math.Round(width * scale) &&
+                    bitmap.PixelHeight == Math.Round(height * scale) &&
+                    BitmapPixel(bitmap, bitmap.PixelWidth / 2 - 1) == Left &&
+                    BitmapPixel(bitmap, bitmap.PixelWidth / 2) == Right)
+                {
+                    return new { bitmap.PixelWidth, bitmap.PixelHeight };
+                }
+                await Task.Delay(30);
+            }
+            throw new TimeoutException($"WPF size and color boundary at {width}×{height}");
+        }
+
+        private static async Task WaitForSizeAsync(IntPtr child, Size size)
+        {
+            var timer = Stopwatch.StartNew();
+            while (timer.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                if (GetClientRect(child, out var bounds) && bounds.Right == size.Width && bounds.Bottom == size.Height) { return; }
+                await Task.Delay(25);
+            }
+            throw new TimeoutException($"WinForms client size {size}");
+        }
+
+        private static async Task<object> ReviewAsync(IWebBrowser browser, IntPtr window, Action<string> prompt)
+        {
+            Require(GetWindowRect(window, out var start), "initial window position");
+            var dpi = GetDpiForWindow(window);
+            var editor = await browser.EvaluateScriptAsync(CreateEditor);
+            Require(editor.Result is true, "interactive editor");
+            var ready = await browser.EvaluateScriptAsync(@"
+                window.done = false;
+                editor.onkeydown = e => {
+                    if (e.key === 'Enter' && !e.isComposing && editor.value === '测试') done = true;
+                };
+                true");
+            Require(ready.Success, "interactive confirmation handler");
+            string? pending = null;
+            var clock = Stopwatch.StartNew();
+            while (clock.Elapsed < TimeSpan.FromMinutes(2))
+            {
+                await Task.Delay(200);
+                var state = await browser.EvaluateScriptAsync(@"
+                    !events.includes('compositionstart') ? '中文输入测试' :
+                    events.lastIndexOf('compositionend') < events.lastIndexOf('compositionstart') ? '选词上屏' :
+                    editor.value !== '测试' ? '输入测试' : !done ? '按回车' : ''");
+                Require(state.Success && state.Result is string, "interactive status");
+                Require(GetWindowRect(window, out var end), "current window position");
+                var step = start.Left == end.Left && start.Top == end.Top ? "拖动窗口" : (string)state.Result;
+                if (step != pending)
+                {
+                    pending = step;
+                    Trace.TraceInformation($"Desktop review at {dpi} DPI, next step [{step}]");
+                    prompt(step);
+                }
+                if (step.Length == 0)
+                {
+                    var events = await browser.EvaluateScriptAsync("events.filter(e => e.startsWith('composition')).join(',')");
+                    Require(events.Success && events.Result is string, "composition event history");
+                    var text = await browser.EvaluateScriptAsync("editor.value");
+                    Require(Equals(text.Result, "测试"), "committed IME text");
+                    await browser.EvaluateScriptAsync("editor.remove()");
+                    return new
+                    {
+                        initialDpi = dpi, finalDpi = GetDpiForWindow(window), dx = end.Left - start.Left,
+                        dy = end.Top - start.Top, composition = true, events = events.Result, text = text.Result
+                    };
+                }
+            }
+            throw new TimeoutException($"Desktop review timed out waiting for {pending} at {dpi} DPI");
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr window, out WinRect bounds);
+        [DllImport("user32.dll")]
+        private static extern uint GetDpiForWindow(IntPtr window);
+    }
+}
