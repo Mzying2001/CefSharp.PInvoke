@@ -1,0 +1,83 @@
+using CefSharp;
+using CefSharp.Wpf;
+using System;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using Range = CefSharp.Structs.Range;
+using Rect = CefSharp.Structs.Rect;
+
+namespace CefSharp.PInvoke.WindowsControls
+{
+    internal static partial class Program
+    {
+        private sealed class InputBrowser(string url) : ChromiumWebBrowser(url)
+        {
+            internal readonly TaskCompletionSource<int> Characters = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            protected override void OnImeCompositionRangeChanged(Range selectedRange, Rect[] characterBounds)
+            {
+                base.OnImeCompositionRangeChanged(selectedRange, characterBounds);
+                if (characterBounds.Length == 2 && characterBounds[0].Height > 0 && characterBounds[1].Width > 0 &&
+                    selectedRange.To - selectedRange.From == 2)
+                {
+                    Characters.TrySetResult(characterBounds.Length);
+                }
+            }
+        }
+
+        private const string CreateEditor = @"
+            window.editor = document.body.appendChild(document.createElement('input'));
+            editor.style = 'position:fixed;left:8px;top:8px;width:220px;height:32px;font-size:18px;z-index:1';
+            window.events = [];
+            for (const type of ['keydown','keyup','compositionstart','compositionend'])
+                editor.addEventListener(type, e => events.push(type));
+            editor.focus();
+            document.activeElement === editor";
+
+        private static async Task WaitForValueAsync(IWebBrowser browser, string expected)
+        {
+            var clock = Stopwatch.StartNew();
+            JavascriptResponse state;
+            do
+            {
+                state = await browser.EvaluateScriptAsync("editor.value");
+                if (state.Success && Equals(state.Result, expected)) { return; }
+                await Task.Delay(30);
+            } while (clock.Elapsed < TimeSpan.FromSeconds(5));
+            throw new InvalidOperationException($"Expected '{expected}', got '{state.Result}'. {state.Message}");
+        }
+
+        private static async Task<object> VerifyInputAsync(InputBrowser browser)
+        {
+            var host = browser.GetBrowser().GetHost();
+            browser.Focus();
+            host.SetFocus(true);
+            Require((await browser.EvaluateScriptAsync(CreateEditor)).Result is true, "editor focus");
+            host.SendKeyEvent(0x100, 'A', 0x1e0001);
+            host.SendKeyEvent(0x102, 'a', 0x1e0001);
+            host.SendKeyEvent(0x101, 'A', unchecked((int)0xc01e0001));
+            host.SendKeyEvent(new KeyEvent { Type = KeyEventType.Char, WindowsKeyCode = 'b', NativeKeyCode = 0x300001 });
+            await WaitForValueAsync(browser, "ab");
+
+            var invalid = new Range(-1, -1);
+            var underline = new CefSharp.Structs.CompositionUnderline(new Range(0, 2), 0xff122334, 0, true);
+            host.ImeSetComposition("ni", new[] { underline }, invalid, new Range(2, 2));
+            await WaitForValueAsync(browser, "abni");
+            await Within(browser.Characters.Task, "IME composition character bounds");
+            host.ImeCommitText("你", invalid, 0);
+            await WaitForValueAsync(browser, "ab你");
+            host.ImeSetComposition("x", Array.Empty<CefSharp.Structs.CompositionUnderline>(), invalid, new Range(1, 1));
+            await WaitForValueAsync(browser, "ab你x");
+            host.ImeCancelComposition();
+            await WaitForValueAsync(browser, "ab你");
+            host.ImeSetComposition("好", Array.Empty<CefSharp.Structs.CompositionUnderline>(), invalid, new Range(1, 1));
+            await WaitForValueAsync(browser, "ab你好");
+            host.ImeFinishComposingText(false);
+            var state = await browser.EvaluateScriptAsync("events.join(',') + ':' + editor.value");
+            Require(state.Success && state.Result is string text && text.StartsWith("keydown,keyup,compositionstart") &&
+                text.EndsWith("compositionend:ab你好"), $"keyboard and composition event order {state.Result}");
+            await browser.EvaluateScriptAsync("editor.remove()");
+            return new { events = state.Result, bounds = await browser.Characters.Task };
+        }
+    }
+}

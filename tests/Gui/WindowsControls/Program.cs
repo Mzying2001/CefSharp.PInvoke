@@ -22,7 +22,7 @@ using OffScreenBrowser = CefSharp.OffScreen.ChromiumWebBrowser;
 
 namespace CefSharp.PInvoke.WindowsControls
 {
-    internal static class Program
+    internal static partial class Program
     {
         private const int Left = 0xDB3412;
         private const int Right = 0x2468BC;
@@ -56,6 +56,9 @@ namespace CefSharp.PInvoke.WindowsControls
                     {
                         try
                         {
+                            Trace.TraceInformation("Waiting for browser disposal on the initialization STA.");
+                            Cef.WaitForBrowsersToClose(10000);
+                            Trace.TraceInformation("Starting CEF shutdown.");
                             Cef.Shutdown();
                             report["shutdownThread"] = GetCurrentThreadId();
                             report["isShutdown"] = Cef.IsShutdown;
@@ -79,6 +82,7 @@ namespace CefSharp.PInvoke.WindowsControls
             CefSharpSettings.WcfEnabled = false;
             CefSharpSettings.ConcurrentTaskExecution = true;
             CefSharpSettings.ShutdownOnExit = false;
+            Cef.EnableWaitForBrowsersToClose();
             using (var settings = new CefSettings
             {
                 RootCachePath = Path.Combine(output, "profile"),
@@ -102,7 +106,7 @@ namespace CefSharp.PInvoke.WindowsControls
             await CookieFixture.SeedAsync(url, secondContext, "second");
             await ResourceFixture.RegisterAsync(url, firstContext, contextHandler);
             var requests = new RequestFixture(() => Cef.CurrentlyOnThread(CefThreadIds.TID_IO));
-            using var browser = new ChromiumWebBrowser(url)
+            using var browser = new InputBrowser(url)
             {
                 Width = 320, Height = 240, RequestContext = firstContext, RequestHandler = requests
             };
@@ -264,6 +268,7 @@ namespace CefSharp.PInvoke.WindowsControls
                     host.SendMouseClickEvent(mouse, MouseButtonType.Left, true, 1);
                 });
             }
+            report["keyboard"] = await VerifyInputAsync(browser);
             await VerifySharedOffScreenAsync(url, output);
             if (officialJavascript)
             {

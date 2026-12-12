@@ -98,7 +98,8 @@ try {
     if ($ready.runtime.Location -ne (Join-Path $app $runtimeName)) { throw 'An unexpected Runtime was loaded.' }
     Assert-FileHash $ready.runtime.Location $ready.runtime.sha256
     New-Item -ItemType File -Path (Join-Path $results 'processes-inspected') | Out-Null
-    if (-not $browser.WaitForExit(35000) -or $browser.ExitCode -ne 0) { throw 'The Windows controls fixture failed.' }
+    if (-not $browser.WaitForExit(50000)) { throw 'Windows controls timed out after renderer inspection.' }
+    if ($browser.ExitCode -ne 0) { throw "Windows controls failed with exit $($browser.ExitCode). See '$results'." }
     if (-not $renderer.WaitForExit(5000) -or $renderer.ExitCode -ne 0) { throw 'The renderer did not shut down cleanly.' }
     $remaining = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($browser.Id)" |
         Where-Object CreationDate -ge $browserStarted)
@@ -129,7 +130,7 @@ try {
         $officialJavascript.iframePromise -cne $report.iframePromise) {
         throw 'Promise behavior differs from the official Windows backend.'
     }
-    foreach ($field in 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled',
+    foreach ($field in 'keyboard', 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled',
         'downloads', 'devTools', 'devToolsArguments', 'devToolsScreenshot', 'devToolsNavigation') {
         if (($officialJavascript[$field] | ConvertTo-Json -Depth 5 -Compress) -cne ($report[$field] | ConvertTo-Json -Depth 5 -Compress)) {
             throw "The Windows browser contract differs from the official backend ($field)."
@@ -153,6 +154,7 @@ try {
         replacement = $report.javascript
         javascript = @{ official = $official.javascript; replacement = $report.javascript }
         promise = @{ official = $officialJavascript.promise; replacement = $report.promise; iframe = $report.iframePromise }
+        keyboard = @{ official = $officialJavascript.keyboard; replacement = $report.keyboard }
         binding = @{ official = $officialJavascript.binding; replacement = $report.binding; secondBrowser = $report.otherBinding }
         cookies = @{ official = $officialJavascript.cookies; replacement = $report.cookies }
         requests = @{ official = $officialJavascript.requests; replacement = $report.requests }
@@ -166,6 +168,14 @@ try {
     Write-Host 'Windows controls and official JavaScript, network, download and DevTools comparisons passed.'
 }
 finally {
+    foreach ($item in @(@($officialBrowser, $officialResults), @($browser, $results))) {
+        $process = $item[0]
+        if ($null -ne $process -and !$process.HasExited) {
+            Get-CimInstance Win32_Process -Filter "ProcessId=$($process.Id) OR ParentProcessId=$($process.Id)" |
+                Select-Object ProcessId, ParentProcessId, ExecutablePath, CommandLine |
+                ConvertTo-Json -AsArray | Set-Content -LiteralPath "$($item[1])/failure-tree.json" -Encoding utf8
+        }
+    }
     foreach ($process in $renderer, $browser, $officialBrowser, $server) {
         if ($null -ne $process) {
             if (-not $process.HasExited) { $process.Kill($true) }
