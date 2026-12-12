@@ -62,6 +62,15 @@ foreach ($name in 'Backend.Cef.dll', 'Backend.Cef.Interop.dll', 'Backend.Ipc.dll
     'Backend.Subprocess.runtimeconfig.json', 'CEF-LICENSE.txt') {
     $runtimePayload["tools/$Rid/subprocess/$name"] = (Get-FileHash -LiteralPath "$run/subprocess/$name").Hash
 }
+# A console apphost can open a terminal and interrupt focus during renderer startup.
+$reader = [System.Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead("$run/subprocess/Backend.Subprocess.exe"))
+try {
+    if ($reader.PEHeaders.PEHeader.Subsystem -ne [System.Reflection.PortableExecutable.Subsystem]::WindowsGui) {
+        throw 'The Windows browser helper must be a GUI executable.'
+    }
+}
+finally { $reader.Dispose() }
+
 $common = Get-LockedPackage 'CefSharp.Common'
 $entryPayload = @{}
 $packageFiles = @(
