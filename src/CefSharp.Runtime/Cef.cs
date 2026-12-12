@@ -180,6 +180,7 @@ namespace CefSharp.Core
                 }
                 stop.GetAwaiter().GetResult();
                 IsShutdown = true;
+                Trace.TraceInformation("Stopping CefSharp task dispatch.");
                 CefThread.Shutdown();
                 session = null;
                 Trace.TraceInformation("CEF Shutdown on native thread {0}; callback roots: {1}.", CefThreads.ThreadId, CefCallbackObject.LiveCount);

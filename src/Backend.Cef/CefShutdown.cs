@@ -35,7 +35,9 @@ namespace Backend.Cef
             : this(action => CefThreads.Post(cef_thread_id_t.TID_UI, action), dispatchToOwner,
                 releaseRoots, () =>
                 {
+                    System.Diagnostics.Trace.TraceInformation("Entering cef_shutdown on thread {0}.", CefThreads.ThreadId);
                     NativeMethods.cef_shutdown();
+                    System.Diagnostics.Trace.TraceInformation("Returned from cef_shutdown on thread {0}.", CefThreads.ThreadId);
                     afterShutdown?.Invoke();
                 }, helperPids)
         {
