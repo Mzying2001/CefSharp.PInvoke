@@ -1,0 +1,26 @@
+{
+  "commit": "",
+  "rid": "win-x64",
+  "reviewer": "",
+  "date": "",
+  "display": "",
+  "ime": "",
+  "runs": {
+    "96": {
+      "report": "",
+      "candidatePlacement": "pending",
+      "focus": "pending",
+      "textAndGeometry": "pending",
+      "repaint": "pending",
+      "compositorAndGpu": "pending"
+    },
+    "144": {
+      "report": "",
+      "candidatePlacement": "pending",
+      "focus": "pending",
+      "textAndGeometry": "pending",
+      "repaint": "pending",
+      "compositorAndGpu": "pending"
+    }
+  }
+}

@@ -223,6 +223,7 @@ jobs:
         with:
           pattern: shared-offscreen-*
           path: evidence
+      - run: python -B tests/Gui/test_desktop_review.py
       - run: python -B tests/Integration/SharedOffScreen/test_comparison.py
       - run: python -B eng/pinvoke/shared_offscreen.py compare evidence
       - uses: actions/download-artifact@v4
