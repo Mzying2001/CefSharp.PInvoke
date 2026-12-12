@@ -18,11 +18,11 @@ The [binding report](../tests/Contracts/evidence/win-x64/runtime-binding.json) r
 
 ## Windows packages
 
-[Packing the Windows compatibility packages](build-and-test.md#pack) creates a local feed under `artifacts/runtime/win-x64/pack/`. The Windows x64 preview targets net462. Replace each direct `CefSharp.Common`, `CefSharp.Wpf`, `CefSharp.WinForms` or `CefSharp.OffScreen` reference with the matching `Team.CefSharp.PInvoke.*` package at the same preview version. A control package references Common transitively, which supplies the original interface and facade assemblies and depends on the signed replacement Runtime.
+[Packing the Windows compatibility packages](build-and-test.md#pack) creates a local feed under `artifacts/runtime/win-x64/pack/`. The Windows x64 preview targets net462. Replace each direct `CefSharp.Common`, `CefSharp.Wpf`, `CefSharp.WinForms` or `CefSharp.OffScreen` reference with the matching `CefSharp.PInvoke.*` package at the same preview version. A control package references Common transitively, which supplies the original interface and facade assemblies and depends on the signed replacement Runtime.
 
 The Runtime package deploys its net462 assemblies to the application's existing `CefSharpTargetDir` (the executable directory by default). The `subprocess` directory underneath contains the helper, its separate .NET 8 assemblies and the shared CEF installation. The helper requires the Windows x64 .NET 8 runtime. The preview uses the unsandboxed Windows test configuration. For a custom subdirectory the existing application configuration must allow the CLR to probe that directory.
 
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` to check the package payloads, restore through the WPF entry in an isolated NuGet cache, publish and run a getter probe. The [archived publish report](../tests/Packaging/evidence/win-x64/package-publish.json) covers the earlier WPF draft.
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Packaging` to check the package payloads, restore each control entry in its own NuGet cache, publish and verify the actual loaded assemblies. The subprocess directory includes the CefSharp and CEF licenses and CEF credits. The [archived publish report](../tests/Packaging/evidence/win-x64/package-publish.json) covers the earlier WPF draft.
 
 ## Acceptance
 

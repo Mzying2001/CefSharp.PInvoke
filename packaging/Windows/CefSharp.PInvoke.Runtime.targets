@@ -11,7 +11,7 @@
   </ItemGroup>
   <Target Name="PlaceCefSharpRuntime" BeforeTargets="ResolveLockFileCopyLocalFiles" DependsOnTargets="ResolvePackageAssets" Condition="'$(_PInvokeTargetDir)' != ''">
     <ItemGroup>
-      <RuntimeCopyLocalItems Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' == 'Team.CefSharp.PInvoke.Runtime'">
+      <RuntimeCopyLocalItems Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' == 'CefSharp.PInvoke.Runtime'">
         <DestinationSubDirectory>$(_PInvokeTargetDir)</DestinationSubDirectory>
         <DestinationSubPath>$(_PInvokeTargetDir)%(Filename)%(Extension)</DestinationSubPath>
       </RuntimeCopyLocalItems>

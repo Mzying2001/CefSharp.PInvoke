@@ -32,7 +32,7 @@ def host_rid():
     }.get(key)
 
 
-def get_distribution(rid, cef, cache):
+def get_archive(rid, cef, cache):
     entry = cef["distributions"][rid]
     name = entry["fileName"]
     archive = cache / name
@@ -56,11 +56,18 @@ def get_distribution(rid, cef, cache):
                     time.sleep(attempt)
             download.replace(archive)
 
+    verify_archive(archive, entry)
+    return archive
+
+
+def get_distribution(rid, cef, cache):
+    entry = cef["distributions"][rid]
+    name = entry["fileName"]
+    archive = get_archive(rid, cef, cache)
     distribution = cache / entry["sha256"] / name.removesuffix(".tar.bz2")
     if distribution.is_dir():
         return distribution
 
-    verify_archive(archive, entry)
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=cache) as temporary:
         if rid == "win-x64":
@@ -183,7 +190,7 @@ def check_package(output, configuration, properties, rid, distribution, cef):
             assemblies = {name for name in content.namelist() if name.endswith(".dll")}
         if assemblies != expected:
             raise ValueError(f"Unexpected core package assembly payload: {assemblies}")
-        package_id = f"Team.CefSharp.PInvoke.Core.{rid}"
+        package_id = f"CefSharp.PInvoke.Core.{rid}"
         version = package.stem.removeprefix(f"{package_id}.")
         source = REPO / "tests" / "Integration" / "CoreSmoke"
         project = run / "smoke"

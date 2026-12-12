@@ -47,7 +47,7 @@ $nugetConfig = Join-Path $OutputRoot 'NuGet.Config'
   </packageSources>
   <packageSourceMapping>
     <packageSource key="local-feed">
-      <package pattern="Team.CefSharp.PInvoke.*" />
+      <package pattern="CefSharp.PInvoke.*" />
       <package pattern="System.Runtime.InteropServices.RuntimeInformation" />
     </packageSource>
     <packageSource key="nuget.org">
@@ -73,6 +73,12 @@ foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
     Assert-FileHash (Join-Path $inputRoot "$component.LICENSE") (Get-FileHash -LiteralPath "$inputRoot/LICENSE").Hash
 }
 
+foreach ($name in 'CefSharp', 'CefSharp.Core', 'CefSharp.Wpf', 'CefSharp.WinForms', 'CefSharp.OffScreen') {
+    $identity = [Reflection.AssemblyName]::GetAssemblyName("$inputRoot/$name.dll").FullName
+    $expected = "$name, Version=$($versions.officialVersion).0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138"
+    if ($identity -cne $expected) { throw "Expected $expected, got $identity." }
+}
+
 $payload = Join-Path $OutputRoot 'subprocess'
 if (Test-Path -LiteralPath $payload) { throw "Use a fresh output root to avoid mixing helper versions: $OutputRoot" }
 $bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
@@ -86,6 +92,9 @@ foreach ($asset in $cef.winX64Assets.Keys) {
     New-Item -ItemType Directory -Path (Split-Path $files[$asset]) -Force | Out-Null
 }
 Export-OfficialFiles $cef.id $files
+Copy-Item -LiteralPath "$inputRoot/LICENSE" -Destination "$payload/CefSharp-LICENSE.txt"
+& python -B "$PSScriptRoot/package_inputs.py" $payload
+if ($LASTEXITCODE -ne 0) { throw 'CEF distribution or notice validation failed.' }
 
 $runtimeOutput = Join-Path $OutputRoot 'runtime'
 $runtimeProperties = Get-RuntimeBuildProperties (Join-Path $OutputRoot 'runtime-build')
