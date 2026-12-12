@@ -45,6 +45,16 @@ namespace Backend.Platform
                     Path.Combine(root, role + ".app", "Contents", "MacOS", role));
             }
 
+            if (mac)
+            {
+                // Embedded applications do not use Chrome's in-place automatic updater.
+                var options = switches == null ? new Dictionary<string, string?>() : new Dictionary<string, string?>(switches);
+                options.TryGetValue("disable-features", out var disabled);
+                options["disable-features"] = string.IsNullOrEmpty(disabled)
+                    ? "MacAppCodeSignClone" : disabled + ",MacAppCodeSignClone";
+                switches = options;
+            }
+
             CefLibrary.Load(root);
             var scripts = new ScriptRequests();
             var ready = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
