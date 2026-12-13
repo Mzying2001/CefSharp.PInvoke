@@ -8,7 +8,10 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path "$PSScriptRoot/../..").Path
 $commit = git -C $repoRoot rev-parse HEAD
 $output = Join-Path $repoRoot 'artifacts/win-x64'
-$run = Join-Path $output "integration/$([guid]::NewGuid().ToString('N'))"
+$runId = [guid]::NewGuid().ToString('N')
+# The nested WPF restore includes the long net462 RuntimeInformation asset path.
+if ($Performance) { $runId = $runId.Substring(0, 12) }
+$run = Join-Path $output "integration/$runId"
 $install = Join-Path $run '应用 发布'
 $project = Join-Path $repoRoot 'tests/Integration/BrowserLifecycle'
 New-Item -ItemType Directory -Path $install -Force | Out-Null
