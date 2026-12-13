@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="Runtime.Identity.props" />
+  <Import Project="../../packaging/Windows/PackageVersion.props" />
   <PropertyGroup>
     <RootNamespace>CefSharp.Core</RootNamespace>
     <PackageId>CefSharp.PInvoke.Runtime</PackageId>
-    <Version>156.0.300-preview.6</Version>
+    <Version>$(CefSharpPInvokePackageVersion)</Version>
     <Description>CefSharp Runtime backed by CEF P/Invoke for Windows x64.</Description>
     <BuildOutputTargetFolder>runtimes/win-x64/lib</BuildOutputTargetFolder>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

@@ -28,6 +28,20 @@ Projects under `src/` generate XML documentation and treat missing comments on e
 
 On Windows x64, run `open-vs.bat` or `pwsh ./open-vs.ps1` to open the solution in Visual Studio 2022 17.14 or later. The launcher prepares missing CEF bindings and locked CefSharp inputs, then configures the IDE to build the .NET 8 backend and signed .NET Framework 4.6.2 Runtime together. Use `build.ps1` to also publish the subprocess apphost and verify the signature.
 
+### Run the browser demos
+
+Run `open-vs.bat` from the repository root. The first run packs the Windows compatibility packages and supplies a local feed for the demo projects. In the solution's `demos` folder, set `WinFormsDemo` or `WpfDemo` as the startup project and press F5. Both apps start on a local page with a link to a second local page for testing Back and Forward. The address bar accepts HTTP, HTTPS and file URLs. A host typed without a scheme uses HTTPS.
+
+To build a demo from the command line, run the preparation script and build its project. Debug uses the .NET 8 helper. Release uses the native bootstrap provided by the Runtime package. Run the executable under the project's `bin/<configuration>/net462/win-x64/` directory.
+
+```powershell
+pwsh ./eng/pinvoke/prepare-demo-packages.ps1
+dotnet build ./demos/WinForms/WinFormsDemo.csproj -c Release
+dotnet build ./demos/Wpf/WpfDemo.csproj -c Release
+```
+
+After a backend change, close the solution and run `open-vs.bat -RefreshDemoPackages` to use a fresh feed and restore cache. For command-line builds, pass `-Refresh` to the preparation script. Previous generations remain under `artifacts/demos/` so builds already using them can finish.
+
 ## Pack
 
 Choose the command for the local NuGet feed you need.

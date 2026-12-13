@@ -1,4 +1,12 @@
 <Solution>
+  <Folder Name="/demos/">
+    <Project Path="demos/WinForms/WinFormsDemo.csproj">
+      <Platform Project="x64" />
+    </Project>
+    <Project Path="demos/Wpf/WpfDemo.csproj">
+      <Platform Project="x64" />
+    </Project>
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Backend.Cef/Backend.Cef.csproj" />
     <Project Path="src/Backend.Cef.Interop/Backend.Cef.Interop.csproj" />

@@ -13,6 +13,7 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
 ## Project Structure
 
 - **contracts/** — Versioned CefSharp API contracts, assembly metadata, and behavior baselines.
+- **demos/** — WinForms and WPF browsers that consume the Windows P/Invoke packages.
 - **docs/** — Project documentation.
 - **eng/** — Build and verification infrastructure.
   - **pinvoke/** — Dependency locks and scripts for building, packaging, and verification.

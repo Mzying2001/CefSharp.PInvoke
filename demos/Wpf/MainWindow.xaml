@@ -1,0 +1,31 @@
+<Window x:Class="CefSharp.PInvoke.Demos.Wpf.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:cef="clr-namespace:CefSharp.Wpf;assembly=CefSharp.Wpf"
+        Title="CefSharp.PInvoke - WPF" Width="1200" Height="800" MinWidth="440" MinHeight="280"
+        WindowStartupLocation="CenterScreen">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <DockPanel Margin="4">
+      <DockPanel.Resources>
+        <Style TargetType="Button">
+          <Setter Property="MinWidth" Value="66" />
+          <Setter Property="Margin" Value="0,0,4,0" />
+          <Setter Property="Padding" Value="6,2" />
+          <Setter Property="IsEnabled" Value="False" />
+        </Style>
+      </DockPanel.Resources>
+      <Button x:Name="BackButton" Content="Back" Click="OnBackClick" />
+      <Button x:Name="ForwardButton" Content="Forward" Click="OnForwardClick" />
+      <Button x:Name="ReloadButton" Content="Reload" Click="OnReloadClick" />
+      <Button x:Name="StopButton" Content="Stop" Click="OnStopClick" />
+      <TextBox x:Name="AddressBox" AutomationProperties.Name="Address" IsEnabled="False"
+               VerticalContentAlignment="Center" KeyDown="OnAddressKeyDown" LostKeyboardFocus="OnAddressLostFocus" />
+    </DockPanel>
+    <cef:ChromiumWebBrowser x:Name="Browser" Grid.Row="1" IsBrowserInitializedChanged="OnBrowserInitializedChanged"
+                            AddressChanged="OnAddressChanged" LoadingStateChanged="OnLoadingStateChanged" />
+  </Grid>
+</Window>
