@@ -122,4 +122,6 @@ foreach ($component in 'Common', 'Wpf', 'WinForms', 'OffScreen') {
     Invoke-Dotnet restore $entry --packages "$OutputRoot/pack-cache" --configfile $nugetConfig @properties
     Invoke-Dotnet pack $entry --no-build -c $Configuration -o $feed @properties
 }
+& python -B "$PSScriptRoot/package_contract.py" $feed $Rid $version
+if ($LASTEXITCODE -ne 0) { throw 'Finished package contract validation failed.' }
 Write-Host "Windows packages: $feed"

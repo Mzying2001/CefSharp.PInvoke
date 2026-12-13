@@ -91,7 +91,9 @@ namespace Backend.Platform
                     }
                     catch (InvalidOperationException error)
                     {
-                        Trace.TraceError("CEF renderer at '{0}' ({1}): {2}", helperPath, NativeMethods.Rid, error.Message);
+                        var failure = new InvalidOperationException($"CEF renderer at '{helperPath}' ({NativeMethods.Rid}): {error.Message}", error);
+                        scripts.RejectRenderer(CefBrowser.Identifier(browser), failure);
+                        Trace.TraceError(failure.Message);
                     }
                     return true;
                 }, extraInfo, requestContext);

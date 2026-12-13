@@ -31,6 +31,7 @@ namespace Backend.Platform
         {
             internal readonly Dictionary<string, Guid> Frames = new Dictionary<string, Guid>(StringComparer.Ordinal);
             internal string? MainFrame;
+            internal InvalidOperationException? ProtocolError;
             internal TaskCompletionSource<ScriptContext>? MainContextReady;
             internal BindingConnection? Binding;
         }
@@ -50,6 +51,17 @@ namespace Backend.Platform
             lock (gate)
             {
                 browsers.Add(browserId, new BrowserContexts());
+            }
+        }
+
+        internal void RejectRenderer(int browserId, InvalidOperationException failure)
+        {
+            lock (gate)
+            {
+                if (!browsers.TryGetValue(browserId, out var browser)) { return; }
+                browser.ProtocolError = failure;
+                browser.MainContextReady?.TrySetException(failure);
+                CancelMatching(browserId, null, default);
             }
         }
 
@@ -74,6 +86,7 @@ namespace Backend.Platform
                 {
                     throw new InvalidOperationException($"CEF browser {browserId} is unavailable.");
                 }
+                if (browser.ProtocolError != null) { throw browser.ProtocolError; }
                 if (browser.MainFrame is string frameId && browser.Frames.TryGetValue(frameId, out Guid generation))
                 {
                     return Task.FromResult(new ScriptContext(browserId, frameId, generation));
@@ -104,6 +117,7 @@ namespace Backend.Platform
                     {
                         throw new InvalidOperationException($"CEF browser {browserId} is unavailable.");
                     }
+                    if (browser.ProtocolError != null) { throw browser.ProtocolError; }
                     frameId ??= browser.MainFrame;
                     if (frameId == null || !browser.Frames.TryGetValue(frameId, out Guid generation) ||
                         (expected.HasValue && generation != expected.Value.Generation))

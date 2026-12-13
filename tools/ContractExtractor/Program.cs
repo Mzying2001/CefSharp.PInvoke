@@ -10,6 +10,12 @@ namespace CefSharp.PInvoke.ContractExtractor
     {
         public static int Main(string[] args)
         {
+            if (args is ["--surface", var directory])
+            {
+                PackageSurface.Extract(directory);
+                return 0;
+            }
+
             if (args.Length != 3)
             {
                 Console.Error.WriteLine("Usage: ContractExtractor <versions.lock.json> <NuGet package root> <output directory>");

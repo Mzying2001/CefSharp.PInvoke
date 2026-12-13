@@ -11,6 +11,7 @@ import urllib.request
 import uuid
 import zipfile
 
+from package_contract import verify as verify_contract
 from package_inputs import REPO, get_archive
 from verify import generate, host_rid, sha256
 
@@ -135,6 +136,7 @@ def pack(run, rid, configuration):
     subprocess.run(["dotnet", "pack", PORTABLE / "Portable.Package.csproj", "-c", configuration, "-o", feed,
                     "--artifacts-path", run / "pack-build", f"-p:CefRid={rid}", f"-p:PackageStage={stage}",
                     f"-p:CefSharpPInvokePackageVersion={version}"], check=True)
+    verify_contract(feed, rid, version)
     print(f"Portable packages: {feed}", flush=True)
     return version
 
