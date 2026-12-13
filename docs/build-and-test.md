@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-Run the commands from the repository root in PowerShell 7. Use the .NET 8 SDK, Python 3.12, Clang and the platform SDK for backend development. Set `$rid` to the runtime identifier (RID) matching your host.
+Run the commands from the repository root in PowerShell 7. Install the SDK pinned by [global.json](../global.json) (8.0.428 with runtime 8.0.34), Python 3.12, Clang and the platform SDK for backend development. Set `$rid` to the runtime identifier (RID) matching your host.
 
 | RID | Additional requirements |
 | --- | --- |
@@ -15,6 +15,8 @@ $rid = 'win-x64' # Use 'linux-x64' or 'osx-arm64' on the corresponding host.
 ```
 
 ## Build
+
+Check `dotnet --version` and `dotnet --list-runtimes` before building. Windows desktop runs require Microsoft.WindowsDesktop.App 8.0.34. For an isolated SDK, set `DOTNET_ROOT` to its installation directory and prepend that directory to `PATH` for the entire session. Build individual project files from the command line and open the solution in Visual Studio.
 
 ```powershell
 pwsh ./eng/pinvoke/build.ps1 -Rid $rid -Configuration Release
