@@ -1,7 +1,7 @@
 <Project>
   <Target Name="ValidateCefSharpProviders" BeforeTargets="PrepareForBuild;ResolvePackageAssets;PrepareForPublish;ComputeFilesToPublish;Publish"
           Condition="'$(DesignTimeBuild)' != 'true' and '$(IsCrossTargetingBuild)' != 'true'">
-    <Error Condition="'$(RuntimeIdentifier)' != '$(_CefSharpPackageRid)'"
+    <Error Condition="'$(RuntimeIdentifier)' != '$(_CefSharpPackageRid)' and !('$(_CefSharpPackageRid)' == 'win-x64' and '$(OutputType)' == 'Library' and '$(RuntimeIdentifier)' == '')"
            Text="CefSharp.PInvoke requires RuntimeIdentifier '$(_CefSharpPackageRid)' for this package. Got '$(RuntimeIdentifier)'." />
     <Exec Command="dotnet &quot;$(MSBuildThisFileDirectory)CefSharp.PInvoke.PackageGuard.dll&quot; &quot;$(ProjectAssetsFile)&quot; &quot;$(TargetFramework)&quot; &quot;$(TargetFrameworkMoniker)&quot; &quot;$(RuntimeIdentifier)&quot;" />
   </Target>

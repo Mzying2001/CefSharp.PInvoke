@@ -18,7 +18,7 @@ Windows and Linux used the unsandboxed test configuration. macOS used ad hoc sig
 
 ### Dependency compatibility
 
-Use one CEF provider per application. The Windows Common and control references can coexist at the same version. A third-party package that still brings in official CefSharp, legacy Team packages or a second CEF distribution requires a compatible build of that dependency. Replace its upstream reference with the matching entry or split its browser-independent code into a separate package. Rebuild and restore the application after updating the dependency.
+Windows class libraries may consume the Common contract without specifying a RID. The executable must select win-x64. Use one CEF provider per application. The Windows Common and control references can coexist at the same version. A third-party package that still brings in official CefSharp, legacy Team packages or a second CEF distribution requires a compatible build of that dependency. Replace its upstream reference with the matching entry or split its browser-independent code into a separate package. Rebuild and restore the application after updating the dependency.
 
 The transitive build targets use .NET 8 to check the selected TFM and RID in `project.assets.json`. `CSPINVOKE001` identifies the dependency chain and competing files during build or publish. `CSPINVOKE002` indicates an unreadable or inconsistent restore graph. Restore for the declared RID before retrying. Custom scripts that copy extra files outside the NuGet graph require a separate deployment review.
 

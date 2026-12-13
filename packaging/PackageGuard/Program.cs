@@ -50,9 +50,10 @@ namespace CefSharp.PInvoke.PackageGuard
         private static int Validate(JsonElement root, string tfm, string moniker, string rid)
         {
             var targets = root.GetProperty("targets");
-            if (!targets.TryGetProperty($"{tfm}/{rid}", out var target))
+            string suffix = string.IsNullOrEmpty(rid) ? string.Empty : "/" + rid;
+            if (!targets.TryGetProperty(tfm + suffix, out var target))
             {
-                target = targets.GetProperty($"{moniker}/{rid}");
+                target = targets.GetProperty(moniker + suffix);
             }
             var packages = target.EnumerateObject().ToDictionary(p => p.Name.Split('/')[0], Names);
             var project = root.GetProperty("project");
@@ -74,7 +75,7 @@ namespace CefSharp.PInvoke.PackageGuard
                 foreach (var id in Keys(node.Value, "dependencies")) { queue.Enqueue((id, path)); }
             }
 
-            var owners = rid == "win-x64"
+            var owners = rid is "win-x64" or ""
                 ? new HashSet<string>(Names)
                 {
                     "CefSharp.PInvoke.Common", "CefSharp.PInvoke.Runtime", "CefSharp.PInvoke.Wpf",
