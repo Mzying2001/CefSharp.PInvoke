@@ -6,7 +6,7 @@ The official and restored stages use the original project and locked graph. Only
 
 ### Business application
 
-After packing Windows Release, run `python -B tests/Switch/verify_business.py ../MonkeySharp <pack-output>/feed <fresh-output>` on a Windows desktop. The script exports the pinned Git commit to three isolated directories, changes only the replacement project references and runs the complete Demo smoke case with a fresh profile in each. It checks Runtime hashes, source digests, every reported assertion, process exit and the restored dependency graph. Keep `business.json` and the three smoke reports.
+After packing Windows Release, run `python -B tests/Switch/verify_business.py ../MonkeySharp <pack-output>/feed <fresh-output>` on a Windows desktop. The script exports the pinned Git commit to three isolated directories, sets `CefSharpVersion` to the locked official version for every restore and publish, changes only the replacement project references and runs the complete Demo smoke case with a fresh profile in each. It checks Runtime hashes, source digests, every reported assertion, process exit and the restored dependency graph. Keep `business.json` and the three smoke reports.
 
 ### Reading the report
 
