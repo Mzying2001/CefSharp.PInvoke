@@ -2,6 +2,7 @@ using Backend.Cef;
 using Backend.Cef.Interop;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,22 +13,20 @@ namespace CefSharp.Core
     {
         // Download state is owned by the CEF UI thread.
         private readonly Dictionary<int, Download> downloads = new();
-        private bool closed;
 
         internal CefDownloadCallbacks Callbacks => new(CanDownload, BeforeDownload, Updated, Close);
 
-        private bool CanDownload(nint browser, string url, string method) => !closed &&
+        private bool CanDownload(nint browser, string url, string method) =>
             WithBrowser(browser, (current, target) => current.CanDownload(control, target, url, method), true);
 
         private bool BeforeDownload(nint browser, nint nativeItem, string name, nint nativeCallback)
         {
-            if (closed) { return false; }
             return WithBrowser(browser, (current, target) =>
             {
                 var item = Snapshot(nativeItem);
                 item.SuggestedFileName = name;
                 if (!item.IsValid) { return false; }
-                var download = GetDownload(item.Id);
+                var download = GetDownload(browser, item.Id);
                 download.Before?.Release();
                 var callback = new BeforeCallback(this, nativeCallback);
                 download.Before = callback;
@@ -51,7 +50,6 @@ namespace CefSharp.Core
 
         private void Updated(nint browser, nint nativeItem, nint nativeCallback)
         {
-            if (closed) { return; }
             var item = Snapshot(nativeItem);
             if (!item.IsValid) { return; }
             // CEF can resume interrupted downloads through the same download item callback.
@@ -60,7 +58,7 @@ namespace CefSharp.Core
             {
                 WithBrowser(browser, (current, target) =>
                 {
-                    var download = GetDownload(item.Id);
+                    var download = GetDownload(browser, item.Id);
                     var replacement = CefReference.Retain(nativeCallback);
                     Interlocked.Exchange(ref download.Control, replacement)?.Dispose();
                     current.OnDownloadUpdated(control, target, item, new ItemCallback(this, download));
@@ -77,11 +75,11 @@ namespace CefSharp.Core
             }
         }
 
-        private Download GetDownload(int id)
+        private Download GetDownload(nint browser, int id)
         {
             if (!downloads.TryGetValue(id, out var download))
             {
-                download = new Download();
+                download = new Download(CefBrowser.Identifier(browser));
                 downloads.Add(id, download);
             }
             return download;
@@ -96,31 +94,30 @@ namespace CefSharp.Core
             return invoke(current, existing ?? scoped!);
         }
 
-        private void Close()
+        private void Close(int browserId)
         {
-            Volatile.Write(ref closed, true);
-            foreach (var download in downloads.Values) { download.Dispose(); }
-            downloads.Clear();
+            foreach (int id in downloads.Where(entry => entry.Value.BrowserId == browserId).Select(entry => entry.Key).ToArray())
+            {
+                var download = downloads[id];
+                downloads.Remove(id);
+                download.Dispose();
+            }
         }
 
         private void Dispatch(Action run)
         {
             async Task Execute()
             {
-                if (Volatile.Read(ref closed)) { return; }
-                void OnUi()
-                {
-                    if (!closed) { run(); }
-                }
-                if (NativeMethods.cef_currently_on(cef_thread_id_t.TID_UI) != 0) { OnUi(); }
-                else { await post(OnUi).ConfigureAwait(false); }
+                if (NativeMethods.cef_currently_on(cef_thread_id_t.TID_UI) != 0) { run(); }
+                else { await post(run).ConfigureAwait(false); }
             }
             _ = Execute().ContinueWith(task => CefCallbackObject.Report("download callback", 0, task.Exception!),
                 CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
         }
 
-        private sealed class Download : IDisposable
+        private sealed class Download(int browserId) : IDisposable
         {
+            internal int BrowserId { get; } = browserId;
             internal BeforeCallback? Before;
             internal CefReference? Control;
             public void Dispose()

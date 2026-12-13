@@ -8,12 +8,12 @@ namespace Backend.Cef
         Func<nint, string, string, bool> canDownload,
         Func<nint, nint, string, nint, bool> beforeDownload,
         Action<nint, nint, nint> updated,
-        Action closed)
+        Action<int> closed)
     {
         internal Func<nint, string, string, bool> CanDownload { get; } = canDownload;
         internal Func<nint, nint, string, nint, bool> BeforeDownload { get; } = beforeDownload;
         internal Action<nint, nint, nint> Updated { get; } = updated;
-        internal Action Closed { get; } = closed;
+        internal Action<int> Closed { get; } = closed;
     }
 
     internal static unsafe partial class CefClient

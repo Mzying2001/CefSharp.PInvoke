@@ -15,11 +15,13 @@ namespace CefSharp.Core
         private readonly RuntimeBrowserHost host;
         private int closed;
 
-        internal RuntimeBrowser(WindowsBrowserSession session, int identifier, bool windowless)
+        internal RuntimeBrowser(WindowsBrowserSession session, int identifier)
         {
             this.session = session;
             Identifier = identifier;
             native = session.GetBrowser(identifier);
+            IsPopup = Read((value, pointer) => value->is_popup_fn(pointer) != 0);
+            bool windowless = native.UseHost(pointer => ((cef_browser_host_t*)pointer)->is_window_rendering_disabled_fn(pointer) != 0);
             host = new RuntimeBrowserHost(this, windowless);
         }
 
@@ -29,7 +31,7 @@ namespace CefSharp.Core
         public bool CanGoBack => Read((value, pointer) => value->can_go_back_fn(pointer) != 0);
         public bool CanGoForward => Read((value, pointer) => value->can_go_forward_fn(pointer) != 0);
         public bool IsLoading => Read((value, pointer) => value->is_loading_fn(pointer) != 0);
-        public bool IsPopup => Read((value, pointer) => value->is_popup_fn(pointer) != 0);
+        public bool IsPopup { get; }
         public bool HasDocument => Read((value, pointer) => value->has_document_fn(pointer) != 0);
         public IFrame? MainFrame => Wrap(Read((value, pointer) => value->get_main_frame_fn(pointer)));
         public IFrame? FocusedFrame => Wrap(Read((value, pointer) => value->get_focused_frame_fn(pointer)));

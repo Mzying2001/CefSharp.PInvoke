@@ -33,7 +33,7 @@ namespace Backend.Cef
     }
 
     // The native BGRA pointer is valid only for the duration of this synchronous callback.
-    internal delegate void CefBorrowedPaint(bool popup, cef_rect_t[] dirty, nint pixels, int width, int height);
+    internal delegate void CefBorrowedPaint(int browserId, bool popup, cef_rect_t[] dirty, nint pixels, int width, int height);
     internal delegate bool CefMessageHandler(nint browser, nint frame, cef_process_id_t source, nint message);
     internal delegate bool CefCursorChange(nint browser, nint cursor, int type, nint info);
     internal delegate bool CefScreenPoint(int x, int y, out int screenX, out int screenY);
@@ -125,10 +125,10 @@ namespace Backend.Cef
             internal readonly Action<CefPopupChange>? Popup;
             internal readonly Func<CefViewport>? Viewport;
             internal readonly CefScreenPoint? ScreenPoint;
-            internal readonly Action<int, int, cef_rect_t[]>? ImeRangeChanged;
+            internal readonly Action<int, int, int, cef_rect_t[]>? ImeRangeChanged;
 
             internal Paint(cef_rect_t bounds, Action<CefPaintFrame>? deliver, CefBorrowedPaint? borrowed, float? scaleFactor, Action<CefPopupChange>? popup,
-                Func<CefViewport>? viewport, CefScreenPoint? screenPoint, Action<int, int, cef_rect_t[]>? imeRangeChanged)
+                Func<CefViewport>? viewport, CefScreenPoint? screenPoint, Action<int, int, int, cef_rect_t[]>? imeRangeChanged)
             {
                 Bounds = bounds;
                 Deliver = deliver;
@@ -149,7 +149,7 @@ namespace Backend.Cef
             Action<nint, cef_termination_status_t, int, string>? rendererTerminated = null,
             CefGetResourceRequestHandler? resourceRequestHandler = null, CefBeforeBrowse? beforeBrowse = null,
             CefDownloadCallbacks? download = null, Action<int, bool, bool, bool>? loadingStateChanged = null,
-            Action<int, int, cef_rect_t[]>? imeRangeChanged = null, CefCursorChange? cursorChange = null,
+            Action<int, int, int, cef_rect_t[]>? imeRangeChanged = null, CefCursorChange? cursorChange = null,
             CefBorrowedPaint? borrowedPaint = null, Action<nint, string>? addressChanged = null)
         {
             if (paint != null && borrowedPaint != null)
@@ -348,7 +348,7 @@ namespace Backend.Cef
                     bool popup = type == cef_paint_element_type_t.PET_POPUP;
                     if (state.Borrowed != null)
                     {
-                        state.Borrowed(popup, dirty, pixels, width, height);
+                        state.Borrowed(CefBrowser.Identifier(browser), popup, dirty, pixels, width, height);
                     }
                     else
                     {

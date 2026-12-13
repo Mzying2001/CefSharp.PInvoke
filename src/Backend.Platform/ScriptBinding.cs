@@ -13,7 +13,7 @@ namespace Backend.Platform
         internal abstract void NotifyBound(List<Tuple<string, bool, bool>> objects);
         internal abstract Task<object?> InvokeAsync(int browser, string frame, long target, string method, object?[] arguments);
         internal abstract object CreateCallback(ScriptContext context, ScriptCallback callback);
-        internal abstract void Retire(string? frame);
+        internal abstract void Retire(int browserId, string? frame);
     }
 
     internal sealed class ScriptCallback(Func<bool> isCurrent, Func<TimeSpan?, object?[], Task<ScriptEvaluation>> execute, Action release) : IDisposable

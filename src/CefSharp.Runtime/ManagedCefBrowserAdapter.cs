@@ -6,6 +6,7 @@ using CefSharp.Internals;
 using CefSharp.PInvoke;
 using CefSharp.Structs;
 using System;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -17,7 +18,8 @@ namespace CefSharp.Core
     /// <param name="offScreen">Whether the adapter can create a windowless browser.</param>
     public sealed class ManagedCefBrowserAdapter(IWebBrowserInternal control, bool offScreen) : IBrowserAdapter
     {
-        private RuntimeBrowser? browser;
+        private RuntimeBrowser? mainBrowser;
+        private readonly ConcurrentDictionary<int, RuntimeBrowser> browsers = new();
         private readonly CefSharpBinding binding = new();
         private int disposed;
 
@@ -69,21 +71,21 @@ namespace CefSharp.Core
             var session = Cef.Session;
             var callbacks = new CefBrowserCallbacks(1, 1)
             {
-                Opened = identifier => Open(session, identifier, windowless),
+                Opened = identifier => Open(session, identifier),
                 Closing = identifier => GetBrowser(identifier) is IBrowser current &&
                     control.LifeSpanHandler?.DoClose(control, current) == true,
                 Closed = Close,
                 Navigation = Navigate,
                 AddressChanged = (native, url) =>
                 {
-                    if (!IsDisposed && FindBrowser(native) is IBrowser target)
+                    if (!IsDisposed && native != 0 && MainBrowser(CefBrowser.Identifier(native)) is IBrowser target)
                     {
                         control.SetAddress(new AddressChangedEventArgs(target, url));
                     }
                 },
                 LoadingStateChanged = (id, loading, back, forward) =>
                 {
-                    if (!IsDisposed && GetBrowser(id) is IBrowser target)
+                    if (!IsDisposed && MainBrowser(id) is IBrowser target)
                     {
                         control.SetLoadingStateChange(new LoadingStateChangedEventArgs(target, back, forward, loading));
                     }
@@ -98,17 +100,20 @@ namespace CefSharp.Core
             {
                 callbacks.Viewport = () => GetViewport(viewport!);
                 callbacks.ScreenPoint = viewport!.GetScreenPoint;
-                callbacks.BorrowedPaint = (popup, dirty, pixels, width, height) => Paint(viewport, popup, dirty, pixels, width, height);
-                callbacks.ImeRangeChanged = (from, to, bounds) =>
+                callbacks.BorrowedPaint = (id, popup, dirty, pixels, width, height) =>
                 {
-                    if (!IsDisposed)
+                    if (MainBrowser(id) != null) { Paint(viewport, popup, dirty, pixels, width, height); }
+                };
+                callbacks.ImeRangeChanged = (id, from, to, bounds) =>
+                {
+                    if (!IsDisposed && MainBrowser(id) != null)
                     {
                         viewport.OnImeCompositionRangeChanged(new Range(from, to), Array.ConvertAll(bounds, ToRect));
                     }
                 };
                 callbacks.Popup = change =>
                 {
-                    if (IsDisposed) { return; }
+                    if (IsDisposed || MainBrowser(change.BrowserId) == null) { return; }
                     if (change.Bounds is cef_rect_t bounds) { viewport.OnPopupSize(ToRect(bounds)); }
                     if (change.Visible is bool visible) { viewport.OnPopupShow(visible); }
                 };
@@ -117,7 +122,10 @@ namespace CefSharp.Core
             binding.Initialize(url);
             Cef.Observe(session.CreateAsync(window, settings, url,
                 windowInfo.WindowName, callbacks, (id, pid) => Trace.TraceInformation("CEF renderer {0} for browser {1}.", pid, id),
-                (frameId, available) => control.SetCanExecuteJavascriptOnMainFrame(frameId, available), ContextChanged, binding,
+                (id, frameId, available) =>
+                {
+                    if (!IsDisposed && MainBrowser(id) != null) { control.SetCanExecuteJavascriptOnMainFrame(frameId, available); }
+                }, ContextChanged, binding,
                 RequestContext.Acquire(requestContext)));
         }
 
@@ -134,7 +142,7 @@ namespace CefSharp.Core
                     data->image_scale_factor, new Size(data->size.width, data->size.height));
             }
             if (control.DisplayHandler?.OnCursorChange(control, target, cursor, type, custom) == true) { return true; }
-            (control as IRenderWebBrowser)?.OnCursorChange(cursor, type, custom);
+            if (MainBrowser(target.Identifier) != null) { (control as IRenderWebBrowser)?.OnCursorChange(cursor, type, custom); }
             return false;
         }
 
@@ -143,7 +151,7 @@ namespace CefSharp.Core
         /// <param name="height">The child window height in pixels.</param>
         public void Resize(int width, int height)
         {
-            var target = Volatile.Read(ref browser);
+            var target = Volatile.Read(ref mainBrowser);
             if (target == null || target.IsDisposed) { return; }
             var host = target.GetHost();
             if (host.WindowRenderingDisabled)
@@ -172,48 +180,56 @@ namespace CefSharp.Core
             ref bool disable) => RuntimeResourceRequest.Select(control, control.RequestHandler, control.ResourceRequestHandlerFactory,
                 FindBrowser, native, frame, request, navigation, download, initiator, ref disable);
 
-        /// <summary>Looks up the browser currently attached to this adapter.</summary>
+        private RuntimeBrowser? MainBrowser(int browserId)
+        {
+            var main = Volatile.Read(ref mainBrowser);
+            return main?.Identifier == browserId ? main : null;
+        }
+
+        /// <summary>Looks up the main browser or a popup associated with this adapter.</summary>
         /// <param name="browserId">The CEF browser identifier to match.</param>
         /// <returns>The matching browser, or <see langword="null"/> if the adapter has no matching browser.</returns>
-        public IBrowser? GetBrowser(int browserId)
-        {
-            var target = Volatile.Read(ref browser);
-            return target?.Identifier == browserId ? target : null;
-        }
+        public IBrowser? GetBrowser(int browserId) =>
+            browsers.TryGetValue(browserId, out var target) ? target : null;
 
         /// <summary>Notifies the control and its lifespan handler that the browser is ready.</summary>
         /// <param name="created">The browser that CEF created.</param>
         public void OnAfterBrowserCreated(IBrowser created)
         {
-            control.OnAfterBrowserCreated(created);
+            if (!created.IsPopup) { control.OnAfterBrowserCreated(created); }
             control.LifeSpanHandler?.OnAfterCreated(control, created);
         }
 
-        /// <summary>Releases the JavaScript bindings and requests disposal of the attached browser.</summary>
+        /// <summary>Releases the JavaScript bindings and requests disposal of the associated browsers.</summary>
         public void Dispose()
         {
             if (Interlocked.Exchange(ref disposed, 1) == 0)
             {
                 binding.Dispose();
-                Volatile.Read(ref browser)?.Dispose();
+                foreach (var target in browsers.Values) { target.Dispose(); }
             }
         }
 
-        private void Open(WindowsBrowserSession session, int identifier, bool windowless)
+        private void Open(WindowsBrowserSession session, int identifier)
         {
-            var created = new RuntimeBrowser(session, identifier, windowless);
-            binding.Repository.IsBrowserInitialized = true;
+            var created = new RuntimeBrowser(session, identifier);
             BrowserRefCounter.Instance.Increment(control.GetType());
-            Volatile.Write(ref browser, created);
+            browsers[identifier] = created;
+            if (!created.IsPopup)
+            {
+                binding.Repository.IsBrowserInitialized = true;
+                Volatile.Write(ref mainBrowser, created);
+            }
+            // A browser created after Dispose took its snapshot must still be closed.
             if (IsDisposed) { created.Dispose(); }
             else { OnAfterBrowserCreated(created); }
         }
 
         private void Close(int identifier)
         {
-            var closed = Interlocked.Exchange(ref browser, null);
-            if (closed != null)
+            if (browsers.TryRemove(identifier, out var closed))
             {
+                Interlocked.CompareExchange(ref mainBrowser, null, closed);
                 try
                 {
                     closed.Closed();
@@ -224,11 +240,10 @@ namespace CefSharp.Core
             }
         }
 
-        private void ContextChanged(nint pointer, bool created)
+        private void ContextChanged(nint native, nint pointer, bool created)
         {
-            var target = Volatile.Read(ref browser);
             var handler = control.RenderProcessMessageHandler;
-            if (target == null || handler == null || IsDisposed) { return; }
+            if (handler == null || IsDisposed || FindBrowser(native) is not RuntimeBrowser target) { return; }
             using var frame = new RuntimeFrame(target, CefReference.Retain(pointer));
             if (created) { handler.OnContextCreated(control, target, frame); }
             else { handler.OnContextReleased(control, target, frame); }
@@ -236,8 +251,8 @@ namespace CefSharp.Core
 
         private void Navigate(CefNavigation navigation)
         {
-            var target = Volatile.Read(ref browser);
-            if (target == null || IsDisposed || target.Identifier != navigation.BrowserId) { return; }
+            var target = MainBrowser(navigation.BrowserId);
+            if (target == null || IsDisposed) { return; }
             using var frame = target.MainFrame;
             if (frame == null) { return; }
             if (navigation.Error == null)

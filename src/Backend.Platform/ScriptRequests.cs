@@ -259,7 +259,7 @@ namespace Backend.Platform
         }
 
         internal unsafe bool OnMessage(nint browser, nint frame, cef_process_id_t source, nint message,
-            Action<string, bool>? onMainContextChanged = null, Action<nint, bool>? onContext = null)
+            Action<int, string, bool>? onMainContextChanged = null, Action<nint, nint, bool>? onContext = null)
         {
             if (source != cef_process_id_t.PID_RENDERER)
             {
@@ -275,15 +275,15 @@ namespace Backend.Platform
                         bool isMain = ((cef_frame_t*)frame)->is_main_fn(frame) != 0;
                         if (CreateContext(context, isMain))
                         {
-                            if (isMain) { onMainContextChanged?.Invoke(context.FrameId, true); }
-                            onContext?.Invoke(frame, true);
+                            if (isMain) { onMainContextChanged?.Invoke(context.BrowserId, context.FrameId, true); }
+                            onContext?.Invoke(browser, frame, true);
                         }
                         break;
                     case ScriptMessageKind.ContextReleased when list.Count == ScriptMessage.HeaderSize:
                         if (DropFrame(context.BrowserId, context.FrameId, context.Generation) is bool main)
                         {
-                            if (main) { onMainContextChanged?.Invoke(context.FrameId, false); }
-                            onContext?.Invoke(frame, false);
+                            if (main) { onMainContextChanged?.Invoke(context.BrowserId, context.FrameId, false); }
+                            onContext?.Invoke(browser, frame, false);
                         }
                         break;
                     case ScriptMessageKind.Result when list.Count == ScriptMessage.HeaderSize + 3:
@@ -316,7 +316,7 @@ namespace Backend.Platform
                         return false;
                     }
                     CancelMatching(context.BrowserId, context.FrameId, old);
-                    browser.Binding?.Handler.Retire(context.FrameId);
+                    browser.Binding?.Handler.Retire(context.BrowserId, context.FrameId);
                 }
                 browser.Frames[context.FrameId] = context.Generation;
                 if (isMain)
@@ -341,7 +341,7 @@ namespace Backend.Platform
                 }
                 browser.Frames.Remove(frameId);
                 CancelMatching(browserId, frameId, current);
-                browser.Binding?.Handler.Retire(frameId);
+                browser.Binding?.Handler.Retire(browserId, frameId);
                 if (browser.MainFrame == frameId)
                 {
                     browser.MainFrame = null;
@@ -380,7 +380,7 @@ namespace Backend.Platform
             }
         }
 
-        internal void CloseBrowser(int browserId, Action<string, bool>? mainContextChanged = null)
+        internal void CloseBrowser(int browserId, Action<int, string, bool>? mainContextChanged = null)
         {
             string? mainFrame = null;
             lock (gate)
@@ -390,17 +390,17 @@ namespace Backend.Platform
                     mainFrame = state.MainFrame;
                     browsers.Remove(browserId);
                     state.MainContextReady?.TrySetCanceled();
-                    state.Binding?.Handler.Retire(null);
+                    state.Binding?.Handler.Retire(browserId, null);
                 }
                 CancelMatching(browserId, null, default);
             }
             if (mainFrame != null)
             {
-                mainContextChanged?.Invoke(mainFrame, false);
+                mainContextChanged?.Invoke(browserId, mainFrame, false);
             }
         }
 
-        internal void OnFrameConnection(nint browser, nint frame, bool attached, Action<string, bool>? mainContextChanged = null)
+        internal void OnFrameConnection(nint browser, nint frame, bool attached, Action<int, string, bool>? mainContextChanged = null)
         {
             int id = CefBrowser.Identifier(browser);
             string? frameId = RendererReadyMessage.FrameIdentifier(frame);
@@ -415,12 +415,12 @@ namespace Backend.Platform
             }
             else if (DropFrame(id, frameId!) == true)
             {
-                mainContextChanged?.Invoke(frameId!, false);
+                mainContextChanged?.Invoke(id, frameId!, false);
             }
         }
 
         internal void OnRendererTerminated(nint browser, cef_termination_status_t status, int code, string error,
-            Action<string, bool>? mainContextChanged = null)
+            Action<int, string, bool>? mainContextChanged = null)
         {
             int id = CefBrowser.Identifier(browser);
             string? mainFrame;
@@ -436,11 +436,11 @@ namespace Backend.Platform
                 state.MainContextReady?.TrySetCanceled();
                 state.MainContextReady = null;
                 CancelMatching(id, null, default);
-                state.Binding?.Handler.Retire(null);
+                state.Binding?.Handler.Retire(id, null);
             }
             if (mainFrame != null)
             {
-                mainContextChanged?.Invoke(mainFrame, false);
+                mainContextChanged?.Invoke(id, mainFrame, false);
             }
             Trace.TraceInformation("CEF renderer for browser {0} terminated ({1}, {2}). {3}", id, status, code, error);
         }

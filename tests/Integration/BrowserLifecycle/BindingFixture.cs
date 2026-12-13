@@ -26,6 +26,6 @@ namespace BrowserLifecycle
 
         internal override object CreateCallback(ScriptContext context, ScriptCallback callback) => callback;
         internal override void NotifyBound(List<Tuple<string, bool, bool>> objects) { }
-        internal override void Retire(string? frame) { }
+        internal override void Retire(int browserId, string? frame) { }
     }
 }

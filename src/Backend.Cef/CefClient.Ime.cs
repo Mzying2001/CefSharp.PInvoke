@@ -31,7 +31,8 @@ namespace Backend.Cef
                     var selected = *(cef_range_t*)range;
                     var rectangles = new cef_rect_t[checked((int)count)];
                     for (int i = 0; i < rectangles.Length; i++) { rectangles[i] = ((cef_rect_t*)bounds)[i]; }
-                    state.ImeRangeChanged?.Invoke(unchecked((int)selected.from), unchecked((int)selected.to), rectangles);
+                    state.ImeRangeChanged?.Invoke(CefBrowser.Identifier(browser), unchecked((int)selected.from),
+                        unchecked((int)selected.to), rectangles);
                     return 0;
                 }, 0);
             }
