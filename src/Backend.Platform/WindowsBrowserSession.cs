@@ -26,34 +26,39 @@ namespace Backend.Platform
         internal Task<ulong> Ready { get; }
         internal CefContextReferences ContextReferences => session.ContextReferences;
 
-        internal static unsafe WindowsBrowserSession Initialize(string root, ref cef_settings_t settings, Action<Action> dispatch,
-            IReadOnlyDictionary<string, string?> switches)
+        internal static unsafe WindowsBrowserSession? TryInitialize(string root, ref cef_settings_t settings, Action<Action> dispatch,
+            IReadOnlyDictionary<string, string?> switches, nint sandbox, Func<IReadOnlyDictionary<string, string>, string, bool>? relaunch)
         {
             CefLibrary.Load(root);
             using var startup = new CefMainArgs();
             var args = startup.Arguments;
             var ready = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var app = CefApplication.CreateForBrowser(ready, switches, null);
+            using var app = CefApplication.CreateForBrowser(ready, switches, null, relaunch: relaunch);
             var host = new CefHostCallbacks(dispatch, () => Array.Empty<int>(), 0, 0, null);
-            var session = CefSession.Initialize(root, ref args, ref settings, host, app);
+            if (sandbox != 0 && NativeMethods.cef_execute_process((nint)(&args), 0, sandbox) != -1)
+            {
+                throw new InvalidOperationException("CEF subprocess attempted to initialize the browser.");
+            }
+            var session = CefSession.TryInitialize(root, ref args, ref settings, host, app, sandbox);
+            if (session == null) { return null; }
             fixed (cef_settings_t* native = &settings)
             {
-                return new WindowsBrowserSession(session, ready.Task, CefStrings.Read(&native->browser_subprocess_path));
+                return new WindowsBrowserSession(session, ready.Task, sandbox == 0 ? CefStrings.Read(&native->browser_subprocess_path) : System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName);
             }
         }
 
         internal async Task CreateAsync(cef_window_info_t window, cef_browser_settings_t settings, string url,
             string windowName, CefBrowserCallbacks callbacks, Action<int, int> rendererReady,
-            Action<string, bool> mainContextChanged, ScriptBinding binding, CefReference? requestContext)
+            Action<string, bool> mainContextChanged, Action<nint, bool> onContext, ScriptBinding binding, CefReference? requestContext)
         {
             using var context = requestContext;
             await Ready.ConfigureAwait(false);
-            await Post(() => Create(window, settings, url, windowName, callbacks, rendererReady, mainContextChanged, binding, context))
+            await Post(() => Create(window, settings, url, windowName, callbacks, rendererReady, mainContextChanged, onContext, binding, context))
                 .ConfigureAwait(false);
         }
 
         private unsafe void Create(cef_window_info_t window, cef_browser_settings_t settings, string url, string windowName,
-            CefBrowserCallbacks callbacks, Action<int, int> rendererReady, Action<string, bool> mainContextChanged,
+            CefBrowserCallbacks callbacks, Action<int, int> rendererReady, Action<string, bool> mainContextChanged, Action<nint, bool> onContext,
             ScriptBinding binding, CefReference? requestContext)
         {
             try
@@ -85,13 +90,15 @@ namespace Backend.Platform
                     {
                         if (!RendererReadyMessage.TryReadFromRenderer(browser, frame, source, message, out int pid))
                         {
-                            return scripts.OnMessage(browser, frame, source, message, mainContextChanged);
+                            return scripts.OnMessage(browser, frame, source, message, mainContextChanged, onContext);
                         }
                         rendererReady(CefBrowser.Identifier(browser), pid);
                     }
                     catch (InvalidOperationException error)
                     {
-                        Trace.TraceError("CEF renderer at '{0}' ({1}): {2}", helperPath, NativeMethods.Rid, error.Message);
+                        var failure = new InvalidOperationException($"CEF renderer at '{helperPath}' ({NativeMethods.Rid}): {error.Message}", error);
+                        scripts.RejectRenderer(CefBrowser.Identifier(browser), failure);
+                        Trace.TraceError(failure.Message);
                     }
                     return true;
                 }, extraInfo, requestContext);

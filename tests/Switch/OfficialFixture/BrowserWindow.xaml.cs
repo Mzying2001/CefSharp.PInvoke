@@ -179,6 +179,8 @@ namespace CefSharp.PInvoke.OfficialFixture
                 BrowserContainer.Child = browser;
                 await Within(initialized.Task, "browser initialize");
                 events.Add("initialized");
+                // LoadUrlAsync observes the next loading-state transition, including the initial about:blank.
+                await Within(browser.WaitForInitialLoadAsync(), "initial blank page");
                 browser.Paint += (sender, args) =>
                 {
                     if (!args.IsPopup && args.Width > 0 && args.Height > 0)
@@ -199,6 +201,16 @@ namespace CefSharp.PInvoke.OfficialFixture
                 events.Add("firstPaintObserved");
                 Check((bool)invokePlugin.Invoke(null, new object[] { browser }), "frozen plugin rejected browser identity");
 
+                // Paint and navigation can complete before the renderer announces its main V8 context.
+                var contextWait = Stopwatch.StartNew();
+                while (!browser.CanExecuteJavascriptInMainFrame)
+                {
+                    if (contextWait.Elapsed >= TimeSpan.FromSeconds(10))
+                    {
+                        throw new TimeoutException("The main frame did not announce its V8 context after navigation.");
+                    }
+                    await Task.Delay(10);
+                }
                 var js = await Within(browser.EvaluateScriptAsync("JSON.stringify(window.fixtureResult)"), "JS evaluation");
                 Check(js.Success && js.Result is string, "JS evaluation failed: " + js.Message);
                 const string expected = "{\"name\":\"CefSharp\",\"count\":42,\"ok\":true,\"entries\":[1,null,\"测试\"]}";

@@ -22,6 +22,8 @@ namespace Backend.Platform
         private sealed class Pending(ScriptContext context)
         {
             internal ScriptContext Context { get; } = context;
+
+            // Retain the frame used for dispatch so a later timeout or cancellation can notify the renderer.
             internal CefReference? SentFrame { get; set; }
             internal readonly TaskCompletionSource<ScriptEvaluation> Completion =
                 new TaskCompletionSource<ScriptEvaluation>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -31,6 +33,7 @@ namespace Backend.Platform
         {
             internal readonly Dictionary<string, Guid> Frames = new Dictionary<string, Guid>(StringComparer.Ordinal);
             internal string? MainFrame;
+            internal InvalidOperationException? ProtocolError;
             internal TaskCompletionSource<ScriptContext>? MainContextReady;
             internal BindingConnection? Binding;
         }
@@ -50,6 +53,17 @@ namespace Backend.Platform
             lock (gate)
             {
                 browsers.Add(browserId, new BrowserContexts());
+            }
+        }
+
+        internal void RejectRenderer(int browserId, InvalidOperationException failure)
+        {
+            lock (gate)
+            {
+                if (!browsers.TryGetValue(browserId, out var browser)) { return; }
+                browser.ProtocolError = failure;
+                browser.MainContextReady?.TrySetException(failure);
+                CancelMatching(browserId, null, default);
             }
         }
 
@@ -74,6 +88,7 @@ namespace Backend.Platform
                 {
                     throw new InvalidOperationException($"CEF browser {browserId} is unavailable.");
                 }
+                if (browser.ProtocolError != null) { throw browser.ProtocolError; }
                 if (browser.MainFrame is string frameId && browser.Frames.TryGetValue(frameId, out Guid generation))
                 {
                     return Task.FromResult(new ScriptContext(browserId, frameId, generation));
@@ -104,6 +119,7 @@ namespace Backend.Platform
                     {
                         throw new InvalidOperationException($"CEF browser {browserId} is unavailable.");
                     }
+                    if (browser.ProtocolError != null) { throw browser.ProtocolError; }
                     frameId ??= browser.MainFrame;
                     if (frameId == null || !browser.Frames.TryGetValue(frameId, out Guid generation) ||
                         (expected.HasValue && generation != expected.Value.Generation))
@@ -243,7 +259,7 @@ namespace Backend.Platform
         }
 
         internal unsafe bool OnMessage(nint browser, nint frame, cef_process_id_t source, nint message,
-            Action<string, bool>? onMainContextChanged = null)
+            Action<string, bool>? onMainContextChanged = null, Action<nint, bool>? onContext = null)
         {
             if (source != cef_process_id_t.PID_RENDERER)
             {
@@ -255,16 +271,19 @@ namespace Backend.Platform
                 switch (kind)
                 {
                     case ScriptMessageKind.ContextCreated when list.Count == ScriptMessage.HeaderSize:
-                        if (((cef_frame_t*)frame)->is_valid_fn(frame) != 0 &&
-                            CreateContext(context, ((cef_frame_t*)frame)->is_main_fn(frame) != 0))
+                        if (((cef_frame_t*)frame)->is_valid_fn(frame) == 0) { break; }
+                        bool isMain = ((cef_frame_t*)frame)->is_main_fn(frame) != 0;
+                        if (CreateContext(context, isMain))
                         {
-                            onMainContextChanged?.Invoke(context.FrameId, true);
+                            if (isMain) { onMainContextChanged?.Invoke(context.FrameId, true); }
+                            onContext?.Invoke(frame, true);
                         }
                         break;
                     case ScriptMessageKind.ContextReleased when list.Count == ScriptMessage.HeaderSize:
-                        if (DropFrame(context.BrowserId, context.FrameId, context.Generation))
+                        if (DropFrame(context.BrowserId, context.FrameId, context.Generation) is bool main)
                         {
-                            onMainContextChanged?.Invoke(context.FrameId, false);
+                            if (main) { onMainContextChanged?.Invoke(context.FrameId, false); }
+                            onContext?.Invoke(frame, false);
                         }
                         break;
                     case ScriptMessageKind.Result when list.Count == ScriptMessage.HeaderSize + 3:
@@ -281,7 +300,7 @@ namespace Backend.Platform
             });
         }
 
-        // Returns true when this announcement changed the active main context.
+        // Replayed announcements must not create a second context event.
         private bool CreateContext(ScriptContext context, bool isMain)
         {
             lock (gate)
@@ -306,11 +325,11 @@ namespace Backend.Platform
                     browser.MainContextReady?.TrySetResult(context);
                     browser.MainContextReady = null;
                 }
-                return isMain;
+                return true;
             }
         }
 
-        private bool DropFrame(int browserId, string frameId, Guid? expectedGeneration = null)
+        private bool? DropFrame(int browserId, string frameId, Guid? expectedGeneration = null)
         {
             lock (gate)
             {
@@ -318,7 +337,7 @@ namespace Backend.Platform
                     !browser.Frames.TryGetValue(frameId, out Guid current) ||
                     (expectedGeneration.HasValue && current != expectedGeneration))
                 {
-                    return false;
+                    return null;
                 }
                 browser.Frames.Remove(frameId);
                 CancelMatching(browserId, frameId, current);
@@ -394,7 +413,7 @@ namespace Backend.Platform
                 ScriptMessage.Send(frame, cef_process_id_t.PID_RENDERER, ScriptMessageKind.RefreshContext,
                     new ScriptContext(id, frameId!, Guid.Empty));
             }
-            else if (DropFrame(id, frameId!))
+            else if (DropFrame(id, frameId!) == true)
             {
                 mainContextChanged?.Invoke(frameId!, false);
             }

@@ -25,6 +25,8 @@ namespace Backend.Ipc
     {
         internal int BrowserId { get; } = browserId;
         internal string FrameId { get; } = frameId;
+
+        // The renderer assigns a new generation for each V8 context so late messages cannot affect its replacement in the same frame.
         internal Guid Generation { get; } = generation;
     }
 

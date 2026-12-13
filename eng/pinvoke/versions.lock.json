@@ -3,6 +3,7 @@
   "upstreamTag": "v156.0.300",
   "upstreamCommit": "a6ceb21f1de2dc306ec5aac387cc06094b1999a6",
   "designAuditCommit": "a3c4b31bb2118865e512d51bcb8b4809a1ac6bf6",
+  "helperProtocolVersion": 3,
   "contractProfile": "156.0.300",
   "upstreamStrongNameKeySha256": "576698df4cf6c8b03254ab76a684a6fc39f6e12ad7ab7f843c92adba48e8605a",
   "consumer": {
@@ -529,6 +530,10 @@
         "size": 175176258,
         "publisherSha1": "1fedfc8dd0274caec9183a709ad1ed7856867b91",
         "sha256": "74fd321975e99703acd8fc7e3c1b0859292f61b388f4052a0cd7ef1fb3b29f6e",
+        "bootstrapSha256": {
+          "bootstrap.exe": "0de6a799962c63255e16a2d4993f03e036fcaa97f8dddf496f7cf1601a9178e4",
+          "bootstrapc.exe": "79d034c8d21e5cf2665aa6d886c069d333d5ce87a42f889090976a90b76bcfa4"
+        },
         "apiHash": "675a366a0df2e2fc012e078c9abbd7c37423b80e",
         "commit": "6028375a4532fb89d23b58635f5c0d3a82c93959",
         "headersSha256": {

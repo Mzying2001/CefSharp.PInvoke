@@ -16,7 +16,36 @@ The independent macOS app passed signature and framework checks, launched the re
 
 The local Windows desktop run verified the original WPF and OffScreen assemblies against the signed replacement Runtime. It checked two WPF instances, the Bitmap and PNG capture paths, and native child HWND resizing and destruction. `OnBeforeClose` ran on the CEF UI thread and Shutdown returned to the initialization STA with zero callback roots. [Windows control verification](runtime-binding.md#acceptance)
 
-Real macOS desktop dragging is part of desktop host acceptance. Windows and Linux production sandbox configurations are part of release acceptance.
+The [preview support matrix](support.md#preview-packages) describes the sandboxed package configurations. Physical desktop review is separate from automated host verification.
+
+## Lifecycle measurements
+
+The standalone Stability suite runs the Windows lifecycle host under the distribution bootstrap and uses the native child under Linux. Without `-Performance`, Stability also checks sandboxed custom schemes on both platforms, renderer restart and callback cancellation on Windows, and headless rendering on Linux. The Integration suite keeps the managed subprocess for comparison. The Windows WPF performance comparison uses the packaged Release host.
+
+The repeated case records the first matching paint and HTTP navigation from browser creation, plus the host process working set, CPU time, managed allocations, live managed memory estimate and callback roots after each close. The stress case runs for ten minutes using a monotonic clock. Each browser evaluates eight concurrent scripts on each of two documents, cancels a pending Promise on navigation and alternates screenshot and Promise races on close. Every tenth cycle forces a compacting GC.
+
+Both cases flush each completed sample to `samples.jsonl`. Only the fixed-length case keeps the samples in `cycles.json`. The stress summary records the count and elapsed time so the measurement process does not retain a growing sample list.
+
+[Native stability results at `4f6bc79`](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49076873354) cover 20 cold starts and 100 browser lifetimes per host. Each ten-minute stress run ended with zero callback roots, pending scripts and surviving helpers. RSS slopes exclude the first ten cycles and describe the host process.
+
+| Stress evidence | Browser cycles | JS evaluations | First paint P95 | RSS slope (bytes/cycle) |
+| --- | ---: | ---: | ---: | ---: |
+| [Windows x64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49076873354/artifacts/16660787445) | 7,314 | 117,024 | 40.7 ms | -6,319 |
+| [Ubuntu x64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49076873354/artifacts/16661585043) | 6,600 | 105,600 | 42.9 ms | 22,318 |
+| [macOS arm64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49076873354/artifacts/16660434996) | 2,921 | 46,736 | 259.9 ms | -1,522 |
+
+The [Windows WPF profile](../tests/Switch/evidence/win-x64/performance-thresholds.json) applies only to the recorded desktop. The table shows the last of five paired comparisons at `4f6bc79`. Each pair used the same verified deployments with fresh profiles and 20 cold starts plus 100 browser cycles per backend. Both backends wait for the initial blank page to finish before measuring navigation to the test page. First paint timing still starts at browser construction.
+
+| Metric | Official | Replacement | Limit |
+| --- | ---: | ---: | ---: |
+| Cold first paint P95 (ms) | 269.13 | 172.79 | 400 |
+| Warm first paint P95 (ms) | 60.11 | 30.70 | 135 |
+| Warm RSS slope (bytes/cycle) | 22850.95 | 28712.12 | 32768 |
+| Warm CPU (ms/cycle) | 40.10 | 41.84 | 45 |
+| Warm allocation (bytes/cycle) | 253678.93 | 296004.27 | 320000 |
+| Peak live wrappers | 0 | 1 | 1 |
+
+**RSS variability remains open.** The first four replacement runs exceeded the 32,768 bytes/cycle limit with slopes of 35,822, 34,527, 37,298 and 34,099. The final pair passed all six limits. Every comparison met the other limits and closed every browser. In a separate 500-cycle check, warm slopes were 24,046 bytes/cycle for the official backend and 24,201 for the replacement. The long run is diagnostic. Each short run keeps its original pass or fail result.
 
 ## JavaScript evaluation
 

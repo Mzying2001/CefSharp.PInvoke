@@ -13,7 +13,7 @@ namespace CefSharp.Core
     {
         private readonly IResourceHandler handler = resource;
         private Action? cancelPending;
-        private RuntimeRequest? request;
+        private Request? request;
         private int cancelled;
 
         internal static nint Create(IResourceHandler? handler)
@@ -72,7 +72,7 @@ namespace CefSharp.Core
 
         private int OpenRequest(nint nativeRequest, nint handle, nint callback)
         {
-            var current = new RuntimeRequest(nativeRequest);
+            var current = new Request(nativeRequest);
             Interlocked.Exchange(ref request, current)?.Dispose();
             var continuation = new RequestContinuation(callback);
             if (!Track(continuation.Dispose)) { current.Dispose(); return 0; }

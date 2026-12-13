@@ -6,8 +6,8 @@ Run the commands from the repository root in PowerShell 7. Use the .NET 8 SDK, P
 
 | RID | Additional requirements |
 | --- | --- |
-| [`win-x64`](windows-offscreen.md) | Windows SDK and .NET Framework 4.6.2 Developer Pack. Integration uses the .NET 8 Desktop runtime. Sign in to a desktop session for GUI, control and package switching tests. |
-| [`linux-x64`](linux-offscreen.md) | Install the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. |
+| [`win-x64`](windows-offscreen.md) | Windows SDK, Visual C++ x64 build tools, x64 .NET 8 SDK and .NET Framework 4.6.2 Developer Pack. Integration uses the .NET 8 Desktop runtime. Sign in to a desktop session for GUI, control and package switching tests. |
+| [`linux-x64`](linux-offscreen.md) | Install binutils and the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. Sandboxed runs require [user namespaces and seccomp](linux-offscreen.md#portable-browser). |
 | [`osx-arm64`](macos-offscreen.md) | Install the Xcode command-line tools. See [desktop checks](../tests/Gui/README.md) for mouse permissions and interactive runs. |
 
 ```powershell
@@ -22,9 +22,27 @@ pwsh ./eng/pinvoke/build.ps1 -Rid $rid -Configuration Release
 
 Windows and Linux builds publish the subprocess apphost. Windows also builds the replacement Runtime and [verifies its strong name](runtime-binding.md#runtime-build). macOS assembles the host and helper app bundles.
 
+Projects under `src/` generate XML documentation and treat missing comments on externally visible APIs as compiler error `CS1591`. Write the comments in English and document platform limits and lifetime requirements where they affect callers.
+
 ### Visual Studio
 
 On Windows x64, run `open-vs.bat` or `pwsh ./open-vs.ps1` to open the solution in Visual Studio 2022 17.14 or later. The launcher prepares missing CEF bindings and locked CefSharp inputs, then configures the IDE to build the .NET 8 backend and signed .NET Framework 4.6.2 Runtime together. Use `build.ps1` to also publish the subprocess apphost and verify the signature.
+
+### Run the browser demos
+
+Run `open-vs.bat` from the repository root. The first run packs the Windows compatibility packages and supplies a local feed for the demo projects. In the solution's `demos` folder, set `WinFormsDemo` or `WpfDemo` as the startup project and press F5. Both apps start on a local page with a link to a second local page for testing Back and Forward. The address bar accepts HTTP, HTTPS and file URLs. A host typed without a scheme uses HTTPS.
+
+The demos use separate CEF data directories and can run together. Launching the same demo again restores and activates its existing window, even across Debug and Release builds. The second process exits without opening a new window.
+
+To build a demo from the command line, run the preparation script and build its project. Debug uses the .NET 8 helper. Release uses the native bootstrap provided by the Runtime package. Run the executable under the project's `bin/<configuration>/net462/win-x64/` directory.
+
+```powershell
+pwsh ./eng/pinvoke/prepare-demo-packages.ps1
+dotnet build ./demos/WinForms/WinFormsDemo.csproj -c Release
+dotnet build ./demos/Wpf/WpfDemo.csproj -c Release
+```
+
+After a backend change, close the solution and run `open-vs.bat -RefreshDemoPackages` to use a fresh feed and restore cache. For command-line builds, pass `-Refresh` to the preparation script. Previous generations remain under `artifacts/demos/` so builds already using them can finish.
 
 ## Pack
 
@@ -34,9 +52,29 @@ Choose the command for the local NuGet feed you need.
 # Independent core on any supported host
 pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release -Core
 
-# Windows x64 only: Common, WPF, WinForms, OffScreen and Runtime
-pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -Configuration Release
+# Compatibility packages for the current host
+pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release
 ```
+
+The script prints the local feed path. Use a fresh `-OutputRoot` to choose its parent. On Windows the feed contains Common, Runtime and the three [control packages](runtime-binding.md#windows-packages). On Linux and macOS use `CefSharp.PInvoke.OffScreen.Portable.<rid>` with the matching .NET 8 executable RID. The packages supply the [verified portable subset](support.md#shared-offscreen-scenario). Linux deploys files beside the executable. macOS runs the bundled Python script after publish to create and ad hoc sign `<AssemblyName>.app` inside the publish directory. Use Python 3.12 and the Xcode command-line tools on the publishing Mac.
+
+The browser checks the default renderer helper and the locked ICU data before CEF initialization. A missing helper or corrupt `icudtl.dat` reports the RID and path. Restore the matching package payload if the reported SHA256 differs.
+
+Linux Release packages use `objcopy --strip-debug` on a copy of the verified `libcef.so` to stay within the [NuGet.org upload limit](https://learn.microsoft.com/en-us/nuget/nuget-org/publish-a-package#package-size-limits). Debug packages retain the original file. Packaging compares the ELF dynamic symbols and notes, including the build ID, and records both file hashes in the publish manifest.
+
+Both packers inspect the finished NuGet archives before reporting success. The contract check validates the dependency versions, managed asset paths, original assembly hashes, public signatures and renderer protocol. Compare `package-contract.json` with the versioned contract when reviewing changes. The baseline covers the replacement API subset. New members can extend it after verification.
+
+NuGet packages include XML documentation alongside the public assemblies built by this repository. The Portable package also includes the facade documentation beside the compile-time assembly, where IDEs can use it for IntelliSense.
+
+Full CI records runner metadata and available diagnostic paths in each `environment-*` artifact. The scheduled run and the manual candidate option check all three package matrices against the host reports and archive `release-verification.json` in `shared-comparison`. This check does not publish packages.
+
+CI runs Packaging on a fresh runner for each RID, separately from the source-based integration jobs. Both matrices must pass before the cross-host comparison. The Packaging suite builds a new feed under `artifacts/runtime/<rid>/packaging/<run>/`, restores each entry with an isolated cache, publishes and runs the consumer. Its `publish-manifest.json` records origins, hashes, loaded modules and platform file attributes or modes. Windows writes one manifest per control. Each SDK consumer runs from a separate working directory, navigates a page, evaluates JavaScript and verifies the renderer handshake PID against the published helper. The suite checks helper exit after shutdown.
+
+The portable suite tests framework-dependent and self-contained consumers with `PublishSingleFile` both off and on. The single-file setting bundles managed code. Keep the published helper, native libraries, resources and macOS bundle layout intact. See `deployment-report.json` for mode-specific manifests and process reports. The portable consumers also run the shared browser scenario and record renderer and shutdown evidence.
+
+The full suite also runs isolated copies of the OffScreen deployment with a missing native library, missing helper, corrupt ICU data, wrong CEF API hash or incompatible renderer handshake. macOS checks a broken bundle signature separately. See `failure-report.json` and `failures/<case>/diagnostic.log`. A crash, timeout or surviving helper fails the test. On Windows the consumer waits for the main frame V8 context before evaluating JavaScript. The failure runner checks for surviving child processes before removing the copy. macOS process reports record the application path alongside the system process lookup.
+
+`conflict-report.json` covers direct and transitive conflicts, a corrected dependency, and a wrong RID. Windows also tests the locked official Common package as a transitive dependency. See [dependency compatibility](support.md#dependency-compatibility).
 
 ## Test
 
@@ -53,9 +91,9 @@ pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Abi
 | `Abi` | All | [Generated bindings, native layouts, calling conventions and core package](cef-abi.md) |
 | `Integration` | All | Browser lifecycle, renderer and OffScreen behavior on [Windows](windows-offscreen.md#verification), [Linux](linux-offscreen.md#verification) and [macOS](macos-offscreen.md#verification) |
 | `Gui` | All | [Windows controls, Linux Xvfb rendering and macOS AppKit behavior](../tests/Gui/README.md) |
-| `Stability` | All | 20 cold starts and 100 create/close cycles only |
+| `Stability` | All | 20 cold starts and 100 create/close cycles, optionally with [stress and performance measurements](#performance) |
 | `Contracts` | Windows | [Runtime binding and reference resolution](runtime-binding.md#facade-binding) |
-| `Packaging` | Windows | [Package manifests and WPF restore, publish and load](runtime-binding.md#windows-packages) |
+| `Packaging` | All | [NuGet assets, published consumers and loaded modules](#pack) |
 | `WindowsControls` | Windows | [Official and replacement WPF, WinForms and shared OffScreen behavior](runtime-binding.md#acceptance) |
 | `Switch` | Windows | [WPF, WinForms and OffScreen package round trips](../tests/Switch/README.md) |
 
@@ -65,11 +103,19 @@ On Windows, `Gui` and `WindowsControls` run the same automated checks. Choose `G
 
 | Option | Suite | When to use it |
 | --- | --- | --- |
+| `-PackagingSmoke` | `Packaging` | Run the default deployment and provider checks used by pull requests. |
+| `-Performance` | `Stability` | Add the ten-minute stress run and the Windows official WPF comparison. |
 | `-Stability` | `Integration` | Include the stability checks in a local integration run. |
 | `-ExcludeGui` | `Integration` | Match [CI](../.github/workflows/ci.yml), which runs `Gui` separately. Use without `-Stability` or `-AutomatedDrag`. |
 | `-Interactive` | `Gui` | Perform [manual checks](../tests/Gui/README.md#interactive-review) on Windows or macOS. |
 | `-AutomatedDrag` | `Gui`, `Integration` | [Drag a real macOS title bar](../tests/Gui/README.md#automated-macos-drag) without `-Interactive`. |
 | `-Control` | `Switch` | Limit the run to `Wpf`, `WinForms` or `OffScreen`. |
+
+### Performance
+
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Stability -Performance` on an otherwise idle host. Windows also needs a signed-in desktop and about 12 GiB per run for the isolated WPF deployments and caches. Use a short checkout path if MSBuild reports MSB3030 for a restored RuntimeInformation DLL near the Windows path limit. Linux can use `python3 -B eng/pinvoke/verify_linux_integration.py --stability-only --performance`. For the extra sandbox checks in the standalone Stability suite, omit `-Performance`.
+
+Inspect `artifacts/<rid>/integration/<run>/performance.json` and the [lifecycle journals](offscreen-verification.md#lifecycle-measurements). Each host reports cold and warm first paint, CPU, allocation and working set trends. Compare warm RSS with managed heap samples after forced collections, callback roots, CEF logs and native diagnostics before attributing a rise to a leak. The [Windows comparison](../tests/Switch/README.md#official-baselines) applies the frozen limits to matching WPF runs only. All hosts require complete journals, successful shutdown and clean helper exit.
 
 ## Tools and fixtures
 

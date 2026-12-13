@@ -39,6 +39,7 @@ function Invoke-HostFixture([string] $Deployment, [string] $Executable, [string]
     try {
         do {
             foreach ($helper in (Get-HelperProcesses $expectedHelper)) {
+                if ($helper.ProcessId -eq $app.Id) { continue }
                 $role = [regex]::Match($helper.CommandLine, '--type=([^\s"]+)').Groups[1].Value
                 $helpers["$($helper.ProcessId)"] = [ordered]@{
                     pid = $helper.ProcessId
@@ -101,5 +102,24 @@ function Invoke-HostFixture([string] $Deployment, [string] $Executable, [string]
         finally {
             $app.Dispose()
         }
+    }
+}
+
+function Get-FixtureEnvironment($Versions, [string] $NativeSha256) {
+    $os = Get-CimInstance Win32_OperatingSystem
+    [ordered]@{
+        capturedUtc = [DateTime]::UtcNow.ToString('o')
+        os = $os.Caption
+        build = [Environment]::OSVersion.Version.ToString()
+        processor = @((Get-CimInstance Win32_Processor).Name)
+        memoryBytes = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+        graphics = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution)
+        sessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId
+        dotnetFrameworkRelease = (Get-ItemProperty 'HKLM:/SOFTWARE/Microsoft/NET Framework Setup/NDP/v4/Full').Release
+        dotnetSdk = (dotnet --version)
+        powershell = $PSVersionTable.PSVersion.ToString()
+        cefVersion = $versions.cef.version
+        upstreamCommit = $versions.upstreamCommit
+        nativeSha256 = $NativeSha256
     }
 }

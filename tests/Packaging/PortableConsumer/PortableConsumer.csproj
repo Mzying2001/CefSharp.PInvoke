@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>PortableOffScreenSmoke</AssemblyName>
+    <DefineConstants>$(DefineConstants);PACKAGE_CONSUMER</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CefSharp.PInvoke.OffScreen.Portable.$(RuntimeIdentifier)" Version="[$(CefSharpPInvokePackageVersion)]" />
+    <Compile Include="../../Integration/PortableOffScreenSmoke/*.cs" />
+    <Compile Include="../../Integration/SharedOffScreen/BrowserScenario.cs" />
+  </ItemGroup>
+  <Target Name="RecordBundleInputs" BeforeTargets="GenerateSingleFileBundle" Condition="'$(PublishSingleFile)' == 'true'">
+    <WriteLinesToFile File="$(BaseIntermediateOutputPath)bundle-inputs.txt" Lines="@(FilesToBundle->'%(FullPath)')" Overwrite="true" />
+  </Target>
+</Project>

@@ -43,6 +43,7 @@ namespace Backend.Cef
                     result = default!;
                     return false;
                 }
+                // Hold a temporary reference so concurrent disposal cannot free the pointer after the lock is released.
                 AddRef(acquired);
             }
             try

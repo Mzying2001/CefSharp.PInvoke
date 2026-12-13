@@ -1,12 +1,17 @@
 ﻿[CmdletBinding()]
-param([switch] $Stability, [switch] $StabilityOnly)
+param([switch] $Stability, [switch] $StabilityOnly, [switch] $Performance)
 
 Set-StrictMode -Version Latest
+if ($Performance -and !$StabilityOnly) { throw 'Performance requires Stability only.' }
 if ($StabilityOnly -and $Stability) { throw 'Select either extended Integration or Stability only.' }
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path "$PSScriptRoot/../..").Path
+$commit = git -C $repoRoot rev-parse HEAD
 $output = Join-Path $repoRoot 'artifacts/win-x64'
-$run = Join-Path $output "integration/$([guid]::NewGuid().ToString('N'))"
+$runId = [guid]::NewGuid().ToString('N')
+# The nested WPF restore includes the long net462 RuntimeInformation asset path.
+if ($Performance) { $runId = $runId.Substring(0, 12) }
+$run = Join-Path $output "integration/$runId"
 $install = Join-Path $run '应用 发布'
 $project = Join-Path $repoRoot 'tests/Integration/BrowserLifecycle'
 New-Item -ItemType Directory -Path $install -Force | Out-Null
@@ -112,15 +117,16 @@ function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int
     $process = $null
     $started = Get-Date
     $checksRenderer = $Mode -in 'dedicated-helper', 'same-entry', 'custom-scheme', 'script-lifecycle'
+    $executable = if ($StabilityOnly) { 'SandboxHost.exe' } else { 'BrowserLifecycle.exe' }
     $report = [ordered]@{
         name = $Name; mode = $Mode; outcome = 'Failed'; directory = $directory; duration = $null; error = $null
         browserPid = $null; browserExitCode = $null; children = @(); readiness = $null; shutdown = $null
         forcedCleanup = $false; cycles = $null
     }
     try {
-        $process = Start-Process -FilePath (Join-Path $install 'BrowserLifecycle.exe') -WorkingDirectory $install `
+        $process = Start-Process -FilePath (Join-Path $install $executable) -WorkingDirectory $install `
             -ArgumentList @($Mode, $Url, ('"{0}"' -f $directory)) -NoNewWindow -PassThru `
-            -Environment @{ CEF_PINVOKE_TEST_CYCLES = "$Cycles" } `
+            -Environment @{ CEF_PINVOKE_TEST_CYCLES = "$Cycles"; CEF_PINVOKE_TEST_SANDBOX = [string][int][bool]$StabilityOnly } `
             -RedirectStandardOutput (Join-Path $directory 'stdout.log') -RedirectStandardError (Join-Path $directory 'stderr.log')
         $report.browserPid = $process.Id
         if ($checksRenderer) {
@@ -130,7 +136,7 @@ function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int
             $children = @(Get-Descendants $process.Id $started)
             $report.children = $children
             $renderer = @($children.Where({ $_.processId -eq $report.readiness.rendererPid -and $_.role -eq 'renderer' }))
-            $expected = if ($Mode -eq 'same-entry') { 'BrowserLifecycle.exe' } else { 'Backend.Subprocess.exe' }
+            $expected = if ($StabilityOnly -or $Mode -eq 'same-entry') { $executable } else { 'Backend.Subprocess.exe' }
             if ($renderer.Count -ne 1 -or $renderer[0].executable -ne (Join-Path $install $expected)) {
                 throw "Renderer PID $($report.readiness.rendererPid) was not observed running '$expected'."
             }
@@ -159,7 +165,7 @@ function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int
             New-Item -ItemType File -Path (Join-Path $directory 'processes-inspected') | Out-Null
         }
 
-        $exitTimeout = if ($Mode -eq 'repeated') { 180000 } else { 35000 }
+        $exitTimeout = if ($Mode -eq 'stress') { 720000 } elseif ($Mode -eq 'repeated') { 180000 } else { 35000 }
         if (-not $process.WaitForExit($exitTimeout)) {
             throw "Browser PID $($process.Id) did not exit."
         }
@@ -188,13 +194,15 @@ function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int
         if ($remaining.Count -ne 0) {
             throw "CEF left $($remaining.Count) untracked child processes after browser exit."
         }
+        $report.remainingHelpers = $remaining.Count
         if ($checksRenderer) {
             $report.shutdown = Get-Content -LiteralPath (Join-Path $directory 'closed.json') -Raw | ConvertFrom-Json -AsHashtable
-        } elseif ($Mode -eq 'repeated') {
+        } elseif ($Mode -in 'repeated', 'stress') {
             $report.cycles = Get-Content -LiteralPath (Join-Path $directory 'cycles.json') -Raw | ConvertFrom-Json -AsHashtable
-            if ($report.cycles.samples.Count -ne $Cycles -or $report.cycles.finalRoots -ne 0 -or
+            if (($Mode -eq 'repeated' -and $report.cycles.samples.Count -ne $Cycles) -or
+                ($Mode -eq 'stress' -and $report.cycles.durationMs -lt 600000) -or $report.cycles.finalRoots -ne 0 -or
                 $report.cycles.shutdownThread -ne $report.cycles.ownerThread -or -not $report.cycles.shutdownTimeout) {
-                throw "Expected $Cycles browser cycles, an owner-thread shutdown and zero callback roots."
+                throw "Invalid $Mode coverage, shutdown thread or callback root count."
             }
         }
         $report.outcome = 'Passed'
@@ -251,6 +259,14 @@ $distribution = Join-Path $repoRoot "artifacts/cef-cache/$($entry.sha256)/$name"
 Get-ChildItem -LiteralPath "$distribution/Release" | Where-Object Extension -in '.dll', '.bin', '.json' | Copy-Item -Destination $install
 Copy-Item -Path "$distribution/Resources/*" -Destination $install -Recurse
 
+if ($StabilityOnly) {
+    Invoke-Checked pwsh @('-NoProfile', '-File', "$repoRoot/packaging/Windows/build-bootstrap.ps1",
+        "$run/bootstrap", $distribution, 'BrowserLifecycle.dll')
+    Copy-Item "$run/bootstrap/Bootstrap.dll" "$install/SandboxHost.dll"
+    Copy-Item "$distribution/Release/bootstrapc.exe" "$install/SandboxHost.exe"
+    Set-Content "$install/SandboxHost.exe.cef" '.' -Encoding utf8
+}
+
 $serverLog = Join-Path $run 'http.log'
 $server = Start-Process python -ArgumentList @('-u', '-m', 'http.server', '0', '--bind', '127.0.0.1', '--directory', ('"{0}"' -f (Join-Path $project 'fixture'))) `
     -NoNewWindow -PassThru -RedirectStandardOutput $serverLog -RedirectStandardError (Join-Path $run 'http-requests.log')
@@ -271,12 +287,18 @@ try {
                 Invoke-Case $mode $url
             }
         }
+        if ($StabilityOnly -and !$Performance) {
+            # Exercise the same contracts as Integration with the sandboxed native renderer.
+            Invoke-Case custom-scheme $url
+            Invoke-Case script-lifecycle $url
+        }
         Invoke-Case repeated $url -Cycles $(if ($Stability -or $StabilityOnly) { 100 } else { 3 })
         if ($Stability -or $StabilityOnly) {
             foreach ($number in 1..20) {
                 Invoke-Case ('cold-{0:00}' -f $number) $url -Mode dedicated-helper
             }
         }
+        if ($Performance) { Invoke-Case stress $url }
     )
 }
 finally {
@@ -289,8 +311,9 @@ finally {
 
 [ordered]@{
     rid = 'win-x64'
-    commit = (git -C $repoRoot rev-parse HEAD)
+    commit = $commit
     os = [Runtime.InteropServices.RuntimeInformation]::OSDescription
+    display = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution)
     upstreamCommit = $versions.upstreamCommit
     cefVersion = $versions.cef.version
     cefApiHash = $entry.apiHash
@@ -301,4 +324,8 @@ Write-Trx $reports (Join-Path $run 'integration.trx')
 Write-Host "Integration results in '$run'."
 if (@($reports.Where({ $_.outcome -eq 'Failed' })).Count -ne 0) {
     throw 'Windows CEF integration failed.'
+}
+if ($Performance) {
+    & "$PSScriptRoot/measure-wpf.ps1" -OutputRoot "$run/wpf"
+    Invoke-Checked python @('-B', "$repoRoot/tests/Switch/performance.py", $run, 'win-x64', $commit)
 }

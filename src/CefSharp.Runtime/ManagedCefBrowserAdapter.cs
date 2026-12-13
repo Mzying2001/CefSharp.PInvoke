@@ -12,17 +12,33 @@ using System.Threading;
 
 namespace CefSharp.Core
 {
+    /// <summary>Connects a Windows CefSharp control to a CEF browser and its JavaScript bindings.</summary>
+    /// <param name="control">The CefSharp control that receives browser callbacks.</param>
+    /// <param name="offScreen">Whether the adapter can create a windowless browser.</param>
     public sealed class ManagedCefBrowserAdapter(IWebBrowserInternal control, bool offScreen) : IBrowserAdapter
     {
         private RuntimeBrowser? browser;
         private readonly CefSharpBinding binding = new();
         private int disposed;
 
+        /// <summary>Gets whether disposal of the adapter has started.</summary>
         public bool IsDisposed => Volatile.Read(ref disposed) != 0;
+
+        /// <summary>Gets the repository that holds objects exposed to JavaScript.</summary>
         public IJavascriptObjectRepositoryInternal JavascriptObjectRepository => binding.Repository;
+
+        /// <summary>Gets the factory that resolves JavaScript callback handles.</summary>
         public IJavascriptCallbackFactory JavascriptCallbackFactory => binding;
+
+        /// <summary>Gets the queue that dispatches JavaScript calls to registered .NET objects.</summary>
         public IMethodRunnerQueue MethodRunnerQueue => binding.MethodRunner;
 
+        /// <summary>Starts creating a browser for the control.</summary>
+        /// <param name="windowInfo">The native window or windowless configuration.</param>
+        /// <param name="browserSettings">The settings applied to the new browser.</param>
+        /// <param name="requestContext">The request context, or <see langword="null"/> to use the global context.</param>
+        /// <param name="address">The initial address to navigate to.</param>
+        /// <exception cref="NotSupportedException">The window configuration requests shared textures or external begin frames.</exception>
         public void CreateBrowser(IWindowInfo windowInfo, IBrowserSettings browserSettings, IRequestContext? requestContext, string address)
         {
             if (IsDisposed) { throw new ObjectDisposedException(nameof(ManagedCefBrowserAdapter)); }
@@ -58,6 +74,13 @@ namespace CefSharp.Core
                     control.LifeSpanHandler?.DoClose(control, current) == true,
                 Closed = Close,
                 Navigation = Navigate,
+                AddressChanged = (native, url) =>
+                {
+                    if (!IsDisposed && FindBrowser(native) is IBrowser target)
+                    {
+                        control.SetAddress(new AddressChangedEventArgs(target, url));
+                    }
+                },
                 LoadingStateChanged = (id, loading, back, forward) =>
                 {
                     if (!IsDisposed && GetBrowser(id) is IBrowser target)
@@ -75,7 +98,7 @@ namespace CefSharp.Core
             {
                 callbacks.Viewport = () => GetViewport(viewport!);
                 callbacks.ScreenPoint = viewport!.GetScreenPoint;
-                callbacks.Paint = frame => Paint(viewport, frame);
+                callbacks.BorrowedPaint = (popup, dirty, pixels, width, height) => Paint(viewport, popup, dirty, pixels, width, height);
                 callbacks.ImeRangeChanged = (from, to, bounds) =>
                 {
                     if (!IsDisposed)
@@ -94,7 +117,7 @@ namespace CefSharp.Core
             binding.Initialize(url);
             Cef.Observe(session.CreateAsync(window, settings, url,
                 windowInfo.WindowName, callbacks, (id, pid) => Trace.TraceInformation("CEF renderer {0} for browser {1}.", pid, id),
-                (frameId, available) => control.SetCanExecuteJavascriptOnMainFrame(frameId, available), binding,
+                (frameId, available) => control.SetCanExecuteJavascriptOnMainFrame(frameId, available), ContextChanged, binding,
                 RequestContext.Acquire(requestContext)));
         }
 
@@ -115,6 +138,9 @@ namespace CefSharp.Core
             return false;
         }
 
+        /// <summary>Resizes the child window or asks CEF to query the windowless viewport again.</summary>
+        /// <param name="width">The child window width in pixels.</param>
+        /// <param name="height">The child window height in pixels.</param>
         public void Resize(int width, int height)
         {
             var target = Volatile.Read(ref browser);
@@ -146,18 +172,24 @@ namespace CefSharp.Core
             ref bool disable) => RuntimeResourceRequest.Select(control, control.RequestHandler, control.ResourceRequestHandlerFactory,
                 FindBrowser, native, frame, request, navigation, download, initiator, ref disable);
 
+        /// <summary>Looks up the browser currently attached to this adapter.</summary>
+        /// <param name="browserId">The CEF browser identifier to match.</param>
+        /// <returns>The matching browser, or <see langword="null"/> if the adapter has no matching browser.</returns>
         public IBrowser? GetBrowser(int browserId)
         {
             var target = Volatile.Read(ref browser);
             return target?.Identifier == browserId ? target : null;
         }
 
+        /// <summary>Notifies the control and its lifespan handler that the browser is ready.</summary>
+        /// <param name="created">The browser that CEF created.</param>
         public void OnAfterBrowserCreated(IBrowser created)
         {
             control.OnAfterBrowserCreated(created);
             control.LifeSpanHandler?.OnAfterCreated(control, created);
         }
 
+        /// <summary>Releases the JavaScript bindings and requests disposal of the attached browser.</summary>
         public void Dispose()
         {
             if (Interlocked.Exchange(ref disposed, 1) == 0)
@@ -192,6 +224,16 @@ namespace CefSharp.Core
             }
         }
 
+        private void ContextChanged(nint pointer, bool created)
+        {
+            var target = Volatile.Read(ref browser);
+            var handler = control.RenderProcessMessageHandler;
+            if (target == null || handler == null || IsDisposed) { return; }
+            using var frame = new RuntimeFrame(target, CefReference.Retain(pointer));
+            if (created) { handler.OnContextCreated(control, target, frame); }
+            else { handler.OnContextReleased(control, target, frame); }
+        }
+
         private void Navigate(CefNavigation navigation)
         {
             var target = Volatile.Read(ref browser);
@@ -200,7 +242,6 @@ namespace CefSharp.Core
             if (frame == null) { return; }
             if (navigation.Error == null)
             {
-                control.SetAddress(new AddressChangedEventArgs(target, navigation.Url));
                 control.OnFrameLoadEnd(new FrameLoadEndEventArgs(target, frame, navigation.StatusCode));
             }
             else
@@ -217,13 +258,13 @@ namespace CefSharp.Core
                 scale > 0 && !float.IsInfinity(scale) ? scale : 1);
         }
 
-        private unsafe void Paint(IRenderWebBrowser target, CefPaintFrame frame)
+        private void Paint(IRenderWebBrowser target, bool popup, cef_rect_t[] rectangles, nint pixels, int width, int height)
         {
-            if (IsDisposed || frame.DirtyRects.Length == 0) { return; }
-            var dirty = frame.DirtyRects[0];
-            for (int index = 1; index < frame.DirtyRects.Length; index++)
+            if (IsDisposed || rectangles.Length == 0) { return; }
+            var dirty = rectangles[0];
+            for (int index = 1; index < rectangles.Length; index++)
             {
-                var next = frame.DirtyRects[index];
+                var next = rectangles[index];
                 int left = Math.Min(dirty.x, next.x);
                 int top = Math.Min(dirty.y, next.y);
                 dirty.width = Math.Max(dirty.x + dirty.width, next.x + next.width) - left;
@@ -231,10 +272,7 @@ namespace CefSharp.Core
                 dirty.x = left;
                 dirty.y = top;
             }
-            fixed (byte* pixels = frame.Pixels)
-            {
-                target.OnPaint(frame.Popup ? PaintElementType.Popup : PaintElementType.View, ToRect(dirty), (nint)pixels, frame.Width, frame.Height);
-            }
+            target.OnPaint(popup ? PaintElementType.Popup : PaintElementType.View, ToRect(dirty), pixels, width, height);
         }
 
         private static Rect ToRect(cef_rect_t rect) => new(rect.x, rect.y, rect.width, rect.height);

@@ -1,0 +1,102 @@
+"""Exercise the shipped MSBuild guard through direct and transitive package references."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import zipfile
+
+
+def fixture(feed, name, version, dependency=None, asset=None):
+    requirement = ""
+    if dependency:
+        package, number = dependency
+        requirement = f'<dependencies><dependency id="{package}" version="[{number}]" /></dependencies>'
+    with zipfile.ZipFile(feed / f"{name}.{version}.nupkg", "w") as archive:
+        archive.writestr(f"{name}.nuspec", f"""<package><metadata>
+  <id>{name}</id><version>{version}</version><authors>Packaging</authors>
+  <description>Local dependency fixture</description>{requirement}
+</metadata></package>""")
+        if asset:
+            archive.writestr(asset, b"Conflicting native asset. Must never be deployed.")
+
+
+def verify(run, rid, version, upstream):
+    windows = rid == "win-x64"
+    project = run / "conflicts"
+    project.mkdir(exist_ok=True)
+    control = "CefSharp.PInvoke." + ("Wpf" if windows else f"OffScreen.Portable.{rid}")
+    compatible = "CefSharp.PInvoke.Common" if windows else control
+    tfm = "net462" if windows else "net8.0"
+    native = {"win-x64": "libcef.dll", "linux-x64": "libcef.so", "osx-arm64": "Backend.Subprocess"}[rid]
+    asset = f"runtimes/{rid}/native/{native}"
+    fixture(project, "Example.BrowserAssets", "1.0.0", asset=asset)
+    fixture(project, "Example.Plugin", "1.0.0", ("Example.BrowserAssets", "1.0.0"))
+    fixture(project, "Example.Plugin", "2.0.0", (compatible, version))
+    if windows:
+        lock = json.loads((Path(__file__).resolve().parents[2] / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))
+        fixture(project, "Example.OfficialPlugin", "1.0.0", ("CefSharp.Common", lock["officialVersion"]))
+    config = project / "NuGet.Config"
+    config.write_text("<configuration><packageSources><clear /></packageSources>"
+                      "<fallbackPackageFolders><clear /></fallbackPackageFolders></configuration>")
+    sources = [run / "feed", project, *sorted({Path(path).parent for path in upstream})]
+    cache = run / ("Wpf/cache" if windows else "consumer-cache")
+    reports = []
+
+    def check(name, plugin, number, expected):
+        folder = project / name
+        folder.mkdir(exist_ok=True)
+        consumer = folder / "Consumer.csproj"
+        consumer.write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>{tfm}</TargetFramework>
+    <RuntimeIdentifier>{rid}</RuntimeIdentifier>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <CreateHardLinksForAdditionalFilesIfPossible>true</CreateHardLinksForAdditionalFilesIfPossible>
+    <CreateHardLinksForPublishFilesIfPossible>true</CreateHardLinksForPublishFilesIfPossible>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="{control}" Version="[{version}]" />
+    <PackageReference Include="{plugin}" Version="[{number}]" />
+  </ItemGroup>
+</Project>""")
+        subprocess.run(["dotnet", "restore", consumer, "--configfile", config, "--packages", cache,
+                        *(arg for source in sources for arg in ("--source", source))], check=True)
+        for command in ("build", "publish"):
+            # Publish must catch the conflict even when compilation is skipped.
+            flags = ["--no-build"] if command == "publish" else []
+            result = subprocess.run(["dotnet", command, consumer, "--no-restore", "-c", "Release", *flags],
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            output = result.stdout.decode("utf-8", errors="replace")
+            (folder / f"{command}.log").write_text(output, encoding="utf-8")
+            messages = [line for line in output.splitlines() if "CSPINVOKE001" in line]
+            if expected:
+                if not result.returncode or not any(all(part in line for part in expected) for line in messages):
+                    raise ValueError(f"{name} {command}: missing diagnostic {expected}: {output[-2500:]}")
+            elif result.returncode or messages:
+                raise ValueError(f"Recomposed dependency failed {command}: {output[-2500:]}")
+            reports.append(dict(scenario=name, command=command, exitCode=result.returncode, diagnostics=messages[:4]))
+
+    check("direct", "Example.BrowserAssets", "1.0.0", ["Consumer -> Example.BrowserAssets/1.0.0", asset])
+    check("transitive", "Example.Plugin", "1.0.0", ["Example.Plugin/1.0.0 -> Example.BrowserAssets/1.0.0", asset])
+    if windows:
+        check("official", "Example.OfficialPlugin", "1.0.0",
+              ["Example.OfficialPlugin/1.0.0 -> CefSharp.Common/", "CefSharp/x64/CefSharp.Core.Runtime.dll",
+               "CefSharp.Common.targets"])
+    check("recomposed", "Example.Plugin", "2.0.0", [])
+    wrong = {"win-x64": "win-arm64", "linux-x64": "linux-arm64", "osx-arm64": "osx-x64"}[rid]
+    for command in ("build", "publish"):
+        result = subprocess.run(["dotnet", command, project / "recomposed/Consumer.csproj", "--no-restore",
+                                 "-c", "Release", f"-p:RuntimeIdentifier={wrong}"],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        output = result.stdout.decode("utf-8", errors="replace")
+        message = f"requires RuntimeIdentifier '{rid}' for this package. Got '{wrong}'"
+        if not result.returncode or message not in output:
+            raise ValueError(f"Missing wrong RID diagnostic on {command}: {output[-1500:]}")
+        reports.append(dict(scenario="wrong-rid", command=command, exitCode=result.returncode, diagnostics=[message]))
+    (run / "conflict-report.json").write_text(json.dumps(reports, indent=2) + "\n", encoding="utf-8")
+    print(f"Package provider checks passed for {rid}.")
+
+
+if __name__ == "__main__":
+    verify(Path(sys.argv[1]).resolve(), sys.argv[2], sys.argv[3], sys.argv[4:])

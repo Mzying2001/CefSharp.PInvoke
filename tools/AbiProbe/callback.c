@@ -129,13 +129,17 @@ PROBE_EXPORT void probe_before_close(cef_client_t* client) {
   handler->base.release(&handler->base);
 }
 
-PROBE_EXPORT void probe_paint(cef_render_handler_t* handler, int invalid) {
+PROBE_EXPORT void probe_paint(cef_render_handler_t* handler, int invalid, unsigned char* buffer) {
   unsigned char pixels[] = {1, 2, 3, 4};
+  if (buffer)
+    memcpy(buffer, pixels, sizeof(pixels));
+  else
+    buffer = pixels;
   cef_rect_t rect = {0, 0, 1, 1};
   fixture_add_ref(&browser.base);
   handler->on_paint(handler, (cef_browser_t*)&browser, PET_VIEW, 1, &rect,
-                    pixels, invalid ? -1 : 1, 1);
-  memset(pixels, 0, sizeof(pixels));
+                    buffer, invalid ? -1 : 1, 1);
+  memset(buffer, 0, sizeof(pixels));
 }
 
 PROBE_EXPORT int probe_run_task(cef_thread_id_t thread, cef_task_t* task) {

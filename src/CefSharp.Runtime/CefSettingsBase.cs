@@ -3,30 +3,66 @@ using System.IO;
 
 namespace CefSharp.Core
 {
+    /// <summary>Contains the process-wide settings applied when the Windows CEF runtime starts.</summary>
     public sealed class CefSettingsBase
     {
+        /// <summary>Gets the custom command-line switches passed to CEF.</summary>
         public CommandLineArgDictionary CefCommandLineArgs { get; } = new();
+
+        /// <summary>Gets or sets whether CEF ignores command-line arguments supplied to the application.</summary>
         public bool CommandLineArgsDisabled { get; set; }
+
+        /// <summary>Gets or sets the request to use an external message pump. The Windows Runtime requires this setting to be disabled.</summary>
         public bool ExternalMessagePump { get; set; }
+
+        /// <summary>Gets or sets whether CEF runs its message loop on a dedicated thread. The Windows Runtime requires this setting and enables it by default.</summary>
         public bool MultiThreadedMessageLoop { get; set; } = true;
         private static readonly string RuntimeDirectory = Path.GetDirectoryName(typeof(CefSettingsBase).Assembly.Location)!;
         private static readonly string HelperDirectory = Path.Combine(RuntimeDirectory, "subprocess");
 
-        // Direct builds stage CEF beside the adapter. Packages share the helper's CEF installation.
+        /// <summary>Gets the directory from which the Runtime loads CEF.</summary>
+        /// <remarks>Direct builds stage CEF beside the Runtime assembly. NuGet deployments share the helper's installation.</remarks>
         internal static string InstallationDirectory => File.Exists(Path.Combine(RuntimeDirectory, "libcef.dll"))
             ? RuntimeDirectory : HelperDirectory;
 
-        public string BrowserSubprocessPath { get; set; } = Path.Combine(HelperDirectory, "Backend.Subprocess.exe");
+        /// <summary>Gets or sets the browser subprocess path. A sandboxed package requires the current executable as the subprocess entry point.</summary>
+        public string BrowserSubprocessPath { get; set; } = Backend.Platform.WindowsSandbox.GetInfo() == 0
+            ? Path.Combine(HelperDirectory, "Backend.Subprocess.exe") : System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName;
+
+        /// <summary>Gets or sets the cache directory for the global request context. An empty path keeps browser profile data in memory.</summary>
         public string CachePath { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the root directory that contains the global and per-context cache paths.</summary>
         public string RootCachePath { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the locale requested for CEF.</summary>
         public string Locale { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the locale resource directory. An empty path selects the <c>locales</c> directory in the CEF installation.</summary>
         public string LocalesDirPath { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the CEF resource directory. An empty path selects the CEF installation directory.</summary>
         public string ResourcesDirPath { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the path to the CEF log file.</summary>
         public string LogFile { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the minimum severity of CEF log messages.</summary>
         public LogSeverity LogSeverity { get; set; }
+
+        /// <summary>Gets or sets the number of stack frames to capture for an uncaught JavaScript exception. Zero disables stack capture.</summary>
+        public int UncaughtExceptionStackSize { get; set; }
+
+        /// <summary>Gets or sets the TCP port for remote DevTools debugging. Zero leaves this setting disabled.</summary>
         public int RemoteDebuggingPort { get; set; }
+
+        /// <summary>Gets or sets whether CEF supports creating windowless browsers.</summary>
         public bool WindowlessRenderingEnabled { get; set; }
+
+        /// <summary>Gets or sets whether to persist session cookies in the global context when a disk cache is configured.</summary>
         public bool PersistSessionCookies { get; set; }
+
+        /// <summary>Gets or sets the default browser background color as a packed ARGB value.</summary>
         public uint BackgroundColor { get; set; }
     }
 }

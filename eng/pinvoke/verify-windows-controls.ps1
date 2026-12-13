@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([switch] $Interactive)
+param([switch] $Interactive, [string] $PackageFeed)
 
 . "$PSScriptRoot/runtime-inputs.ps1"
 . "$PSScriptRoot/../../tests/Contracts/Read-ApiCoverage.ps1"
@@ -18,18 +18,30 @@ Export-OfficialFiles 'CefSharp.WinForms' @{ 'lib/net462/CefSharp.WinForms.dll' =
 Export-OfficialFiles 'CefSharp.Wpf' @{ 'lib/net462/CefSharp.Wpf.dll' = Join-Path $inputRoot 'CefSharp.Wpf.dll' }
 Export-OfficialFiles 'CefSharp.OffScreen' @{ 'lib/net462/CefSharp.OffScreen.dll' = Join-Path $inputRoot 'CefSharp.OffScreen.dll' }
 Initialize-WindowsBindings
-$runtimeProperties = Get-RuntimeBuildProperties (Join-Path $run 'runtime-build')
-$bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
 $fixture = Join-Path $repoRoot 'tests/Gui/WindowsControls'
-Invoke-Dotnet build $fixture -c Release -o $app "-p:CefSharpRuntimeInputs=$inputRoot"
-Copy-Item -Path "$app/*" -Destination $officialApp -Recurse
+Invoke-Dotnet build $fixture -c Release -o $officialApp "-p:CefSharpRuntimeInputs=$inputRoot"
+if (!$PackageFeed) { Copy-Item -Path "$officialApp/*" -Destination $app -Recurse }
 Export-OfficialFiles 'CefSharp.Common' @{
     'CefSharp/x64/CefSharp.Core.Runtime.dll' = Join-Path $officialApp $runtimeName
     'CefSharp/x64/CefSharp.BrowserSubprocess.exe' = Join-Path $officialApp 'CefSharp.BrowserSubprocess.exe'
     'CefSharp/x64/CefSharp.BrowserSubprocess.Core.dll' = Join-Path $officialApp 'CefSharp.BrowserSubprocess.Core.dll'
 }
-Invoke-Dotnet build $runtimeProject -c Release -o $app @runtimeProperties
-Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c Release -o $helper --artifacts-path (Join-Path $run 'subprocess-build') '-p:CefRid=win-x64' "-p:CefBindings=$bindings"
+$targets = @($officialApp)
+if ($PackageFeed) {
+    $version = Invoke-Dotnet msbuild $runtimeProject -nologo '-getProperty:Version'
+    Invoke-Dotnet publish $fixture -c Release -r win-x64 -o $app --artifacts-path "$run/consumer" `
+        --source $PackageFeed "-p:RestorePackagesPath=$run/packages" "-p:ControlPackageVersion=$version" `
+        "-p:CefSharpRuntimeInputs=$inputRoot" '-p:NuGetAudit=false'
+    $expected = Join-Path $app 'WindowsControls.exe'
+}
+else {
+    $runtimeProperties = Get-RuntimeBuildProperties (Join-Path $run 'runtime-build')
+    $bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
+    Invoke-Dotnet build $runtimeProject -c Release -o $app @runtimeProperties
+    Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c Release -o $helper --artifacts-path (Join-Path $run 'subprocess-build') '-p:CefRid=win-x64' "-p:CefBindings=$bindings"
+    $targets += $app, $helper
+    $expected = Join-Path $helper 'Backend.Subprocess.exe'
+}
 
 Assert-RuntimeIdentity (Join-Path $app $runtimeName)
 foreach ($id in 'CefSharp.Common', 'CefSharp.Wpf', 'CefSharp.WinForms', 'CefSharp.OffScreen') {
@@ -40,7 +52,7 @@ foreach ($id in 'CefSharp.Common', 'CefSharp.Wpf', 'CefSharp.WinForms', 'CefShar
 }
 $entry = $versions.cef.distributions.'win-x64'
 $distribution = Join-Path $repoRoot "artifacts/cef-cache/$($entry.sha256)/$($entry.fileName -replace '\.tar\.bz2$', '')"
-foreach ($target in $app, $helper, $officialApp) {
+foreach ($target in $targets) {
     Get-ChildItem -LiteralPath "$distribution/Release" | Where-Object Extension -in '.dll', '.bin', '.json' | Copy-Item -Destination $target
     Copy-Item -Path "$distribution/Resources/*" -Destination $target -Recurse
 }
@@ -95,7 +107,6 @@ try {
     $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($browser.Id)" |
         Select-Object ProcessId, ParentProcessId, ExecutablePath, CommandLine)
     $children | ConvertTo-Json -AsArray | Set-Content -LiteralPath "$results/children.json" -Encoding utf8
-    $expected = Join-Path $helper 'Backend.Subprocess.exe'
     $observed = $children | Where-Object { $_.ProcessId -eq $rendererId -and $_.ExecutablePath -eq $expected -and $_.CommandLine -match '--type=renderer' }
     if (-not $observed) { throw "The handshake did not identify '$expected' as the renderer." }
     $renderer = Get-Process -Id $rendererId
@@ -107,9 +118,17 @@ try {
     if (-not $browser.WaitForExit(50000)) { throw 'Windows controls timed out after renderer inspection.' }
     if ($browser.ExitCode -ne 0) { throw "Windows controls failed with exit $($browser.ExitCode). See '$results'." }
     if (-not $renderer.WaitForExit(5000) -or $renderer.ExitCode -ne 0) { throw 'The renderer did not shut down cleanly.' }
-    $remaining = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($browser.Id)" |
-        Where-Object CreationDate -ge $browserStarted)
-    if ($remaining.Count -ne 0) { throw 'The controls fixture left child processes running.' }
+    # Allow the other CEF roles the same bounded exit window as the renderer.
+    $deadline = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $remaining = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($browser.Id)" |
+            Where-Object CreationDate -ge $browserStarted)
+        if (!$remaining.Count) { break }
+        $remaining | Select-Object ProcessId, ParentProcessId, ExecutablePath, CommandLine, CreationDate |
+            ConvertTo-Json -AsArray | Set-Content "$results/shutdown-children.json" -Encoding utf8
+        Start-Sleep -Milliseconds 100
+    } while ($deadline.Elapsed.TotalSeconds -lt 5)
+    if ($remaining.Count) { throw "The controls fixture left child processes running. See $results/shutdown-children.json." }
     $report = Get-Content -LiteralPath "$results/browser.json" -Raw | ConvertFrom-Json -AsHashtable
     $trace = Get-Content -LiteralPath "$results/runtime.log" -Raw
     if ($trace -match 'CEF callback .*Exception') { throw "CEF callback failed. See '$results/runtime.log'." }
@@ -137,7 +156,7 @@ try {
         $officialJavascript.iframePromise -cne $report.iframePromise) {
         throw 'Promise behavior differs from the official Windows backend.'
     }
-    foreach ($field in 'keyboard', 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled',
+    foreach ($field in 'relaunch', 'keyboard', 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled',
         'downloads', 'devTools', 'devToolsArguments', 'devToolsScreenshot', 'devToolsNavigation') {
         if (($officialJavascript[$field] | ConvertTo-Json -Depth 5 -Compress) -cne ($report[$field] | ConvertTo-Json -Depth 5 -Compress)) {
             throw "The Windows browser contract differs from the official backend ($field)."
@@ -172,6 +191,7 @@ try {
         officialEvidence = $baseline
         official = $official.javascript
         replacement = $report.javascript
+        relaunch = @{ official = $officialJavascript.relaunch; replacement = $report.relaunch }
         javascript = @{ official = $official.javascript; replacement = $report.javascript }
         promise = @{ official = $officialJavascript.promise; replacement = $report.promise; iframe = $report.iframePromise }
         keyboard = @{ official = $officialJavascript.keyboard; replacement = $report.keyboard }
@@ -192,6 +212,8 @@ try {
         os = [Environment]::OSVersion.VersionString
         cefVersion = $versions.cef.version
         apiHash = $entry.apiHash
+        renderer = [IO.Path]::GetRelativePath($app, $expected)
+        packageVersion = if ($PackageFeed) { $version } else { $null }
         adapters = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution)
         official = $officialJavascript.gui
         replacement = $report.gui

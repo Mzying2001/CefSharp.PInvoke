@@ -27,7 +27,7 @@ namespace Backend.Cef.Tests
         private static extern void probe_before_close(nint client);
 
         [DllImport(Probe, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        private static extern void probe_paint(nint renderHandler, int invalid);
+        private static extern void probe_paint(nint renderHandler, int invalid, nint buffer = 0);
 
         [DllImport(Probe, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         private static extern int probe_run_task(cef_thread_id_t thread, nint task);
@@ -88,8 +88,35 @@ namespace Backend.Cef.Tests
                 "Paint data did not survive the callback.");
             Require(probe_total_browser_refs() == 3, "The paint callback did not consume its browser reference.");
 
+            CheckBorrowedPaint();
             CheckShutdown(browser);
             CheckTaskDispatch();
+        }
+
+        private static void CheckBorrowedPaint()
+        {
+            int roots = CefCallbackObject.LiveCount;
+            int calls = 0;
+            byte* storage = stackalloc byte[4];
+            nint buffer = (nint)storage;
+            bool matched = false;
+            using (var client = CefClient.Create(_ => { }, _ => { }, 1, 1, borrowedPaint: (popup, dirty, pixels, width, height) =>
+            {
+                calls++;
+                matched = pixels == buffer && !popup && width == 1 && height == 1 &&
+                    dirty.Length == 1 && dirty[0].width == 1 && Marshal.ReadByte(pixels) == 1;
+            }))
+            {
+                nint render = client.Use(pointer => ((cef_client_t*)pointer)->get_render_handler_fn(pointer));
+                try
+                {
+                    probe_paint(render, 1, buffer);
+                    probe_paint(render, 0, buffer);
+                }
+                finally { CefReference.Release(render); }
+            }
+            Require(calls == 1 && matched && Marshal.ReadByte(buffer) == 0, "Expected the original buffer during valid paint only.");
+            Require(probe_total_browser_refs() == 3 && CefCallbackObject.LiveCount == roots, "Borrowed paint leaked a reference.");
         }
 
         private static void CheckTaskDispatch()

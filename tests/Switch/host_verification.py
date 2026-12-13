@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sys
 
+import performance
 from verify_report import INPUTS, PHASES, PLUGIN, PROJECTS, VERSIONS, read, require
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Gui"))
@@ -20,6 +21,11 @@ def verify_stability(report, rid, commit):
     require(report["rid"] == rid and report["commit"] == commit, f"Mixed stability evidence for {rid}")
     cases = report["cases"]
     expected = {"repeated"} | {f"cold-{n:02}" for n in range(1, 21)}
+    # Older runs predate the sandbox contract cases. Accept the entire pair or neither.
+    contracts = {"win-x64": {"custom-scheme", "script-lifecycle"},
+                 "linux-x64": {"custom-scheme", "headless"}}.get(rid, set())
+    if any(case["name"] in contracts for case in cases):
+        expected.update(contracts)
     require(len(cases) == len(expected) and {case["name"] for case in cases} == expected,
             f"Incomplete stability coverage for {rid}")
     for case in cases:
@@ -29,10 +35,20 @@ def verify_stability(report, rid, commit):
     require(len(cycles["samples"]) == 100 and cycles["finalRoots"] == 0 and
             cycles["ownerThread"] == cycles["shutdownThread"] and cycles["shutdownTimeout"],
             f"Invalid cycle count or shutdown for {rid}")
-    return dict(coldStarts=len(cases) - 1, cycles=len(cycles["samples"]))
+    return dict(coldStarts=sum(case["name"].startswith("cold-") for case in cases), cycles=len(cycles["samples"]))
 
 
-def summarize(root, commit, require_drag=False, require_stability=False):
+def verify_performance(directory, rid, commit, package_version):
+    result = performance.summarize(directory, rid, commit)
+    require(read(directory / "performance.json") == dict(result, status="passed"),
+            f"Changed performance evidence for {rid}")
+    if rid == "win-x64":
+        require(result["wpf"]["packageVersion"] == package_version and result["wpf"]["passed"],
+                "Mismatched Windows performance package or failed performance limits")
+    return result
+
+
+def summarize(root, commit, require_drag=False, require_stability=False, require_performance=False):
     shared = read(root / "shared-comparison.json")
     require(shared["status"] == "passed" and shared["commit"] == commit, "Unexpected shared comparison")
     result = dict(commit=commit, upstreamCommit=VERSIONS["upstreamCommit"], officialVersion=VERSIONS["officialVersion"],
@@ -65,10 +81,16 @@ def summarize(root, commit, require_drag=False, require_stability=False):
     # Archived runs stored GUI evidence alongside shared or lifecycle results.
     split = any(root.glob("gui-*"))
     for rid in RIDS:
-        if require_stability:
-            path, = (root / f"stability-{rid}").rglob("processes.json")
-            counts = verify_stability(read(path), rid, commit)
-            result.setdefault("stability", {})[rid] = dict(**counts, report=path.relative_to(root).as_posix())
+        if require_stability or require_performance:
+            folder = root / f"stability-{rid}"
+            reports = list(folder.rglob("performance.json"))
+            if require_performance or reports:
+                path, = reports
+                metrics = verify_performance(path.parent, rid, commit, result["packageVersion"])
+            else:
+                path, = folder.rglob("processes.json")
+                metrics = verify_stability(read(path), rid, commit)
+            result.setdefault("stability", {})[rid] = dict(**metrics, report=path.relative_to(root).as_posix())
         if split:
             folder = f"gui-{rid}"
         else:
@@ -100,7 +122,8 @@ if __name__ == "__main__":
     parser.add_argument("commit")
     parser.add_argument("--require-drag", action="store_true")
     parser.add_argument("--require-stability", action="store_true")
+    parser.add_argument("--require-performance", action="store_true")
     args = parser.parse_args()
     directory = args.directory
-    summary = summarize(directory, args.commit, args.require_drag, args.require_stability)
+    summary = summarize(directory, args.commit, args.require_drag, args.require_stability, args.require_performance)
     (directory / "host-verification.json").write_text(json.dumps(summary, indent=2) + "\n")

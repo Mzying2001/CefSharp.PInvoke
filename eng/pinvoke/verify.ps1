@@ -14,9 +14,13 @@ param(
     [switch] $Interactive,
     [switch] $AutomatedDrag,
     [switch] $ExcludeGui,
-    [switch] $Stability
+    [switch] $PackagingSmoke,
+    [switch] $Stability,
+    [switch] $Performance
 )
 
+if ($Performance -and $Suite -ne 'Stability') { throw '-Performance requires -Suite Stability.' }
+if ($PackagingSmoke -and $Suite -ne 'Packaging') { throw '-PackagingSmoke requires -Suite Packaging.' }
 if ($Stability -and $Suite -ne 'Integration') { throw '-Stability requires -Suite Integration.' }
 if ($ExcludeGui -and ($Suite -ne 'Integration' -or $AutomatedDrag -or $Stability)) {
     throw '-ExcludeGui requires basic Integration without -AutomatedDrag or -Stability.'
@@ -45,6 +49,14 @@ if ($Suite -eq 'Gui') {
     return
 }
 
+if ($Suite -eq 'Packaging' -and $Rid -ne 'win-x64') {
+    $options = @()
+    if ($PackagingSmoke) { $options += '--smoke' }
+    & python3 -B "$PSScriptRoot/verify_portable_package.py" $Rid @options
+    if ($LASTEXITCODE -ne 0) { throw "Portable package verification failed for $Rid." }
+    return
+}
+
 if ($Suite -eq 'Abi') {
     $python = if ($IsWindows) { 'python' } else { 'python3' }
     & $python "$PSScriptRoot/../../tools/AbiProbe/verify.py" $Rid
@@ -58,6 +70,7 @@ if ($Suite -in 'Integration', 'Stability') {
     $ErrorActionPreference = 'Stop'
     $arguments = @()
     if ($Suite -eq 'Stability') { $arguments += '--stability-only' }
+    if ($Performance) { $arguments += '--performance' }
     if ($ExcludeGui) { $arguments += '--exclude-gui' }
     if ($AutomatedDrag) { $arguments += '--automated-drag' }
     if ($Stability) { $arguments += '--stability' }
@@ -74,7 +87,7 @@ if ($Suite -in 'Integration', 'Stability') {
     if (-not $IsWindows -or $Rid -ne 'win-x64') {
         throw 'The browser lifecycle integration suite requires a matching Windows x64, Linux x64 or macOS arm64 host.'
     }
-    & "$PSScriptRoot/verify-integration.ps1" -Stability:$Stability -StabilityOnly:($Suite -eq 'Stability')
+    & "$PSScriptRoot/verify-integration.ps1" -Stability:$Stability -StabilityOnly:($Suite -eq 'Stability') -Performance:$Performance
     return
 }
 
@@ -93,7 +106,7 @@ if ($Suite -eq 'Switch') {
 }
 
 if ($Suite -eq 'Packaging') {
-    & "$PSScriptRoot/verify-wpf-package.ps1" -Rid $Rid
+    & "$PSScriptRoot/verify-windows-package.ps1" -Rid $Rid -Smoke:$PackagingSmoke
     return
 }
 

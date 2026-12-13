@@ -14,4 +14,10 @@ if (args.Length != 2)
 
 Trace.Listeners.Add(new TextWriterTraceListener(Console.Error));
 Trace.AutoFlush = true;
+#if PACKAGE_CONSUMER
+if (args[0] == "deployment-probe")
+{
+    return LoadedModules.Probe(args[1]);
+}
+#endif
 return PortableBrowserFixture.Run(args[0], args[1], inspectProcesses: true);

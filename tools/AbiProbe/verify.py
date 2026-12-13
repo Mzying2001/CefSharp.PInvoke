@@ -13,6 +13,7 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 
 
@@ -32,7 +33,7 @@ def host_rid():
     }.get(key)
 
 
-def get_distribution(rid, cef, cache):
+def get_archive(rid, cef, cache):
     entry = cef["distributions"][rid]
     name = entry["fileName"]
     archive = cache / name
@@ -56,11 +57,18 @@ def get_distribution(rid, cef, cache):
                     time.sleep(attempt)
             download.replace(archive)
 
+    verify_archive(archive, entry)
+    return archive
+
+
+def get_distribution(rid, cef, cache):
+    entry = cef["distributions"][rid]
+    name = entry["fileName"]
+    archive = get_archive(rid, cef, cache)
     distribution = cache / entry["sha256"] / name.removesuffix(".tar.bz2")
     if distribution.is_dir():
         return distribution
 
-    verify_archive(archive, entry)
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=cache) as temporary:
         if rid == "win-x64":
@@ -177,13 +185,18 @@ def check_package(output, configuration, properties, rid, distribution, cef):
         feed = pack_core(run, configuration, properties)
         package, = feed.glob("*.nupkg")
         frameworks = ("net8.0", "net462") if rid == "win-x64" else ("net8.0",)
-        expected = {f"lib/{framework}/{name}.dll" for framework in frameworks
-                    for name in ("Backend.Cef", "Backend.Cef.Interop")}
+        expected = {f"lib/{framework}/{name}" for framework in frameworks
+                    for name in ("Backend.Cef.dll", "Backend.Cef.Interop.dll", "Backend.Cef.xml")}
         with zipfile.ZipFile(package) as content:
-            assemblies = {name for name in content.namelist() if name.endswith(".dll")}
-        if assemblies != expected:
-            raise ValueError(f"Unexpected core package assembly payload: {assemblies}")
-        package_id = f"Team.CefSharp.PInvoke.Core.{rid}"
+            assets = [name for name in content.namelist()
+                      if name.endswith(".dll") or (name.startswith("lib/") and name.endswith(".xml"))]
+            if sorted(assets) != sorted(expected):
+                raise ValueError(f"Expected core package assets {sorted(expected)}, found {assets}")
+            for framework in frameworks:
+                doc = ET.fromstring(content.read(f"lib/{framework}/Backend.Cef.xml"))
+                if doc.tag != "doc" or doc.findtext("assembly/name") != "Backend.Cef" or not doc.findall("members/member"):
+                    raise ValueError(f"Invalid Backend.Cef documentation for {framework}")
+        package_id = f"CefSharp.PInvoke.Core.{rid}"
         version = package.stem.removeprefix(f"{package_id}.")
         source = REPO / "tests" / "Integration" / "CoreSmoke"
         project = run / "smoke"

@@ -31,13 +31,18 @@ namespace Backend.Platform
             CefLibrary.Load(root);
             nint mainArgs = (nint)(&args);
             string[] arguments = Environment.GetCommandLineArgs();
+#if CEF_WINDOWS
+            nint info = WindowsSandbox.GetInfo();
+#else
+            const int info = 0;
+#endif
             bool renderer = NeedsRendererHandler(arguments);
             var schemes = CefCustomSchemes.FromChildArguments(arguments);
             using var app = renderer || schemes != null ? CefApplication.CreateForChild(renderer, schemes) : null;
-            return app == null ? NativeMethods.cef_execute_process(mainArgs, 0, 0) : app.Use(pointer =>
+            return app == null ? NativeMethods.cef_execute_process(mainArgs, 0, info) : app.Use(pointer =>
             {
                 CefReference.AddRef(pointer);
-                return NativeMethods.cef_execute_process(mainArgs, pointer, 0);
+                return NativeMethods.cef_execute_process(mainArgs, pointer, info);
             });
         }
 

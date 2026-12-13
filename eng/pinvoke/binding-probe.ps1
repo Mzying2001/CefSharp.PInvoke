@@ -47,7 +47,9 @@ function Invoke-BindingProbe([string] $Directory, [string] $Executable, [string]
         -WindowStyle Hidden -PassThru
     try {
         if (-not $process.WaitForExit(30000)) {
-            $process.Kill()
+            Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -eq $process.Id -or $_.ParentProcessId -eq $process.Id } |
+                Select-Object ProcessId, ParentProcessId, ExecutablePath | ConvertTo-Json -AsArray | Set-Content "$Directory/$Mode-tree.json"
+            $process.Kill($true)
             $process.WaitForExit()
             throw "Binding probe timed out (PID $($process.Id)). See $stdout and $stderr."
         }

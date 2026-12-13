@@ -2,6 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>CefSharp.OffScreen.Portable</AssemblyName>
+    <DefineConstants Condition="'$(CefNativeChild)' == 'true'">$(DefineConstants);CEF_NATIVE_CHILD</DefineConstants>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

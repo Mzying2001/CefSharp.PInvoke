@@ -1,7 +1,8 @@
 ﻿[CmdletBinding()]
 param(
     [ValidateSet('Wpf', 'WinForms', 'OffScreen')]
-    [string] $Control
+    [string] $Control,
+    [string] $OutputRoot
 )
 
 . "$PSScriptRoot/runtime-inputs.ps1"
@@ -17,7 +18,11 @@ $hostsLock = Get-Content -LiteralPath "$fixtures/hosts.lock.json" -Raw | Convert
 $inputs = $baseline.files + $hostsLock.files
 $projects = [ordered]@{ Wpf = 'OfficialFixture'; WinForms = 'WinFormsFixture'; OffScreen = 'OffScreenFixture' }
 $version = Invoke-Dotnet msbuild $runtimeProject -nologo '-getProperty:Version'
-$run = Join-Path $repoRoot "artifacts/win-x64/switch/$([guid]::NewGuid().ToString('N').Substring(0, 12))"
+$run = if ($OutputRoot) {
+    [IO.Path]::GetFullPath($OutputRoot)
+} else {
+    Join-Path $repoRoot "artifacts/win-x64/switch/$([guid]::NewGuid().ToString('N').Substring(0, 12))"
+}
 $report = [ordered]@{
     status = 'failed'
     commit = (git -C $repoRoot rev-parse HEAD)
@@ -61,7 +66,7 @@ function Set-ReplacementReferences([string] $Project, [string] $Component) {
                 $original += " Version=""[$($versions.officialVersion)]"""
             }
             if (!$text.Contains($original)) { throw "Missing $original in $file." }
-            $updated = $original.Replace('CefSharp.', 'Team.CefSharp.PInvoke.').Replace($versions.officialVersion, $version)
+            $updated = $original.Replace('CefSharp.', 'CefSharp.PInvoke.').Replace($versions.officialVersion, $version)
             $text = $text.Replace($original, $updated)
         }
         [IO.File]::WriteAllText($file, $text)
@@ -83,7 +88,7 @@ function Invoke-SwitchPhase([string] $Component, [string] $ProjectName, [string]
     $restore = @('--locked-mode', '--source', "$run/official-feed")
     if ($Phase -eq 'replacement') {
         Set-ReplacementReferences $project $Component
-        $helper = $prefix + 'subprocess/Backend.Subprocess.exe'
+        $helper = "$ProjectName.exe"
         $restore = @('--force-evaluate', '--source', "$run/pack/feed")
     }
     Invoke-Dotnet restore $project --packages $packages --configfile "$run/NuGet.Config" @restore '-p:Platform=x64' '-p:NuGetAudit=false' | Out-Host

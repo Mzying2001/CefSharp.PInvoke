@@ -107,22 +107,7 @@ if ($plugin.Hash -ne $fixtureLock.files['OfficialFixture/plugins/FrozenPlugin.dl
 }
 Write-Json (Join-Path $runDirectory 'deployment.json') $deployedAssets
 
-$os = Get-CimInstance Win32_OperatingSystem
-$environment = [ordered]@{
-    capturedUtc = [DateTime]::UtcNow.ToString('o')
-    os = $os.Caption
-    build = [Environment]::OSVersion.Version.ToString()
-    processor = @((Get-CimInstance Win32_Processor).Name)
-    memoryBytes = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
-    graphics = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution)
-    sessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId
-    dotnetFrameworkRelease = (Get-ItemProperty 'HKLM:/SOFTWARE/Microsoft/NET Framework Setup/NDP/v4/Full').Release
-    dotnetSdk = (dotnet --version)
-    powershell = $PSVersionTable.PSVersion.ToString()
-    cefVersion = $versions.cef.version
-    upstreamCommit = $versions.upstreamCommit
-    nativeSha256 = $deployedAssets['CefSharp/libcef.dll'].sha256
-}
+$environment = Get-FixtureEnvironment $versions $deployedAssets['CefSharp/libcef.dll'].sha256
 Write-Json (Join-Path $runDirectory 'environment.json') $environment
 
 if ($Mode -eq 'Smoke') {

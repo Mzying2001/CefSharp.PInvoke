@@ -33,13 +33,26 @@ namespace Backend.Platform
         {
             bool mac = OperatingSystem.IsMacOS();
             string root = CefProcess.InstallationRoot;
+            nint sandbox = 0;
+#if CEF_WINDOWS
+            sandbox = WindowsSandbox.GetInfo();
+            if (sandbox != 0)
+            {
+                if (noSandbox == true) { throw new InvalidOperationException("The bootstrap requires sandboxed children."); }
+                helperPath = null;
+                noSandbox = false;
+            }
+#endif
             if (helperPath != null)
             {
                 helperPath = Path.GetFullPath(helperPath);
-                if (!File.Exists(helperPath))
-                {
-                    throw new FileNotFoundException($"The {NativeMethods.Rid} CEF subprocess apphost is missing: '{helperPath}'.", helperPath);
-                }
+                CefDeployment.Check(root, helperPath);
+            }
+            else if (mac)
+            {
+                string role = Path.GetFileName(Environment.ProcessPath) + " Helper (Renderer)";
+                CefDeployment.Check(Path.Combine(root, "Chromium Embedded Framework.framework", "Resources"),
+                    Path.Combine(root, role + ".app", "Contents", "MacOS", role));
             }
 
             CefLibrary.Load(root);
@@ -93,12 +106,12 @@ namespace Backend.Platform
                     scripts.OnRendererTerminated(browser, status, code, error);
                     terminated?.Invoke(browser, status, code, error);
                 };
-                var session = CefSession.Initialize(root, ref args, ref settings, host, app, message: OnProcessMessage,
+                var session = CefSession.TryInitialize(root, ref args, ref settings, host, app, sandbox, message: OnProcessMessage,
                     afterShutdown: () =>
                     {
                         macLoop?.Pause();
                         startup.Dispose();
-                    });
+                    }) ?? throw new InvalidOperationException($"CEF initialization returned false. Exit code {NativeMethods.cef_get_exit_code()}.");
                 macLoop?.Start();
                 return new OffScreenSession(session, ready.Task, scripts);
             }
@@ -135,6 +148,7 @@ namespace Backend.Platform
                 }
                 catch (InvalidOperationException error)
                 {
+                    scripts.RejectRenderer(CefBrowser.Identifier(browser), error);
                     onRendererError(new InvalidOperationException(
                         $"CEF renderer at '{helperPath ?? root}' ({NativeMethods.Rid}): {error.Message}", error));
                 }

@@ -1,0 +1,36 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from zipfile import ZipFile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "eng/pinvoke"))
+import package_contract as contract
+
+
+class PackageTests(unittest.TestCase):
+    def test_missing_member(self):
+        with self.assertRaisesRegex(ValueError, "Initialize"):
+            contract.check_surface(["Cef::Initialize()"], ["Cef::Initialize(Int32)"], "Runtime")
+
+    def test_wrong_protocol(self):
+        with self.assertRaisesRegex(ValueError, "protocol 3"):
+            contract.check_surface(["protocol 3"], ["protocol 2"], "Backend.Ipc")
+
+    def test_archive(self):
+        for version, dependency, failure in [("2", "1", "identity"), ("1", "2", "requires"),
+                                             ("1", "1", "SHA256")]:
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
+                package = Path(tmp) / "test.nupkg"
+                with ZipFile(package, "w") as archive:
+                    archive.writestr("CefSharp.PInvoke.Wpf.nuspec", f"""<package><metadata>
+                        <id>CefSharp.PInvoke.Wpf</id><version>{version}</version><dependencies>
+                        <dependency id="CefSharp.PInvoke.Common" version="[{dependency}]" />
+                        </dependencies></metadata></package>""")
+                    archive.writestr("lib/net462/CefSharp.Wpf.dll", b"replaced")
+                with self.assertRaisesRegex(ValueError, failure):
+                    contract.inspect_package(package, "Wpf", "1", "win-x64", Path(tmp))
+
+
+if __name__ == "__main__":
+    unittest.main()

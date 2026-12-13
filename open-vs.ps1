@@ -1,7 +1,7 @@
 ﻿#Requires -Version 7.0
 
 [CmdletBinding()]
-param()
+param([switch] $RefreshDemoPackages)
 
 $ErrorActionPreference = 'Stop'
 
@@ -38,6 +38,8 @@ if ($missingRuntimeInputs) {
 }
 
 Export-OfficialFiles 'CefSharp.OffScreen' @{ 'lib/net462/CefSharp.OffScreen.dll' = Join-Path $inputRoot 'CefSharp.OffScreen.dll' }
+
+& "$repo/eng/pinvoke/prepare-demo-packages.ps1" -Refresh:$RefreshDemoPackages
 
 $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
 $startInfo.FileName = $devenv

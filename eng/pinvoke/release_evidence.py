@@ -1,0 +1,130 @@
+"""Record runner diagnostics and replay the deployment matrix for a single CI run."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import sys
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+LOCK = read(Path(__file__).with_name("versions.lock.json"))
+RIDS = tuple(LOCK["cef"]["distributions"])
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def record(suite, rid, status):
+    paths = [p for p in Path("artifacts").rglob("*") if p.suffix in (".log", ".dmp", ".core", ".ips")
+             or p.name.endswith("-tree.json")]
+    digest = LOCK["cef"]["distributions"][rid]
+    report = dict(suite=suite, rid=rid, commit=os.environ["GITHUB_SHA"], run=os.environ["GITHUB_RUN_ID"],
+                  upstreamCommit=LOCK["upstreamCommit"], cefVersion=LOCK["cef"]["version"],
+                  apiHash=digest["apiHash"], distributionSha256=digest["sha256"], os=platform.platform(),
+                  display=os.getenv("DISPLAY") or ("Xvfb/headless" if rid == "linux-x64" else "desktop"),
+                  manifests={p.relative_to(run).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                             for run in Path("artifacts/runtime").glob(f"{rid}/packaging/*")
+                             for p in run.rglob("publish-manifest.json")},
+                  status=status, diagnostics=sorted(p.as_posix() for p in paths if p.is_file()))
+    Path("environment.json").write_text(json.dumps(report, indent=2) + "\n")
+
+
+def check_files(files, windows):
+    require(files and len({f["path"] for f in files}) == len(files), "Empty or duplicate manifest")
+    for entry in files:
+        require(entry.get("attributes" if windows else "mode"), f"Missing permissions for {entry['path']}")
+        if not windows and entry.get("target"):
+            continue
+        require(entry.get("source") and re.fullmatch("[0-9a-fA-F]{64}", entry["sha256"]),
+                f"Missing hash or origin for {entry['path']}")
+
+
+def deployment(root, rid, version, digests):
+    windows = rid == "win-x64"
+    reports = list(root.rglob("publish-manifest.json"))
+    contract, = root.rglob("package-contract.json")
+    require({p.relative_to(contract.parent).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+             for p in reports} == digests, f"Manifest digest mismatch for {rid}")
+    check = read(contract)
+    require(check["status"] == "passed" and check["rid"] == rid and check["packageVersion"] == version and
+            check["profile"] == LOCK["contractProfile"] and check["helperProtocolVersion"] == LOCK["helperProtocolVersion"],
+            f"Package contract mismatch for {rid}")
+    expected = ({"CefSharp.PInvoke." + n for n in ("Wpf", "WinForms", "OffScreen")} if windows else
+                {"framework", "framework-single", "self-contained", "self-contained-single"})
+    for path in reports:
+        data = read(path)
+        expected.remove(data["directPackage"] if windows else data["mode"])
+        actual = data["packageVersion"] if windows else data["directPackage"].split("/")[1]
+        require(data["status"] == "passed" and actual == version and data["rid"] == rid and
+                data["upstreamCommit"] == LOCK["upstreamCommit"] and data["officialVersion"] == LOCK["officialVersion"],
+                f"Inconsistent deployment {path}")
+        check_files(data["publishedFiles"], windows)
+    require(not expected, f"Missing deployments {expected}")
+    folder = contract.parent
+    require(len(read(folder / "deployment-report.json")) == len(reports), f"Missing process evidence for {rid}")
+    failures = read(folder / "failure-report.json")
+    cases = {"missing-library", "missing-helper", "corrupt-resource", "wrong-api", "wrong-helper"}
+    if rid == "osx-arm64":
+        cases.add("broken-signature")
+    require(cases <= {f["scenario"] for f in failures if f["exitCode"] != 0}, f"Missing failure cases for {rid}")
+    conflicts = read(folder / "conflict-report.json")
+    scenarios = {"direct", "transitive", "recomposed", "wrong-rid"} | ({"official"} if windows else set())
+    for case in conflicts:
+        require((case["exitCode"] == 0) == (case["scenario"] == "recomposed"), "Unexpected dependency result")
+    require({(c["scenario"], c["command"]) for c in conflicts} ==
+            {(s, command) for s in scenarios for command in ("build", "publish")}, "Incomplete conflict tests")
+    return dict(deployments=len(reports), failures=len(failures), dependencies=len(conflicts))
+
+
+def packaged_controls(root, sha, version):
+    gui_path, = (root / "switch-win-x64-Wpf").rglob("gui.json")
+    gui = read(gui_path)
+    comparisons = read(gui_path.with_name("contracts.json"))
+    require(gui["commit"] == comparisons["commit"] == sha and gui["packageVersion"] == version and
+            gui["renderer"] == "WindowsControls.exe" and gui["exitCode"] == gui["remainingHelpers"] == 0 and
+            not gui["forcedCleanup"] and gui["official"]["checks"] == gui["replacement"]["checks"] and
+            comparisons["passed"] is True, "Incomplete packaged Windows controls comparison")
+    return gui_path
+
+
+def summarize(root, sha, run):
+    host = read(root / "host-verification.json")
+    require(host["commit"] == sha, "Mixed host commits")
+    version = host["packageVersion"]
+    gui_path = packaged_controls(root, sha, version)
+    jobs = {(s, r) for s in ("packaging", "native", "gui", "stability") for r in RIDS}
+    jobs.update(("switch-" + control, "win-x64") for control in ("Wpf", "WinForms", "OffScreen"))
+    jobs.add(("portable", "osx-arm64"))
+    digests = {}
+    for path in root.glob("environment-*/environment.json"):
+        env = read(path)
+        jobs.remove((env["suite"], env["rid"]))
+        if env["suite"] == "packaging":
+            digests[env["rid"]] = env["manifests"]
+        dist = LOCK["cef"]["distributions"][env["rid"]]
+        require(env["commit"] == sha and env["run"] == run and env["status"] == "success" and
+                env["apiHash"] == dist["apiHash"] and env["distributionSha256"] == dist["sha256"] and
+                env["upstreamCommit"] == LOCK["upstreamCommit"], f"Inconsistent job {path}")
+    require(not jobs, f"Missing runner diagnostics {jobs}")
+    results = {rid: deployment(root / ("packaging-" + rid), rid, version, digests[rid]) for rid in RIDS}
+    hashes = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+              for p in root.rglob("*.json") if p.name != "release-verification.json"}
+    return dict(commit=sha, run=run, packageVersion=version, packaging=results, sha256=hashes,
+                packagedControls=gui_path.relative_to(root).as_posix(),
+                deferred=["macOS distribution signing", "macOS Keychain upgrade"], publish=False)
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "record":
+        record(*sys.argv[2:])
+    else:
+        folder = Path(sys.argv[2])
+        report = summarize(folder, *sys.argv[3:])
+        (folder / "release-verification.json").write_text(json.dumps(report, indent=2) + "\n")

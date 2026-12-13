@@ -22,6 +22,7 @@ namespace BrowserLifecycle
     internal static class Program
     {
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+        internal static bool Sandboxed => Environment.GetEnvironmentVariable("CEF_PINVOKE_TEST_SANDBOX") == "1";
         private const int Width = 320;
         private const int Height = 240;
         private const uint LeftColor = 0xffdb3412;
@@ -81,6 +82,7 @@ namespace BrowserLifecycle
                     case "sandboxed":
                     case "script-lifecycle":
                     case "unsandboxed":
+                    case "stress":
                     case "repeated":
                         return RunBrowser(mode, args[1], directory);
                     default:
@@ -134,8 +136,8 @@ namespace BrowserLifecycle
             return 0;
 #endif
 
-            Task ExerciseAsync(Action<Action> dispatchToOwner, MacMessageLoop? macLoop = null) => mode == "repeated" ?
-                BrowserCycles.ExerciseAsync(dispatchToOwner, url, directory, macLoop) : ExerciseBrowserAsync(dispatchToOwner, mode, url, directory, macLoop);
+            Task ExerciseAsync(Action<Action> dispatchToOwner, MacMessageLoop? macLoop = null) => mode is "repeated" or "stress" ?
+                BrowserCycles.ExerciseAsync(dispatchToOwner, url, directory, mode == "stress", macLoop) : ExerciseBrowserAsync(dispatchToOwner, mode, url, directory, macLoop);
         }
 
         private static async Task ExerciseBrowserAsync(Action<Action> dispatchToOwner, string mode, string url, string directory,
@@ -148,6 +150,8 @@ namespace BrowserLifecycle
             var rendererTerminated = Completion<int>();
             var currentRenderers = new ConcurrentDictionary<int, RendererReady>();
             var laterNavigations = new ConcurrentDictionary<string, TaskCompletionSource<CefNavigation>>();
+            var timer = new Stopwatch();
+            double firstPaintMs = 0;
             var painted = Completion<CefPaintFrame>();
             var popupShown = Completion<int>();
             var popupHidden = Completion<int>();
@@ -172,6 +176,7 @@ namespace BrowserLifecycle
                 {
                     if (!frame.Popup && frame.Width == pixelWidth && frame.Height == pixelHeight && HasFixtureColors(frame))
                     {
+                        if (!painted.Task.IsCompleted) { firstPaintMs = timer.Elapsed.TotalMilliseconds; }
                         painted.TrySetResult(frame);
                     }
                     if (testPopup && frame.Popup)
@@ -224,7 +229,7 @@ namespace BrowserLifecycle
                     currentRenderers[info.BrowserId] = info;
                     renderer.TrySetResult(info);
                 }, error => renderer.TrySetException(error),
-                noSandbox: macLoop != null ? mode == "unsandboxed" : mode != "sandboxed", macLoop: macLoop,
+                noSandbox: macLoop != null ? mode == "unsandboxed" : !Sandboxed && mode != "sandboxed", macLoop: macLoop,
                 schemes: customScheme ? SchemeFixture.Schemes : null);
             CefPaintFrame frame;
             int browserId;
@@ -240,6 +245,7 @@ namespace BrowserLifecycle
                     schemeRegistered = true;
                 }
                 var binding = mode == "script-lifecycle" ? new BindingFixture() : null;
+                timer.Start();
                 browserId = await cef.CreateOffScreenBrowserAsync(url, binding: binding).WaitAsync(Timeout);
                 try
                 {
@@ -322,7 +328,7 @@ namespace BrowserLifecycle
 
                 WriteReport(directory, "ready.json", new
                 {
-                    browserId, ownerThread, uiThread, processId = Environment.ProcessId, rendererPid = ready.ProcessId,
+                    browserId, ownerThread, uiThread, firstPaintMs, processId = Environment.ProcessId, rendererPid = ready.ProcessId,
                     ready.FrameId, loaded.Url, loaded.StatusCode, frame.Width, frame.Height, frame.Stride,
                     dirtyRectCount = frame.DirtyRects.Length, leftBgra = $"{Pixel(frame, pixelWidth / 4, pixelHeight / 2):x8}",
                     rightBgra = $"{Pixel(frame, pixelWidth * 3 / 4, pixelHeight / 2):x8}", screenshotBytes = screenshot.Length, popup, messagePump
@@ -532,7 +538,7 @@ namespace BrowserLifecycle
             }
         }
 
-        private static async Task RequireCanceledAsync(Task operation, string description)
+        internal static async Task RequireCanceledAsync(Task operation, string description)
         {
             try
             {

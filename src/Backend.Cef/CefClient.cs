@@ -32,6 +32,8 @@ namespace Backend.Cef
         internal byte[] Pixels { get; }
     }
 
+    // The native BGRA pointer is valid only for the duration of this synchronous callback.
+    internal delegate void CefBorrowedPaint(bool popup, cef_rect_t[] dirty, nint pixels, int width, int height);
     internal delegate bool CefMessageHandler(nint browser, nint frame, cef_process_id_t source, nint message);
     internal delegate bool CefCursorChange(nint browser, nint cursor, int type, nint info);
     internal delegate bool CefScreenPoint(int x, int y, out int screenX, out int screenY);
@@ -118,17 +120,19 @@ namespace Backend.Cef
         {
             internal readonly cef_rect_t Bounds;
             internal readonly Action<CefPaintFrame>? Deliver;
+            internal readonly CefBorrowedPaint? Borrowed;
             internal readonly float? ScaleFactor;
             internal readonly Action<CefPopupChange>? Popup;
             internal readonly Func<CefViewport>? Viewport;
             internal readonly CefScreenPoint? ScreenPoint;
             internal readonly Action<int, int, cef_rect_t[]>? ImeRangeChanged;
 
-            internal Paint(cef_rect_t bounds, Action<CefPaintFrame>? deliver, float? scaleFactor, Action<CefPopupChange>? popup,
+            internal Paint(cef_rect_t bounds, Action<CefPaintFrame>? deliver, CefBorrowedPaint? borrowed, float? scaleFactor, Action<CefPopupChange>? popup,
                 Func<CefViewport>? viewport, CefScreenPoint? screenPoint, Action<int, int, cef_rect_t[]>? imeRangeChanged)
             {
                 Bounds = bounds;
                 Deliver = deliver;
+                Borrowed = borrowed;
                 ScaleFactor = scaleFactor;
                 Popup = popup;
                 Viewport = viewport;
@@ -145,9 +149,14 @@ namespace Backend.Cef
             Action<nint, cef_termination_status_t, int, string>? rendererTerminated = null,
             CefGetResourceRequestHandler? resourceRequestHandler = null, CefBeforeBrowse? beforeBrowse = null,
             CefDownloadCallbacks? download = null, Action<int, bool, bool, bool>? loadingStateChanged = null,
-            Action<int, int, cef_rect_t[]>? imeRangeChanged = null, CefCursorChange? cursorChange = null)
+            Action<int, int, cef_rect_t[]>? imeRangeChanged = null, CefCursorChange? cursorChange = null,
+            CefBorrowedPaint? borrowedPaint = null, Action<nint, string>? addressChanged = null)
         {
-            bool windowless = paint != null || scaleFactor.HasValue || popup != null || viewport != null;
+            if (paint != null && borrowedPaint != null)
+            {
+                throw new ArgumentException("Choose either copied or borrowed paint delivery.");
+            }
+            bool windowless = borrowedPaint != null || paint != null || scaleFactor.HasValue || popup != null || viewport != null;
             if (windowless && (width <= 0 || height <= 0))
             {
                 throw new ArgumentOutOfRangeException(nameof(width), "CEF view dimensions must be positive.");
@@ -168,7 +177,7 @@ namespace Backend.Cef
                 if (windowless)
                 {
                     var bounds = new cef_rect_t { width = width, height = height };
-                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint, scaleFactor, popup, viewport, screenPoint, imeRangeChanged));
+                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint, borrowedPaint, scaleFactor, popup, viewport, screenPoint, imeRangeChanged));
                     var render = (cef_render_handler_t*)handlers.Render;
                     render->get_view_rect = GetViewRectAddress;
                     if (scaleFactor.HasValue || viewport != null)
@@ -202,7 +211,7 @@ namespace Backend.Cef
                     handlers.Request = CreateRequestHandler(rendererTerminated, resourceRequestHandler, beforeBrowse);
                 }
 #if CEF_WINDOWS
-                if (cursorChange != null) { handlers.Display = CreateDisplayHandler(cursorChange); }
+                if (cursorChange != null) { handlers.Display = CreateDisplayHandler(cursorChange, addressChanged); }
 #endif
                 if (download != null) { handlers.Download = CreateDownloadHandler(download); }
 
@@ -315,7 +324,7 @@ namespace Backend.Cef
             {
                 CefCallbackObject.Invoke<Paint, int>(self, "on_paint", browser, state =>
                 {
-                    if (state.Deliver == null)
+                    if (state.Deliver == null && state.Borrowed == null)
                     {
                         return 0;
                     }
@@ -324,9 +333,8 @@ namespace Backend.Cef
                         throw new ArgumentException("Invalid CEF paint buffer.");
                     }
                     int stride = checked(width * 4);
-                    byte[] copy = new byte[checked(stride * height)];
+                    int length = checked(stride * height);
                     var dirty = new cef_rect_t[checked((int)count)];
-                    Marshal.Copy(pixels, copy, 0, copy.Length);
                     for (int index = 0; index < dirty.Length; index++)
                     {
                         var rect = ((cef_rect_t*)rectangles)[index];
@@ -337,8 +345,17 @@ namespace Backend.Cef
                         }
                         dirty[index] = rect;
                     }
-                    state.Deliver(new CefPaintFrame(CefBrowser.Identifier(browser), width, height, stride,
-                        type == cef_paint_element_type_t.PET_POPUP, dirty, copy));
+                    bool popup = type == cef_paint_element_type_t.PET_POPUP;
+                    if (state.Borrowed != null)
+                    {
+                        state.Borrowed(popup, dirty, pixels, width, height);
+                    }
+                    else
+                    {
+                        var copy = new byte[length];
+                        Marshal.Copy(pixels, copy, 0, length);
+                        state.Deliver!(new CefPaintFrame(CefBrowser.Identifier(browser), width, height, stride, popup, dirty, copy));
+                    }
                     return 0;
                 }, 0);
             }

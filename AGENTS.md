@@ -13,17 +13,20 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
 ## Project Structure
 
 - **contracts/** — Versioned CefSharp API contracts, assembly metadata, and behavior baselines.
+- **demos/** — WinForms and WPF browsers that consume the Windows P/Invoke packages.
 - **docs/** — Project documentation.
 - **eng/** — Build and verification infrastructure.
   - **pinvoke/** — Dependency locks and scripts for building, packaging, and verification.
 - **packaging/** — NuGet packaging.
-  - **Windows/** — Windows package definitions and Runtime deployment targets.
+  - **PackageGuard/** — Build and publish checks for conflicting NuGet providers.
+  - **Portable/** — Linux and macOS OffScreen packages and app bundle deployment.
+  - **Windows/** — Windows package definitions, CEF bootstrap and Runtime deployment targets.
 - **src/** — Backend and CefSharp compatibility layer.
   - **Backend.Cef/** — CEF object lifetime, threading, and browser operations.
   - **Backend.Cef.Interop/** — CEF C ABI bindings and native library loading.
   - **Backend.Ipc/** — Message types shared by browser and renderer processes.
   - **Backend.Platform/** — Platform startup, browser sessions, and message loops.
-  - **Backend.Renderer/** — Renderer callbacks, V8 execution, and JavaScript bindings.
+  - **Backend.Renderer/** — Renderer callbacks, V8 execution, JavaScript bindings and sandboxed native child support.
   - **Backend.Subprocess/** — CEF helper executable.
   - **CefSharp.Runtime/** — Replacement `CefSharp.Core.Runtime.dll` that maps CefSharp APIs to the backend.
   - **OffScreen.Portable/** — Cross-platform subset of the CefSharp OffScreen API.
@@ -47,6 +50,7 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
 - Update related documentation and tests alongside code changes so they reflect the current implementation and requirements.
 - Keep documentation paragraphs on single source lines, preserving Markdown structure.
 - Keep documentation updates concise and readable; integrate necessary information into the relevant sections rather than appending detailed fix histories.
+- After completing a task, clean up caches and other generated files in `artifacts/`, keeping only what is still needed.
 
 ## Git Commit Conventions
 

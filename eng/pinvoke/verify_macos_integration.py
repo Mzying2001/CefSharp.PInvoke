@@ -3,17 +3,13 @@
 import argparse
 import ctypes
 from functools import partial
-import hashlib
 from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import platform
-import plistlib
 import re
-import shutil
 import signal
-import struct
 import subprocess
 import sys
 import threading
@@ -22,105 +18,12 @@ import uuid
 
 sys.dont_write_bytecode = True
 from shared_offscreen import check_png, record_shared
-from verify_linux_integration import REPO, PROJECT, generate, get_distribution, host_rid, official_contract, write_trx
+from verify_linux_integration import REPO, PROJECT, generate, get_distribution, host_rid, official_contract, verify_performance, write_trx
 
+sys.path.insert(0, str(REPO / "packaging/Portable"))
+from bundle import assemble_bundle
 
 RID = "osx-arm64"
-FRAMEWORK = "Chromium Embedded Framework.framework"
-HELPER_ROLES = {"": "", " (Alerts)": ".alerts", " (GPU)": ".gpu", " (Plugin)": ".plugin", " (Renderer)": ".renderer"}
-
-
-def write_plist(contents, name, identifier, helper=False):
-    values = dict(CFBundleExecutable=name, CFBundleName=name, CFBundleDisplayName=name,
-                  CFBundleIdentifier=identifier, CFBundlePackageType="APPL", CFBundleVersion="1",
-                  CFBundleShortVersionString="1.0", NSHighResolutionCapable=True)
-    if helper:
-        values["LSBackgroundOnly"] = True
-    else:
-        values["NSPrincipalClass"] = "CefSharpApplication"
-    with (contents / "Info.plist").open("wb") as stream:
-        plistlib.dump(values, stream)
-
-
-def sign_bundle(bundle):
-    for library in (bundle / "Contents" / "MacOS").glob("*.dylib"):
-        subprocess.run(["codesign", "--force", "--sign", "-", library], check=True)
-    subprocess.run(["codesign", "--force", "--sign", "-", bundle], check=True)
-
-
-def set_apphost_uuid(executable, identifier):
-    # Single-file publishes start from the same SDK Mach-O. Give each bundle a distinct build UUID.
-    with executable.open("r+b") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        stream.seek(0)
-        header = stream.read(32)
-        magic, cpu_type = struct.unpack_from("<II", header)
-        if (magic, cpu_type) != (0xFEEDFACF, 0x0100000C):
-            raise ValueError(f"Expected a thin arm64 Mach-O: {executable}")
-        count, commands_size = struct.unpack_from("<II", header, 16)
-        commands = stream.read(commands_size)
-        identity = uuid.uuid5(uuid.NAMESPACE_OID, f"{identifier}:{digest}")
-        offset = 0
-        for _ in range(count):
-            command, length = struct.unpack_from("<II", commands, offset)
-            if length < 8 or offset + length > len(commands):
-                raise ValueError(f"Invalid Mach-O load command: {executable}")
-            if command == 0x1B and length == 24:
-                stream.seek(32 + offset + 8)
-                stream.write(identity.bytes)
-                return str(identity)
-            offset += length
-    raise ValueError(f"Missing Mach-O LC_UUID: {executable}")
-
-
-def assemble_bundle(run, native, main_publish, helper_publish, name, portable):
-    app = run / f"{name}.app"
-    contents = app / "Contents"
-    main = contents / "MacOS"
-    contents.mkdir(parents=True)
-    shutil.copytree(main_publish, main, symlinks=True)
-    (contents / "Resources").mkdir()
-    identifier = "org.cefsharp.pinvoke." + name.lower()
-    write_plist(contents, name, identifier)
-    identities = {identifier: set_apphost_uuid(main / name, identifier)} if portable else {}
-    framework_root = contents / "Frameworks"
-    framework_root.mkdir()
-    source = native / "Release" / FRAMEWORK
-    framework = framework_root / FRAMEWORK
-    if (source / "Versions").exists():
-        shutil.copytree(source, framework, symlinks=True)
-    else:
-        version = framework / "Versions" / "A"
-        shutil.copytree(source, version, symlinks=True)
-        (framework / "Versions" / "Current").symlink_to("A")
-        for child in version.iterdir():
-            (framework / child.name).symlink_to(Path("Versions/Current") / child.name)
-
-    for suffix, plist_suffix in HELPER_ROLES.items():
-        helper_name = f"{name} Helper{suffix}"
-        helper = framework_root / f"{helper_name}.app"
-        helper_contents = helper / "Contents"
-        helper_executables = helper_contents / "MacOS"
-        helper_contents.mkdir(parents=True)
-        shutil.copytree(helper_publish, helper_executables, symlinks=True)
-        (helper_executables / "Backend.Subprocess").rename(helper_executables / helper_name)
-        helper_id = identifier + ".helper" + plist_suffix
-        write_plist(helper_contents, helper_name, helper_id, helper=True)
-        if portable:
-            identities[helper_id] = set_apphost_uuid(helper_executables / helper_name, helper_id)
-        sign_bundle(helper)
-        subprocess.run(["codesign", "--verify", "--strict", helper], check=True)
-    probes = [] if portable else [REPO / "tests/Gui/MacAppKit/TrackingProbe.mm"]
-    subprocess.run(["xcrun", "clang++", "-std=c++20", "-fobjc-arc", "-dynamiclib", "-framework", "AppKit",
-                    "-I", native, REPO / "src/Backend.Platform/MacAppKit.mm", *probes, "-o", main / "libBackend.AppKit.dylib"], check=True)
-    sign_bundle(app)
-    subprocess.run(["codesign", "--verify", "--strict", app], check=True)
-    link = framework / "Versions" / "Current"
-    if not link.is_symlink() or not (link / FRAMEWORK.removesuffix(".framework")).is_file():
-        raise ValueError(f"Invalid framework version symlink in {app}.")
-    if identities:
-        (run / "bundle-identities.json").write_text(json.dumps(identities, indent=2) + "\n")
-    return main / name
 
 
 def publish(run, versions, cache, configuration, portable):
@@ -137,7 +40,11 @@ def publish(run, versions, cache, configuration, portable):
                         "-p:IncludeNativeLibrariesForSelfExtract=false", "-p:DebugType=embedded"], check=True)
     apps = run / ("可移植 发布" if portable else "浏览器 发布")
     apps.mkdir()
-    return assemble_bundle(apps, native, main, helper, host_project.name, portable)
+    bridge = run / "libBackend.AppKit.dylib"
+    probes = [] if portable else [REPO / "tests/Gui/MacAppKit/TrackingProbe.mm"]
+    subprocess.run(["xcrun", "clang++", "-std=c++20", "-fobjc-arc", "-dynamiclib", "-framework", "AppKit",
+                    "-I", native, REPO / "src/Backend.Platform/MacAppKit.mm", *probes, "-o", bridge], check=True)
+    return assemble_bundle(apps, native, main, helper, host_project.name, portable, bridge)
 
 
 def executable(pid):
@@ -186,14 +93,27 @@ def drive_window(browser, directory, stdout, stderr):
     subprocess.run([driver, str(browser.pid)], cwd=directory, check=True, stdout=stdout, stderr=stderr, timeout=40)
 
 
-def run_case(run, app, url, mode, name=None, cycles=3):
+def sample_slow_shutdown(process, directory, log):
+    while process.poll() is None:
+        if b"Entering cef_shutdown" in log.read_bytes():
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                if b"Returned from cef_shutdown" not in log.read_bytes():
+                    subprocess.run(["sample", str(process.pid), "1", "-file", directory / "shutdown-sample.log"],
+                                   check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        time.sleep(0.25)
+
+
+def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, environment=None):
     name = name or mode
     directory = run / name
     directory.mkdir()
     if mode == "popup":
         url = url.removesuffix("index.html") + "popup.html"
     report = dict(name=name, mode=mode, sandboxEnabled=mode != "unsandboxed", experimental=False,
-                  forcedCleanup=False, children=[], switches=["--no-proxy-server"])
+                  forcedCleanup=False, children=[], switches=["--no-proxy-server", "--use-mock-keychain"])
     started = time.monotonic()
     with (directory / "stdout.log").open("wb") as stdout, (directory / "stderr.log").open("wb") as stderr:
         if mode == "automated-drag":
@@ -206,8 +126,11 @@ def run_case(run, app, url, mode, name=None, cycles=3):
         fixture_args = [url, directory] if mode == "portable-app" else [mode, url, directory]
         args = [app, *report["switches"], "--", *fixture_args]
         env = dict(os.environ, CEF_PINVOKE_TEST_CYCLES=str(cycles))
-        browser = subprocess.Popen(args, cwd=app.parent, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
+        browser = subprocess.Popen(args, cwd=working_directory or app.parent, env={**env, **(environment or {})},
+                                   stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
+        threading.Thread(target=sample_slow_shutdown, args=(browser, directory, directory / "stderr.log"),
+                         daemon=True).start()
         try:
             if mode == "automated-drag":
                 drive_window(browser, directory, stdout, stderr)
@@ -222,8 +145,15 @@ def run_case(run, app, url, mode, name=None, cycles=3):
                 if mode == "portable-app":
                     trace = (directory / "stderr.log").read_text(errors="replace")
                     renderer_pids = [int(pid) for pid in re.findall(r"CEF renderer (\d+) is ready", trace)]
-                    if not renderer_pids or report["readiness"]["processId"] != browser.pid or executable(browser.pid) != str(app):
-                        raise RuntimeError("The standalone app did not report its executable and renderer handshake.")
+                    observed = executable(browser.pid)
+                    report["executable"] = observed
+                    actual = report["readiness"].get("executablePath")
+                    if not renderer_pids or report["readiness"]["processId"] != browser.pid:
+                        raise RuntimeError(f"Missing renderer handshake for process {browser.pid}: {report['readiness']}")
+                    # proc_pidpath can return an alias for an app in the temporary directory.
+                    if (not actual or not app.samefile(actual) or
+                            (observed and Path(observed).exists() and not app.samefile(observed))):
+                        raise RuntimeError(f"Expected {app}, observed process path {actual}, proc_pidpath {observed}")
                     report["readiness"]["rendererPid"] = renderer_pids[-1]
                 renderer_pid = report["readiness"]["rendererPid"]
                 renderer_name = f"{app.name} Helper (Renderer)"
@@ -233,7 +163,8 @@ def run_case(run, app, url, mode, name=None, cycles=3):
                 if renderer["seatbeltClient"] != report["sandboxEnabled"]:
                     raise RuntimeError(f"CEF renderer PID {renderer_pid} has an unexpected Seatbelt launch argument.")
                 (directory / "processes-inspected").touch()
-            if browser.wait(timeout=180 if mode == "repeated" and cycles > 3 else 40) != 0:
+            timeout = 720 if mode == "stress" else 180 if mode == "repeated" and cycles > 3 else 40
+            if browser.wait(timeout=timeout) != 0:
                 raise RuntimeError(f"CEF app exited with code {browser.returncode}.")
             if mode in ("portable", "portable-app"):
                 trace = (directory / "stderr.log").read_text(errors="replace")
@@ -252,9 +183,11 @@ def run_case(run, app, url, mode, name=None, cycles=3):
                                                         (240 * scale, 120 * scale, b"\x24\x68\xbc")])
             if mode in ("portable", "portable-app"):
                 report["clipBytes"] = check_png(directory / "clip.png", 64, 40, [(32, 20, b"\xdb\x34\x12")])
-            if mode == "repeated":
+            if mode in ("repeated", "stress"):
                 report["cycles"] = json.loads((directory / "cycles.json").read_text())
-                if len(report["cycles"]["samples"]) != cycles:
+                if mode == "stress" and report["cycles"]["durationMs"] < 600000:
+                    raise ValueError("Short stress run")
+                if mode == "repeated" and len(report["cycles"]["samples"]) != cycles:
                     raise ValueError(f"Expected {cycles} create/close cycles")
             deadline = time.monotonic() + 5
             while remaining := process_tree(browser.pid):
@@ -299,7 +232,10 @@ def main():
     parser.add_argument("--automated-drag", action="store_true", help="Drag the AppKit title bar with system mouse events")
     parser.add_argument("--interactive", action="store_true", help="Require a real title-bar drag")
     selection.add_argument("--portable-app", action="store_true", help="Publish and verify the independent portable app")
+    parser.add_argument("--performance", action="store_true", help="Add ten minutes of browser stress to Stability")
     args = parser.parse_args()
+    if args.performance and not args.stability_only:
+        parser.error("--performance requires --stability-only")
     extended = args.stability or args.stability_only
     if args.interactive and not args.gui:
         parser.error("--interactive requires --gui and --gui requires the lifecycle app")
@@ -308,6 +244,7 @@ def main():
         parser.error("--automated-drag requires a noninteractive lifecycle run")
     if host_rid() != RID:
         parser.error(f"{RID} requires a macOS arm64 host")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
     run = args.output.resolve() / uuid.uuid4().hex
     run.mkdir(parents=True)
     print(f"Integration results in {run}", flush=True)
@@ -341,13 +278,15 @@ def main():
                 reports.append(run_case(run, app, url, "repeated", cycles=100 if extended else 3))
                 if extended and all(report["outcome"] == "Passed" for report in reports):
                     reports.extend(run_case(run, app, url, "sandboxed", name=f"cold-{number:02}") for number in range(1, 21))
+                if args.performance:
+                    reports.append(run_case(run, app, url, "stress"))
             if args.automated_drag:
                 reports.append(run_case(run, app, url, "automated-drag"))
         finally:
             server.shutdown()
             worker.join()
-    info = dict(rid=RID, commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
-                os=platform.platform(), app=str(app), portableApp=args.portable_app, upstreamCommit=versions["upstreamCommit"],
+    info = dict(rid=RID, commit=commit,
+                os=platform.platform(), display="AppKit", app=str(app), portableApp=args.portable_app, upstreamCommit=versions["upstreamCommit"],
                 cefVersion=versions["cef"]["version"], cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
     (run / "processes.json").write_text(json.dumps(info, indent=2) + "\n")
     if not (args.portable_app or args.exclude_gui or args.stability_only):
@@ -357,6 +296,8 @@ def main():
         (run / "gui.json").write_text(json.dumps(gui, indent=2) + "\n")
     if not write_trx(run / "integration.trx", reports, name="macOS CEF OffScreen"):
         return 1
+    if args.performance:
+        verify_performance(run, RID, commit)
     if args.automated_drag:
         sys.path.insert(0, str(REPO / "tests/Gui"))
         import automated_drag

@@ -64,12 +64,12 @@ namespace CefSharp.Core
         {
             Browser = existingBrowser ?? (scopedBrowser = browser != 0 ? new RequestBrowserView(browser) : null);
             Frame = frame != 0 ? new RuntimeFrame(Browser!, CefReference.Retain(frame)) : null;
-            Request = new RuntimeRequest(request);
+            Request = new Request(request);
         }
 
         internal IBrowser? Browser { get; }
         internal IFrame? Frame { get; }
-        internal RuntimeRequest Request { get; }
+        internal Request Request { get; }
 
         public void Dispose()
         {

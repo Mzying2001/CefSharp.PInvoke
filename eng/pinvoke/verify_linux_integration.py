@@ -111,17 +111,22 @@ def process_tree(root):
     for pid in sorted(parents - {root}):
         state, ppid, _, started = processes[pid]
         directory = Path("/proc") / str(pid)
+        sandbox = {}
         try:
+            status = dict(line.split(":", 1) for line in (directory / "status").read_text().splitlines() if ":" in line)
+            sandbox = dict(pids=[int(n) for n in status.get("NSpid", "").split()],
+                           seccomp=int(status.get("Seccomp", 0)), noNewPrivs=int(status.get("NoNewPrivs", 0)))
             switches = (directory / "cmdline").read_bytes().split(b"\0")
-            role = next((item[7:].decode(errors="replace") for item in switches if item.startswith(b"--type=")), "")
+            match = re.search(rb"(?:^|\s)--type=([\w-]+)", b" ".join(switches))
+            role = match[1].decode() if match else ""
             executable = os.readlink(directory / "exe")
         except (FileNotFoundError, ProcessLookupError, PermissionError):
             executable, role = None, ""
-        report.append(dict(pid=pid, parentPid=ppid, startTicks=started, state=state, role=role, executable=executable))
+        report.append(dict(pid=pid, parentPid=ppid, startTicks=started, state=state, role=role, executable=executable, sandbox=sandbox))
     return report
 
 
-def case(run, install, url, name, mode, display, switches, experimental=False, cycles=3):
+def case(run, install, url, name, mode, display, switches, experimental=False, cycles=3, working_directory=None, environment=None, require_sandbox=False):
     directory = run / name
     directory.mkdir()
     env = os.environ.copy()
@@ -129,6 +134,8 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
         env.pop(key, None)
     if display:
         env.update(display)
+    if require_sandbox:
+        env["CEF_PINVOKE_TEST_SANDBOX"] = "1"
     if mode == "repeated":
         env["CEF_PINVOKE_TEST_CYCLES"] = str(cycles)
     if mode == "popup":
@@ -140,13 +147,14 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
     start = time.monotonic()
     observed = {}
     with (directory / "stdout.log").open("wb") as stdout, (directory / "stderr.log").open("wb") as stderr:
-        browser = subprocess.Popen(args, cwd=install, env=env, stdout=stdout, stderr=stderr, start_new_session=True)
+        browser = subprocess.Popen(args, cwd=working_directory or install, env={**env, **(environment or {})},
+                                   stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
         try:
             ready = directory / ("portable-ready.json" if mode == "portable" else "ready.json")
             expects_browser = mode in ("dedicated-helper", "same-entry", "scaled", "sandboxed", "popup", "custom-scheme", "script-lifecycle")
             wait_limit = 180 if mode == "repeated" else 45
-            while browser.poll() is None and not ready.is_file() and time.monotonic() - start < wait_limit:
+            while mode != "stress" and browser.poll() is None and not ready.is_file() and time.monotonic() - start < wait_limit:
                 if experimental:
                     observed.update((row["pid"], row) for row in process_tree(browser.pid) if row["executable"])
                 time.sleep(0.1)
@@ -163,10 +171,19 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
                     report["readiness"]["rendererPid"] = int(pids[-1])
                 renderer = observed.get(report["readiness"]["rendererPid"])
                 exe = install / ("BrowserLifecycle" if mode == "same-entry" else "Backend.Subprocess")
+                if require_sandbox:
+                    matches = [row for row in observed.values() if row["role"] == "renderer" and
+                               row["executable"] == str(exe) and len(row["sandbox"]["pids"]) > 1 and
+                               row["sandbox"]["pids"][-1] == report["readiness"]["rendererPid"]]
+                    if not matches or any(row["sandbox"]["seccomp"] != 2 or
+                                          row["sandbox"]["noNewPrivs"] != 1 for row in matches):
+                        raise RuntimeError("Missing sandboxed renderer with the reported namespace PID")
+                    report["sandboxRendererPids"] = sorted(row["pid"] for row in matches)
+                    renderer = matches[0]
                 if not renderer or renderer["role"] != "renderer" or renderer["executable"] != str(exe):
                     raise RuntimeError(f"Handshake PID did not identify a renderer running {exe}")
                 (directory / "processes-inspected").touch()
-            if browser.wait(timeout=35) != 0:
+            if browser.wait(timeout=720 if mode == "stress" else 35) != 0:
                 raise RuntimeError(f"Browser exited with status {browser.returncode}. See stderr.log and cef.log")
             if expects_browser:
                 report["shutdown"] = json.loads((directory / "closed.json").read_text())
@@ -184,15 +201,18 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
                     raise RuntimeError("The portable host did not report a clean CEF Shutdown.")
                 report["network"] = {name: json.loads((directory / f"{name}.json").read_text())
                                      for name in ("cookies", "requests", "resources")}
-            if mode == "repeated":
+            if mode in ("repeated", "stress"):
                 report["cycles"] = json.loads((directory / "cycles.json").read_text())
-                if len(report["cycles"]["samples"]) != cycles:
+                if mode == "stress" and report["cycles"]["durationMs"] < 600000:
+                    raise ValueError("Short stress run")
+                if mode == "repeated" and len(report["cycles"]["samples"]) != cycles:
                     raise ValueError(f"Expected {cycles} create/close cycles")
             end = time.monotonic() + 5
             while remaining := process_tree(browser.pid):
                 if time.monotonic() >= end:
                     raise RuntimeError(f"CEF left {len(remaining)} child processes after shutdown")
                 time.sleep(0.05)
+            report["remainingHelpers"] = len(remaining)
             if mode == "portable":
                 record_shared(directory, RID, "portable")
             report["outcome"] = "Passed"
@@ -249,17 +269,25 @@ def main():
     selection.add_argument("--gui", action="store_true", help="Run the Xvfb geometry and popup cases only")
     parser.add_argument("--experiments", action="store_true", help="Record zygote and display failure experiments")
     selection.add_argument("--stability", action="store_true", help="Run 20 cold starts and 100 create/close cycles")
+    parser.add_argument("--performance", action="store_true", help="Add ten minutes of browser stress to Stability")
     args = parser.parse_args()
+    if args.performance and not args.stability_only:
+        parser.error("--performance requires --stability-only")
     extended = args.stability or args.stability_only
     if args.experiments and (args.gui or args.stability_only):
         parser.error("--experiments requires integration cases")
     if host_rid() != RID:
         parser.error(f"{RID} requires a native Linux x64 execution environment")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
     run = args.output.resolve() / uuid.uuid4().hex
     run.mkdir(parents=True)
     print(f"Integration results in {run}", flush=True)
     versions = json.loads((REPO / "eng" / "pinvoke" / "versions.lock.json").read_text(encoding="utf-8-sig"))
     install = publish(run, versions, REPO / "artifacts" / "cef-cache")
+    if args.stability_only:
+        from pack_portable import linux_renderer
+        dist = get_distribution(RID, versions["cef"], REPO / "artifacts/cef-cache")
+        linux_renderer(dist, install / "Backend.Subprocess", run / "generated")
     sys.path.insert(0, str(PROJECT))
     from fixture_server import FixtureHandler
 
@@ -267,10 +295,12 @@ def main():
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         url = f"http://127.0.0.1:{server.server_port}/index.html"
-        run_case = partial(case, run, install, url)
+        run_case = partial(case, run, install, url, require_sandbox=args.stability_only)
         try:
             with virtual_display(run) as display:
                 x11 = ["--no-zygote", "--ozone-platform=x11"]
+                if args.stability_only:
+                    x11.remove("--no-zygote")
                 reports = []
                 if not (args.exclude_gui or args.stability_only):
                     reports.extend([run_case("dedicated-helper", "dedicated-helper", display, x11),
@@ -282,10 +312,15 @@ def main():
                     reports.append(run_case("portable", "portable", None, []))
                     reports.extend(run_case(mode, mode, None, x11) for mode in ("missing-helper", "protocol-mismatch"))
                     reports.append(run_case("utf8-argv", "utf8-argv", None, ["--probe=中文 空格", ""]))
+                if args.stability_only and not args.performance:
+                    reports.append(run_case("custom-scheme", "custom-scheme", display, x11))
+                    reports.append(run_case("headless", "dedicated-helper", None, ["--ozone-platform=headless"]))
                 if not args.gui:
                     reports.append(run_case("repeated", "repeated", display, x11, cycles=100 if extended else 3))
                     if extended:
                         reports.extend(run_case(f"cold-{number:02}", "dedicated-helper", display, x11) for number in range(1, 21))
+                    if args.performance:
+                        reports.append(run_case("stress", "stress", display, x11))
                     if args.experiments:
                         reports.append(run_case("zygote", "same-entry", display, ["--ozone-platform=x11"], experimental=True))
                         reports.append(run_case("namespace-sandbox", "sandboxed", display,
@@ -294,8 +329,8 @@ def main():
         finally:
             server.shutdown()
             worker.join()
-    report = dict(rid=RID, commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
-                  os=platform.platform(), distribution=platform.freedesktop_os_release(),
+    report = dict(rid=RID, commit=commit,
+                  os=platform.platform(), display="Xvfb/X11", distribution=platform.freedesktop_os_release(),
                   upstreamCommit=versions["upstreamCommit"], cefVersion=versions["cef"]["version"],
                   cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
     (run / "processes.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -303,7 +338,15 @@ def main():
         gui = {**report, "display": "Xvfb/X11", "desktopReview": "pending",
                "cases": [row for row in reports if row["name"] in ("dedicated-helper", "scale-two", "popup")]}
         (run / "gui.json").write_text(json.dumps(gui, indent=2) + "\n")
-    return 0 if write_trx(run / "integration.trx", reports) else 1
+    if not write_trx(run / "integration.trx", reports):
+        return 1
+    if args.performance:
+        verify_performance(run, RID, commit)
+    return 0
+
+
+def verify_performance(run, rid, commit):
+    subprocess.run([sys.executable, "-B", REPO / "tests/Switch/performance.py", run, rid, commit], check=True)
 
 
 if __name__ == "__main__":
