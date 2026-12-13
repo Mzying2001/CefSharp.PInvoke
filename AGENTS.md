@@ -36,7 +36,7 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
   - **Gui/** — Desktop control tests and interactive review tools.
   - **Integration/** — Browser lifecycle, OffScreen scenarios, and package smoke tests.
   - **Packaging/** — NuGet restore, asset selection, publish, and load checks.
-  - **Switch/** — Round trips between official and replacement packages with unchanged consumer code.
+  - **Switch/** — Package switching, upstream upgrades and complete rollback checks with unchanged consumer code.
 - **tools/** — Code generation and verification tools.
   - **AbiProbe/** — Native CEF probes and ABI comparisons.
   - **ContractExtractor/** — API contract extraction from CefSharp assembly metadata.

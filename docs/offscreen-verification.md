@@ -26,26 +26,26 @@ The repeated case records the first matching paint and HTTP navigation from brow
 
 Both cases flush each completed sample to `samples.jsonl`. Only the fixed-length case keeps the samples in `cycles.json`. The stress summary records the count and elapsed time so the measurement process does not retain a growing sample list.
 
-[Native stability results at `dc6cac0`](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49102148183) cover 20 cold starts and 100 browser lifetimes per host. Each ten-minute stress run ended with zero callback roots, pending scripts and surviving helpers. RSS slopes exclude the first ten cycles and describe the host process.
+[Native stability results at `e77f215`](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49115158926) cover 20 cold starts and 100 browser lifetimes per host. Each ten-minute stress run ended with zero callback roots, pending scripts and surviving helpers. RSS slopes exclude the first ten cycles and describe the host process.
 
 | Stress evidence | Browser cycles | JS evaluations | First paint P95 | RSS slope (bytes/cycle) |
 | --- | ---: | ---: | ---: | ---: |
-| [Windows x64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49102148183/artifacts/16671547929) | 9,013 | 144,208 | 28.0 ms | -429 |
-| [Ubuntu x64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49102148183/artifacts/16671647214) | 6,552 | 104,832 | 42.9 ms | 20,782 |
-| [macOS arm64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49102148183/artifacts/16671194566) | 4,122 | 65,952 | 222.3 ms | 22,409 |
+| [Windows x64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49115158926/artifacts/16676848450) | 9,232 | 147,712 | 30.1 ms | -7,310 |
+| [Ubuntu x64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49115158926/artifacts/16676219580) | 7,947 | 127,152 | 35.9 ms | 16,267 |
+| [macOS arm64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49115158926/artifacts/16677172983) | 3,063 | 49,008 | 285.9 ms | -3,726 |
 
-The [Windows WPF profile](../tests/Switch/evidence/win-x64/performance-thresholds.json) applies only to the recorded desktop. At `dc6cac0` the first series failed the RSS limit in pairs 2 and 3. A fresh deployment on the same desktop passed all six limits in three consecutive pairs. Each backend ran 20 cold starts and 100 browser cycles per pair. First paint starts at browser construction. The RSS fit uses cycles 11 through 100. Each cell lists official / replacement values from the passing series.
+The [Windows WPF profile](../tests/Switch/evidence/win-x64/performance-thresholds.json) applies only to the recorded desktop. The first 158 series exceeded CPU limits in all pairs, RSS in the first two and allocation in the last two. A separate deployment at `e77f215` passed all six limits in three consecutive pairs. Each backend ran 20 cold starts and 100 browser cycles per pair. First paint starts at browser construction. The RSS fit uses cycles 11 through 100. Each cell lists official / replacement values from the passing series.
 
 | Metric | Pair 1 | Pair 2 | Pair 3 | Replacement limit |
 | --- | ---: | ---: | ---: | ---: |
-| Cold first paint P95 (ms) | 283.02 / 213.10 | 286.27 / 183.04 | 292.87 / 182.58 | 400 |
-| Warm first paint P95 (ms) | 59.41 / 29.65 | 60.40 / 29.78 | 60.69 / 30.35 | 135 |
-| Warm RSS slope (bytes/cycle) | 21,006 / 24,937 | 22,888 / 25,708 | 24,249 / 26,934 | 32,768 |
-| Warm CPU (ms/cycle) | 36.63 / 37.33 | 38.19 / 38.89 | 35.59 / 36.46 | 45 |
-| Warm allocation (bytes/cycle) | 254,043 / 300,373 | 253,497 / 301,466 | 253,588 / 295,458 | 320,000 |
+| Cold first paint P95 (ms) | 313.30 / 218.39 | 305.00 / 197.84 | 292.13 / 199.60 | 400 |
+| Warm first paint P95 (ms) | 58.98 / 29.87 | 59.23 / 31.27 | 60.84 / 30.19 | 135 |
+| Warm RSS slope (bytes/cycle) | 27,708 / 29,120 | 27,185 / 31,321 | 25,115 / 25,175 | 32,768 |
+| Warm CPU (ms/cycle) | 40.62 / 39.93 | 38.72 / 41.32 | 37.67 / 38.54 | 45 |
+| Warm allocation (bytes/cycle) | 271,701 / 311,387 | 266,786 / 311,387 | 266,604 / 311,387 | 320,000 |
 | Peak live wrappers | 0 / 1 | 0 / 1 | 0 / 1 | 1 |
 
-The first series recorded replacement RSS slopes of 24,773, 39,082 and 35,042 bytes/cycle. A separate local Stability run passed at 28,257 bytes/cycle. The [repeatability check](build-and-test.md#performance) keeps each series intact. The desktop results show variability across runs, and the cause remains undetermined.
+The [repeatability check](build-and-test.md#performance) keeps each series intact. The desktop results show variability across runs, and the cause remains undetermined.
 
 ## JavaScript evaluation
 

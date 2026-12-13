@@ -1,12 +1,12 @@
 # Runtime binding
 
-The validation target is CefSharp 156.0.300 on WPF, .NET Framework 4.6.2 and Windows x64. The locked official packages supply the interface assembly and the reference identity for the replacement Runtime.
+The validation target is CefSharp 158.0.70 on WPF, .NET Framework 4.6.2 and Windows x64. The locked official packages supply the interface assembly and the reference identity for the replacement Runtime.
 
 ## Runtime build
 
 The [Windows x64 build](build-and-test.md#build) extracts the locked inputs, builds `CefSharp.Core.Runtime.dll` from the [Runtime adapter](../src/CefSharp.Runtime/CefSharp.Runtime.csproj), compares its assembly name and full public key with the x64 official Runtime, and verifies the resulting strong-name signature using `sn.exe -vf`. The upstream signing key is fetched from the locked commit and verified against its SHA256.
 
-The Windows x64 build passed with identity `CefSharp.Core.Runtime, Version=156.0.300.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138`.
+The Windows x64 build passed with identity `CefSharp.Core.Runtime, Version=158.0.70.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138`.
 
 The net462 adapter uses the application executable with the Release bootstrap. It resolves the Debug helper relative to its own assembly. It reports the version and API constants checked by the native loader. When the application enables close tracking before initialization, the adapter increments the official browser counter on creation and decrements it after the final close callback. Native loading-state notifications drive the facade's navigation tasks independently of main-frame load events. WinForms resize requests update the child HWND on the CEF UI thread.
 
@@ -16,7 +16,7 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts`. The verifier 
 
 The [binding report](../tests/Contracts/evidence/win-x64/runtime-binding.json) records process exit codes, loaded assembly identities and SHA256 hashes, and CLR resolution of the TypeRef, MemberRef, TypeSpec and MethodSpec records that reference Runtime. Four of 295 references resolved against the test Runtime. The 291 unresolved entries identify the missing types and methods by token and signature. Calls that require these references can fail during type loading or JIT compilation. Areas covered by those entries include initialization and shutdown, browser adapters, settings, cookie and request contexts, and native wrappers.
 
-The preview.6 production Runtime resolves 252 of the 295 references on Windows x64. It implements request creation, POST data and URL requests with CEF request contexts. The [packaged member baseline](../contracts/156.0.300/CefSharp.Core.Runtime.txt) protects the implemented surface.
+The 158.0.70-preview.1 production Runtime resolves 252 of the 295 references on Windows x64. It implements request creation, POST data and URL requests with CEF request contexts. The [packaged member baseline](../contracts/158.0.70/CefSharp.Core.Runtime.txt) protects the implemented surface.
 
 ### Relaunching a Windows application
 
