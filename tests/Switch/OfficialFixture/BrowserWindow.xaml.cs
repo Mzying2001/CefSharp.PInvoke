@@ -179,6 +179,8 @@ namespace CefSharp.PInvoke.OfficialFixture
                 BrowserContainer.Child = browser;
                 await Within(initialized.Task, "browser initialize");
                 events.Add("initialized");
+                // LoadUrlAsync observes the next loading-state transition, including the initial about:blank.
+                await Within(browser.WaitForInitialLoadAsync(), "initial blank page");
                 browser.Paint += (sender, args) =>
                 {
                     if (!args.IsPopup && args.Width > 0 && args.Height > 0)
