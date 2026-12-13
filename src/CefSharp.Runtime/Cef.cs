@@ -44,6 +44,9 @@ namespace CefSharp.Core
 
         /// <summary>Gets a task factory that schedules work on the CEF UI thread.</summary>
         public static TaskFactory UIThreadTaskFactory { get; } = new(new CefTaskScheduler());
+
+        /// <summary>Gets the Windows browser session created during CEF initialization.</summary>
+        /// <exception cref="InvalidOperationException">The session has yet to be created or has been cleared during shutdown.</exception>
         internal static WindowsBrowserSession Session => session ?? throw new InvalidOperationException("CEF is not initialized.");
 
         /// <summary>Gets a disposable reference to the process-wide request context.</summary>

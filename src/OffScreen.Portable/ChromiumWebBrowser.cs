@@ -20,8 +20,13 @@ namespace CefSharp.OffScreen
         private readonly CancellationTokenSource closing = new();
         private readonly CancellationToken lifetime;
         private readonly CefDevToolsSession devTools;
+
+        /// <summary>Gets the binding bridge passed to the browser session to handle renderer requests for registered .NET objects.</summary>
         internal CefSharpBinding Binding { get; }
+
+        /// <summary>Gets the CEF callbacks that forward download decisions and updates to the current <see cref="DownloadHandler"/>.</summary>
         internal CefDownloadCallbacks DownloadCallbacks { get; }
+
         private Task? disposal;
         private PendingNavigation? pending;
         private int browserId;
@@ -76,6 +81,8 @@ namespace CefSharp.OffScreen
 
         /// <summary>Gets or sets the factory that can provide resource request handlers.</summary>
         public IResourceRequestHandlerFactory? ResourceRequestHandlerFactory { get; set; }
+
+        /// <summary>Gets the request context to use when the native browser is created, or <see langword="null"/> for the global context.</summary>
         internal IRequestContext? RequestContext { get; }
 
         internal nint SelectResource(nint browser, nint frame, nint request, bool navigation, bool download, string initiator,

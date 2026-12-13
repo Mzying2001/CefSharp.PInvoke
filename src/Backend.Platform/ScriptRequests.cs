@@ -22,6 +22,8 @@ namespace Backend.Platform
         private sealed class Pending(ScriptContext context)
         {
             internal ScriptContext Context { get; } = context;
+
+            // Retain the frame used for dispatch so a later timeout or cancellation can notify the renderer.
             internal CefReference? SentFrame { get; set; }
             internal readonly TaskCompletionSource<ScriptEvaluation> Completion =
                 new TaskCompletionSource<ScriptEvaluation>(TaskCreationOptions.RunContinuationsAsynchronously);

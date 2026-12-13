@@ -16,6 +16,9 @@ namespace CefSharp.OffScreen
     {
         private static OffScreenHost? active;
         internal static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+
+        /// <summary>Gets the process-wide OffScreen host used by the application delegate passed to <see cref="Run"/>.</summary>
+        /// <exception cref="InvalidOperationException">There is no active OffScreen host.</exception>
         internal static OffScreenHost Current => Volatile.Read(ref active) ??
             throw new InvalidOperationException("Run the browser inside OffScreenHost.Run.");
 
@@ -63,7 +66,10 @@ namespace CefSharp.OffScreen
                 macLoop: macLoop);
         }
 
+        /// <summary>Gets the configured viewport width in pixels for browsers created by this host.</summary>
         internal int Width { get; }
+
+        /// <summary>Gets the configured viewport height in pixels for browsers created by this host.</summary>
         internal int Height { get; }
 
         /// <summary>Creates a request context for browsers hosted by the current OffScreen session.</summary>

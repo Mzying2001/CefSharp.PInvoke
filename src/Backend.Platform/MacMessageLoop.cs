@@ -92,6 +92,7 @@ namespace Backend.Platform
 
         private void Perform()
         {
+            // A nested AppKit loop can invoke this callback during CEF work. Wake the source again after CEF returns.
             if (pumping)
             {
                 reentrant = true;

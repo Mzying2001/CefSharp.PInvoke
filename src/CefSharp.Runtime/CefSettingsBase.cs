@@ -20,7 +20,8 @@ namespace CefSharp.Core
         private static readonly string RuntimeDirectory = Path.GetDirectoryName(typeof(CefSettingsBase).Assembly.Location)!;
         private static readonly string HelperDirectory = Path.Combine(RuntimeDirectory, "subprocess");
 
-        // Direct builds stage CEF beside the adapter. Packages share the helper's CEF installation.
+        /// <summary>Gets the directory from which the Runtime loads CEF.</summary>
+        /// <remarks>Direct builds stage CEF beside the Runtime assembly. NuGet deployments share the helper's installation.</remarks>
         internal static string InstallationDirectory => File.Exists(Path.Combine(RuntimeDirectory, "libcef.dll"))
             ? RuntimeDirectory : HelperDirectory;
 
