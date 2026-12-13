@@ -66,7 +66,7 @@ Both packers inspect the finished NuGet archives before reporting success. The c
 
 NuGet packages include XML documentation alongside the public assemblies built by this repository. The Portable package also includes the facade documentation beside the compile-time assembly, where IDEs can use it for IntelliSense.
 
-Full CI records runner metadata and available diagnostic paths in each `environment-*` artifact. The scheduled run and the manual candidate option check all three package matrices against the host reports and archive `release-verification.json` in `shared-comparison`. This check does not publish packages.
+Full CI records runner metadata and available diagnostic paths in each `environment-*` artifact. The scheduled run and the manual candidate option check all three package matrices against the host reports and archive `release-verification.json` in `shared-comparison`. The report records the tested macOS configuration under `macOSPreview` and unverified distribution scenarios under `deferred`. This check does not publish packages.
 
 CI runs Packaging on a fresh runner for each RID, separately from the source-based integration jobs. Both matrices must pass before the cross-host comparison. The Packaging suite builds a new feed under `artifacts/runtime/<rid>/packaging/<run>/`, restores each entry with an isolated cache, publishes and runs the consumer. Its `publish-manifest.json` records origins, hashes, loaded modules and platform file attributes or modes. Windows writes one manifest per control. Each SDK consumer runs from a separate working directory, navigates a page, evaluates JavaScript and verifies the renderer handshake PID against the published helper. The suite checks helper exit after shutdown.
 
@@ -116,6 +116,8 @@ On Windows, `Gui` and `WindowsControls` run the same automated checks. Choose `G
 Run `pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Stability -Performance` on an otherwise idle host. Windows also needs a signed-in desktop and about 12 GiB per run for the isolated WPF deployments and caches. Use a short checkout path if MSBuild reports MSB3030 for a restored RuntimeInformation DLL near the Windows path limit. Linux can use `python3 -B eng/pinvoke/verify_linux_integration.py --stability-only --performance`. For the extra sandbox checks in the standalone Stability suite, omit `-Performance`.
 
 Inspect `artifacts/<rid>/integration/<run>/performance.json` and the [lifecycle journals](offscreen-verification.md#lifecycle-measurements). Each host reports cold and warm first paint, CPU, allocation and working set trends. Compare warm RSS with managed heap samples after forced collections, callback roots, CEF logs and native diagnostics before attributing a rise to a leak. The [Windows comparison](../tests/Switch/README.md#official-baselines) applies the frozen limits to matching WPF runs only. All hosts require complete journals, successful shutdown and clean helper exit.
+
+For the separate WPF repeatability check, use a fresh output directory on the recorded Windows desktop at 100% scaling. Run `pwsh ./eng/pinvoke/measure-wpf.ps1 -Repeatability -OutputRoot artifacts/diagnostics/wpf-series`. All three consecutive pairs must pass the frozen limits on that machine. See [replaying the measurements](../tests/Switch/README.md#official-baselines).
 
 ## Tools and fixtures
 
