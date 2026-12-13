@@ -100,10 +100,10 @@ namespace Backend.Cef.Tests
             byte* storage = stackalloc byte[4];
             nint buffer = (nint)storage;
             bool matched = false;
-            using (var client = CefClient.Create(_ => { }, _ => { }, 1, 1, borrowedPaint: (popup, dirty, pixels, width, height) =>
+            using (var client = CefClient.Create(_ => { }, _ => { }, 1, 1, borrowedPaint: (browserId, popup, dirty, pixels, width, height) =>
             {
                 calls++;
-                matched = pixels == buffer && !popup && width == 1 && height == 1 &&
+                matched = browserId == 73 && pixels == buffer && !popup && width == 1 && height == 1 &&
                     dirty.Length == 1 && dirty[0].width == 1 && Marshal.ReadByte(pixels) == 1;
             }))
             {
@@ -115,7 +115,7 @@ namespace Backend.Cef.Tests
                 }
                 finally { CefReference.Release(render); }
             }
-            Require(calls == 1 && matched && Marshal.ReadByte(buffer) == 0, "Expected the original buffer during valid paint only.");
+            Require(calls == 1 && matched && Marshal.ReadByte(buffer) == 0, "Expected the fixture browser ID and original buffer during valid paint only.");
             Require(probe_total_browser_refs() == 3 && CefCallbackObject.LiveCount == roots, "Borrowed paint leaked a reference.");
         }
 
