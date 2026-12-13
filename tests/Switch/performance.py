@@ -61,7 +61,7 @@ def statistics(cold, samples, wpf=False):
 
 
 def machine(environment, dpi):
-    fields = ("build", "processor", "memoryBytes", "dotnetFrameworkRelease", "graphics")
+    fields = ("build", "processor", "memoryBytes", "dotnetSdk", "dotnetRuntime", "desktopRuntime", "graphics")
     key = {name: environment[name] for name in fields}
     key["processor"] = sorted(cpu.strip() for cpu in key["processor"])
     key["graphics"] = sorted(key["graphics"], key=lambda gpu: gpu["Name"])
@@ -102,7 +102,7 @@ def wpf_comparison(root, commit, switch=None):
             directory = root / phase / name
             browser = read(directory / "browser.json")
             processes = read(directory / "processes.json")
-            require(browser["shutdown"] and browser["exitCode"] == processes["exitCode"] == 0 and
+            require(browser["runtime"] == env["dotnetRuntime"] and browser["shutdown"] and browser["exitCode"] == processes["exitCode"] == 0 and
                     not processes["forcedCleanup"] and not processes["remainingHelpers"] and
                     any(child["role"] == "renderer" and child["path"] == expected["helperPath"] and
                         child["parentPid"] == processes["pid"] for child in processes["observedHelpers"]),

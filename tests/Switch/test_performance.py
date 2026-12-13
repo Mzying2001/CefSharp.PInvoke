@@ -62,7 +62,7 @@ class RepeatabilityTests(unittest.TestCase):
         self.root = Path(directory.name)
         switch = self.root / "switch"
         switch.mkdir()
-        expected = dict(cef={}, plugin="plugin", assemblies=[], javascript={}, dpi=BASELINE["dpi"], helperPath="helper")
+        expected = dict(runtime=BASELINE["environment"]["dotnetRuntime"], cef={}, plugin="plugin", assemblies=[], javascript={}, dpi=BASELINE["dpi"], helperPath="helper")
         phases = ("official", "replacement")
         versions = dict(official=VERSIONS["officialVersion"], replacement="preview")
         report = dict(commit="abc", status="passed", officialVersion=versions["official"], packageVersion="preview",
@@ -80,11 +80,21 @@ class RepeatabilityTests(unittest.TestCase):
                     path = folder / name
                     path.mkdir()
                     samples = BASELINE["loop"] if name == "loop" else BASELINE["cold"][:1]
+                    if phase == "replacement":
+                        # Keep the positive control independent of the official process's resource costs.
+                        samples = [dict(row, cpuMs=row["iteration"] * 30, rssBytes=1000000) for row in samples]
                     browser = dict(expected, shutdown=True, exitCode=0, samples=samples)
                     process = dict(pid=1, exitCode=0, forcedCleanup=False, remainingHelpers=[],
                                    observedHelpers=[dict(role="renderer", path="helper", parentPid=1)])
                     (path / "browser.json").write_text(json.dumps(browser))
                     (path / "processes.json").write_text(json.dumps(process))
+
+    def test_reject_wrong_runtime(self):
+        path = self.root / "pair-1/official/loop/browser.json"
+        browser = json.loads(path.read_text())
+        path.write_text(json.dumps(browser | {"runtime": "8.0.31"}))
+        with self.assertRaises(ValueError):
+            wpf_series(self.root, "abc")
 
     def test_reject_stale_native_binary(self):
         path = self.root / "pair-1/replacement/environment.json"

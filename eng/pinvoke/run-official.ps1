@@ -104,6 +104,9 @@ function Invoke-OfficialControl([string] $Control) {
     python -B "$switch/official.py" deployment $runDirectory $Control
     if ($LASTEXITCODE) { throw 'Official deployment verification failed.' }
     $environment = Get-FixtureEnvironment $versions (Get-FileHash "$deployment/libcef.dll").Hash.ToLowerInvariant()
+    if ($environment.dotnetRuntime -ne $fixtureLock.runtime -or $environment.desktopRuntime -ne $fixtureLock.runtime) {
+        throw "Use the locked .NET and desktop runtime $($fixtureLock.runtime)."
+    }
     $environment.commit = git -C $repo rev-parse HEAD
     $environment.rid = $fixtureLock.rid
     $environment.tfm = $fixtureLock.tfm
@@ -121,7 +124,7 @@ function Invoke-OfficialControl([string] $Control) {
             $trial = Invoke-Fixture ('cold-{0:d2}' -f $iteration) 1 60
             $trial.samples[0]
         }
-        $loop = Invoke-Fixture 'loop-100' 100 300
+        $loop = Invoke-Fixture 'loop' 100 300
         $samples = $loop.samples
         $warmed = @($samples | Select-Object -Skip 10)
         $count = $warmed.Count

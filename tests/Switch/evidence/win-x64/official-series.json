@@ -1,0 +1,53 @@
+[
+  {
+    "runId": "20261214-013138-measure-00bac449",
+    "measurements": "measurements.json",
+    "results": {
+      "coldFirstPaintMsP95": 320.2482,
+      "warmFirstPaintMsP95": 75.3416,
+      "warmRssSlopeBytesPerIteration": 164429.55966580237,
+      "warmCpuMsPerIteration": 56.25,
+      "warmAllocatedBytesPerIteration": 105693.15555555555,
+      "warmPeakLiveBrowserWrappers": 1
+    },
+    "aboveReplacementLimits": [
+      "warmRssSlopeBytesPerIteration",
+      "warmCpuMsPerIteration"
+    ],
+    "diagnosticFinal40RssSlope": 42513.86716697936
+  },
+  {
+    "runId": "20261214-013248-measure-0ce01231",
+    "measurements": "measurements-2.json",
+    "results": {
+      "coldFirstPaintMsP95": 328.3414,
+      "warmFirstPaintMsP95": 79.8686,
+      "warmRssSlopeBytesPerIteration": 160440.94543359263,
+      "warmCpuMsPerIteration": 63.888888888888886,
+      "warmAllocatedBytesPerIteration": 105648.17777777778,
+      "warmPeakLiveBrowserWrappers": 1
+    },
+    "aboveReplacementLimits": [
+      "warmRssSlopeBytesPerIteration",
+      "warmCpuMsPerIteration"
+    ],
+    "diagnosticFinal40RssSlope": 43834.11632270169
+  },
+  {
+    "runId": "20261214-013332-measure-f1caa827",
+    "measurements": "measurements-3.json",
+    "results": {
+      "coldFirstPaintMsP95": 323.5479,
+      "warmFirstPaintMsP95": 81.9751,
+      "warmRssSlopeBytesPerIteration": 175480.71837675432,
+      "warmCpuMsPerIteration": 60.06944444444444,
+      "warmAllocatedBytesPerIteration": 105778.84444444445,
+      "warmPeakLiveBrowserWrappers": 1
+    },
+    "aboveReplacementLimits": [
+      "warmRssSlopeBytesPerIteration",
+      "warmCpuMsPerIteration"
+    ],
+    "diagnosticFinal40RssSlope": 58761.846153846156
+  }
+]

@@ -107,6 +107,15 @@ function Invoke-HostFixture([string] $Deployment, [string] $Executable, [string]
 
 function Get-FixtureEnvironment($Versions, [string] $NativeSha256) {
     $os = Get-CimInstance Win32_OperatingSystem
+    $runtimes = dotnet --list-runtimes
+    $frameworks = @{}
+    foreach ($framework in 'Microsoft.NETCore.App', 'Microsoft.WindowsDesktop.App') {
+        $patch = $runtimes | ForEach-Object {
+            if ($_ -match ('^' + [regex]::Escape($framework) + ' (8\.0\.\d+) ')) { [version]$Matches[1] }
+        } | Sort-Object -Descending | Select-Object -First 1
+        if (!$patch) { throw "Missing $framework 8.0." }
+        $frameworks[$framework] = $patch.ToString()
+    }
     [ordered]@{
         capturedUtc = [DateTime]::UtcNow.ToString('o')
         os = $os.Caption
@@ -115,7 +124,8 @@ function Get-FixtureEnvironment($Versions, [string] $NativeSha256) {
         memoryBytes = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
         graphics = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution)
         sessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId
-        dotnetFrameworkRelease = (Get-ItemProperty 'HKLM:/SOFTWARE/Microsoft/NET Framework Setup/NDP/v4/Full').Release
+        dotnetRuntime = $frameworks['Microsoft.NETCore.App']
+        desktopRuntime = $frameworks['Microsoft.WindowsDesktop.App']
         dotnetSdk = (dotnet --version)
         powershell = $PSVersionTable.PSVersion.ToString()
         cefVersion = $versions.cef.version

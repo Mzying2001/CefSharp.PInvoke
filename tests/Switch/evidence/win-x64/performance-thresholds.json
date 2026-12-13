@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "profile": "official-wpf-net462-win-x64",
+  "profile": "official-wpf-net8.0-windows-win-x64",
   "hardwareAndSoftware": "measurements.json#environment",
   "repetitions": {
     "coldProcesses": 20,
@@ -21,5 +21,5 @@
     "warmAllocatedBytesPerIteration": 320000,
     "warmPeakLiveBrowserWrappers": 1
   },
-  "notes": "Comparison limits for the recorded Windows machine. CPU, RSS and allocated bytes cover the application process. RSS is the fitted slope across warm iterations. Wrapper counts come from managed weak references after forced GC."
+  "notes": "Absolute limits for the replacement on the recorded desktop. Official samples are the reference for paired deltas. First paint starts at browser construction. Exclude the first ten iterations for warm counters, use nearest-rank P95 and fit RSS by least squares. Count live wrappers after forced GC. CPU, RSS and GC.GetTotalAllocatedBytes cover only the application process."
 }
