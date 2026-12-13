@@ -221,6 +221,7 @@ jobs:
           pattern: gui-*
           path: evidence
       - run: python -B tests/Switch/test_stability.py
+      - run: python -B tests/Switch/test_performance.py
       - run: python -B tests/Gui/test_desktop_review.py
       - run: python -B tests/Gui/test_automated_drag.py
       - run: python -B tests/Integration/SharedOffScreen/test_comparison.py
@@ -238,7 +239,7 @@ jobs:
         run: |
           options=()
           if [[ "${{ needs.stability.result }}" == success ]]; then
-            options+=(--require-drag --require-stability)
+            options+=(--require-drag --require-performance)
           fi
           python -B tests/Switch/host_verification.py evidence "$GITHUB_SHA" "${options[@]}"
       - uses: actions/upload-artifact@v4

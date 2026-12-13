@@ -4,7 +4,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from performance import BASELINE, LOOP, PROFILE, WARMUP, compare, cycle_metrics, machine, statistics
+from host_verification import verify_performance
+from performance import BASELINE, COLD, LOOP, PROFILE, WARMUP, compare, cycle_metrics, machine, statistics, summarize
+from verify_report import VERSIONS
 
 
 class PerformanceTests(unittest.TestCase):
@@ -72,6 +74,39 @@ class StressTests(unittest.TestCase):
 
     def test_complete(self):
         self.assertEqual(self.verify(), self.rows)
+
+    def test_replay_archived_report(self):
+        rid = "linux-x64"
+        cases = []
+        for name in ("repeated", "stress"):
+            folder = self.root / name
+            folder.mkdir()
+            rows = self.rows if name == "stress" else [
+                dict(self.rows[0], number=n, elapsedMs=n * 30) for n in range(1, LOOP + 1)]
+            summary = dict(self.summary, completed=len(rows), samples=[] if name == "stress" else rows)
+            (folder / "cycles.json").write_text(json.dumps(summary))
+            (folder / "samples.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+            cases.append(dict(name=name, cycles=summary))
+        for name in COLD:
+            cases.append(dict(name=name, readiness=dict(browserId=1, ownerThread=1, rendererPid=2, firstPaintMs=50),
+                              shutdown=dict(closedId=1, closes=1, shutdownThread=1, finalRoots=0,
+                                            initialRoots=0, pendingScripts=0)))
+        for case in cases:
+            case.update(outcome="Passed", browserExitCode=0, forcedCleanup=False, remainingHelpers=0)
+        report = dict(commit="abc", rid=rid, os="test", display="X11", upstreamCommit=VERSIONS["upstreamCommit"],
+                      cefVersion=VERSIONS["cef"]["version"], cefApiHash=VERSIONS["cef"]["distributions"][rid]["apiHash"],
+                      cases=cases)
+        (self.root / "processes.json").write_text(json.dumps(report))
+        metrics = summarize(self.root, rid, "abc")
+        path = self.root / "performance.json"
+        path.write_text(json.dumps(dict(metrics, status="passed")))
+        self.assertEqual(verify_performance(self.root, rid, "abc", None), metrics)
+        self.assertRaises(ValueError, verify_performance, self.root, rid, "wrong", None)
+        path.write_text(json.dumps(dict(metrics, status="passed", coldStarts=19)))
+        self.assertRaises(ValueError, verify_performance, self.root, rid, "abc", None)
+        cases[0]["remainingHelpers"] = 1
+        (self.root / "processes.json").write_text(json.dumps(report))
+        self.assertRaises(ValueError, summarize, self.root, rid, "abc")
 
     def test_truncated_journal(self):
         self.rows.pop()
