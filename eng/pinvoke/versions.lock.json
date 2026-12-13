@@ -518,56 +518,56 @@
     }
   ],
   "cef": {
-    "version": "156.0.30+g6028375+chromium-156.0.8078.96",
-    "nugetVersion": "156.0.30",
+    "version": "158.0.7+g8900448+chromium-158.0.8127.108",
+    "nugetVersion": "158.0.7",
     "apiVersion": 999999,
     "apiVersionSelection": "CEF_API_VERSION_EXPERIMENTAL (distribution header default)",
     "distributionIndex": "https://cef-builds.spotifycdn.com/index.json",
     "distributions": {
       "win-x64": {
-        "url": "https://cef-builds.spotifycdn.com/cef_binary_156.0.30+g6028375+chromium-156.0.8078.96_windows64_minimal.tar.bz2",
-        "fileName": "cef_binary_156.0.30+g6028375+chromium-156.0.8078.96_windows64_minimal.tar.bz2",
-        "size": 175176258,
-        "publisherSha1": "1fedfc8dd0274caec9183a709ad1ed7856867b91",
-        "sha256": "74fd321975e99703acd8fc7e3c1b0859292f61b388f4052a0cd7ef1fb3b29f6e",
+        "url": "https://cef-builds.spotifycdn.com/cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_windows64_minimal.tar.bz2",
+        "fileName": "cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_windows64_minimal.tar.bz2",
+        "size": 181219954,
+        "publisherSha1": "2b5634cb982bdac9463a161e009240fcb2601726",
+        "sha256": "023833365c59078555fc083642083dfdd047213bc91f2fbf54074089bfc3e9af",
         "bootstrapSha256": {
-          "bootstrap.exe": "0de6a799962c63255e16a2d4993f03e036fcaa97f8dddf496f7cf1601a9178e4",
-          "bootstrapc.exe": "79d034c8d21e5cf2665aa6d886c069d333d5ce87a42f889090976a90b76bcfa4"
+          "bootstrap.exe": "9276dd95368eec72db195b27ab28c712b89defd6801c0845ddbb6445e71ed00b",
+          "bootstrapc.exe": "df88a8f869c52a83f58deff7240871d864d624ff7f0d4f3b6bff3da1b090036d"
         },
-        "apiHash": "675a366a0df2e2fc012e078c9abbd7c37423b80e",
-        "commit": "6028375a4532fb89d23b58635f5c0d3a82c93959",
+        "apiHash": "14400c7a2a1d409ff2c224be448e173545463ee5",
+        "commit": "89004482e7003e635a6178275ac8c294c1512103",
         "headersSha256": {
           "cef_api_hash.h": "b9ae3198766c347621ad20e675341a56961633072ee348e4bf49802c90446bce",
-          "cef_api_versions.h": "535dd2a88aefd35ecb07cfaec5024dc368c090fc77eee1a080a23a2e6d5572da",
-          "cef_version.h": "d6b12dc8a00e6a4d2539e27d3e2475514a2cfbc55966928eff149b54f05b96b5"
+          "cef_api_versions.h": "38940a6e2d6a03b2ac397a967ce5a84ca9cd010f63899b6590214912482490f3",
+          "cef_version.h": "4118825eb33d8339e38c578423bdc0274130ca49e821b1f5a1d7f7ac24a5f628"
         }
       },
       "linux-x64": {
-        "url": "https://cef-builds.spotifycdn.com/cef_binary_156.0.30+g6028375+chromium-156.0.8078.96_linux64_minimal.tar.bz2",
-        "fileName": "cef_binary_156.0.30+g6028375+chromium-156.0.8078.96_linux64_minimal.tar.bz2",
-        "size": 333332290,
-        "publisherSha1": "0b4c2189e3b93033bbef13add1a86f66849c1e62",
-        "sha256": "356db99d653698aa9ba78b22965032b4fa5b23ba079ffdbaa5d28a8530f04011",
-        "apiHash": "c90d62adf436038d9633b3bd18225126357b35ac",
-        "commit": "6028375a4532fb89d23b58635f5c0d3a82c93959",
+        "url": "https://cef-builds.spotifycdn.com/cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_linux64_minimal.tar.bz2",
+        "fileName": "cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_linux64_minimal.tar.bz2",
+        "size": 339832832,
+        "publisherSha1": "8254a68ce46a6eff19c76ad964dcab5f5d50b02d",
+        "sha256": "c3000d1c405d083ecc8607908a1c211a1ea069c208a129de32d1fdf462381085",
+        "apiHash": "07f10587c4b38746a5ca0447b8aafd437d9d893c",
+        "commit": "89004482e7003e635a6178275ac8c294c1512103",
         "headersSha256": {
           "cef_api_hash.h": "7b379865bb88e5c91e4ef5badd5f6769faed5bb230b8d30975bb7f8bd2f906cb",
-          "cef_api_versions.h": "12501d08b1793a0f26da55ec920ca56fcf5962916a01160431ae6a8319b41a47",
-          "cef_version.h": "b4d482f114a16b3f896d2a2a22556867bba6df4ac7682917957cb3ff823f1483"
+          "cef_api_versions.h": "38940a6e2d6a03b2ac397a967ce5a84ca9cd010f63899b6590214912482490f3",
+          "cef_version.h": "85f366527cd63cd9eb5618ffbe7718c49d967cbc9f64df6f18fb6c2c398522e2"
         }
       },
       "osx-arm64": {
-        "url": "https://cef-builds.spotifycdn.com/cef_binary_156.0.30+g6028375+chromium-156.0.8078.96_macosarm64_minimal.tar.bz2",
-        "fileName": "cef_binary_156.0.30+g6028375+chromium-156.0.8078.96_macosarm64_minimal.tar.bz2",
-        "size": 134874408,
-        "publisherSha1": "6393d8a838d3b29f6b6939b970b5931dde2082aa",
-        "sha256": "731b599e78c71bf33530d65bfa18963f7d1d59902c1f381f5452188e5116b855",
-        "apiHash": "57391896545d34a4c090c5e2ee5c7a7d902e61a6",
-        "commit": "6028375a4532fb89d23b58635f5c0d3a82c93959",
+        "url": "https://cef-builds.spotifycdn.com/cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_macosarm64_minimal.tar.bz2",
+        "fileName": "cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_macosarm64_minimal.tar.bz2",
+        "size": 140860980,
+        "publisherSha1": "065a3f6ef3b792f634a000043e66904435a40b9f",
+        "sha256": "45a375d112040bd5b1aa38df1dedb6152b5bc44fd5cf5ee5fca85a3050aa7647",
+        "apiHash": "00df354079525c0da54661df10277fb6c19e58a3",
+        "commit": "89004482e7003e635a6178275ac8c294c1512103",
         "headersSha256": {
           "cef_api_hash.h": "7b379865bb88e5c91e4ef5badd5f6769faed5bb230b8d30975bb7f8bd2f906cb",
-          "cef_api_versions.h": "12501d08b1793a0f26da55ec920ca56fcf5962916a01160431ae6a8319b41a47",
-          "cef_version.h": "b4d482f114a16b3f896d2a2a22556867bba6df4ac7682917957cb3ff823f1483"
+          "cef_api_versions.h": "38940a6e2d6a03b2ac397a967ce5a84ca9cd010f63899b6590214912482490f3",
+          "cef_version.h": "85f366527cd63cd9eb5618ffbe7718c49d967cbc9f64df6f18fb6c2c398522e2"
         }
       }
     }
