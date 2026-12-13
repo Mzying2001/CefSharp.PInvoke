@@ -119,6 +119,25 @@ Inspect `artifacts/<rid>/integration/<run>/performance.json` and the [lifecycle 
 
 For the separate WPF repeatability check, use a fresh output directory on the recorded Windows desktop at 100% scaling. Run `pwsh ./eng/pinvoke/measure-wpf.ps1 -Repeatability -OutputRoot artifacts/diagnostics/wpf-series`. All three consecutive pairs must pass the frozen limits on that machine. See [replaying the measurements](../tests/Switch/README.md#official-baselines).
 
+## Upstream upgrade and rollback
+
+Keep the previous verified commit available. Lock the exact NuGet versions, upstream commit, official assets, CEF archives, version headers and API hashes before generating bindings on the matching hosts. Review the generated changes and record their SHA256 values in the binding baseline. Extract the official assemblies into a separate contract profile and compare the public signatures and expected behavior with the previous commit.
+
+```powershell
+python -B eng/pinvoke/compare_versions.py 1546ac1 artifacts/upgrade/diff.json
+python -B tests/Switch/test_upgrade.py
+```
+
+Use separate worktrees, feeds, package caches, publish directories and browser profiles for the baseline, upgrade, rollback and final rebuild. Restore the whole source tree on rollback, including the lock and helper. Run candidate CI on each tree and repeat the [business check](../tests/Switch/README.md#business-application) against each Windows feed. Retain the original profiles separately if the cache format changed.
+
+Extract each run's artifacts by name under its own directory and copy the three JSON files from `shared-comparison` to that directory's root. Fetch the four commits locally. In the command below, A through D are the run directories in execution order. The optional business arguments point to the four local reports in the same order.
+
+```powershell
+python -B eng/pinvoke/verify_upgrade.py A B C D --business A/business.json B/business.json C/business.json D/business.json --output upgrade.json
+```
+
+The verifier checks source tree equality for both rebuilds, validates archived JSON digests, compares native and managed package identities with each commit and reports observed Windows behavior changes. A changed public signature or behavior requires review before sharing a profile. The report distinguishes frozen plugin reuse from rebuilding a consumer.
+
 ## Tools and fixtures
 
 ```powershell

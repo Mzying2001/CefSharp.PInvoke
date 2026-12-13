@@ -3,7 +3,7 @@
     <TargetFramework>net462</TargetFramework>
     <PlatformTarget>x64</PlatformTarget>
     <AssemblyName>CefSharp.Core.Runtime</AssemblyName>
-    <AssemblyVersion>156.0.300.0</AssemblyVersion>
+    <AssemblyVersion>158.0.70.0</AssemblyVersion>
     <SignAssembly>true</SignAssembly>
     <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../artifacts/runtime/inputs'))</CefSharpRuntimeInputs>
     <AssemblyOriginatorKeyFile>$(CefSharpRuntimeInputs)/CefSharp.snk</AssemblyOriginatorKeyFile>
