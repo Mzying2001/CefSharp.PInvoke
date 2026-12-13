@@ -220,6 +220,7 @@ jobs:
         with:
           pattern: gui-*
           path: evidence
+      - run: python -B tests/Packaging/test_package_contract.py
       - run: python -B tests/Switch/test_stability.py
       - run: python -B tests/Switch/test_performance.py
       - run: python -B tests/Gui/test_desktop_review.py
