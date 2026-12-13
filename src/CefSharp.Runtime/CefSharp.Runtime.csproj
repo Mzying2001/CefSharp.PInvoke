@@ -3,7 +3,7 @@
   <PropertyGroup>
     <RootNamespace>CefSharp.Core</RootNamespace>
     <PackageId>CefSharp.PInvoke.Runtime</PackageId>
-    <Version>156.0.300-preview.5</Version>
+    <Version>156.0.300-preview.6</Version>
     <Description>CefSharp Runtime backed by CEF P/Invoke for Windows x64.</Description>
     <BuildOutputTargetFolder>runtimes/win-x64/lib</BuildOutputTargetFolder>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -19,6 +19,7 @@
     <None Condition="'$(CefPackageGuard)' != ''" Include="$(CefPackageGuard)/*" Pack="true" PackagePath="tools/guard/" />
     <None Include="../../packaging/Windows/_._" Pack="true" PackagePath="lib/net462/" />
     <None Include="../../packaging/Windows/CefSharp.PInvoke.Runtime.targets" Pack="true" PackagePath="buildTransitive/net462/" />
+    <None Include="$(WindowsCefPayload)/../bootstrap/*.exe;$(WindowsCefPayload)/../bootstrap/*.dll" Pack="true" PackagePath="tools/win-x64/bootstrap/" />
     <None Include="$(WindowsCefPayload)/**/*" Exclude="$(WindowsCefPayload)/**/*.pdb" Pack="true" PackagePath="tools/win-x64/subprocess/" />
   </ItemGroup>
   <Target Name="RequireWindowsPayload" BeforeTargets="GenerateNuspec">

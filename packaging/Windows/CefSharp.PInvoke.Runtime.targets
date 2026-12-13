@@ -4,6 +4,10 @@
   </PropertyGroup>
   <Import Project="$(MSBuildThisFileDirectory)../../tools/guard/PackageGuard.targets" />
   <PropertyGroup>
+    <_CefBootstrap Condition="'$(Configuration)' != 'Debug' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe')">true</_CefBootstrap>
+    <_CefBootstrapRoot>$(MSBuildThisFileDirectory)..\..\tools\win-x64\bootstrap\</_CefBootstrapRoot>
+    <_CefBootstrapExe Condition="'$(OutputType)' == 'WinExe'">bootstrap.exe</_CefBootstrapExe>
+    <_CefBootstrapExe Condition="'$(OutputType)' == 'Exe'">bootstrapc.exe</_CefBootstrapExe>
     <_PInvokeTargetDir>$([MSBuild]::EnsureTrailingSlash('$(CefSharpTargetDir)'))</_PInvokeTargetDir>
   </PropertyGroup>
   <ItemGroup>
@@ -20,5 +24,15 @@
         <DestinationSubPath>$(_PInvokeTargetDir)%(Filename)%(Extension)</DestinationSubPath>
       </RuntimeCopyLocalItems>
     </ItemGroup>
+  </Target>
+  <Target Name="InstallCefBootstrap" AfterTargets="Build" Condition="'$(_CefBootstrap)' == 'true'">
+    <Copy SourceFiles="$(IntermediateOutputPath)$(TargetFileName)" DestinationFiles="$(TargetDir)$(TargetName).managed.exe" />
+    <Copy SourceFiles="$(_CefBootstrapRoot)Bootstrap.dll" DestinationFiles="$(TargetDir)$(TargetName).dll" />
+    <Copy SourceFiles="$(_CefBootstrapRoot)Backend.Entry.dll;$(_CefBootstrapRoot)..\subprocess\chrome_elf.dll" DestinationFolder="$(TargetDir)" />
+    <WriteLinesToFile File="$(TargetPath).cef" Lines="$(_PInvokeTargetDir)subprocess" Overwrite="true" Encoding="UTF-8" />
+    <Copy SourceFiles="$(_CefBootstrapRoot)$(_CefBootstrapExe)" DestinationFiles="$(TargetPath)" />
+  </Target>
+  <Target Name="PublishCefBootstrap" AfterTargets="Publish" Condition="'$(_CefBootstrap)' == 'true'">
+    <Copy SourceFiles="$(TargetPath);$(TargetPath).cef;$(TargetDir)$(TargetName).managed.exe;$(TargetDir)$(TargetName).dll;$(TargetDir)Backend.Entry.dll;$(TargetDir)chrome_elf.dll" DestinationFolder="$(PublishDir)" />
   </Target>
 </Project>

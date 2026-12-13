@@ -5,6 +5,7 @@
     <PackageId>CefSharp.PInvoke.$(CefSharpComponent)</PackageId>
     <Version>$(CefSharpPInvokePackageVersion)</Version>
     <Description>CefSharp $(CefSharpComponent) with the replacement Runtime for Windows x64.</Description>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
   </PropertyGroup>

@@ -19,13 +19,13 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
 - **packaging/** — NuGet packaging.
   - **PackageGuard/** — Build and publish checks for conflicting NuGet providers.
   - **Portable/** — Linux and macOS OffScreen packages and app bundle deployment.
-  - **Windows/** — Windows package definitions and Runtime deployment targets.
+  - **Windows/** — Windows package definitions, CEF bootstrap and Runtime deployment targets.
 - **src/** — Backend and CefSharp compatibility layer.
   - **Backend.Cef/** — CEF object lifetime, threading, and browser operations.
   - **Backend.Cef.Interop/** — CEF C ABI bindings and native library loading.
   - **Backend.Ipc/** — Message types shared by browser and renderer processes.
   - **Backend.Platform/** — Platform startup, browser sessions, and message loops.
-  - **Backend.Renderer/** — Renderer callbacks, V8 execution, and JavaScript bindings.
+  - **Backend.Renderer/** — Renderer callbacks, V8 execution, JavaScript bindings and sandboxed native child support.
   - **Backend.Subprocess/** — CEF helper executable.
   - **CefSharp.Runtime/** — Replacement `CefSharp.Core.Runtime.dll` that maps CefSharp APIs to the backend.
   - **OffScreen.Portable/** — Cross-platform subset of the CefSharp OffScreen API.

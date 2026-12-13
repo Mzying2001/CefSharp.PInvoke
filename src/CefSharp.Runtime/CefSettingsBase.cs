@@ -16,7 +16,8 @@ namespace CefSharp.Core
         internal static string InstallationDirectory => File.Exists(Path.Combine(RuntimeDirectory, "libcef.dll"))
             ? RuntimeDirectory : HelperDirectory;
 
-        public string BrowserSubprocessPath { get; set; } = Path.Combine(HelperDirectory, "Backend.Subprocess.exe");
+        public string BrowserSubprocessPath { get; set; } = Backend.Platform.WindowsSandbox.GetInfo() == 0
+            ? Path.Combine(HelperDirectory, "Backend.Subprocess.exe") : System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName;
         public string CachePath { get; set; } = string.Empty;
         public string RootCachePath { get; set; } = string.Empty;
         public string Locale { get; set; } = string.Empty;

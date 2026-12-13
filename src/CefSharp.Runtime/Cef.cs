@@ -59,15 +59,29 @@ namespace CefSharp.Core
                 if (owner != null) { throw new InvalidOperationException("CEF initialization has already been attempted."); }
                 var dispatcher = Dispatcher.CurrentDispatcher;
                 string installation = CefSettingsBase.InstallationDirectory;
+                nint sandbox = WindowsSandbox.GetInfo();
+                if (sandbox != 0 && settings.CefCommandLineArgs.ContainsKey("no-sandbox"))
+                {
+                    throw new InvalidOperationException("The production host requires the CEF sandbox.");
+                }
                 string helper = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, settings.BrowserSubprocessPath));
-                if (performDependencyCheck)
+                if (sandbox != 0)
+                {
+                    string executable = System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName;
+                    if (!string.Equals(helper, executable, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException($"The Windows sandbox requires '{executable}' as the subprocess, got '{helper}'.");
+                    }
+                    helper = executable + ".cef";
+                }
+                if (performDependencyCheck || sandbox != 0)
                 {
                     CefDeployment.Check(installation, helper);
                 }
                 owner = dispatcher;
                 var native = new cef_settings_t
                 {
-                    no_sandbox = 1, multi_threaded_message_loop = 1,
+                    no_sandbox = sandbox == 0 ? 1 : 0, multi_threaded_message_loop = 1,
                     windowless_rendering_enabled = settings.WindowlessRenderingEnabled ? 1 : 0,
                     command_line_args_disabled = settings.CommandLineArgsDisabled ? 1 : 0,
                     persist_session_cookies = settings.PersistSessionCookies ? 1 : 0,
@@ -78,7 +92,7 @@ namespace CefSharp.Core
                 try
                 {
                     CefLibrary.Load(installation);
-                    Copy(helper, &native.browser_subprocess_path);
+                    if (sandbox == 0) { Copy(helper, &native.browser_subprocess_path); }
                     Copy(settings.RootCachePath, &native.root_cache_path);
                     Copy(settings.CachePath, &native.cache_path);
                     Copy(settings.LogFile, &native.log_file);
@@ -86,7 +100,7 @@ namespace CefSharp.Core
                     Copy(ResolveDirectory(installation, settings.ResourcesDirPath), &native.resources_dir_path);
                     Copy(ResolveDirectory(installation, settings.LocalesDirPath, "locales"), &native.locales_dir_path);
                     session = WindowsBrowserSession.Initialize(installation, ref native,
-                        action => dispatcher.BeginInvoke(DispatcherPriority.Send, action), new Dictionary<string, string?>(settings.CefCommandLineArgs));
+                        action => dispatcher.BeginInvoke(DispatcherPriority.Send, action), new Dictionary<string, string?>(settings.CefCommandLineArgs), sandbox);
                     IsInitialized = true;
                     CefThread.Initialize(UIThreadTaskFactory, () => CurrentlyOnThread(CefThreadIds.TID_UI));
                     Observe(NotifyContextInitializedAsync(session));

@@ -104,6 +104,16 @@ Copy-Item -LiteralPath "$inputRoot/LICENSE" -Destination "$payload/CefSharp-LICE
 & python -B "$PSScriptRoot/package_inputs.py" $payload
 if ($LASTEXITCODE -ne 0) { throw 'CEF distribution or notice validation failed.' }
 
+$distribution = $versions.cef.distributions[$Rid]
+$cefRoot = Join-Path $repoRoot "artifacts/cef-cache/$($distribution.sha256)/$($distribution.fileName.Replace('.tar.bz2',''))"
+$bootstrap = Join-Path $OutputRoot 'bootstrap'
+& pwsh -NoProfile -File "$repoRoot/packaging/Windows/build-bootstrap.ps1" $bootstrap $cefRoot
+if ($LASTEXITCODE) { throw 'CEF sandbox build failed.' }
+foreach ($file in 'bootstrap.exe','bootstrapc.exe') {
+    Assert-FileHash "$cefRoot/Release/$file" $distribution.bootstrapSha256[$file]
+    Copy-Item -LiteralPath "$cefRoot/Release/$file" -Destination $bootstrap
+}
+
 $guard = Join-Path $OutputRoot 'guard'
 Invoke-Dotnet publish (Join-Path $repoRoot 'packaging/PackageGuard') -c $Configuration -o $guard --artifacts-path "$OutputRoot/guard-build" '-p:DebugType=embedded'
 $runtimeOutput = Join-Path $OutputRoot 'runtime'
