@@ -7,7 +7,7 @@
     <PackageId>CefSharp.PInvoke.Runtime</PackageId>
     <Version>$(CefSharpPInvokePackageVersion)</Version>
     <Description>CefSharp Runtime backed by CEF P/Invoke for $(CefRid).</Description>
-    <BuildOutputTargetFolder>runtimes/win-x64/lib</BuildOutputTargetFolder>
+    <BuildOutputTargetFolder>runtimes/$(CefRid)/lib</BuildOutputTargetFolder>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>12.0</LangVersion>
     <Nullable>enable</Nullable>
@@ -28,7 +28,7 @@
   </Target>
   <Target Name="IncludeBackendInPackage" DependsOnTargets="BuildOnlySettings;ResolveReferences">
     <ItemGroup>
-      <BuildOutputInPackage Include="$(TargetDir)Backend.Cef.dll;$(TargetDir)Backend.Cef.Interop.dll;$(TargetDir)Backend.Ipc.dll;$(TargetDir)Backend.Platform.dll" />
+      <BuildOutputInPackage Include="$(TargetDir)Backend.Cef.dll;$(TargetDir)Backend.Cef.Interop.dll;$(TargetDir)Backend.Ipc.dll;$(TargetDir)Backend.Renderer.dll;$(TargetDir)Backend.Platform.dll" />
       <BuildOutputInPackage Include="$(TargetDir)Backend.Cef.xml" />
     </ItemGroup>
   </Target>

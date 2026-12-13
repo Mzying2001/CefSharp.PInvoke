@@ -12,97 +12,105 @@ namespace CefSharp.Core
         public BrowserSettings(bool autoDispose) => AutoDispose = autoDispose;
 
         /// <summary>Gets or sets the default font family.</summary>
-        public string StandardFontFamily { get; set; } = string.Empty;
+        public virtual string StandardFontFamily { get; set; } = string.Empty;
 
         /// <summary>Gets or sets the default monospace font family.</summary>
-        public string FixedFontFamily { get; set; } = string.Empty;
+        public virtual string FixedFontFamily { get; set; } = string.Empty;
 
         /// <summary>Gets or sets the font family for serif text.</summary>
-        public string SerifFontFamily { get; set; } = string.Empty;
+        public virtual string SerifFontFamily { get; set; } = string.Empty;
 
         /// <summary>Gets or sets the font family for sans-serif text.</summary>
-        public string SansSerifFontFamily { get; set; } = string.Empty;
+        public virtual string SansSerifFontFamily { get; set; } = string.Empty;
 
         /// <summary>Gets or sets the font family for cursive text.</summary>
-        public string CursiveFontFamily { get; set; } = string.Empty;
+        public virtual string CursiveFontFamily { get; set; } = string.Empty;
 
         /// <summary>Gets or sets the font family for fantasy text.</summary>
-        public string FantasyFontFamily { get; set; } = string.Empty;
+        public virtual string FantasyFontFamily { get; set; } = string.Empty;
 
         /// <summary>Gets or sets the fallback character encoding.</summary>
-        public string DefaultEncoding { get; set; } = string.Empty;
+        public virtual string DefaultEncoding { get; set; } = string.Empty;
 
         /// <summary>Gets or sets the default proportional font size in pixels.</summary>
-        public int DefaultFontSize { get; set; }
+        public virtual int DefaultFontSize { get; set; }
 
         /// <summary>Gets or sets the default monospace font size in pixels.</summary>
-        public int DefaultFixedFontSize { get; set; }
+        public virtual int DefaultFixedFontSize { get; set; }
 
         /// <summary>Gets or sets the minimum font size in pixels.</summary>
-        public int MinimumFontSize { get; set; }
+        public virtual int MinimumFontSize { get; set; }
 
         /// <summary>Gets or sets the minimum logical font size in pixels.</summary>
-        public int MinimumLogicalFontSize { get; set; }
+        public virtual int MinimumLogicalFontSize { get; set; }
 
         /// <summary>Gets or sets whether pages can use fonts fetched from remote URLs.</summary>
-        public CefState RemoteFonts { get; set; }
+        public virtual CefState RemoteFonts { get; set; }
 
         /// <summary>Gets or sets whether pages can execute JavaScript.</summary>
-        public CefState Javascript { get; set; }
+        public virtual CefState Javascript { get; set; }
 
         /// <summary>Gets or sets whether scripts can close browser windows.</summary>
-        public CefState JavascriptCloseWindows { get; set; }
+        public virtual CefState JavascriptCloseWindows { get; set; }
 
         /// <summary>Gets or sets whether scripts can access the clipboard.</summary>
-        public CefState JavascriptAccessClipboard { get; set; }
+        public virtual CefState JavascriptAccessClipboard { get; set; }
 
         /// <summary>Gets or sets whether scripts can paste through DOM commands.</summary>
-        public CefState JavascriptDomPaste { get; set; }
+        public virtual CefState JavascriptDomPaste { get; set; }
 
         /// <summary>Gets or sets whether pages load images.</summary>
-        public CefState ImageLoading { get; set; }
+        public virtual CefState ImageLoading { get; set; }
 
         /// <summary>Gets or sets whether an image opened on its own shrinks to fit the viewport.</summary>
-        public CefState ImageShrinkStandaloneToFit { get; set; }
+        public virtual CefState ImageShrinkStandaloneToFit { get; set; }
 
         /// <summary>Gets or sets whether users can resize text areas.</summary>
-        public CefState TextAreaResize { get; set; }
+        public virtual CefState TextAreaResize { get; set; }
 
         /// <summary>Gets or sets whether pressing Tab moves focus to links.</summary>
-        public CefState TabToLinks { get; set; }
+        public virtual CefState TabToLinks { get; set; }
 
         /// <summary>Gets or sets whether pages can use local storage.</summary>
-        public CefState LocalStorage { get; set; }
+        public virtual CefState LocalStorage { get; set; }
 
         /// <summary>Gets or sets whether pages can use browser databases.</summary>
-        public CefState Databases { get; set; }
+        public virtual CefState Databases { get; set; }
 
         /// <summary>Gets or sets whether pages can use WebGL.</summary>
-        public CefState WebGl { get; set; }
+        public virtual CefState WebGl { get; set; }
 
         /// <summary>Gets or sets whether Chrome displays a status bubble.</summary>
-        public CefState ChromeStatusBubble { get; set; }
+        public virtual CefState ChromeStatusBubble { get; set; }
 
         /// <summary>Gets or sets whether Chrome displays a zoom bubble.</summary>
-        public CefState ChromeZoomBubble { get; set; }
+        public virtual CefState ChromeZoomBubble { get; set; }
 
         /// <summary>Gets or sets the browser background color as a packed ARGB value.</summary>
-        public uint BackgroundColor { get; set; }
+        public virtual uint BackgroundColor { get; set; }
 
         /// <summary>Gets or sets the maximum frame rate for windowless rendering in frames per second. The default is 30.</summary>
-        public int WindowlessFrameRate { get; set; } = 30;
+        public virtual int WindowlessFrameRate { get; set; } = 30;
 
         /// <summary>Gets whether these settings have been disposed.</summary>
-        public bool IsDisposed { get; private set; }
+        public virtual bool IsDisposed { get; private set; }
 
         /// <summary>Gets the automatic disposal preference for consumers of these settings.</summary>
-        public bool AutoDispose { get; }
+        public virtual bool AutoDispose { get; }
 
         /// <summary>Returns the underlying browser settings.</summary>
         /// <returns>This instance.</returns>
-        public IBrowserSettings UnWrap() => this;
+        public virtual IBrowserSettings UnWrap() => this;
 
         /// <summary>Marks these browser settings as disposed.</summary>
-        public void Dispose() => IsDisposed = true;
+        public void Dispose()
+        {
+            Dispose(true);
+            System.GC.SuppressFinalize(this);
+        }
+
+        /// <summary>Releases resources held by this wrapper.</summary>
+        /// <param name="disposing">Whether disposal was explicitly requested.</param>
+        protected virtual void Dispose(bool disposing) => IsDisposed = true;
     }
 }
