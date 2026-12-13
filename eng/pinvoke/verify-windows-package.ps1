@@ -66,6 +66,9 @@ foreach ($name in 'Backend.Cef.dll', 'Backend.Cef.Interop.dll', 'Backend.Ipc.dll
     'Backend.Subprocess.runtimeconfig.json', 'CEF-LICENSE.txt', 'CEF-CREDITS.html', 'CefSharp-LICENSE.txt') {
     $runtimePayload["tools/$Rid/subprocess/$name"] = (Get-FileHash -LiteralPath "$run/subprocess/$name").Hash
 }
+foreach ($file in 'Bootstrap.dll', 'Backend.Entry.dll', 'bootstrap.exe', 'bootstrapc.exe') {
+    $runtimePayload["tools/$Rid/bootstrap/$file"] = (Get-FileHash -LiteralPath "$run/bootstrap/$file").Hash
+}
 # A console apphost can open a terminal and interrupt focus during renderer startup.
 $reader = [System.Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead("$run/subprocess/Backend.Subprocess.exe"))
 try {
@@ -151,7 +154,7 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
         if ($asset.StartsWith('runtimes/')) {
             Assert-FileHash (Join-Path $publish ([IO.Path]::GetFileName($asset))) $runtimePayload[$asset]
         }
-        elseif ($asset.StartsWith("tools/$Rid/")) {
+        elseif ($asset.StartsWith("tools/$Rid/subprocess/")) {
             Assert-FileHash (Join-Path $publish $asset.Substring("tools/$Rid/".Length)) $runtimePayload[$asset]
         }
     }
@@ -172,10 +175,22 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
             $sources[[IO.Path]::GetFileName($asset)] = "$key/$asset"
         }
     }
-    foreach ($asset in $runtimePayload.Keys | Where-Object { $_.StartsWith("tools/$Rid/") }) {
+    foreach ($asset in $runtimePayload.Keys | Where-Object { $_.StartsWith("tools/$Rid/subprocess/") }) {
         $sources[$asset.Substring("tools/$Rid/".Length)] = "$runtimeKey/$asset"
     }
-    foreach ($suffix in '.exe', '.exe.config', '.pdb') { $sources["PackageConsumer$suffix"] = 'PackageConsumer.csproj' }
+    $bootFiles = @{
+        'PackageConsumer.exe' = 'bootstrap/bootstrapc.exe'
+        'PackageConsumer.dll' = 'bootstrap/Bootstrap.dll'
+        'Backend.Entry.dll' = 'bootstrap/Backend.Entry.dll'
+        'chrome_elf.dll' = 'subprocess/chrome_elf.dll'
+    }
+    foreach ($item in $bootFiles.GetEnumerator()) {
+        $member = "tools/$Rid/$($item.Value)"
+        Assert-FileHash "$publish/$($item.Key)" $runtimePayload[$member]
+        $sources[$item.Key] = "$runtimeKey/$member"
+    }
+    if ((Get-Content -Raw "$publish/PackageConsumer.exe.cef").Trim() -ne 'subprocess') { throw 'Wrong CEF deployment directory.' }
+    foreach ($suffix in '.managed.exe', '.exe.cef', '.exe.config', '.pdb') { $sources["PackageConsumer$suffix"] = 'PackageConsumer.csproj' }
     $manifest = @(Get-ChildItem -LiteralPath $publish -File -Recurse | Sort-Object FullName | ForEach-Object {
         if ($_.Name -match '^(CefSharp\.BrowserSubprocess|ijwhost|TestRuntime)') {
             throw "Unexpected publish asset $($_.FullName)."
@@ -207,16 +222,17 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
         if ($browser.ExitCode -ne 0) { throw "Browser failed. See $stderr. $(Get-Content $stderr -Tail 10)" }
         $process = Get-Content $stdout -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
         $process.exitCode = $browser.ExitCode
-        if ($process.rendererPath -ne [IO.Path]::GetFullPath("$publish/subprocess/Backend.Subprocess.exe") -or
+        if (!$process.restrictedRenderer -or $process.rendererPath -ne [IO.Path]::GetFullPath("$publish/PackageConsumer.exe") -or
             $process.javascript -cne '页面 42' -or (Get-Process -Id $process.rendererPid -ErrorAction SilentlyContinue)) {
             throw "Incorrect renderer or failed shutdown. See $stdout."
         }
-        $remaining = @(Get-Process -Name Backend.Subprocess -ErrorAction SilentlyContinue |
+        $remaining = @(Get-Process -Name PackageConsumer -ErrorAction SilentlyContinue |
             Where-Object { $_.Path -eq $process.rendererPath })
         if ($remaining.Count) { throw "Orphan helper in $publish." }
     }
     finally {
         $browser.Dispose()
+        if (Test-Path "$publish/cef.log") { Copy-Item "$publish/cef.log" $consumer }
         if (Test-Path "$work/cef.log") { Copy-Item "$work/cef.log" $consumer }
     }
     if ($process.exitCode -ne 0 -or -not $process.is64BitProcess -or $process.getter -cne $expectedVersion) {

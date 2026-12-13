@@ -88,7 +88,7 @@ function Invoke-SwitchPhase([string] $Component, [string] $ProjectName, [string]
     $restore = @('--locked-mode', '--source', "$run/official-feed")
     if ($Phase -eq 'replacement') {
         Set-ReplacementReferences $project $Component
-        $helper = $prefix + 'subprocess/Backend.Subprocess.exe'
+        $helper = "$ProjectName.exe"
         $restore = @('--force-evaluate', '--source', "$run/pack/feed")
     }
     Invoke-Dotnet restore $project --packages $packages --configfile "$run/NuGet.Config" @restore '-p:Platform=x64' '-p:NuGetAudit=false' | Out-Host

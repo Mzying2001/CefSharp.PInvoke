@@ -123,7 +123,7 @@ def deployment(stage, control, version):
     prefix = REPLACEMENT if replacement else "CefSharp."
     folder = "CefSharp/" if control == "Wpf" else ""
     native = folder + ("subprocess/" if replacement else "")
-    helper = native + ("Backend.Subprocess.exe" if replacement else "CefSharp.BrowserSubprocess.exe")
+    helper = project + ".exe" if replacement else native + "CefSharp.BrowserSubprocess.exe"
     publish = stage / "publish"
     pack = stage.parents[1] / "pack"
     files = {}
@@ -169,7 +169,16 @@ def deployment(stage, control, version):
 
     for name in (PLUGIN, "Fixture.html"):
         record(name, "OfficialFixture/" + name, INPUTS["OfficialFixture/" + name])
-    for suffix in (".exe", ".exe.config"):
+    if replacement:
+        for name, member in ((project + ".exe", "bootstrap/bootstrap.exe"),
+                             (project + ".dll", "bootstrap/Bootstrap.dll"),
+                             ("Backend.Entry.dll", "bootstrap/Backend.Entry.dll"),
+                             ("chrome_elf.dll", "subprocess/chrome_elf.dll")):
+            asset(name, REPLACEMENT + "Runtime", "tools/win-x64/" + member, sha(pack / member))
+        sidecar = publish / (project + ".exe.cef")
+        require(sidecar.read_text(encoding="utf-8-sig").strip().replace("\\", "/") == folder + "subprocess",
+                "Wrong sandbox deployment directory")
+    for suffix in ((".managed.exe", ".exe.cef", ".exe.config") if replacement else (".exe", ".exe.config")):
         name = project + suffix
         record(name, project + ".csproj", sha(publish / name))
     installed = {p.relative_to(publish).as_posix() for p in publish.rglob("*")

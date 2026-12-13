@@ -39,6 +39,7 @@ function Invoke-HostFixture([string] $Deployment, [string] $Executable, [string]
     try {
         do {
             foreach ($helper in (Get-HelperProcesses $expectedHelper)) {
+                if ($helper.ProcessId -eq $app.Id) { continue }
                 $role = [regex]::Match($helper.CommandLine, '--type=([^\s"]+)').Groups[1].Value
                 $helpers["$($helper.ProcessId)"] = [ordered]@{
                     pid = $helper.ProcessId

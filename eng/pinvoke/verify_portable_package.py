@@ -64,7 +64,7 @@ def exercise(run, app, rid, single, standalone):
         url = f"http://127.0.0.1:{server.server_port}/index.html"
         try:
             if rid == "linux-x64":
-                result = case(run, app.parent, url, "portable", "portable", None, [], **options)
+                result = case(run, app.parent, url, "portable", "portable", None, [], require_sandbox=True, **options)
             else:
                 from verify_macos_integration import run_case
                 result = run_case(run, app, url, "portable-app", name="portable", **options)

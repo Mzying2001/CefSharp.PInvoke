@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 using System.Text.RegularExpressions;
@@ -39,6 +40,13 @@ namespace CefSharp.PInvoke.PackageConsumer
 
         private static readonly StringWriter TraceLog = new StringWriter();
         private static string javascript;
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool OpenProcessToken(IntPtr process, uint access, out Microsoft.Win32.SafeHandles.SafeAccessTokenHandle token);
+
+        [DllImport("advapi32.dll")]
+        private static extern bool IsTokenRestricted(Microsoft.Win32.SafeHandles.SafeAccessTokenHandle token);
+
+        private static bool restrictedRenderer;
         private static int rendererPid;
         private static string rendererPath;
 
@@ -70,6 +78,7 @@ namespace CefSharp.PInvoke.PackageConsumer
             {
                 library,
                 rendererPid,
+                restrictedRenderer,
                 rendererPath,
                 javascript,
                 is64BitProcess = Environment.Is64BitProcess,
@@ -135,6 +144,8 @@ namespace CefSharp.PInvoke.PackageConsumer
             rendererPid = int.Parse(matches[matches.Count - 1].Groups[1].Value);
             using var process = Process.GetProcessById(rendererPid);
             rendererPath = process.MainModule.FileName;
+            if (!OpenProcessToken(process.Handle, 8, out var token)) { throw new System.ComponentModel.Win32Exception(); }
+            using (token) { restrictedRenderer = IsTokenRestricted(token); }
         }
 
         private static string Hash(string path)

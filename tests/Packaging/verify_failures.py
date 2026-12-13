@@ -22,7 +22,36 @@ from bundle import set_apphost_uuid, sign_bundle
 APP = "PortableOffScreenSmoke"
 
 
-def incompatible_helper(work, rid, bindings):
+def incompatible_helper(work, rid, bindings, dist):
+    if rid != "osx-arm64":
+        # The sandbox helper is native. Change the handshake in a private build only.
+        native = work / "src/Backend.Renderer/Native"
+        shutil.copytree(REPO / "src/Backend.Renderer/Native", native)
+        shutil.copy2(REPO / "src/Backend.Renderer/binding.js", native.parent)
+        source = native / "Renderer.cpp"
+        text = source.read_text()
+        marker = "list->set_int(list, 0, protocol);"
+        if text.count(marker) != 1:
+            raise ValueError("Expected one native handshake")
+        source.write_text(text.replace(marker, "list->set_int(list, 0, kind ? protocol : protocol - 1);"))
+        lock = REPO / "eng/pinvoke/versions.lock.json"
+        (work / "eng/pinvoke").mkdir(parents=True)
+        shutil.copy2(lock, work / "eng/pinvoke")
+        version = json.loads(lock.read_text(encoding="utf-8-sig"))["helperProtocolVersion"]
+        output = work / "bad"
+        output.mkdir()
+        if rid == "win-x64":
+            script = work / "packaging/Windows"
+            script.mkdir(parents=True)
+            for name in ("build-bootstrap.ps1", "Bootstrap.cpp", "Entry.cs"):
+                shutil.copy2(REPO / "packaging/Windows" / name, script)
+            subprocess.run(["pwsh", "-File", script / "build-bootstrap.ps1", output, dist], check=True)
+        else:
+            subprocess.run([sys.executable, "-B", native / "embed.py", output / "Scripts.h"], check=True)
+            subprocess.run(["clang++", "-std=c++17", "-I", dist, "-I", output, native / "Renderer.cpp",
+                            "-L", dist / "Release", "-lcef", "-Wl,-rpath,$ORIGIN", "-o", output / "Backend.Subprocess"], check=True)
+        return output, f"Renderer protocol version mismatch. Expected {version}, got {version - 1}."
+
     # Change only the handshake sent by a private test build, never the production sources.
     for project in (REPO / "src").glob("Backend.*"):
         if project.is_dir():
@@ -96,7 +125,7 @@ def verify(run, rid, published, work):
     dist = get_distribution(rid, cef, REPO / "artifacts/cef-cache") if windows else (
         run / cef["distributions"][rid]["fileName"].removesuffix(".tar.bz2"))
     bindings = REPO / "artifacts/win-x64/generated" if windows else run / "generated"
-    bad, mismatch = incompatible_helper(work, rid, bindings)
+    bad, mismatch = incompatible_helper(work, rid, bindings, dist)
     invalid = work / ("invalid.dll" if windows else "invalid.dylib" if mac else "invalid.so")
     subprocess.run(["clang", "-dynamiclib" if mac else "-shared", f"-DCEF_API_VERSION={cef['apiVersion']}",
                     "-I", dist, REPO / "tools/AbiProbe/wrong_hash.c", "-o", invalid], check=True)
@@ -115,7 +144,7 @@ def verify(run, rid, published, work):
             shutil.copytree(published, root, symlinks=True)
             native = root / "subprocess" if windows else root
             library = native / ("libcef.dll" if windows else "libcef.so")
-            helper = native / ("Backend.Subprocess.exe" if windows else "Backend.Subprocess")
+            helper = root / ("PackageConsumer.exe.cef" if windows else "Backend.Subprocess")
             data = native / "icudtl.dat"
             app = root / ("PackageConsumer.exe" if windows else APP)
             if mac:
@@ -150,7 +179,7 @@ def verify(run, rid, published, work):
                 expected = [rid, str(library), "Actual API", "wrong-hash-for-test", cef["distributions"][rid]["apiHash"]]
             elif case == "wrong-helper":
                 if windows:
-                    shutil.copy2(bad / "Backend.Renderer.dll", native)
+                    shutil.copy2(bad / "Bootstrap.dll", root / "PackageConsumer.dll")
                 else:
                     helper.unlink()
                     shutil.copy2(bad / "Backend.Subprocess", helper)

@@ -111,17 +111,22 @@ def process_tree(root):
     for pid in sorted(parents - {root}):
         state, ppid, _, started = processes[pid]
         directory = Path("/proc") / str(pid)
+        sandbox = {}
         try:
+            status = dict(line.split(":", 1) for line in (directory / "status").read_text().splitlines() if ":" in line)
+            sandbox = dict(pids=[int(n) for n in status.get("NSpid", "").split()],
+                           seccomp=int(status.get("Seccomp", 0)), noNewPrivs=int(status.get("NoNewPrivs", 0)))
             switches = (directory / "cmdline").read_bytes().split(b"\0")
-            role = next((item[7:].decode(errors="replace") for item in switches if item.startswith(b"--type=")), "")
+            match = re.search(rb"(?:^|\s)--type=([\w-]+)", b" ".join(switches))
+            role = match[1].decode() if match else ""
             executable = os.readlink(directory / "exe")
         except (FileNotFoundError, ProcessLookupError, PermissionError):
             executable, role = None, ""
-        report.append(dict(pid=pid, parentPid=ppid, startTicks=started, state=state, role=role, executable=executable))
+        report.append(dict(pid=pid, parentPid=ppid, startTicks=started, state=state, role=role, executable=executable, sandbox=sandbox))
     return report
 
 
-def case(run, install, url, name, mode, display, switches, experimental=False, cycles=3, working_directory=None, environment=None):
+def case(run, install, url, name, mode, display, switches, experimental=False, cycles=3, working_directory=None, environment=None, require_sandbox=False):
     directory = run / name
     directory.mkdir()
     env = os.environ.copy()
@@ -164,6 +169,15 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
                     report["readiness"]["rendererPid"] = int(pids[-1])
                 renderer = observed.get(report["readiness"]["rendererPid"])
                 exe = install / ("BrowserLifecycle" if mode == "same-entry" else "Backend.Subprocess")
+                if require_sandbox:
+                    matches = [row for row in observed.values() if row["role"] == "renderer" and
+                               row["executable"] == str(exe) and len(row["sandbox"]["pids"]) > 1 and
+                               row["sandbox"]["pids"][-1] == report["readiness"]["rendererPid"]]
+                    if not matches or any(row["sandbox"]["seccomp"] != 2 or
+                                          row["sandbox"]["noNewPrivs"] != 1 for row in matches):
+                        raise RuntimeError("Missing sandboxed renderer with the reported namespace PID")
+                    report["sandboxRendererPids"] = sorted(row["pid"] for row in matches)
+                    renderer = matches[0]
                 if not renderer or renderer["role"] != "renderer" or renderer["executable"] != str(exe):
                     raise RuntimeError(f"Handshake PID did not identify a renderer running {exe}")
                 (directory / "processes-inspected").touch()
