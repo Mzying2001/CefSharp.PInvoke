@@ -50,6 +50,7 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
 - Update related documentation and tests alongside code changes so they reflect the current implementation and requirements.
 - Keep documentation paragraphs on single source lines, preserving Markdown structure.
 - Keep documentation updates concise and readable; integrate necessary information into the relevant sections rather than appending detailed fix histories.
+- After completing a task, clean up caches and other generated files in `artifacts/`, keeping only what is still needed.
 
 ## Git Commit Conventions
 
