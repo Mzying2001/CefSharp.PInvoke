@@ -83,10 +83,22 @@ def deployment(root, rid, version, digests):
     return dict(deployments=len(reports), failures=len(failures), dependencies=len(conflicts))
 
 
+def packaged_controls(root, sha, version):
+    gui_path, = (root / "switch-win-x64-Wpf").rglob("gui.json")
+    gui = read(gui_path)
+    comparisons = read(gui_path.with_name("contracts.json"))
+    require(gui["commit"] == comparisons["commit"] == sha and gui["packageVersion"] == version and
+            gui["renderer"] == "WindowsControls.exe" and gui["exitCode"] == gui["remainingHelpers"] == 0 and
+            not gui["forcedCleanup"] and gui["official"]["checks"] == gui["replacement"]["checks"] and
+            comparisons["passed"] is True, "Incomplete packaged Windows controls comparison")
+    return gui_path
+
+
 def summarize(root, sha, run):
     host = read(root / "host-verification.json")
     require(host["commit"] == sha, "Mixed host commits")
     version = host["packageVersion"]
+    gui_path = packaged_controls(root, sha, version)
     jobs = {(s, r) for s in ("packaging", "native", "gui", "stability") for r in RIDS}
     jobs.update(("switch-" + control, "win-x64") for control in ("Wpf", "WinForms", "OffScreen"))
     jobs.add(("portable", "osx-arm64"))
@@ -105,6 +117,7 @@ def summarize(root, sha, run):
     hashes = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
               for p in root.rglob("*.json") if p.name != "release-verification.json"}
     return dict(commit=sha, run=run, packageVersion=version, packaging=results, sha256=hashes,
+                packagedControls=gui_path.relative_to(root).as_posix(),
                 deferred=["macOS distribution signing", "macOS Keychain upgrade"], publish=False)
 
 

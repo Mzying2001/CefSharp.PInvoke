@@ -180,6 +180,12 @@ jobs:
       - name: Verify package switch and rollback
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch -Control ${{ matrix.control }}
+      - name: Compare packaged native renderer with official Windows controls
+        if: matrix.control == 'Wpf'
+        shell: pwsh
+        run: |
+          $feed = Resolve-Path 'artifacts/win-x64/switch/*/pack/feed'
+          ./eng/pinvoke/verify-windows-controls.ps1 -PackageFeed $feed.Path
       - name: Record runner diagnostics
         if: always()
         run: python -B eng/pinvoke/release_evidence.py record switch-${{ matrix.control }} win-x64 ${{ job.status }}
@@ -194,6 +200,9 @@ jobs:
         with:
           name: switch-win-x64-${{ matrix.control }}
           path: |
+            artifacts/win-x64/controls/*/*results/*.json
+            artifacts/win-x64/controls/*/*results/*.log
+            artifacts/win-x64/controls/*/*results/*.png
             artifacts/win-x64/switch/*/switch-report.json
             artifacts/win-x64/switch/*/*/*/evidence/*.json
             artifacts/win-x64/switch/*/*/*/evidence/*.log
@@ -269,6 +278,7 @@ jobs:
           pattern: gui-*
           path: evidence
       - run: python -B tests/Packaging/test_package_contract.py
+      - run: python -B tests/Packaging/test_release_evidence.py
       - run: python -B tests/Switch/test_stability.py
       - run: python -B tests/Switch/test_performance.py
       - run: python -B tests/Gui/test_desktop_review.py
