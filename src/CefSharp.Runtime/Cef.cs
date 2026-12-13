@@ -1,6 +1,7 @@
 using Backend.Cef;
 using Backend.Cef.Interop;
 using Backend.Platform;
+using CefSharp.Enums;
 using CefSharp.Internals;
 using System;
 using System.Collections.Generic;
@@ -19,6 +20,7 @@ namespace CefSharp.Core
         private static readonly HashSet<IDisposable> Disposables = new();
         private static Dispatcher? owner;
         private static WindowsBrowserSession? session;
+        private static IBrowserProcessHandler? processHandler;
         private static bool stopping;
 
         /// <summary>Gets the compatibility Runtime assembly version.</summary>
@@ -84,7 +86,15 @@ namespace CefSharp.Core
         /// <remarks>Call once from the thread that owns the host dispatcher, and use that same thread for <see cref="Shutdown"/>.</remarks>
         /// <exception cref="ArgumentNullException">The settings are null.</exception>
         /// <exception cref="NotSupportedException">The settings disable the multithreaded message loop or enable an external message pump.</exception>
-        public static unsafe bool Initialize(CefSettingsBase settings, bool performDependencyCheck)
+        public static bool Initialize(CefSettingsBase settings, bool performDependencyCheck) =>
+            Initialize(settings, performDependencyCheck, null);
+
+        /// <summary>Initializes CEF with an optional handler for browser process callbacks on the CEF UI thread.</summary>
+        /// <param name="settings">The Windows CEF settings.</param>
+        /// <param name="performDependencyCheck">Whether to validate the installation before loading CEF.</param>
+        /// <param name="browserProcessHandler">The handler to dispose when initialization fails or CEF shuts down.</param>
+        /// <returns>False if CEF requests early exit or fails to initialize. Check <see cref="GetExitCode"/> for the reason.</returns>
+        public static unsafe bool Initialize(CefSettingsBase settings, bool performDependencyCheck, IBrowserProcessHandler? browserProcessHandler)
         {
             if (settings == null) { throw new ArgumentNullException(nameof(settings)); }
             if (!settings.MultiThreadedMessageLoop || settings.ExternalMessagePump)
@@ -137,8 +147,16 @@ namespace CefSharp.Core
                     Copy(settings.Locale, &native.locale);
                     Copy(ResolveDirectory(installation, settings.ResourcesDirPath), &native.resources_dir_path);
                     Copy(ResolveDirectory(installation, settings.LocalesDirPath, "locales"), &native.locales_dir_path);
-                    session = WindowsBrowserSession.Initialize(installation, ref native,
-                        action => dispatcher.BeginInvoke(DispatcherPriority.Send, action), new Dictionary<string, string?>(settings.CefCommandLineArgs), sandbox);
+                    session = WindowsBrowserSession.TryInitialize(installation, ref native,
+                        action => dispatcher.BeginInvoke(DispatcherPriority.Send, action), new Dictionary<string, string?>(settings.CefCommandLineArgs), sandbox,
+                        browserProcessHandler == null ? null : browserProcessHandler.OnAlreadyRunningAppRelaunch);
+                    if (session == null)
+                    {
+                        IsInitialized = false;
+                        GlobalContextInitialized.SetResult(false);
+                        return false;
+                    }
+                    processHandler = browserProcessHandler;
                     IsInitialized = true;
                     CefThread.Initialize(UIThreadTaskFactory, () => CurrentlyOnThread(CefThreadIds.TID_UI));
                     Observe(NotifyContextInitializedAsync(session));
@@ -158,9 +176,13 @@ namespace CefSharp.Core
                     Clear(&native.locale);
                     Clear(&native.resources_dir_path);
                     Clear(&native.locales_dir_path);
+                    if (session == null) { browserProcessHandler?.Dispose(); }
                 }
             }
         }
+
+        /// <summary>Returns the CEF exit code on the initializing thread after <see cref="Initialize(CefSettingsBase)"/> returns.</summary>
+        public static ResultCode GetExitCode() => (ResultCode)NativeMethods.cef_get_exit_code();
 
         /// <summary>Checks whether the caller is running on the specified CEF thread.</summary>
         /// <param name="threadId">The CEF thread to check.</param>
@@ -255,6 +277,9 @@ namespace CefSharp.Core
                 Trace.TraceInformation("Stopping CefSharp task dispatch.");
                 CefThread.Shutdown();
                 session = null;
+                var handler = processHandler;
+                processHandler = null;
+                handler?.Dispose();
                 Trace.TraceInformation("CEF Shutdown on native thread {0}; callback roots: {1}.", CefThreads.ThreadId, CefCallbackObject.LiveCount);
             }
             finally { stopping = false; }
@@ -270,7 +295,11 @@ namespace CefSharp.Core
         private static async Task NotifyContextInitializedAsync(WindowsBrowserSession started)
         {
             await started.Ready.ConfigureAwait(false);
-            await started.Post(() => GlobalContextInitialized.SetResult(true)).ConfigureAwait(false);
+            await started.Post(() =>
+            {
+                GlobalContextInitialized.SetResult(true);
+                processHandler?.OnContextInitialized();
+            }).ConfigureAwait(false);
         }
 
         private static string ResolveDirectory(string root, string value, string fallback = "") =>

@@ -1,11 +1,19 @@
+using CefSharp.Enums;
+using CefSharp.Handler;
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 
 namespace CefSharp.PInvoke.Demos
 {
-    internal static class BrowserApplication
+    internal sealed class BrowserApplication : BrowserProcessHandler
     {
-        internal static void Initialize(CefSettingsBase settings, string demoName)
+        private readonly object gate = new object();
+        private Action postActivation;
+        private bool activationPending;
+
+        internal bool Initialize(CefSettingsBase settings, string demoName)
         {
             var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "CefSharp.PInvoke", "Demos", demoName);
@@ -16,10 +24,32 @@ namespace CefSharp.PInvoke.Demos
             CefSharpSettings.WcfEnabled = false;
             CefSharpSettings.ShutdownOnExit = false;
             Cef.EnableWaitForBrowsersToClose();
-            if (!Cef.Initialize(settings))
+            if (Cef.Initialize(settings, performDependencyCheck: true, browserProcessHandler: this)) { return true; }
+
+            var code = Cef.GetExitCode();
+            if (code == ResultCode.NormalExitProcessNotified) { return false; }
+            throw new InvalidOperationException($"CEF initialization failed. Exit code {(int)code} ({code}).");
+        }
+
+        // A second launch can arrive before the first window is shown.
+        internal void WindowShown(Action activate)
+        {
+            var ui = SynchronizationContext.Current;
+            lock (gate)
             {
-                throw new InvalidOperationException("CEF initialization failed.");
+                postActivation = () => ui.Post(_ => activate(), null);
+                if (activationPending) { postActivation(); }
             }
+        }
+
+        protected override bool OnAlreadyRunningAppRelaunch(IReadOnlyDictionary<string, string> commandLine, string currentDirectory)
+        {
+            lock (gate)
+            {
+                if (postActivation == null) { activationPending = true; }
+                else { postActivation(); }
+            }
+            return true;
         }
 
         internal static void Shutdown()

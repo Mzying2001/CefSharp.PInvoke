@@ -62,10 +62,12 @@ CefSharp.Core.Cef::AddDisposable Public 00 Void ([mscorlib]System.IDisposable) g
 CefSharp.Core.Cef::ClearSchemeHandlerFactories Public 00 Boolean () genericArity=0
 CefSharp.Core.Cef::CurrentlyOnThread Public 00 Boolean ([CefSharp]CefSharp.CefThreadIds) genericArity=0
 CefSharp.Core.Cef::EnableWaitForBrowsersToClose Public 00 Void () genericArity=0
+CefSharp.Core.Cef::GetExitCode Public 00 [CefSharp]CefSharp.Enums.ResultCode () genericArity=0
 CefSharp.Core.Cef::GetGlobalCookieManager Public 00 [CefSharp]CefSharp.ICookieManager ([CefSharp]CefSharp.ICompletionCallback) genericArity=0
 CefSharp.Core.Cef::GetGlobalRequestContext Public 00 [CefSharp]CefSharp.IRequestContext () genericArity=0
 CefSharp.Core.Cef::Initialize Public 00 Boolean (CefSharp.Core.CefSettingsBase) genericArity=0
 CefSharp.Core.Cef::Initialize Public 00 Boolean (CefSharp.Core.CefSettingsBase, Boolean) genericArity=0
+CefSharp.Core.Cef::Initialize Public 00 Boolean (CefSharp.Core.CefSettingsBase, Boolean, [CefSharp]CefSharp.IBrowserProcessHandler) genericArity=0
 CefSharp.Core.Cef::PostAction Public 00 Boolean ([CefSharp]CefSharp.CefThreadIds, [mscorlib]System.Action) genericArity=0
 CefSharp.Core.Cef::PreShutdown Public 00 Void () genericArity=0
 CefSharp.Core.Cef::RemoveDisposable Public 00 Void ([mscorlib]System.IDisposable) genericArity=0

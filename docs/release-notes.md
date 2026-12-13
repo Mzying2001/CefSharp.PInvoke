@@ -14,7 +14,7 @@ Windows Release builds and publishes use the CEF distribution bootstrap. NuGet i
 
 **Windows security consideration.** The .NET Framework CLR failed during exception handling under the upstream CET-compatible bootstrap on Windows 10. The packer checks the original hashes and clears the CET compatibility flag on the unsigned net462 launcher copies only. These launchers give up the hardware shadow stack opt-in. The CEF renderer sandbox stays enabled. See [launcher provenance](windows-offscreen.md) and `launcher-origin.json`.
 
-The Windows Runtime adds request creation, POST data, URL request callbacks, uncaught exception stack limits, subframe context notifications and same-document address changes. The production binding probe resolves 250 of 295 references. The remaining 45 are outside the verified scope. See [Runtime binding](runtime-binding.md) before adopting the preview.
+The Windows Runtime adds request creation, POST data, URL request callbacks, uncaught exception stack limits, subframe context notifications and same-document address changes. It supports browser process relaunch callbacks and `Cef.GetExitCode()`. The production binding probe resolves 252 of 295 references. The remaining 43 are outside the verified scope. See [Runtime binding](runtime-binding.md) before adopting the preview.
 
 ## Verification
 

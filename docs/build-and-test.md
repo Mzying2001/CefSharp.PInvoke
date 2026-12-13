@@ -32,6 +32,8 @@ On Windows x64, run `open-vs.bat` or `pwsh ./open-vs.ps1` to open the solution i
 
 Run `open-vs.bat` from the repository root. The first run packs the Windows compatibility packages and supplies a local feed for the demo projects. In the solution's `demos` folder, set `WinFormsDemo` or `WpfDemo` as the startup project and press F5. Both apps start on a local page with a link to a second local page for testing Back and Forward. The address bar accepts HTTP, HTTPS and file URLs. A host typed without a scheme uses HTTPS.
 
+The demos use separate CEF data directories and can run together. Launching the same demo again restores and activates its existing window, even across Debug and Release builds. The second process exits without opening a new window.
+
 To build a demo from the command line, run the preparation script and build its project. Debug uses the .NET 8 helper. Release uses the native bootstrap provided by the Runtime package. Run the executable under the project's `bin/<configuration>/net462/win-x64/` directory.
 
 ```powershell

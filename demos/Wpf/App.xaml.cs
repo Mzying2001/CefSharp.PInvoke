@@ -13,14 +13,26 @@ namespace CefSharp.PInvoke.Demos.Wpf
             base.OnStartup(args);
             try
             {
+                var app = new BrowserApplication();
                 using (var settings = new CefSettings())
                 {
-                    BrowserApplication.Initialize(settings, "Wpf");
-                    cefInitialized = true;
+                    cefInitialized = app.Initialize(settings, "Wpf");
+                    if (!cefInitialized)
+                    {
+                        Shutdown(0);
+                        return;
+                    }
                 }
 
-                MainWindow = new MainWindow();
-                MainWindow.Show();
+                var window = new MainWindow();
+                MainWindow = window;
+                window.Show();
+                app.WindowShown(() =>
+                {
+                    if (!window.IsVisible) { return; }
+                    if (window.WindowState == WindowState.Minimized) { window.WindowState = WindowState.Normal; }
+                    window.Activate();
+                });
             }
             catch (Exception error)
             {

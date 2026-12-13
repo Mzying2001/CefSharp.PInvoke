@@ -26,20 +26,21 @@ namespace Backend.Platform
         internal Task<ulong> Ready { get; }
         internal CefContextReferences ContextReferences => session.ContextReferences;
 
-        internal static unsafe WindowsBrowserSession Initialize(string root, ref cef_settings_t settings, Action<Action> dispatch,
-            IReadOnlyDictionary<string, string?> switches, nint sandbox)
+        internal static unsafe WindowsBrowserSession? TryInitialize(string root, ref cef_settings_t settings, Action<Action> dispatch,
+            IReadOnlyDictionary<string, string?> switches, nint sandbox, Func<IReadOnlyDictionary<string, string>, string, bool>? relaunch)
         {
             CefLibrary.Load(root);
             using var startup = new CefMainArgs();
             var args = startup.Arguments;
             var ready = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var app = CefApplication.CreateForBrowser(ready, switches, null);
+            using var app = CefApplication.CreateForBrowser(ready, switches, null, relaunch: relaunch);
             var host = new CefHostCallbacks(dispatch, () => Array.Empty<int>(), 0, 0, null);
             if (sandbox != 0 && NativeMethods.cef_execute_process((nint)(&args), 0, sandbox) != -1)
             {
                 throw new InvalidOperationException("CEF subprocess attempted to initialize the browser.");
             }
-            var session = CefSession.Initialize(root, ref args, ref settings, host, app, sandbox);
+            var session = CefSession.TryInitialize(root, ref args, ref settings, host, app, sandbox);
+            if (session == null) { return null; }
             fixed (cef_settings_t* native = &settings)
             {
                 return new WindowsBrowserSession(session, ready.Task, sandbox == 0 ? CefStrings.Read(&native->browser_subprocess_path) : System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName);

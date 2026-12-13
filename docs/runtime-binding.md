@@ -16,7 +16,13 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts`. The verifier 
 
 The [binding report](../tests/Contracts/evidence/win-x64/runtime-binding.json) records process exit codes, loaded assembly identities and SHA256 hashes, and CLR resolution of the TypeRef, MemberRef, TypeSpec and MethodSpec records that reference Runtime. Four of 295 references resolved against the test Runtime. The 291 unresolved entries identify the missing types and methods by token and signature. Calls that require these references can fail during type loading or JIT compilation. Areas covered by those entries include initialization and shutdown, browser adapters, settings, cookie and request contexts, and native wrappers.
 
-The preview.6 production Runtime resolves 250 of the 295 references on Windows x64. It implements request creation, POST data and URL requests with CEF request contexts. The [packaged member baseline](../contracts/156.0.300/CefSharp.Core.Runtime.txt) protects the implemented surface.
+The preview.6 production Runtime resolves 252 of the 295 references on Windows x64. It implements request creation, POST data and URL requests with CEF request contexts. The [packaged member baseline](../contracts/156.0.300/CefSharp.Core.Runtime.txt) protects the implemented surface.
+
+### Relaunching a Windows application
+
+CEF allows one browser process per `RootCachePath`. When a second process notifies the first, `Cef.Initialize` returns `false` and `Cef.GetExitCode()` returns `ResultCode.NormalExitProcessNotified` (24). The same early exit completes `Cef.InitializeAsync` with `false`. Exit without creating a browser or calling `Cef.Shutdown`. Check other exit codes separately.
+
+Pass an `IBrowserProcessHandler` to `Cef.Initialize` to handle the notification in the first process. CEF calls `OnAlreadyRunningAppRelaunch` on its UI thread with read-only command-line arguments and the working directory. Post window operations to the application UI thread and return `true` to handle the launch. Returning `false` or omitting the handler lets CEF open a default Chromium window.
 
 ## Windows packages
 

@@ -50,11 +50,12 @@ namespace Backend.Cef
             client.Dispose();
         }
 
-        internal static CefSession Initialize(string installationRoot, ref cef_main_args_t args, ref cef_settings_t settings,
+        internal static CefSession? TryInitialize(string installationRoot, ref cef_main_args_t args, ref cef_settings_t settings,
             CefHostCallbacks host, CefReference? app, nint sandbox = 0, CefMessageHandler? message = null, Action? afterShutdown = null)
         {
             CefLibrary.Load(installationRoot);
             var session = new CefSession(host, message, afterShutdown);
+            bool started = false;
             try
             {
                 if (Interlocked.Exchange(ref initializeAttempted, 1) != 0)
@@ -73,17 +74,14 @@ namespace Backend.Cef
                             CefReference.AddRef(pointer);
                             return NativeMethods.cef_initialize(nativeArgs, nativeSettings, pointer, sandbox);
                         });
-                    if (initialized == 0)
-                    {
-                        throw new InvalidOperationException($"CEF initialization returned false. Exit code {NativeMethods.cef_get_exit_code()}.");
-                    }
+                    // A singleton relaunch also returns false. The host decides how to report the exit code.
+                    started = initialized != 0;
                 }
-                return session;
+                return started ? session : null;
             }
-            catch
+            finally
             {
-                session.ReleaseClient();
-                throw;
+                if (!started) { session.ReleaseClient(); }
             }
         }
 

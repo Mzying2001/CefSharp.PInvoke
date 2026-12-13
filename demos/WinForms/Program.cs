@@ -14,15 +14,22 @@ namespace CefSharp.PInvoke.Demos.WinForms
 
             try
             {
+                var app = new BrowserApplication();
                 using (var settings = new CefSettings())
                 {
-                    BrowserApplication.Initialize(settings, "WinForms");
+                    if (!app.Initialize(settings, "WinForms")) { return 0; }
                 }
 
                 try
                 {
                     using (var window = new MainForm())
                     {
+                        window.Shown += (_, _) => app.WindowShown(() =>
+                        {
+                            if (window.IsDisposed || !window.Visible) { return; }
+                            if (window.WindowState == FormWindowState.Minimized) { window.WindowState = FormWindowState.Normal; }
+                            window.Activate();
+                        });
                         Application.Run(window);
                     }
                 }

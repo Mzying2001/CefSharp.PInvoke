@@ -106,12 +106,12 @@ namespace Backend.Platform
                     scripts.OnRendererTerminated(browser, status, code, error);
                     terminated?.Invoke(browser, status, code, error);
                 };
-                var session = CefSession.Initialize(root, ref args, ref settings, host, app, sandbox, message: OnProcessMessage,
+                var session = CefSession.TryInitialize(root, ref args, ref settings, host, app, sandbox, message: OnProcessMessage,
                     afterShutdown: () =>
                     {
                         macLoop?.Pause();
                         startup.Dispose();
-                    });
+                    }) ?? throw new InvalidOperationException($"CEF initialization returned false. Exit code {NativeMethods.cef_get_exit_code()}.");
                 macLoop?.Start();
                 return new OffScreenSession(session, ready.Task, scripts);
             }
