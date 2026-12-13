@@ -10,6 +10,11 @@ namespace CefSharp.PInvoke.ContractExtractor
     {
         public static int Main(string[] args)
         {
+            if (args is ["--common", var rid, var root, var commit, var report])
+            {
+                return new CommonProbe().Inspect(rid, root, commit, report);
+            }
+
             if (args is ["--surface", var directory])
             {
                 PackageSurface.Extract(directory);
