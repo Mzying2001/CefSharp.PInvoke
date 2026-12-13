@@ -3,6 +3,11 @@ name: CI
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      candidate:
+        description: Verify a release candidate without publishing
+        type: boolean
+        default: true
   schedule:
     - cron: "17 18 * * *"
 
@@ -38,6 +43,15 @@ jobs:
         run: |
           $smoke = $env:GITHUB_EVENT_NAME -eq 'pull_request'
           ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Packaging -PackagingSmoke:$smoke
+      - name: Record runner diagnostics
+        if: always()
+        run: python -B eng/pinvoke/release_evidence.py record packaging ${{ matrix.rid }} ${{ job.status }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: environment-packaging-${{ matrix.rid }}
+          path: environment.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -85,6 +99,15 @@ jobs:
       - name: Verify basic browser lifecycle
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Integration -ExcludeGui
+      - name: Record runner diagnostics
+        if: always()
+        run: python -B eng/pinvoke/release_evidence.py record native ${{ matrix.rid }} ${{ job.status }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: environment-native-${{ matrix.rid }}
+          path: environment.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
         with:
@@ -102,6 +125,7 @@ jobs:
           path: |
             artifacts/runtime/win-x64/contracts/*/runtime-binding.json
             artifacts/runtime/win-x64/contracts/*/api-coverage.json
+            artifacts/runtime/win-x64/contracts/*/*/*-tree.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -150,6 +174,15 @@ jobs:
       - name: Verify package switch and rollback
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch -Control ${{ matrix.control }}
+      - name: Record runner diagnostics
+        if: always()
+        run: python -B eng/pinvoke/release_evidence.py record switch-${{ matrix.control }} win-x64 ${{ job.status }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: environment-switch-${{ matrix.control }}-win-x64
+          path: environment.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -174,6 +207,15 @@ jobs:
           python-version: '3.12'
       - name: Verify independent macOS app
         run: python3 ./eng/pinvoke/verify_macos_integration.py --portable-app
+      - name: Record runner diagnostics
+        if: always()
+        run: python -B eng/pinvoke/release_evidence.py record portable osx-arm64 ${{ job.status }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: environment-portable-osx-arm64
+          path: environment.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -236,6 +278,11 @@ jobs:
         with:
           pattern: stability-*
           path: evidence
+      - uses: actions/download-artifact@v4
+        if: needs.stability.result == 'success'
+        with:
+          pattern: "{packaging-*,environment-*,abi-*,runtime-contracts-*,browser-lifecycle-*}"
+          path: evidence
       - name: Verify host reports and desktop evidence
         run: |
           options=()
@@ -243,9 +290,13 @@ jobs:
             options+=(--require-drag --require-performance)
           fi
           python -B tests/Switch/host_verification.py evidence "$GITHUB_SHA" "${options[@]}"
+      - name: Verify deployment evidence
+        if: needs.stability.result == 'success' && (github.event_name == 'schedule' || inputs.candidate)
+        run: python -B eng/pinvoke/release_evidence.py verify evidence "$GITHUB_SHA" "$GITHUB_RUN_ID"
       - uses: actions/upload-artifact@v4
         with:
           name: shared-comparison
           path: |
             evidence/shared-comparison.json
             evidence/host-verification.json
+            evidence/release-verification.json

@@ -41,6 +41,15 @@ jobs:
         run: |
           $drag = $IsMacOS -and ${{ inputs.automated_drag && '$true' || '$false' }}
           ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Gui -AutomatedDrag:$drag
+      - name: Record runner diagnostics
+        if: always()
+        run: python -B eng/pinvoke/release_evidence.py record gui ${{ matrix.rid }} ${{ job.status }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: environment-gui-${{ matrix.rid }}
+          path: environment.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Windows'
         with:

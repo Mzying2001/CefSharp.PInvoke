@@ -31,6 +31,15 @@ jobs:
       - name: Verify lifecycle, ten-minute stress and host performance
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Stability -Performance
+      - name: Record runner diagnostics
+        if: always()
+        run: python -B eng/pinvoke/release_evidence.py record stability ${{ matrix.rid }} ${{ job.status }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: environment-stability-${{ matrix.rid }}
+          path: environment.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
