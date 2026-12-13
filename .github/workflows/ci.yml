@@ -4,6 +4,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      officialOnly:
+        description: Only check official assets, contracts and desktop baselines
+        type: boolean
+        default: false
       candidate:
         description: Verify a release candidate without publishing
         type: boolean
@@ -15,7 +19,72 @@ permissions:
   contents: read
 
 jobs:
+  official:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64, os: windows-2022 }
+          - { rid: linux-x64, os: ubuntu-24.04 }
+          - { rid: osx-arm64, os: macos-15 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Inspect managed Common implementations
+        shell: pwsh
+        run: |
+          ./eng/pinvoke/export-official.ps1 -CommonOnly
+          dotnet run --project tools/ContractExtractor -c Release -- --common ${{ matrix.rid }} artifacts/common-assets $env:GITHUB_SHA artifacts/common.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: common-${{ matrix.rid }}
+          path: artifacts/common.json
+          if-no-files-found: error
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
+        with:
+          python-version: '3.12'
+      - name: Verify official inputs, contracts and desktop fixtures
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./eng/pinvoke/verify-inputs.ps1 -ArchiveRoot artifacts/official-inputs
+          ./eng/pinvoke/export-official.ps1
+          ./eng/pinvoke/verify-official-contracts.ps1
+          foreach ($i in 1, 2) {
+            ./eng/pinvoke/run-official.ps1 -NuGetSource "$PWD/artifacts/official-inputs"
+          }
+          $runs = @(Get-ChildItem artifacts/official-baseline -Directory)
+          python -B tests/Switch/official.py compare $runs[0].FullName $runs[1].FullName
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: official-win-x64
+          path: |
+            artifacts/official-assets/assets.json
+            artifacts/official-baseline/*/*/*.json
+            artifacts/official-baseline/*/*/smoke/*.json
+            artifacts/official-baseline/*/*/smoke/*.png
+            artifacts/official-baseline/*/*/smoke/*.log
+
+  common-reports:
+    needs: official
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: common-*
+          path: reports
+      - name: Compare Common implementations on all hosts
+        run: python3 -B tests/Contracts/check_common.py "$GITHUB_SHA" reports/common-*/common.json
+
   packaging:
+    if: ${{ !inputs.officialOnly }}
     strategy:
       fail-fast: false
       matrix:
@@ -76,6 +145,7 @@ jobs:
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/cef.log
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/obj/project.assets.json
   native:
+    if: ${{ !inputs.officialOnly }}
     strategy:
       fail-fast: false
       matrix:
@@ -155,13 +225,15 @@ jobs:
             artifacts/${{ matrix.rid }}/integration/*/*/downloads.json
             artifacts/${{ matrix.rid }}/integration/*/*/devtools.json
   gui:
+    if: ${{ !inputs.officialOnly }}
     uses: ./.github/workflows/gui.yml
     with:
       automated_drag: ${{ github.event_name != 'pull_request' }}
   stability:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && !inputs.officialOnly
     uses: ./.github/workflows/stability.yml
   switch:
+    if: ${{ !inputs.officialOnly }}
     runs-on: windows-2022
     strategy:
       fail-fast: false
@@ -211,6 +283,7 @@ jobs:
             artifacts/win-x64/switch/*/*/*/source/*/packages.lock.json
             artifacts/win-x64/switch/*/*/*/source/*/obj/project.assets.json
   macos-portable:
+    if: ${{ !inputs.officialOnly }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4

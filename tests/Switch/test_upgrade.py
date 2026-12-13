@@ -29,7 +29,7 @@ class UpgradeTests(unittest.TestCase):
 
     def test_reject_wrong_profile_protocol_or_assembly(self):
         manifest = dict(packageVersion="2", helperProtocolVersion=3, contractProfile="2",
-                        officialPackages=[dict(assets={"lib/net462/CefSharp.dll": "original"})])
+                        officialPackages=[dict(assets={"runtimes/win-x64/lib/net6.0/CefSharp.dll": "original"})])
         contract = dict(status="passed", rid="win-x64", packageVersion="2", profile="2",
                         helperProtocolVersion=3, assemblies={"CefSharp.dll": "original"})
         upgrade.verify_package(manifest, "win-x64", contract)

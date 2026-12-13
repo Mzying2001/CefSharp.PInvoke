@@ -59,7 +59,7 @@ def summarize(root, commit, require_drag=False, require_stability=False, require
         report = read(path)
         require(report["commit"] == commit and report["status"] == "passed" and
                 report["officialVersion"] == result["officialVersion"] and report["rid"] == "win-x64" and
-                report["tfm"] == "net462", f"Unverified Switch report for {host}")
+                report["tfm"] == "net8.0-windows", f"Unverified Switch report for {host}")
         require(result.setdefault("packageVersion", report["packageVersion"]) == report["packageVersion"],
                 "Mixed replacement versions")
         phases = report["hosts"][host]
