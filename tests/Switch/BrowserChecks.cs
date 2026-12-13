@@ -88,6 +88,16 @@ namespace CefSharp.PInvoke.Switch
             var check = plugin.GetType("FrozenPlugin.BrowserCheck", true).GetMethod("Check");
             Require((bool)check.Invoke(null, new object[] { browser }), "Plugin");
             Report["plugin"] = plugin.FullName;
+            // Paint and navigation can complete before the renderer announces its main V8 context.
+            var contextWait = Stopwatch.StartNew();
+            while (!browser.CanExecuteJavascriptInMainFrame)
+            {
+                if (contextWait.Elapsed >= TimeSpan.FromSeconds(10))
+                {
+                    throw new TimeoutException("The main frame did not announce its V8 context after navigation.");
+                }
+                await Task.Delay(10);
+            }
             var js = await browser.EvaluateScriptAsync("JSON.stringify(window.fixtureResult)");
             Require(js.Success && (string)js.Result == "{\"name\":\"CefSharp\",\"count\":42,\"ok\":true,\"entries\":[1,null,\"测试\"]}", "JavaScript");
             var failure = await browser.EvaluateScriptAsync("throw new Error('fixture-js-error')");

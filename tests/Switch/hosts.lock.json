@@ -1,6 +1,6 @@
 {
   "files": {
-    "BrowserChecks.cs": "1f7a6966ecf67e476f3a8a7d460fc13b0653fdda3249ba803eef913173f48bed",
+    "BrowserChecks.cs": "fc7f65d987676feea014c2d0db89227cc3a837ddd8f3e24032dad0f9fa2cf82c",
     "OffScreenFixture/Directory.Packages.props": "dd9b030a6259090b4dcc666f0d2a32640ca17e73ec21f0345b69156a3db88725",
     "OffScreenFixture/OffScreenFixture.csproj": "b9b66d050c434534b2b708f4193ec8bf780623a1fd6fc6040fd0c1be99e1dc91",
     "OffScreenFixture/packages.lock.json": "5a1eb0d755a468f78c3fbe2f3f4730d5eff9c974f59ce15224d2f1ad1ddf4d42",

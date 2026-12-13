@@ -144,6 +144,16 @@ namespace CefSharp.PInvoke.WindowsControls
             Require((uint)report["cefUiThread"] != (uint)report["ownerThread"], "CEF UI thread must differ from the WPF STA");
             report["browserId"] = browser.GetBrowser().Identifier;
             report["url"] = url;
+            // Paint and navigation can complete before the renderer announces its main V8 context.
+            var contextWait = Stopwatch.StartNew();
+            while (!browser.CanExecuteJavascriptInMainFrame)
+            {
+                if (contextWait.Elapsed >= TimeSpan.FromSeconds(10))
+                {
+                    throw new TimeoutException("The main frame did not announce its V8 context after navigation.");
+                }
+                await Task.Delay(10);
+            }
             var script = browser.EvaluateScriptAsync("JSON.stringify(window.fixtureResult)");
             await Within(script, "official WPF script evaluation");
             var javascript = await script;
