@@ -1,5 +1,5 @@
 <Project>
   <PropertyGroup>
-    <CefSharpPInvokePackageVersion>156.0.300-preview.6</CefSharpPInvokePackageVersion>
+    <CefSharpPInvokePackageVersion>158.0.70-preview.1</CefSharpPInvokePackageVersion>
   </PropertyGroup>
 </Project>
