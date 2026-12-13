@@ -28,9 +28,15 @@ jobs:
       - name: Install Linux CEF dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang libnss3 libatk-bridge2.0-0t64 libgtk-3-0t64 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 xvfb xauth
+      - name: Permit user namespaces for the CEF fixtures
+        if: runner.os == 'Linux'
+        run: bash eng/pinvoke/runner-userns.sh
       - name: Verify lifecycle, ten-minute stress and host performance
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Stability -Performance
+      - name: Remove the fixture profiles
+        if: always() && runner.os == 'Linux'
+        run: bash eng/pinvoke/runner-userns.sh remove
       - name: Record runner diagnostics
         if: always()
         run: python -B eng/pinvoke/release_evidence.py record stability ${{ matrix.rid }} ${{ job.status }}

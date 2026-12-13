@@ -38,11 +38,17 @@ jobs:
       - name: Check bundle layout and repeat publishing
         if: runner.os == 'Linux'
         run: python3 -B tests/Packaging/test_bundle.py
+      - name: Permit user namespaces for the CEF fixtures
+        if: runner.os == 'Linux'
+        run: bash eng/pinvoke/runner-userns.sh
       - name: Verify packaged consumers
         shell: pwsh
         run: |
           $smoke = $env:GITHUB_EVENT_NAME -eq 'pull_request'
           ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Packaging -PackagingSmoke:$smoke
+      - name: Remove the fixture profiles
+        if: always() && runner.os == 'Linux'
+        run: bash eng/pinvoke/runner-userns.sh remove
       - name: Record runner diagnostics
         if: always()
         run: python -B eng/pinvoke/release_evidence.py record packaging ${{ matrix.rid }} ${{ job.status }}
