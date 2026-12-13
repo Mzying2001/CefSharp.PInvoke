@@ -1,5 +1,6 @@
 """Replay host performance evidence without a browser or platform-specific tools."""
 
+from datetime import datetime
 import json
 import sys
 from pathlib import Path
@@ -79,8 +80,9 @@ def compare(official, replacement, current):
                 passed=bool(differences) or not exceeded)
 
 
-def wpf_comparison(root, commit):
-    switch = read(root / "switch/switch-report.json")
+def wpf_comparison(root, commit, switch=None):
+    if switch is None:
+        switch = read(root / "switch/switch-report.json")
     require(switch["commit"] == commit and switch["status"] == "passed" and
             switch["officialVersion"] == VERSIONS["officialVersion"] and
             switch["apiHash"] == VERSIONS["cef"]["distributions"]["win-x64"]["apiHash"],
@@ -113,6 +115,22 @@ def wpf_comparison(root, commit):
                 cold.append(sample)
     require(machines[0] == machines[1], "Windows machine or DPI changed between runs")
     return dict(packageVersion=switch["packageVersion"], **compare(stats["official"], stats["replacement"], machines[0]))
+
+
+def wpf_series(root, commit):
+    switch = read(root / "switch/switch-report.json")
+    pairs = []
+    previous = None
+    for index in range(1, 4):
+        directory = root / f"pair-{index}"
+        for phase in ("official", "replacement"):
+            env = read(directory / phase / "environment.json")
+            captured = datetime.fromisoformat(env["capturedUtc"])
+            require(previous is None or captured > previous, "Repeated or out-of-order WPF measurements")
+            previous = captured
+        pairs.append(wpf_comparison(directory, commit, switch))
+    return dict(commit=commit, packageVersion=switch["packageVersion"], pairs=pairs,
+                passed=all(pair["enforced"] and pair["passed"] for pair in pairs))
 
 
 def cycle_metrics(directory, case, stress):
@@ -194,9 +212,13 @@ if __name__ == "__main__":
     output = directory / "performance.json"
     result = dict(status="failed")
     try:
-        result.update(summarize(directory, sys.argv[2], sys.argv[3]))
-        if "wpf" in result:
-            require(result["wpf"]["passed"], f'WPF limits exceeded: {result["wpf"]["exceeded"]}')
+        if sys.argv[2] == "--wpf-series":
+            result.update(wpf_series(directory, sys.argv[3]))
+            require(result["passed"], "Three consecutive passing WPF pairs on the reference desktop are required")
+        else:
+            result.update(summarize(directory, sys.argv[2], sys.argv[3]))
+            if "wpf" in result:
+                require(result["wpf"]["passed"], f'WPF limits exceeded: {result["wpf"]["exceeded"]}')
         result["status"] = "passed"
     except Exception as error:
         result["error"] = str(error)

@@ -25,8 +25,9 @@ namespace CefSharp.PInvoke
             }
         }
 
-        private sealed class Invocation(string frame)
+        private sealed class Invocation(int browserId, string frame)
         {
+            internal int BrowserId { get; } = browserId;
             internal string Frame { get; } = frame;
             internal TaskCompletionSource<object?> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }
@@ -72,7 +73,7 @@ namespace CefSharp.PInvoke
         internal override Task<object?> InvokeAsync(int browser, string frame, long target, string method, object?[] arguments)
         {
             long id = Interlocked.Increment(ref nextId);
-            var pendingCall = new Invocation(frame);
+            var pendingCall = new Invocation(browser, frame);
             pending.TryAdd(id, pendingCall);
             try
             {
@@ -122,18 +123,22 @@ namespace CefSharp.PInvoke
             throw new InvalidOperationException("The JavaScript callback is no longer available.");
         }
 
-        internal override void Retire(string? frame)
+        internal override void Retire(int browserId, string? frame) => RetireInvocations(browserId, frame);
+
+        private void RetireInvocations(int? browserId, string? frame)
         {
             foreach (var call in pending)
             {
-                if ((frame == null || call.Value.Frame == frame) && pending.TryRemove(call.Key, out var removed))
+                if ((browserId == null || call.Value.BrowserId == browserId) &&
+                    (frame == null || call.Value.Frame == frame) && pending.TryRemove(call.Key, out var removed))
                 {
                     removed.Completion.TrySetCanceled();
                 }
             }
             foreach (var callback in callbacks)
             {
-                if ((frame == null || callback.Key.Item2 == frame) && callbacks.TryRemove(callback.Key, out var reference) &&
+                if ((browserId == null || callback.Key.Item1 == browserId) &&
+                    (frame == null || callback.Key.Item2 == frame) && callbacks.TryRemove(callback.Key, out var reference) &&
                     reference.TryGetTarget(out var target))
                 {
                     target.Invalidate();
@@ -146,7 +151,7 @@ namespace CefSharp.PInvoke
             if (Interlocked.Exchange(ref disposed, 1) != 0) { return; }
             MethodRunner.MethodInvocationComplete -= OnMethodComplete;
             MethodRunner.Dispose();
-            Retire(null);
+            RetireInvocations(null, null);
             Repository.Dispose();
         }
 

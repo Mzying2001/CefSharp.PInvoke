@@ -49,7 +49,7 @@ namespace Backend.Platform
 
         internal async Task CreateAsync(cef_window_info_t window, cef_browser_settings_t settings, string url,
             string windowName, CefBrowserCallbacks callbacks, Action<int, int> rendererReady,
-            Action<string, bool> mainContextChanged, Action<nint, bool> onContext, ScriptBinding binding, CefReference? requestContext)
+            Action<int, string, bool> mainContextChanged, Action<nint, nint, bool> onContext, ScriptBinding binding, CefReference? requestContext)
         {
             using var context = requestContext;
             await Ready.ConfigureAwait(false);
@@ -58,7 +58,7 @@ namespace Backend.Platform
         }
 
         private unsafe void Create(cef_window_info_t window, cef_browser_settings_t settings, string url, string windowName,
-            CefBrowserCallbacks callbacks, Action<int, int> rendererReady, Action<string, bool> mainContextChanged, Action<nint, bool> onContext,
+            CefBrowserCallbacks callbacks, Action<int, int> rendererReady, Action<int, string, bool> mainContextChanged, Action<nint, nint, bool> onContext,
             ScriptBinding binding, CefReference? requestContext)
         {
             try
