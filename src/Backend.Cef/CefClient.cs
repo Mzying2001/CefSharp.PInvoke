@@ -150,7 +150,7 @@ namespace Backend.Cef
             CefGetResourceRequestHandler? resourceRequestHandler = null, CefBeforeBrowse? beforeBrowse = null,
             CefDownloadCallbacks? download = null, Action<int, bool, bool, bool>? loadingStateChanged = null,
             Action<int, int, cef_rect_t[]>? imeRangeChanged = null, CefCursorChange? cursorChange = null,
-            CefBorrowedPaint? borrowedPaint = null)
+            CefBorrowedPaint? borrowedPaint = null, Action<nint, string>? addressChanged = null)
         {
             if (paint != null && borrowedPaint != null)
             {
@@ -211,7 +211,7 @@ namespace Backend.Cef
                     handlers.Request = CreateRequestHandler(rendererTerminated, resourceRequestHandler, beforeBrowse);
                 }
 #if CEF_WINDOWS
-                if (cursorChange != null) { handlers.Display = CreateDisplayHandler(cursorChange); }
+                if (cursorChange != null) { handlers.Display = CreateDisplayHandler(cursorChange, addressChanged); }
 #endif
                 if (download != null) { handlers.Download = CreateDownloadHandler(download); }
 

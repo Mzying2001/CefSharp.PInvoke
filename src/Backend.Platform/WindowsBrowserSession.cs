@@ -48,16 +48,16 @@ namespace Backend.Platform
 
         internal async Task CreateAsync(cef_window_info_t window, cef_browser_settings_t settings, string url,
             string windowName, CefBrowserCallbacks callbacks, Action<int, int> rendererReady,
-            Action<string, bool> mainContextChanged, ScriptBinding binding, CefReference? requestContext)
+            Action<string, bool> mainContextChanged, Action<nint, bool> onContext, ScriptBinding binding, CefReference? requestContext)
         {
             using var context = requestContext;
             await Ready.ConfigureAwait(false);
-            await Post(() => Create(window, settings, url, windowName, callbacks, rendererReady, mainContextChanged, binding, context))
+            await Post(() => Create(window, settings, url, windowName, callbacks, rendererReady, mainContextChanged, onContext, binding, context))
                 .ConfigureAwait(false);
         }
 
         private unsafe void Create(cef_window_info_t window, cef_browser_settings_t settings, string url, string windowName,
-            CefBrowserCallbacks callbacks, Action<int, int> rendererReady, Action<string, bool> mainContextChanged,
+            CefBrowserCallbacks callbacks, Action<int, int> rendererReady, Action<string, bool> mainContextChanged, Action<nint, bool> onContext,
             ScriptBinding binding, CefReference? requestContext)
         {
             try
@@ -89,7 +89,7 @@ namespace Backend.Platform
                     {
                         if (!RendererReadyMessage.TryReadFromRenderer(browser, frame, source, message, out int pid))
                         {
-                            return scripts.OnMessage(browser, frame, source, message, mainContextChanged);
+                            return scripts.OnMessage(browser, frame, source, message, mainContextChanged, onContext);
                         }
                         rendererReady(CefBrowser.Identifier(browser), pid);
                     }

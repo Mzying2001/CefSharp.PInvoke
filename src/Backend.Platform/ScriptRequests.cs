@@ -257,7 +257,7 @@ namespace Backend.Platform
         }
 
         internal unsafe bool OnMessage(nint browser, nint frame, cef_process_id_t source, nint message,
-            Action<string, bool>? onMainContextChanged = null)
+            Action<string, bool>? onMainContextChanged = null, Action<nint, bool>? onContext = null)
         {
             if (source != cef_process_id_t.PID_RENDERER)
             {
@@ -269,16 +269,19 @@ namespace Backend.Platform
                 switch (kind)
                 {
                     case ScriptMessageKind.ContextCreated when list.Count == ScriptMessage.HeaderSize:
-                        if (((cef_frame_t*)frame)->is_valid_fn(frame) != 0 &&
-                            CreateContext(context, ((cef_frame_t*)frame)->is_main_fn(frame) != 0))
+                        if (((cef_frame_t*)frame)->is_valid_fn(frame) == 0) { break; }
+                        bool isMain = ((cef_frame_t*)frame)->is_main_fn(frame) != 0;
+                        if (CreateContext(context, isMain))
                         {
-                            onMainContextChanged?.Invoke(context.FrameId, true);
+                            if (isMain) { onMainContextChanged?.Invoke(context.FrameId, true); }
+                            onContext?.Invoke(frame, true);
                         }
                         break;
                     case ScriptMessageKind.ContextReleased when list.Count == ScriptMessage.HeaderSize:
-                        if (DropFrame(context.BrowserId, context.FrameId, context.Generation))
+                        if (DropFrame(context.BrowserId, context.FrameId, context.Generation) is bool main)
                         {
-                            onMainContextChanged?.Invoke(context.FrameId, false);
+                            if (main) { onMainContextChanged?.Invoke(context.FrameId, false); }
+                            onContext?.Invoke(frame, false);
                         }
                         break;
                     case ScriptMessageKind.Result when list.Count == ScriptMessage.HeaderSize + 3:
@@ -295,7 +298,7 @@ namespace Backend.Platform
             });
         }
 
-        // Returns true when this announcement changed the active main context.
+        // Replayed announcements must not create a second context event.
         private bool CreateContext(ScriptContext context, bool isMain)
         {
             lock (gate)
@@ -320,11 +323,11 @@ namespace Backend.Platform
                     browser.MainContextReady?.TrySetResult(context);
                     browser.MainContextReady = null;
                 }
-                return isMain;
+                return true;
             }
         }
 
-        private bool DropFrame(int browserId, string frameId, Guid? expectedGeneration = null)
+        private bool? DropFrame(int browserId, string frameId, Guid? expectedGeneration = null)
         {
             lock (gate)
             {
@@ -332,7 +335,7 @@ namespace Backend.Platform
                     !browser.Frames.TryGetValue(frameId, out Guid current) ||
                     (expectedGeneration.HasValue && current != expectedGeneration))
                 {
-                    return false;
+                    return null;
                 }
                 browser.Frames.Remove(frameId);
                 CancelMatching(browserId, frameId, current);
@@ -408,7 +411,7 @@ namespace Backend.Platform
                 ScriptMessage.Send(frame, cef_process_id_t.PID_RENDERER, ScriptMessageKind.RefreshContext,
                     new ScriptContext(id, frameId!, Guid.Empty));
             }
-            else if (DropFrame(id, frameId!))
+            else if (DropFrame(id, frameId!) == true)
             {
                 mainContextChanged?.Invoke(frameId!, false);
             }

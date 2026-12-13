@@ -58,6 +58,13 @@ namespace CefSharp.Core
                     control.LifeSpanHandler?.DoClose(control, current) == true,
                 Closed = Close,
                 Navigation = Navigate,
+                AddressChanged = (native, url) =>
+                {
+                    if (!IsDisposed && FindBrowser(native) is IBrowser target)
+                    {
+                        control.SetAddress(new AddressChangedEventArgs(target, url));
+                    }
+                },
                 LoadingStateChanged = (id, loading, back, forward) =>
                 {
                     if (!IsDisposed && GetBrowser(id) is IBrowser target)
@@ -94,7 +101,7 @@ namespace CefSharp.Core
             binding.Initialize(url);
             Cef.Observe(session.CreateAsync(window, settings, url,
                 windowInfo.WindowName, callbacks, (id, pid) => Trace.TraceInformation("CEF renderer {0} for browser {1}.", pid, id),
-                (frameId, available) => control.SetCanExecuteJavascriptOnMainFrame(frameId, available), binding,
+                (frameId, available) => control.SetCanExecuteJavascriptOnMainFrame(frameId, available), ContextChanged, binding,
                 RequestContext.Acquire(requestContext)));
         }
 
@@ -192,6 +199,16 @@ namespace CefSharp.Core
             }
         }
 
+        private void ContextChanged(nint pointer, bool created)
+        {
+            var target = Volatile.Read(ref browser);
+            var handler = control.RenderProcessMessageHandler;
+            if (target == null || handler == null || IsDisposed) { return; }
+            using var frame = new RuntimeFrame(target, CefReference.Retain(pointer));
+            if (created) { handler.OnContextCreated(control, target, frame); }
+            else { handler.OnContextReleased(control, target, frame); }
+        }
+
         private void Navigate(CefNavigation navigation)
         {
             var target = Volatile.Read(ref browser);
@@ -200,7 +217,6 @@ namespace CefSharp.Core
             if (frame == null) { return; }
             if (navigation.Error == null)
             {
-                control.SetAddress(new AddressChangedEventArgs(target, navigation.Url));
                 control.OnFrameLoadEnd(new FrameLoadEndEventArgs(target, frame, navigation.StatusCode));
             }
             else
