@@ -18,7 +18,7 @@ namespace CefSharp.PInvoke.ContractExtractor
 
             if (args.Length != 3)
             {
-                Console.Error.WriteLine("Usage: ContractExtractor <versions.lock.json> <NuGet package root> <output directory>");
+                Console.Error.WriteLine("Usage: ContractExtractor <versions.lock.json> <official archive directory> <output directory>");
                 return 2;
             }
 
@@ -34,7 +34,7 @@ namespace CefSharp.PInvoke.ContractExtractor
 
                 var version = package.GetProperty("version").GetString()!;
                 var idLower = id.ToLowerInvariant();
-                var path = Path.Combine(args[1], idLower, version, $"{idLower}.{version}.nupkg");
+                var path = Path.Combine(args[1], $"{idLower}.{version}.nupkg");
                 using var stream = File.OpenRead(path);
                 var hash = Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
                 if (!hash.Equals(package.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase))
@@ -44,14 +44,16 @@ namespace CefSharp.PInvoke.ContractExtractor
 
                 stream.Position = 0;
                 using var archive = new ZipArchive(stream);
-                foreach (var entry in archive.Entries.OrderBy(entry => entry.FullName, StringComparer.Ordinal))
+                var members = package.GetProperty("winX64Assets").EnumerateObject()
+                    .Where(member => member.Name.EndsWith(".dll", StringComparison.Ordinal) &&
+                        Path.GetFileName(member.Name).StartsWith("CefSharp.", StringComparison.Ordinal))
+                    .OrderBy(member => member.Name, StringComparer.Ordinal);
+                foreach (var member in members)
                 {
-                    var role = GetRole(entry.FullName);
-                    if (role is null)
-                    {
-                        continue;
-                    }
-
+                    var entry = archive.GetEntry(member.Name) ?? throw new InvalidDataException(member.Name);
+                    var role = member.Name.StartsWith("ref/", StringComparison.Ordinal) ? "reference" :
+                        member.Name.Contains("/native/", StringComparison.Ordinal) ||
+                        member.Name.EndsWith("/CefSharp.Core.Runtime.dll", StringComparison.Ordinal) ? "official" : "implementation";
                     using var asset = new MemoryStream();
                     using (var source = entry.Open())
                     {
@@ -59,11 +61,16 @@ namespace CefSharp.PInvoke.ContractExtractor
                     }
 
                     var sha256 = Convert.ToHexString(SHA256.HashData(asset.GetBuffer().AsSpan(0, (int)asset.Length))).ToLowerInvariant();
+                    if (sha256 != member.Value.GetString())
+                    {
+                        throw new InvalidDataException($"SHA256 mismatch for {member.Name}");
+                    }
+
                     asset.Position = 0;
                     using var pe = new PEReader(asset);
                     if (pe.HasMetadata && pe.GetMetadataReader().IsAssembly)
                     {
-                        baselines.Add(new MetadataContract(id, entry.FullName, role, sha256, pe));
+                        baselines.Add(new MetadataContract(id, version, entry.FullName, role, sha256, pe));
                     }
                 }
             }
@@ -78,23 +85,6 @@ namespace CefSharp.PInvoke.ContractExtractor
             Write(Path.Combine(args[2], "api.json"), baselines.Select(contract => contract.Api));
             Console.WriteLine($"Extracted {baselines.Count} managed assets.");
             return 0;
-        }
-
-        private static string? GetRole(string path)
-        {
-            if (!path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) &&
-                !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            {
-                return null;
-            }
-
-            return path.Split('/')[0] switch
-            {
-                "ref" => "reference",
-                "lib" => "library",
-                "runtimes" or "CefSharp" => "runtime",
-                _ => null
-            };
         }
 
         private static void Write(string path, IEnumerable<object> assemblies)

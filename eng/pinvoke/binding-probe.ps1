@@ -1,7 +1,7 @@
 ﻿function Get-RuntimeReferenceSets {
     $path = Join-Path $repoRoot "contracts/$($versions.contractProfile)/assembly-refs.json"
     $contract = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
-    foreach ($source in $contract.assemblies | Where-Object { $_.asset.path -like 'lib/net462/*' }) {
+    foreach ($source in $contract.assemblies | Where-Object { $_.asset.role -eq 'implementation' }) {
         $references = [ordered]@{}
         $parents = @{}
         foreach ($type in $source.typeRefs) {
@@ -21,7 +21,7 @@
         foreach ($member in $source.memberRefs) {
             if ($references.Contains($member.parent) -or $member.signature.display.Contains('[CefSharp.Core.Runtime]')) {
                 $owner = $parents[$member.parent] ?? $member.parent
-                $references[$member.token] = "$owner::$($member.name) $($member.signature.display)"
+                $references[$member.token] = "${owner}::$($member.name) $($member.signature.display)"
             }
         }
 
