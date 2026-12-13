@@ -13,9 +13,10 @@ class SwitchChecks(unittest.TestCase):
     def test_rejects_unrelated_project_edit(self):
         name = "WinFormsFixture/WinFormsFixture.csproj"
         original = (checks.FIXTURES / name).read_bytes()
-        version = "156.0.300-preview.5"
+        official = checks.VERSIONS["officialVersion"]
+        version = official + "-preview.1"
         switched = original.replace(b"CefSharp.WinForms", b"CefSharp.PInvoke.WinForms").replace(
-            b"[156.0.300]", f"[{version}]".encode())
+            f"[{official}]".encode(), f"[{version}]".encode())
         self.assertIn("PackageReference", checks.reference_diff(name, original, switched, "WinForms", version))
         with self.assertRaisesRegex(ValueError, "outside approved"):
             checks.reference_diff(name, original, switched.replace(b"net462", b"net48"), "WinForms", version)

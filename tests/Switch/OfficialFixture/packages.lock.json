@@ -4,39 +4,39 @@
     ".NETFramework,Version=v4.6.2": {
       "CefSharp.Common": {
         "type": "Direct",
-        "requested": "[156.0.300, 156.0.300]",
-        "resolved": "156.0.300",
-        "contentHash": "lNMa3ovZbUwZfJTfiEZ7Q9NWRs2ft4iHzy77etGB2QWORLEREffrf3qxntcdDnaB/WZAaNG9aZ8CZiAgFUxabQ==",
+        "requested": "[158.0.70, 158.0.70]",
+        "resolved": "158.0.70",
+        "contentHash": "0Uv8qAk4aVMhu8vQdX1TYY1z+zPzT0+/g8eInmJqmEsa4/uxjyfwcNDVVtC9YqFrmQU+3YgE3o8Nx4x36MCEgg==",
         "dependencies": {
           "System.Runtime.InteropServices.RuntimeInformation": "4.3.0",
-          "chromiumembeddedframework.runtime.win-arm64": "[156.0.30]",
-          "chromiumembeddedframework.runtime.win-x64": "[156.0.30]",
-          "chromiumembeddedframework.runtime.win-x86": "[156.0.30]"
+          "chromiumembeddedframework.runtime.win-arm64": "[158.0.7]",
+          "chromiumembeddedframework.runtime.win-x64": "[158.0.7]",
+          "chromiumembeddedframework.runtime.win-x86": "[158.0.7]"
         }
       },
       "CefSharp.Wpf": {
         "type": "Direct",
-        "requested": "[156.0.300, 156.0.300]",
-        "resolved": "156.0.300",
-        "contentHash": "4FAFaxQNbCjQJ0Ld9LXGUfcXNVYZGg5evq5R1YxKQwLma74Rn15H+9pmSUSpARGQ+v6CjaR8xL6V/tL8zn0CTg==",
+        "requested": "[158.0.70, 158.0.70]",
+        "resolved": "158.0.70",
+        "contentHash": "fd/QsobW7FZFmn0euTAa8+OU6erJ/CUCByC50xbmWcEe4zP3ZKboKX4l1+tSsKUDj+NKLtzb3We4azsR41KrMA==",
         "dependencies": {
-          "CefSharp.Common": "[156.0.300]"
+          "CefSharp.Common": "[158.0.70]"
         }
       },
       "chromiumembeddedframework.runtime.win-arm64": {
         "type": "Transitive",
-        "resolved": "156.0.30",
-        "contentHash": "jA58karyBCbaI4H6lP/E7UIAnE7GN5u4/dR25iYuihFl2RM7PMn3py4q+jidiGKavj6LE1pZPYKlrdXkPBUAew=="
+        "resolved": "158.0.7",
+        "contentHash": "UBAyZenLjubkNHDfuoyJk49Xw/2hgVkCLILbz1knL72bnruhvQtwoJ2ZRzBfsH1qfJ2sSYQDEpeZPjlTwR2+YA=="
       },
       "chromiumembeddedframework.runtime.win-x64": {
         "type": "Transitive",
-        "resolved": "156.0.30",
-        "contentHash": "7gpCyFe1/PnJXqZqjpnKKZUa78YbEZN3RH9yi3I8cxB3ZB3W5jLzCUNpM8mjUEr2gGnHfO0YWK0pSNOqSFdWYw=="
+        "resolved": "158.0.7",
+        "contentHash": "J+Ph0G7FOSQsDP7MdtrfNDhnc97hqjmFjzFI75u7aPUCnLlhYYXWuNSIIpaiTBC015bk9Nu+xdpkUjZeFx0WFg=="
       },
       "chromiumembeddedframework.runtime.win-x86": {
         "type": "Transitive",
-        "resolved": "156.0.30",
-        "contentHash": "tx8bjfXbB0/rwElldExDYH/aPJcg6fxjHVpD0lGu7uyNZXO9hmB31n0017xDi4LkONjfMg2UYGvyoa5u3fXJxg=="
+        "resolved": "158.0.7",
+        "contentHash": "4+TRwSmg57jQDhMXUurWAdBS6vQNTADhZpBUCSNZtti4DF7sYYu6fHhVl5sSUiD++FYfOFEN1nuNwsl/MrqEZQ=="
       },
       "System.Runtime.InteropServices.RuntimeInformation": {
         "type": "Transitive",
@@ -47,18 +47,18 @@
     ".NETFramework,Version=v4.6.2/win-x64": {
       "chromiumembeddedframework.runtime.win-arm64": {
         "type": "Transitive",
-        "resolved": "156.0.30",
-        "contentHash": "jA58karyBCbaI4H6lP/E7UIAnE7GN5u4/dR25iYuihFl2RM7PMn3py4q+jidiGKavj6LE1pZPYKlrdXkPBUAew=="
+        "resolved": "158.0.7",
+        "contentHash": "UBAyZenLjubkNHDfuoyJk49Xw/2hgVkCLILbz1knL72bnruhvQtwoJ2ZRzBfsH1qfJ2sSYQDEpeZPjlTwR2+YA=="
       },
       "chromiumembeddedframework.runtime.win-x64": {
         "type": "Transitive",
-        "resolved": "156.0.30",
-        "contentHash": "7gpCyFe1/PnJXqZqjpnKKZUa78YbEZN3RH9yi3I8cxB3ZB3W5jLzCUNpM8mjUEr2gGnHfO0YWK0pSNOqSFdWYw=="
+        "resolved": "158.0.7",
+        "contentHash": "J+Ph0G7FOSQsDP7MdtrfNDhnc97hqjmFjzFI75u7aPUCnLlhYYXWuNSIIpaiTBC015bk9Nu+xdpkUjZeFx0WFg=="
       },
       "chromiumembeddedframework.runtime.win-x86": {
         "type": "Transitive",
-        "resolved": "156.0.30",
-        "contentHash": "tx8bjfXbB0/rwElldExDYH/aPJcg6fxjHVpD0lGu7uyNZXO9hmB31n0017xDi4LkONjfMg2UYGvyoa5u3fXJxg=="
+        "resolved": "158.0.7",
+        "contentHash": "4+TRwSmg57jQDhMXUurWAdBS6vQNTADhZpBUCSNZtti4DF7sYYu6fHhVl5sSUiD++FYfOFEN1nuNwsl/MrqEZQ=="
       },
       "System.Runtime.InteropServices.RuntimeInformation": {
         "type": "Transitive",

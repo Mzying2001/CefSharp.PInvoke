@@ -1,0 +1,14 @@
+{
+  "cef": {
+    "CefSharpVersion": "156.0.300.0",
+    "CefVersion": "r156.0.30+g6028375+chromium-156.0.8078.96",
+    "CefCommitHash": "6028375a4532fb89d23b58635f5c0d3a82c93959",
+    "ApiVersion": 999999,
+    "ApiHashPlatform": "675a366a0df2e2fc012e078c9abbd7c37423b80e"
+  },
+  "javascript": {
+    "Result": "{\"name\":\"CefSharp\",\"count\":42,\"ok\":true,\"entries\":[1,null,\"\u6d4b\u8bd5\"]}",
+    "exception": "Uncaught Error: fixture-js-error\n@ about:blank:1:0"
+  },
+  "plugin": "FrozenPlugin, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+}

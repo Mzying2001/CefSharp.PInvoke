@@ -4,6 +4,7 @@ using System;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Backend.Platform
@@ -11,7 +12,7 @@ namespace Backend.Platform
     internal readonly record struct ScreenshotClip(double X, double Y, double Width, double Height, double Scale);
 
     // All native registration operations run on the browser UI thread.
-    internal sealed unsafe class CefScreenshotRequest
+    internal sealed unsafe class CefScreenshotRequest(CancellationToken cancellationToken)
     {
         private readonly TaskCompletionSource<byte[]> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private CefBrowser? browser;
@@ -127,6 +128,12 @@ namespace Backend.Platform
             }
             try
             {
+                // The DevTools callback can run before the posted cancellation reaches the UI thread.
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    completion.TrySetCanceled(cancellationToken);
+                    return;
+                }
                 if (!success)
                 {
                     throw new InvalidOperationException($"Page.captureScreenshot failed: {Encoding.UTF8.GetString(payload)}");
