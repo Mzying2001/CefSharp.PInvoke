@@ -24,6 +24,8 @@ Keep `gui.json`, `drag.verified.json` and the `automated-drag/` directory togeth
 
 ## Interactive review
 
+For the [Windows browser demos](../../docs/build-and-test.md#run-the-browser-demos), run both configurations of each demo. Follow the link on the start page, then check Back, Forward, Reload, and the address bar against the displayed page. Navigate with Enter and confirm that Stop is enabled during a slow load. Resize the window, type into a web page, and close both demos. Check that their CEF child processes exit.
+
 On Windows select a Chinese IME and run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Gui -Interactive` at 100%, then start a fresh run at 150%. Each run prompts for official WPF, official WinForms, replacement WPF and replacement WinForms in order. Wait for the title to identify the backend and scale. Drag the window, hover over the editor to check for an I-beam, click once, compose `测试` with the IME, commit the candidate and press Enter. Each prompt waits up to two minutes. Check candidate placement at the caret on first focus before switching away from the window. Check geometry, clipping, repaint during movement, compositor and graphics behavior. Keep both runs on the selected display. If another display is available, review cross-monitor movement separately.
 
 On a logged-in macOS arm64 desktop run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Gui -Interactive`. Drag the titled probe window slowly by at least 24 points for two seconds. The `desktop-drag` case requires movement with the button down, at least three renderer replies and CEF work. The automated `tracking-loop` case covers a synthetic event loop. The window is a test fixture. Linux and macOS have no shipped desktop control or IME integration.
