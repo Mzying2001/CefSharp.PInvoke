@@ -6,7 +6,7 @@ Run the commands from the repository root in PowerShell 7. Install the SDK pinne
 
 | RID | Additional requirements |
 | --- | --- |
-| [`win-x64`](windows-offscreen.md) | Windows SDK, Visual C++ x64 build tools, x64 .NET 8 SDK and .NET Framework 4.6.2 Developer Pack. Integration uses the .NET 8 Desktop runtime. Sign in to a desktop session for GUI, control and package switching tests. |
+| [`win-x64`](windows-offscreen.md) | Windows SDK, Visual C++ x64 build tools, x64 .NET 8 SDK and .NET 8 Desktop runtime. Sign in to a desktop session for GUI, control and package switching tests. |
 | [`linux-x64`](linux-offscreen.md) | Install binutils and the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. Sandboxed runs require [user namespaces and seccomp](linux-offscreen.md#portable-browser). |
 | [`osx-arm64`](macos-offscreen.md) | Install the Xcode command-line tools. See [desktop checks](../tests/Gui/README.md) for mouse permissions and interactive runs. |
 
@@ -22,29 +22,17 @@ Check `dotnet --version` and `dotnet --list-runtimes` before building. Windows d
 pwsh ./eng/pinvoke/build.ps1 -Rid $rid -Configuration Release
 ```
 
-Windows and Linux builds publish the subprocess apphost. Windows also builds the replacement Runtime and [verifies its strong name](runtime-binding.md#runtime-build). macOS assembles the host and helper app bundles.
+Windows and Linux builds publish the subprocess apphost. macOS assembles the host and helper app bundles. All three builds produce a net8.0 Runtime under `artifacts/runtime/<rid>/<configuration>/runtime/` and [verify its strong name](runtime-binding.md#runtime-build).
 
 Projects under `src/` generate XML documentation and treat missing comments on externally visible APIs as compiler error `CS1591`. Write the comments in English and document platform limits and lifetime requirements where they affect callers.
 
 ### Visual Studio
 
-On Windows x64, run `open-vs.bat` or `pwsh ./open-vs.ps1` to open the solution in Visual Studio 2022 17.14 or later. For the official baseline, open `CefSharp.PInvoke.slnx` directly and select an individual fixture or ContractExtractor. The launcher also prepares the replacement demo packages, which are outside the official baseline.
+On Windows x64, run `open-vs.bat` or `pwsh ./open-vs.ps1` to prepare the bindings and the three control reference assemblies and open the solution in Visual Studio 2022 17.14 or later. Build individual projects for the selected RID. The launcher leaves demo package preparation disabled by default.
 
 ### Run the browser demos
 
-Run `open-vs.bat` from the repository root. The first run packs the Windows compatibility packages and supplies a local feed for the demo projects. In the solution's `demos` folder, set `WinFormsDemo` or `WpfDemo` as the startup project and press F5. Both apps start on a local page with a link to a second local page for testing Back and Forward. The address bar accepts HTTP, HTTPS and file URLs. A host typed without a scheme uses HTTPS.
-
-The demos use separate CEF data directories and can run together. Launching the same demo again restores and activates its existing window, even across Debug and Release builds. The second process exits without opening a new window.
-
-To build a demo from the command line, run the preparation script and build its project. Debug uses the .NET 8 helper. Release uses the native bootstrap provided by the Runtime package. Run the executable under the project's `bin/<configuration>/net462/win-x64/` directory.
-
-```powershell
-pwsh ./eng/pinvoke/prepare-demo-packages.ps1
-dotnet build ./demos/WinForms/WinFormsDemo.csproj -c Release
-dotnet build ./demos/Wpf/WpfDemo.csproj -c Release
-```
-
-After a backend change, close the solution and run `open-vs.bat -RefreshDemoPackages` to use a fresh feed and restore cache. For command-line builds, pass `-Refresh` to the preparation script. Previous generations remain under `artifacts/demos/` so builds already using them can finish.
+The demo projects depend on Windows package deployment. Use the WindowsControls suite for the verified .NET 8 desktop hosts.
 
 ## Pack
 
@@ -58,7 +46,7 @@ pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release -Core
 pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release
 ```
 
-The script prints the local feed path. Use a fresh `-OutputRoot` to choose its parent. On Windows the feed contains Common, Runtime and the three [control packages](runtime-binding.md#windows-packages). On Linux and macOS use `CefSharp.PInvoke.OffScreen.Portable.<rid>` with the matching .NET 8 executable RID. The packages supply the [verified portable subset](support.md#shared-offscreen-scenario). Linux deploys files beside the executable. macOS runs the bundled Python script after publish to create and ad hoc sign `<AssemblyName>.app` inside the publish directory. Use Python 3.12 and the Xcode command-line tools on the publishing Mac.
+The script prints the local feed path. Use a fresh `-OutputRoot` to choose its parent. Windows [Runtime package deployment](runtime-binding.md#windows-packages) is outside the verified direct-build scope. On Linux and macOS use `CefSharp.PInvoke.OffScreen.Portable.<rid>` with the matching .NET 8 executable RID. The packages supply the [verified portable subset](support.md#shared-offscreen-scenario). Linux deploys files beside the executable. macOS runs the bundled Python script after publish to create and ad hoc sign `<AssemblyName>.app` inside the publish directory. Use Python 3.12 and the Xcode command-line tools on the publishing Mac.
 
 The browser checks the default renderer helper and the locked ICU data before CEF initialization. A missing helper or corrupt `icudtl.dat` reports the RID and path. Restore the matching package payload if the reported SHA256 differs.
 
@@ -86,6 +74,8 @@ Replace `Abi` in the example below with the suite that covers your changes. Use 
 pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Abi
 ```
 
+To reproduce the Runtime checks in [CI](../.github/workflows/ci.yml), dispatch the workflow with `runtimeOnly` enabled and `officialOnly` disabled. It runs Debug and Release builds, Abi, Contracts and Integration on each RID, WindowsControls on Windows and the independent portable browser on macOS. Use `officialOnly` separately for the official baselines.
+
 ### Verification suites
 
 | Suite | Hosts | What it checks |
@@ -94,7 +84,7 @@ pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Abi
 | `Integration` | All | Browser lifecycle, renderer and OffScreen behavior on [Windows](windows-offscreen.md#verification), [Linux](linux-offscreen.md#verification) and [macOS](macos-offscreen.md#verification) |
 | `Gui` | All | [Windows controls, Linux Xvfb rendering and macOS AppKit behavior](../tests/Gui/README.md) |
 | `Stability` | All | 20 cold starts and 100 create/close cycles, optionally with [stress and performance measurements](#performance) |
-| `Contracts` | Windows | [Runtime binding and reference resolution](runtime-binding.md#facade-binding) |
+| `Contracts` | All | [Runtime binding and reference resolution](runtime-binding.md#facade-binding) |
 | `Packaging` | All | [NuGet assets, published consumers and loaded modules](#pack) |
 | `WindowsControls` | Windows | [Official and replacement WPF, WinForms and shared OffScreen behavior](runtime-binding.md#acceptance) |
 | `Switch` | Windows | [WPF, WinForms and OffScreen package round trips](../tests/Switch/README.md) |

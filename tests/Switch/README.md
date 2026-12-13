@@ -2,7 +2,7 @@
 
 ## Official baselines
 
-Run from the repository root on an interactive Windows x64 desktop with the [pinned SDK and desktop runtime](../../docs/build-and-test.md#prerequisites). The official runs use only CefSharp 158.0.70 .NETCore packages and their CEF 158.0.7 dependencies. Runtime replacement, package switching and rollback require separate verification.
+Run from the repository root on an interactive Windows x64 desktop with the [pinned SDK and desktop runtime](../../docs/build-and-test.md#prerequisites). The official runs use only CefSharp 158.0.70 .NETCore packages and their CEF 158.0.7 dependencies. The WindowsControls suite reuses each published host in an isolated replacement directory with the managed helper. It records browser and process reports and loaded file hashes under the comparison directory. Package switching and rollback require separate verification.
 
 | Host | Direct references | Host-specific checks |
 | --- | --- | --- |

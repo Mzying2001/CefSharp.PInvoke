@@ -16,7 +16,7 @@ The independent macOS app passed signature and framework checks, launched the re
 
 The local Windows desktop run verified the original WPF and OffScreen assemblies against the signed replacement Runtime. It checked two WPF instances, the Bitmap and PNG capture paths, and native child HWND resizing and destruction. `OnBeforeClose` ran on the CEF UI thread and Shutdown returned to the initialization STA with zero callback roots. [Windows control verification](runtime-binding.md#acceptance)
 
-The [preview support matrix](support.md#preview-packages) describes the sandboxed package configurations. Physical desktop review is separate from automated host verification.
+See the [verified Runtime scope](support.md#runtime-verification) for current application coverage. Physical desktop review is separate from automated host verification.
 
 ## Lifecycle measurements
 
