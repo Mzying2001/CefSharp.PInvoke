@@ -28,7 +28,7 @@ Projects under `src/` generate XML documentation and treat missing comments on e
 
 ### Visual Studio
 
-On Windows x64, run `open-vs.bat` or `pwsh ./open-vs.ps1` to open the solution in Visual Studio 2022 17.14 or later. The launcher prepares missing CEF bindings and locked CefSharp inputs, then configures the IDE to build the .NET 8 backend and signed .NET Framework 4.6.2 Runtime together. Use `build.ps1` to also publish the subprocess apphost and verify the signature.
+On Windows x64, run `open-vs.bat` or `pwsh ./open-vs.ps1` to open the solution in Visual Studio 2022 17.14 or later. For the official baseline, open `CefSharp.PInvoke.slnx` directly and select an individual fixture or ContractExtractor. The launcher also prepares the replacement demo packages, which are outside the official baseline.
 
 ### Run the browser demos
 
@@ -140,15 +140,25 @@ python -B eng/pinvoke/verify_upgrade.py A B C D --business A/business.json B/bus
 
 The verifier checks source tree equality for both rebuilds, validates archived JSON digests, compares native and managed package identities with each commit and reports observed Windows behavior changes. A changed public signature or behavior requires review before sharing a profile. The report distinguishes frozen plugin reuse from rebuilding a consumer.
 
-## Tools and fixtures
+## Official inputs and contracts
+
+Run the following commands on Windows x64 in PowerShell 7. Choose an empty archive directory for a fresh download. The [lock](../eng/pinvoke/versions.lock.json) covers the four official .NETCore packages, CEF runtime and native package, source archive, signing key and platform distributions. Add `-DistributionRoot artifacts/cef-cache` to check all three downloaded CEF distribution archives.
 
 ```powershell
-# Extractor for the CefSharp API contract (.NET 8 SDK)
-dotnet build tools/ContractExtractor -c Release
-
-# Official WPF fixture and smoke test (Windows x64)
-dotnet build tests/Switch/OfficialFixture -c Release -p:Platform=x64
-pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke
+pwsh ./eng/pinvoke/verify-inputs.ps1 -ArchiveRoot artifacts/official-inputs
+pwsh ./eng/pinvoke/export-official.ps1
+pwsh ./eng/pinvoke/verify-official-contracts.ps1
+pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke -NuGetSource "$PWD/artifacts/official-inputs"
+pwsh ./eng/pinvoke/run-official.ps1 -Mode Measure -NuGetSource "$PWD/artifacts/official-inputs"
 ```
 
-See [official baselines](../tests/Switch/README.md#official-baselines) for frozen inputs and measurement runs.
+Extraction writes package-qualified paths to `artifacts/official-assets/assets.json`. The contract check builds the extractor, regenerates metadata and inventory twice, and verifies both against the [committed profile](../contracts/158.0.70/). See [desktop fixtures](../tests/Switch/README.md#official-baselines) for isolated repeat runs, plugin checks and performance evidence.
+
+On each matching host, set `$rid` to `win-x64`, `linux-x64` or `osx-arm64` and run the [Common inspection](runtime-binding.md#facade-binding). The restricted extraction writes only the two managed implementations.
+
+```powershell
+pwsh ./eng/pinvoke/export-official.ps1 -CommonOnly
+dotnet run --project tools/ContractExtractor -c Release -- --common $rid artifacts/common-assets (git rev-parse HEAD) "artifacts/common-$rid.json"
+```
+
+The CI workflow accepts `officialOnly` for an independent run. It uploads `common-<rid>` and `official-win-x64` artifacts. To compare downloaded reports, extract each Common artifact into its own named folder and run `python -B tests/Contracts/check_common.py (git rev-parse HEAD) common-win-x64/common.json common-linux-x64/common.json common-osx-arm64/common.json`. Missing, duplicate or mixed-commit reports fail the comparison.

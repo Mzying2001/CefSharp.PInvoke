@@ -1,22 +1,16 @@
 # Runtime binding
 
-The validation target is CefSharp 158.0.70 on WPF, .NET Framework 4.6.2 and Windows x64. The locked official packages supply the interface assembly and the reference identity for the replacement Runtime.
+The official desktop baseline covers CefSharp 158.0.70 .NETCore on .NET 8 for Windows x64. See [reproduction commands](build-and-test.md#official-inputs-and-contracts) and [desktop observations](../tests/Switch/evidence/win-x64/acceptance.json).
 
 ## Runtime build
 
-The [Windows x64 build](build-and-test.md#build) extracts the locked inputs, builds `CefSharp.Core.Runtime.dll` from the [Runtime adapter](../src/CefSharp.Runtime/CefSharp.Runtime.csproj), compares its assembly name and full public key with the x64 official Runtime, and verifies the resulting strong-name signature using `sn.exe -vf`. The upstream signing key is fetched from the locked commit and verified against its SHA256.
-
-The Windows x64 build passed with identity `CefSharp.Core.Runtime, Version=158.0.70.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138`.
-
-The net462 adapter uses the application executable with the Release bootstrap. It resolves the Debug helper relative to its own assembly. It reports the version and API constants checked by the native loader. When the application enables close tracking before initialization, the adapter increments the official browser counter on creation and decrements it after the final close callback. Native loading-state notifications drive the facade's navigation tasks independently of main-frame load events. WinForms resize requests update the child HWND on the CEF UI thread.
+The [input lock](../eng/pinvoke/versions.lock.json) fixes upstream source, signing key and package hashes. The official Runtime reference supplies the identity `CefSharp.Core.Runtime, Version=158.0.70.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138`. Verify the implementation by file hash because the replacement shares that identity. Keep the official mixed Runtime, Ijwhost and BrowserSubprocess in the Windows comparison deployment.
 
 ## Facade binding
 
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts`. The verifier compiles the probe against the official assemblies and runs the same EXE in separate Windows x64 processes with the signed test Runtime and with the Runtime absent. The official `Cef.CefSharpVersion` returned the test marker. The official `RequestContext(IRequestContextHandler)` constructor forwarded the supplied handler to the test Runtime, which invoked it once with the marker and checked the by-reference return value. The process with the Runtime absent produced a `FileNotFoundException` at the getter.
+The [API inventory](../contracts/158.0.70/api-inventory.json) uses Common references from `ref/net6.0` and control references from `ref/net6.0-windows7.0`. The [metadata](../contracts/158.0.70/assembly-refs.json) distinguishes reference assemblies, implementation callers and official-only files. The five callers come from Common’s `runtimes/win-x64/lib/net6.0` and the three controls’ `lib/net6.0-windows7.0`. Static references do not establish dispatch through the replacement Runtime.
 
-The [binding report](../tests/Contracts/evidence/win-x64/runtime-binding.json) records process exit codes, loaded assembly identities and SHA256 hashes, and CLR resolution of the TypeRef, MemberRef, TypeSpec and MethodSpec records that reference Runtime. Four of 295 references resolved against the test Runtime. The 291 unresolved entries identify the missing types and methods by token and signature. Calls that require these references can fail during type loading or JIT compilation. Areas covered by those entries include initialization and shutdown, browser adapters, settings, cookie and request contexts, and native wrappers.
-
-The 158.0.70-preview.1 production Runtime resolves 252 of the 295 references on Windows x64. It implements request creation, POST data and URL requests with CEF request contexts. The [packaged member baseline](../contracts/158.0.70/CefSharp.Core.Runtime.txt) protects the implemented surface.
+The Common probe checks the locked managed DLLs in isolation on each host. It records PE flags, assembly references, native imports, module initializers and types that require Runtime. Windows x64 and Linux x64 loaded all 346 CefSharp types and 1,206 CefSharp.Core types. Seven derived types need Runtime for further checks. Revisit `CefLibraryHandle` imports from kernel32.dll and the Core module initializer’s Windows library and helper path selection during browser tests. Non-Windows browser operation remains unverified.
 
 ### Relaunching a Windows application
 
@@ -46,6 +40,4 @@ The WPF download comparison exercises `DownloadHandler` and `IBrowserHost.StartD
 
 The official DevTools facade supports raw messages, JSON and dictionary arguments, command responses and event subscriptions through the replacement Runtime. The fixture checks `Page.enable`, load events, `Runtime.evaluate`, `Runtime.callFunctionOn`, PNG capture and script evaluation after navigating a second browser with DevTools attached. A DevTools command pending when the replacement browser closes completes with a protocol error. See the [verified API scope](support.md).
 
-The version getter and request context handler callback both reached the test Runtime through the original official facade. The production draft passed restore, publish and getter execution. The frozen WPF fixture passed an independent smoke run with the official backend, including navigation, JavaScript, screenshot, plugin loading and shutdown. See the [acceptance record](../tests/Contracts/evidence/win-x64/acceptance.json).
-
-The unchanged probe EXE establishes binary binding for the two tested calls. The [package round trips](support.md#windows-package-switching) cover rebuilt applications and a frozen plugin. Deployment without recompilation remains outside the verified scope.
+The [official fixtures](../tests/Switch/README.md#official-baselines) verify navigation, scripts, rendering, the frozen plugin and clean exit. The [behavior profile](../contracts/158.0.70/behavior.json) identifies the corresponding observations. Replacement binding and package switching require their own evidence.
