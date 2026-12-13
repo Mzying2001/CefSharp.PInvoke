@@ -47,10 +47,15 @@ function Get-LockedPackage([string] $Id) {
     return $package
 }
 
-function Get-OfficialPackage([string] $Id) {
+function Get-OfficialPackage([string] $Id, [string] $ArchiveRoot) {
     $package = Get-LockedPackage $Id
     $lowerId = $Id.ToLowerInvariant()
     $fileName = "$lowerId.$($package.version).nupkg"
+    if ($ArchiveRoot) {
+        $archive = Join-Path $ArchiveRoot $fileName
+        Save-LockedDownload $package.url $archive $package.sha256
+        return $archive
+    }
     $globalPackages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget/packages' }
     $cached = Join-Path $globalPackages "$lowerId/$($package.version)/$fileName"
     if (Test-Path -LiteralPath $cached -PathType Leaf) {
@@ -61,6 +66,24 @@ function Get-OfficialPackage([string] $Id) {
     $archive = Join-Path $inputRoot $fileName
     Save-LockedDownload $package.url $archive $package.sha256
     return $archive
+}
+
+function Get-OfficialSource([string] $ArchiveRoot) {
+    $path = Join-Path $ArchiveRoot 'source.zip'
+    Save-LockedDownload $versions.upstreamSource.url $path $versions.upstreamSource.sha256
+    $zip = [IO.Compression.ZipFile]::OpenRead($path)
+    try {
+        $entry = $zip.GetEntry("CefSharp-$($versions.upstreamCommit)/CefSharp.snk")
+        $stream = $entry.Open()
+        try {
+            if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $versions.upstreamStrongNameKeySha256) {
+                throw 'Invalid upstream signing key.'
+            }
+        }
+        finally { $stream.Dispose() }
+    }
+    finally { $zip.Dispose() }
+    return $path
 }
 
 function Export-OfficialFiles([string] $Id, [hashtable] $Files) {

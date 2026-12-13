@@ -1,34 +1,49 @@
-﻿[CmdletBinding()]
+﻿[CmdletBinding(DefaultParameterSetName = 'Installed')]
 param(
-    [Parameter(Mandatory)]
-    [string] $PackageRoot,
-
+    [Parameter(Mandatory, ParameterSetName = 'Installed')][string] $PackageRoot,
+    [Parameter(Mandatory, ParameterSetName = 'Archives')][string] $ArchiveRoot,
+    [string[]] $PackageId,
     [string] $DistributionRoot
 )
 
-Set-StrictMode -Version Latest
-$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/runtime-inputs.ps1"
 
-function Assert-Sha256([string] $Path, [string] $Expected) {
-    if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $Expected) {
-        throw "SHA256 mismatch for $Path"
-    }
+if ($ArchiveRoot) {
+    New-Item -ItemType Directory -Force -Path $ArchiveRoot | Out-Null
+    $null = Get-OfficialSource $ArchiveRoot
 }
-
-$versions = Get-Content -LiteralPath "$PSScriptRoot/versions.lock.json" -Raw | ConvertFrom-Json -AsHashtable
-foreach ($package in $versions.packages) {
-    $id = $package.id.ToLowerInvariant()
-    $directory = Join-Path $PackageRoot "$id/$($package.version)"
-    Assert-Sha256 (Join-Path $directory "$id.$($package.version).nupkg") $package.sha256
-    if ($package.Contains('winX64Assets')) {
+if (!$PackageId) { $PackageId = $versions.packages.id }
+foreach ($id in $PackageId) {
+    $package = Get-LockedPackage $id
+    if ($ArchiveRoot) {
+        $archive = Get-OfficialPackage $id $ArchiveRoot
+    }
+    else {
+        $lower = $id.ToLowerInvariant()
+        $directory = Join-Path $PackageRoot "$lower/$($package.version)"
+        $archive = Join-Path $directory "$lower.$($package.version).nupkg"
+        Assert-FileHash $archive $package.sha256
+    }
+    $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+    try {
         foreach ($asset in $package.winX64Assets.GetEnumerator()) {
-            Assert-Sha256 (Join-Path $directory $asset.Key) $asset.Value
+            $entry = $zip.GetEntry($asset.Key)
+            if (!$entry) { throw "Missing $($asset.Key) in $id" }
+            $stream = $entry.Open()
+            try {
+                if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $asset.Value) {
+                    throw "Invalid $($asset.Key) in $id"
+                }
+            }
+            finally { $stream.Dispose() }
+            if (!$ArchiveRoot) { Assert-FileHash (Join-Path $directory $asset.Key) $asset.Value }
         }
     }
+    finally { $zip.Dispose() }
+    Write-Host "Verified $id $($package.version)"
 }
-
 if ($DistributionRoot) {
     foreach ($distribution in $versions.cef.distributions.Values) {
-        Assert-Sha256 (Join-Path $DistributionRoot $distribution.fileName) $distribution.sha256
+        Assert-FileHash (Join-Path $DistributionRoot $distribution.fileName) $distribution.sha256
     }
 }
