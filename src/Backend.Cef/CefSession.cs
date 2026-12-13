@@ -42,7 +42,7 @@ namespace Backend.Cef
             }, callbacks.Width, callbacks.Height, callbacks.Paint, callbacks.ScaleFactor, callbacks.Navigation, message,
                 callbacks.Popup, callbacks.Viewport, callbacks.ScreenPoint, callbacks.Closing,
                 callbacks.FrameConnection, callbacks.RendererTerminated, callbacks.ResourceRequestHandler, callbacks.BeforeBrowse, callbacks.Download,
-                callbacks.LoadingStateChanged, callbacks.ImeRangeChanged, callbacks.CursorChange);
+                callbacks.LoadingStateChanged, callbacks.ImeRangeChanged, callbacks.CursorChange, callbacks.BorrowedPaint);
 
         private void ReleaseClient()
         {
@@ -161,6 +161,7 @@ namespace Backend.Cef
         internal Action<int, bool, bool, bool>? LoadingStateChanged { get; set; }
         internal Action<int>? Closed { get; set; }
         internal Action<CefPaintFrame>? Paint { get; set; }
+        internal CefBorrowedPaint? BorrowedPaint { get; set; }
         internal Action<CefNavigation>? Navigation { get; set; }
         internal Action<CefPopupChange>? Popup { get; set; }
         internal Func<CefViewport>? Viewport { get; set; }

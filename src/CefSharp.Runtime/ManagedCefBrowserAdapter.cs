@@ -75,7 +75,7 @@ namespace CefSharp.Core
             {
                 callbacks.Viewport = () => GetViewport(viewport!);
                 callbacks.ScreenPoint = viewport!.GetScreenPoint;
-                callbacks.Paint = frame => Paint(viewport, frame);
+                callbacks.BorrowedPaint = (popup, dirty, pixels, width, height) => Paint(viewport, popup, dirty, pixels, width, height);
                 callbacks.ImeRangeChanged = (from, to, bounds) =>
                 {
                     if (!IsDisposed)
@@ -217,13 +217,13 @@ namespace CefSharp.Core
                 scale > 0 && !float.IsInfinity(scale) ? scale : 1);
         }
 
-        private unsafe void Paint(IRenderWebBrowser target, CefPaintFrame frame)
+        private void Paint(IRenderWebBrowser target, bool popup, cef_rect_t[] rectangles, nint pixels, int width, int height)
         {
-            if (IsDisposed || frame.DirtyRects.Length == 0) { return; }
-            var dirty = frame.DirtyRects[0];
-            for (int index = 1; index < frame.DirtyRects.Length; index++)
+            if (IsDisposed || rectangles.Length == 0) { return; }
+            var dirty = rectangles[0];
+            for (int index = 1; index < rectangles.Length; index++)
             {
-                var next = frame.DirtyRects[index];
+                var next = rectangles[index];
                 int left = Math.Min(dirty.x, next.x);
                 int top = Math.Min(dirty.y, next.y);
                 dirty.width = Math.Max(dirty.x + dirty.width, next.x + next.width) - left;
@@ -231,10 +231,7 @@ namespace CefSharp.Core
                 dirty.x = left;
                 dirty.y = top;
             }
-            fixed (byte* pixels = frame.Pixels)
-            {
-                target.OnPaint(frame.Popup ? PaintElementType.Popup : PaintElementType.View, ToRect(dirty), (nint)pixels, frame.Width, frame.Height);
-            }
+            target.OnPaint(popup ? PaintElementType.Popup : PaintElementType.View, ToRect(dirty), pixels, width, height);
         }
 
         private static Rect ToRect(cef_rect_t rect) => new(rect.x, rect.y, rect.width, rect.height);

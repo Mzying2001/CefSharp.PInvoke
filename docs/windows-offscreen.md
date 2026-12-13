@@ -4,7 +4,7 @@ The independent Windows x64 host and `Backend.Subprocess.exe` use framework-depe
 
 The Windows host uses CEF's separate UI thread. It waits for browser-process context initialization before posting browser creation, and dispatches final shutdown back to the initialization thread after `OnBeforeClose` and request draining. The current apphost configuration uses CEF without its sandbox for the loopback fixture. The configuration with the upstream Windows sandbox and bootstrap remains outside this fixture.
 
-In the renderer, creation of a main-frame V8 context sends a versioned CEF process message containing the renderer PID. The browser associates the message with the CEF-supplied browser and frame IDs. Configured custom schemes use the same options in the browser and child processes. Windowless rendering delivers copied BGRA pixels with the actual stride, dirty rectangles, and view or popup type.
+In the renderer, creation of a main-frame V8 context sends a versioned CEF process message containing the renderer PID. The browser associates the message with the CEF-supplied browser and frame IDs. Configured custom schemes use the same options in the browser and child processes. The lifecycle fixture retains copied BGRA pixels, stride, dirty rectangles and view or popup type. The Windows control adapter delivers the native pixels synchronously during the [paint callback](cef-abi.md).
 
 ## Verification
 
