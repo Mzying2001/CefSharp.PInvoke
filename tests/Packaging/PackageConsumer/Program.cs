@@ -53,7 +53,6 @@ namespace CefSharp.PInvoke.PackageConsumer
         private static void Run()
         {
             string library;
-            CefSharpSettings.WcfEnabled = false;
             CefSharpSettings.ShutdownOnExit = false;
             Cef.EnableWaitForBrowsersToClose();
             using (var settings = new CefSettings())

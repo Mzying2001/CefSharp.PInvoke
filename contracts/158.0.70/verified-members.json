@@ -1,8 +1,6 @@
 {
   "schemaVersion": 1,
-  "windows": [],
-  "portable": [],
-  "pending": [
+  "windows": [
     {
       "evidence": "relaunch",
       "interface": {
@@ -13,7 +11,7 @@
       },
       "facade": {
         "CefSharp.Cef": [
-          "0x06000051",
+          "0x06000019",
           "InitializeAsync",
           "GetExitCode"
         ]
@@ -23,8 +21,8 @@
       "evidence": "keyboard",
       "interface": {
         "CefSharp.IBrowserHost": [
-          "0x060001c3",
-          "0x060001c4",
+          "0x06000194",
+          "0x06000195",
           "ImeSetComposition",
           "ImeCommitText",
           "ImeFinishComposingText",
@@ -39,8 +37,8 @@
       "evidence": "javascript",
       "interface": {
         "CefSharp.WebBrowserExtensions": [
-          "0x0600050c",
-          "0x060004d1"
+          "0x060004ad",
+          "0x06000473"
         ],
         "CefSharp.IFrame": [
           "EvaluateScriptAsync"
@@ -56,8 +54,8 @@
       "evidence": "promise",
       "interface": {
         "CefSharp.WebBrowserExtensions": [
-          "0x06000508",
-          "0x0600050a"
+          "0x060004aa",
+          "0x060004ac"
         ]
       }
     },
@@ -168,8 +166,8 @@
       "interface": {
         "CefSharp.IBrowserHost": [
           "SendDevToolsMessage",
-          "0x060001a5",
-          "0x060001a6",
+          "0x06000176",
+          "0x06000177",
           "GetNextDevToolsMessageId",
           "AddDevToolsMessageObserver"
         ],
@@ -181,11 +179,11 @@
       },
       "facade": {
         "CefSharp.DevToolsExtensions": [
-          "0x060000ac"
+          "0x06000074"
         ],
         "CefSharp.DevTools.DevToolsClient": [
-          "0x060001aa",
-          "0x060001ab",
+          "0x060000fd",
+          "0x060000fe",
           "DevToolsEvent"
         ],
         "CefSharp.DevTools.DevToolsEventArgs": [
@@ -209,6 +207,7 @@
       }
     }
   ],
+  "portable": [],
   "pendingPortable": [
     {
       "evidence": "screenshot.png",

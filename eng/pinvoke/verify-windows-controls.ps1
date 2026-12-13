@@ -22,7 +22,7 @@ foreach ($component in $components[1..3]) {
 }
 Initialize-WindowsBindings
 $fixture = Join-Path $repoRoot 'tests/Gui/WindowsControls'
-Invoke-Dotnet build $fixture -c Release -o $officialApp "-p:CefSharpRuntimeInputs=$inputRoot"
+Invoke-Dotnet build $fixture '-p:CefRid=win-x64' -c Release -o $officialApp "-p:CefSharpRuntimeInputs=$inputRoot"
 Export-OfficialImplementations $officialApp $components
 if (!$PackageFeed) { Copy-Item -Path "$officialApp/*" -Destination $app -Recurse }
 Export-OfficialFiles 'CefSharp.Common.NETCore' @{
@@ -192,7 +192,7 @@ try {
         scenario = 'javascript-round-trip'
         commit = (git -C $repoRoot rev-parse HEAD)
         rid = 'win-x64'
-        tfm = 'net462'
+        tfm = 'net8.0-windows'
         cefVersion = $versions.cef.version
         officialEvidence = $baseline
         official = $official.javascript

@@ -184,7 +184,7 @@ def check_package(output, configuration, properties, rid, distribution, cef):
         run = Path(temporary)
         feed = pack_core(run, configuration, properties)
         package, = feed.glob("*.nupkg")
-        frameworks = ("net8.0", "net462") if rid == "win-x64" else ("net8.0",)
+        frameworks = ("net8.0",)
         expected = {f"lib/{framework}/{name}" for framework in frameworks
                     for name in ("Backend.Cef.dll", "Backend.Cef.Interop.dll", "Backend.Cef.xml")}
         with zipfile.ZipFile(package) as content:
@@ -278,7 +278,7 @@ def main():
     subprocess.run([*clang, "-I", REPO / "tools" / "InteropGen", generated / "layout.c", "-o", native], check=True)
     native_layout = layout(capture([native]))
     project = REPO / "tests" / "Abi" / "Abi.csproj"
-    frameworks = ["net8.0", "net462"] if rid == "win-x64" else ["net8.0"]
+    frameworks = ["net8.0"]
     managed_layouts = {}
     loading = {}
     for framework in frameworks:
@@ -293,7 +293,7 @@ def main():
         callback = directory / name
         subprocess.run([*clang, flag, REPO / "tools" / "AbiProbe" / "callback.c",
                         "-o", callback], check=True)
-        command = [directory / "Abi.exe"] if framework == "net462" else ["dotnet", directory / "Abi.dll"]
+        command = ["dotnet", directory / "Abi.dll"]
         actual = layout(capture([*command, callback], cwd=directory))
         mismatches = {name: (native_layout.get(name), actual.get(name))
                       for name in native_layout.keys() | actual.keys()

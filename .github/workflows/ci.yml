@@ -4,6 +4,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      runtimeOnly:
+        description: Check the Runtime, native ABI, controls and integration without packaging
+        type: boolean
+        default: false
       officialOnly:
         description: Only check official assets, contracts and desktop baselines
         type: boolean
@@ -20,6 +24,7 @@ permissions:
 
 jobs:
   official:
+    if: ${{ !inputs.runtimeOnly }}
     strategy:
       fail-fast: false
       matrix:
@@ -84,7 +89,7 @@ jobs:
         run: python3 -B tests/Contracts/check_common.py "$GITHUB_SHA" reports/common-*/common.json
 
   packaging:
-    if: ${{ !inputs.officialOnly }}
+    if: ${{ !inputs.officialOnly && !inputs.runtimeOnly }}
     strategy:
       fail-fast: false
       matrix:
@@ -165,13 +170,27 @@ jobs:
       - name: Install Linux CEF dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang binutils libnss3 libatk-bridge2.0-0t64 libgtk-3-0t64 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 xvfb xauth
+      - name: Build Runtime and backend
+        shell: pwsh
+        run: |
+          foreach ($configuration in 'Debug', 'Release') {
+            ./eng/pinvoke/build.ps1 -Rid ${{ matrix.rid }} -Configuration $configuration
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bindings-${{ matrix.rid }}
+          path: artifacts/${{ matrix.rid }}/generated
       - name: Compare native and managed ABIs
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Abi
-      - name: Verify Windows facade contract
-        if: runner.os == 'Windows'
+      - name: Verify facade contract
         shell: pwsh
-        run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts
+        run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Contracts
+      - name: Compare Windows controls
+        if: runner.os == 'Windows' && inputs.runtimeOnly
+        shell: pwsh
+        run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls
       - name: Verify basic browser lifecycle
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Integration -ExcludeGui
@@ -195,13 +214,15 @@ jobs:
           name: abi-${{ matrix.rid }}
           path: artifacts/${{ matrix.rid }}/abi.json
       - uses: actions/upload-artifact@v4
-        if: always() && runner.os == 'Windows'
+        if: always()
         with:
-          name: runtime-contracts-win-x64
+          name: runtime-contracts-${{ matrix.rid }}
           path: |
-            artifacts/runtime/win-x64/contracts/*/runtime-binding.json
-            artifacts/runtime/win-x64/contracts/*/api-coverage.json
-            artifacts/runtime/win-x64/contracts/*/*/*-tree.json
+            artifacts/runtime/${{ matrix.rid }}/contracts/*/runtime-binding.json
+            artifacts/runtime/${{ matrix.rid }}/contracts/*/api-coverage.json
+            artifacts/runtime/${{ matrix.rid }}/contracts/*/*/*.json
+            artifacts/win-x64/controls/*/*results/*.json
+            artifacts/win-x64/controls/*/*results/runtime.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -225,15 +246,15 @@ jobs:
             artifacts/${{ matrix.rid }}/integration/*/*/downloads.json
             artifacts/${{ matrix.rid }}/integration/*/*/devtools.json
   gui:
-    if: ${{ !inputs.officialOnly }}
+    if: ${{ !inputs.officialOnly && !inputs.runtimeOnly }}
     uses: ./.github/workflows/gui.yml
     with:
       automated_drag: ${{ github.event_name != 'pull_request' }}
   stability:
-    if: github.event_name != 'pull_request' && !inputs.officialOnly
+    if: github.event_name != 'pull_request' && !inputs.officialOnly && !inputs.runtimeOnly
     uses: ./.github/workflows/stability.yml
   switch:
-    if: ${{ !inputs.officialOnly }}
+    if: ${{ !inputs.officialOnly && !inputs.runtimeOnly }}
     runs-on: windows-2022
     strategy:
       fail-fast: false
@@ -283,7 +304,7 @@ jobs:
             artifacts/win-x64/switch/*/*/*/source/*/packages.lock.json
             artifacts/win-x64/switch/*/*/*/source/*/obj/project.assets.json
   macos-portable:
-    if: ${{ !inputs.officialOnly }}
+    if: ${{ !inputs.officialOnly && !inputs.runtimeOnly }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4

@@ -1,13 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <!-- Direct runs resolve the staged implementation assemblies from the isolated app directory. -->
+    <GenerateDependencyFile Condition="'$(ControlPackageVersion)' == ''">false</GenerateDependencyFile>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net462</TargetFramework>
-    <PlatformTarget>x64</PlatformTarget>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>../../../src/Backend.Subprocess/Windows.manifest</ApplicationManifest>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
-    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Integration/PortableOffScreenSmoke/JavascriptBindingFixture.cs" Link="JavascriptBindingFixture.cs" />
@@ -16,13 +17,10 @@
     <Compile Include="../../Integration/PortableOffScreenSmoke/ResourceFixture.cs" Link="ResourceFixture.cs" />
     <Compile Include="../../Integration/PortableOffScreenSmoke/DownloadFixture.cs" Link="DownloadFixture.cs" />
     <Compile Include="../../Integration/PortableOffScreenSmoke/DevToolsFixture.cs" Link="DevToolsFixture.cs" />
-    <Reference Include="System.Net.Http" />
     <ProjectReference Include="../../Integration/SharedOffScreen/SharedOffScreen.csproj" />
-    <Reference Include="System.Drawing" />
-    <Reference Include="System.Windows.Forms" />
-    <Reference Include="System.Web.Extensions" />
   </ItemGroup>
   <ItemGroup Condition="'$(ControlPackageVersion)' == ''">
+    <Reference Include="CefSharp.Core.Runtime" HintPath="$(CefSharpRuntimeInputs)/official-CefSharp.Core.Runtime.dll" Private="false" />
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
     <Reference Include="CefSharp.Wpf" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Wpf.dll" />

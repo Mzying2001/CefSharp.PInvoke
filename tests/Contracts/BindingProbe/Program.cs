@@ -6,7 +6,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
-using System.Web.Script.Serialization;
+using System.Text.Json;
 
 namespace CefSharp.PInvoke.BindingProbe
 {
@@ -14,8 +14,12 @@ namespace CefSharp.PInvoke.BindingProbe
     {
         public static int Main(string[] args)
         {
+            System.Runtime.Loader.AssemblyLoadContext.Default.Resolving += (context, name) =>
+            {
+                string path = Path.Combine(AppContext.BaseDirectory, name.Name + ".dll");
+                return File.Exists(path) ? context.LoadFromAssemblyPath(path) : null;
+            };
             Console.OutputEncoding = new UTF8Encoding(false);
-            var json = new JavaScriptSerializer();
             var report = new Dictionary<string, object>
             {
                 ["processId"] = System.Diagnostics.Process.GetCurrentProcess().Id,
@@ -31,14 +35,25 @@ namespace CefSharp.PInvoke.BindingProbe
                     case "dispatch":
                         report["getter"] = GetVersion();
                         report["handler"] = CallRequestContext();
-                        report["references"] = ResolveReferences(json.Deserialize<ReferenceSet[]>(
+                        report["references"] = ResolveReferences(JsonSerializer.Deserialize<ReferenceSet[]>(
                             File.ReadAllText("references.json")));
                         break;
                     case "getter":
                         report["getter"] = GetVersion();
                         break;
                     case "resolve":
-                        report["references"] = ResolveReferences(json.Deserialize<ReferenceSet[]>(File.ReadAllText("references.json")));
+                        report["getter"] = GetVersion();
+                        report["coreTypes"] = Assembly.Load("CefSharp.Core").GetTypes().Length;
+                        if (OperatingSystem.IsWindows())
+                        {
+                            foreach (string control in new[] { "Wpf", "WinForms", "OffScreen" })
+                            {
+                                var type = Assembly.Load("CefSharp." + control).GetType("CefSharp." + control + ".CefSettings", true);
+                                using var settings = (IDisposable)Activator.CreateInstance(type);
+                                report[control] = type.FullName;
+                            }
+                        }
+                        report["references"] = ResolveReferences(JsonSerializer.Deserialize<ReferenceSet[]>(File.ReadAllText("references.json")));
                         break;
                     default:
                         throw new ArgumentException("Expected dispatch, getter or resolve.");
@@ -56,7 +71,7 @@ namespace CefSharp.PInvoke.BindingProbe
                 .OrderBy(assembly => assembly.FullName)
                 .Select(DescribeAssembly)
                 .ToArray();
-            Console.WriteLine(json.Serialize(report));
+            Console.WriteLine(JsonSerializer.Serialize(report));
             return exitCode;
         }
 

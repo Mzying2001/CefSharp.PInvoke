@@ -48,10 +48,8 @@ namespace Backend.Cef.Tests
                 throw new ArgumentException("Usage: Abi <native-probe-path> (64-bit process required).");
             }
 
-#if NET8_0_OR_GREATER
             NativeLibrary.SetDllImportResolver(typeof(Program).Assembly, (name, _, _) =>
                 name == Probe ? NativeLibrary.Load(Path.GetFullPath(args[0])) : IntPtr.Zero);
-#endif
             var expected = GeneratedLayout.Read();
             foreach (var entry in expected)
             {
@@ -60,25 +58,16 @@ namespace Backend.Cef.Tests
 
             Table* native = probe_get_table();
             var value = 12;
-#if NET8_0_OR_GREATER
             var call = (delegate* unmanaged<Table*, int*, int>)native->Call;
-#else
-            var call = (delegate* unmanaged[Stdcall]<Table*, int*, int>)native->Call;
-#endif
             if (call(native, &value) != -18)
             {
                 throw new InvalidOperationException("Native table call did not preserve self, pointer argument and result.");
             }
 
             Table managed = new Table { Bias = -19 };
-#if NET8_0_OR_GREATER
             managed.Call = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
                 ? (nint)(delegate* unmanaged[Stdcall]<Table*, int*, int>)&AddBiasWindows
                 : (nint)(delegate* unmanaged[Cdecl]<Table*, int*, int>)&AddBiasUnix;
-#else
-            Callback callback = AddBias;
-            managed.Call = Marshal.GetFunctionPointerForDelegate(callback);
-#endif
             int result = probe_invoke(&managed, 7);
 #if NET462
             GC.KeepAlive(callback);
@@ -90,13 +79,11 @@ namespace Backend.Cef.Tests
             CheckLifetime();
         }
 
-#if NET8_0_OR_GREATER
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvStdcall) })]
         private static int AddBiasWindows(Table* self, int* value) => AddBias(self, value);
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
         private static int AddBiasUnix(Table* self, int* value) => AddBias(self, value);
-#endif
 
         private static int AddBias(Table* self, int* value) => self->Bias + *value;
 

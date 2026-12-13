@@ -7,7 +7,7 @@ namespace CefSharp.Core
         public static string CefSharpVersion => "binding-test-runtime";
     }
 
-    public sealed class RequestContext
+    public class RequestContext
     {
         public RequestContext(IRequestContextHandler handler)
         {

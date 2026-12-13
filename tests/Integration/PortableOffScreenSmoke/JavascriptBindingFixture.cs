@@ -18,7 +18,7 @@ internal sealed class JavascriptBindingFixture(string value)
         if (origins != null) { repository.Settings.JavascriptBindingApiAllowOrigins = origins; }
         repository.ResolveObject += (_, args) =>
         {
-            if (args.ObjectName == "bridge") { repository.Register("bridge", this, isAsync: true, BindingOptions.DefaultBinder); }
+            if (args.ObjectName == "bridge") { repository.Register("bridge", this, BindingOptions.DefaultBinder); }
         };
         repository.ObjectBoundInJavascript += (_, args) =>
         {

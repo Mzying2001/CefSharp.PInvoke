@@ -1,13 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net462</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
+    <UseWPF Condition="'$(CefRid)' == 'win-x64'">true</UseWPF>
+    <UseWindowsForms Condition="'$(CefRid)' == 'win-x64'">true</UseWindowsForms>
+    <TargetFramework Condition="'$(CefRid)' == 'win-x64'">net8.0-windows</TargetFramework>
     <OutputType>Exe</OutputType>
-    <PlatformTarget>x64</PlatformTarget>
-    <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../artifacts/runtime/inputs'))</CefSharpRuntimeInputs>
+    <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../artifacts/runtime/netcore'))</CefSharpRuntimeInputs>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="CefSharp.Core.Runtime" HintPath="$(CefSharpRuntimeInputs)/official-CefSharp.Core.Runtime.dll" Private="false" />
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
-    <Reference Include="System.Web.Extensions" />
   </ItemGroup>
 </Project>

@@ -91,8 +91,8 @@ if ($Suite -in 'Integration', 'Stability') {
     return
 }
 
-if (-not $IsWindows -or $Rid -ne 'win-x64') {
-    throw "$Rid $Suite requires Windows and the .NET Framework 4.6.2 Developer Pack."
+if ($Rid -ne [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier -or (!$IsWindows -and $Suite -ne 'Contracts')) {
+    throw "Unsupported host for $Rid $Suite."
 }
 
 . "$PSScriptRoot/runtime-inputs.ps1"
@@ -124,21 +124,23 @@ $missing = Join-Path $run 'missing-runtime'
 $production = Join-Path $run 'production-runtime'
 $testProject = Join-Path $repoRoot 'tests/Contracts/TestRuntime/TestRuntime.csproj'
 $probeProject = Join-Path $repoRoot 'tests/Contracts/BindingProbe/BindingProbe.csproj'
-$probe = 'BindingProbe.exe'
+$probe = if ($IsWindows) { 'BindingProbe.exe' } else { 'BindingProbe' }
 Invoke-Dotnet build $testProject -c Release -o $test
-Invoke-Dotnet build $probeProject -c Release -o $test "-p:CefSharpRuntimeInputs=$inputRoot"
+Invoke-Dotnet build $probeProject "-p:CefRid=$Rid" -c Release -o $test "-p:CefSharpRuntimeInputs=$inputRoot"
 $testRuntime = Join-Path $test $runtimeName
 Assert-RuntimeIdentity $testRuntime
 
 $officialWpf = Join-Path $test 'CefSharp.Wpf.dll'
-Export-OfficialImplementations $test @('Common', 'Wpf', 'WinForms', 'OffScreen')
-$sets = @(Get-RuntimeReferenceSets)
+$components = if ($IsWindows) { 'Common', 'Wpf', 'WinForms', 'OffScreen' } else { 'Common' }
+Export-OfficialImplementations $test $components
+$sets = @(Get-RuntimeReferenceSets -CommonOnly:(!$IsWindows))
 ConvertTo-Json -InputObject $sets -Depth 5 | Set-Content -LiteralPath "$test/references.json" -Encoding utf8
 
 New-Item -ItemType Directory -Path $missing | Out-Null
 $common = $versions.packages | Where-Object id -eq 'CefSharp.Common.NETCore'
 $wpf = $versions.packages | Where-Object id -eq 'CefSharp.Wpf.NETCore'
-foreach ($file in $probe, 'CefSharp.dll', 'CefSharp.Core.dll') {
+$probeFiles = @($probe, 'BindingProbe.dll', 'BindingProbe.deps.json', 'BindingProbe.runtimeconfig.json')
+foreach ($file in $probeFiles + @('CefSharp.dll', 'CefSharp.Core.dll')) {
     Copy-Item -LiteralPath (Join-Path $test $file) -Destination $missing
 }
 
@@ -148,14 +150,14 @@ if ($positive.exitCode -ne 0 -or -not $positive.is64BitProcess -or
     $positive.handler.Marker -cne 'binding-test-runtime') {
     throw "Runtime dispatch failed. See $test/dispatch.json."
 }
-$consumerSha256 = (Get-FileHash -LiteralPath (Join-Path $test $probe)).Hash
+$consumerSha256 = (Get-FileHash -LiteralPath (Join-Path $test 'BindingProbe.dll')).Hash
 if ($positive.consumer.sha256 -ne $consumerSha256) {
     throw 'The dispatch probe loaded an unexpected consumer binary.'
 }
 Assert-ProbeAssembly $positive $testRuntime (Get-FileHash -LiteralPath $testRuntime).Hash
 Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.dll') $common.winX64Assets['runtimes/win-x64/lib/net6.0/CefSharp.dll']
 Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.Core.dll') $common.winX64Assets['runtimes/win-x64/lib/net6.0/CefSharp.Core.dll']
-Assert-ProbeAssembly $positive $officialWpf $wpf.winX64Assets['lib/net6.0-windows7.0/CefSharp.Wpf.dll']
+if ($IsWindows) { Assert-ProbeAssembly $positive $officialWpf $wpf.winX64Assets['lib/net6.0-windows7.0/CefSharp.Wpf.dll'] }
 
 $negative = Invoke-BindingProbe $missing $probe 'getter'
 if ($negative.exitCode -eq 0 -or $negative.error -ne 'System.IO.FileNotFoundException' -or
@@ -167,16 +169,19 @@ if ($negative.exitCode -eq 0 -or $negative.error -ne 'System.IO.FileNotFoundExce
 $all = @($positive.references | ForEach-Object { $_.references })
 $resolved = @($all | Where-Object target).Count
 New-Item -ItemType Directory -Path $production | Out-Null
-foreach ($file in $probe, 'references.json', 'CefSharp.dll', 'CefSharp.Core.dll', 'CefSharp.Wpf.dll', 'CefSharp.WinForms.dll', 'CefSharp.OffScreen.dll') {
+foreach ($file in $probeFiles + @('references.json')) {
     Copy-Item -LiteralPath (Join-Path $test $file) -Destination $production
 }
-Initialize-WindowsBindings
-$properties = Get-RuntimeBuildProperties (Join-Path $run 'production-build')
+Export-OfficialImplementations $production $components
+$python = if ($IsWindows) { 'python' } else { 'python3' }
+& $python "$repoRoot/tools/AbiProbe/verify.py" $Rid --generate-only
+if ($LASTEXITCODE) { throw "Binding generation failed for $Rid." }
+$properties = Get-RuntimeBuildProperties (Join-Path $run 'production-build') $Rid
 Invoke-Dotnet build $runtimeProject -c Release -o $production @properties
 $productionRuntime = Join-Path $production $runtimeName
 Assert-RuntimeIdentity $productionRuntime
 $productionReport = Invoke-BindingProbe $production $probe 'resolve'
-if ($productionReport.exitCode -ne 0) { throw "Production Runtime reference probe failed. See $production/resolve.json." }
+if ($productionReport.exitCode -ne 0 -or $productionReport.getter -ne "$($versions.officialVersion).0") { throw "Production Runtime reference probe failed. See $production/resolve.json." }
 Assert-ProbeAssembly $productionReport $productionRuntime (Get-FileHash -LiteralPath $productionRuntime).Hash
 $productionReferences = @($productionReport.references | ForEach-Object { $_.references })
 if ($productionReferences.Count -ne $all.Count) { throw 'The production probe did not resolve the expected reference set.' }
@@ -186,9 +191,9 @@ $report = [ordered]@{
     upstreamCommit = $versions.upstreamCommit
     officialVersion = $versions.officialVersion
     rid = $Rid
-    framework = 'net462'
+    framework = if ($IsWindows) { 'net8.0-windows' } else { 'net8.0' }
     os = [Environment]::OSVersion.VersionString
-    dotnetFrameworkRelease = (Get-ItemProperty 'HKLM:/SOFTWARE/Microsoft/NET Framework Setup/NDP/v4/Full').Release
+    runtime = [Runtime.InteropServices.RuntimeInformation]::FrameworkDescription
     resolvedReferences = $resolved
     unresolvedReferences = $all.Count - $resolved
     productionResolvedReferences = $productionResolved

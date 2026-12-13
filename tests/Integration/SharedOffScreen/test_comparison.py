@@ -13,7 +13,7 @@ class ComparisonTests(unittest.TestCase):
     def setUp(self):
         self.rows = [dict(rid=rid, backend=backend, os="test", commit="same",
                           apiHash=checks.VERSIONS["cef"]["distributions"][rid]["apiHash"],
-                          tfm="net462" if rid == "win-x64" else "net8.0",
+                          tfm="net8.0-windows" if rid == "win-x64" else "net8.0",
                           observations={"count": 42}, sources=checks.source_hashes(), pageSha256=checks.text_hash(checks.PAGE),
                           upstreamCommit=checks.VERSIONS["upstreamCommit"], cefVersion=checks.VERSIONS["cef"]["version"],
                           apiVersion=checks.VERSIONS["cef"]["apiVersion"],

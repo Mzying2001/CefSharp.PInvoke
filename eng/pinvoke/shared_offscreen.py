@@ -88,7 +88,7 @@ def record_shared(directory, rid, backend):
     report = dict(commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
                   upstreamCommit=VERSIONS["upstreamCommit"], cefVersion=cef["version"], apiVersion=cef["apiVersion"],
                   apiHash=cef["distributions"][rid]["apiHash"], rid=rid, backend=backend, os=platform.platform(),
-                  tfm="net462" if rid == "win-x64" else "net8.0", pageSha256=text_hash(PAGE),
+                  tfm="net8.0-windows" if rid == "win-x64" else "net8.0", pageSha256=text_hash(PAGE),
                   sources=source_hashes(),
                   observations=observations, pngSha256=[hashlib.sha256(path.read_bytes()).hexdigest() for path in (full, clip)],
                   pixels={"full": [320, 240, left.hex(), right.hex()], "clip": [64, 40, left.hex()]},
@@ -108,7 +108,7 @@ def compare(reports, targets=TARGETS):
         raise ValueError("Shared OffScreen inputs differ from this checkout")
     for (rid, backend), row in by_target.items():
         if (row["apiHash"] != VERSIONS["cef"]["distributions"][rid]["apiHash"]
-                or row["tfm"] != ("net462" if rid == "win-x64" else "net8.0")
+                or row["tfm"] != ("net8.0-windows" if rid == "win-x64" else "net8.0")
                 or row["exitCode"] != 0 or row["forcedCleanup"] or row["remainingHelpers"] != 0):
             raise ValueError(f"Invalid ABI, TFM or exit for {rid} {backend}")
         changed = [key for key in (row.keys() | baseline.keys()) - DIFFERENCES.keys()

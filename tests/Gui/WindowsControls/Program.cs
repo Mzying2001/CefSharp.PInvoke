@@ -11,7 +11,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
-using System.Web.Script.Serialization;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -76,7 +76,7 @@ namespace CefSharp.PInvoke.WindowsControls
                         }
                     }
                     report["exitCode"] = exit;
-                    File.WriteAllText(Path.Combine(output, "browser.json"), new JavaScriptSerializer().Serialize(report));
+                    File.WriteAllText(Path.Combine(output, "browser.json"), JsonSerializer.Serialize(report));
                     app.Shutdown(exit);
                 }
             };
@@ -86,7 +86,6 @@ namespace CefSharp.PInvoke.WindowsControls
         private static async Task VerifyAsync(Window window, string url, string output, IDictionary<string, object> report,
             bool officialJavascript, bool interactive, RelaunchHandler handler)
         {
-            CefSharpSettings.WcfEnabled = false;
             CefSharpSettings.ConcurrentTaskExecution = true;
             CefSharpSettings.ShutdownOnExit = false;
             Cef.EnableWaitForBrowsersToClose();
@@ -229,15 +228,14 @@ namespace CefSharp.PInvoke.WindowsControls
             using (var tools = browser.GetDevToolsClient())
             using (var otherTools = other.GetDevToolsClient())
             {
-                var json = new JavaScriptSerializer();
                 Task<string> Execute(DevToolsClient target, string method, string? parameters) =>
-                    ExecuteDevToolsAsync(target, method, parameters == null ? null : json.Deserialize<Dictionary<string, object>>(parameters));
+                    ExecuteDevToolsAsync(target, method, parameters == null ? null : (Dictionary<string, object>)ReadJson(JsonSerializer.Deserialize<JsonElement>(parameters)));
                 report["devTools"] = await DevToolsFixture.VerifyAsync(
                     (method, parameters) => Execute(tools, method, parameters),
                     (method, parameters) => Execute(otherTools, method, parameters),
                     handler => tools.DevToolsEvent += handler, handler => tools.DevToolsEvent -= handler,
                     () => browser.LoadUrlAsync(url + "?devtools=first"));
-                report["devToolsArguments"] = await VerifyDevToolsArgumentsAsync(browser, tools, json);
+                report["devToolsArguments"] = await VerifyDevToolsArgumentsAsync(browser, tools);
                 string next = url + "?devtools-context=2";
                 Require((await other.LoadUrlAsync(next)).Success, "navigate the second browser with DevTools enabled");
                 var context = await EvaluateAfterNavigationAsync(other);
@@ -324,7 +322,7 @@ namespace CefSharp.PInvoke.WindowsControls
             using var sha = SHA256.Create();
             using var dll = File.OpenRead(runtime.Location);
             report["runtime"] = new { runtime.FullName, runtime.Location, sha256 = BitConverter.ToString(sha.ComputeHash(dll)).Replace("-", "") };
-            File.WriteAllText(Path.Combine(output, "ready.json"), new JavaScriptSerializer().Serialize(report));
+            File.WriteAllText(Path.Combine(output, "ready.json"), JsonSerializer.Serialize(report));
             await Within(WaitForFileAsync(Path.Combine(output, "processes-inspected")), "helper process inspection");
             window.Content = null;
 
@@ -372,10 +370,21 @@ namespace CefSharp.PInvoke.WindowsControls
             return result;
         }
 
-        private static async Task<object> VerifyDevToolsArgumentsAsync(ChromiumWebBrowser browser, DevToolsClient tools, JavaScriptSerializer json)
+        private static object ReadJson(JsonElement value) => value.ValueKind switch
+        {
+            JsonValueKind.Object => value.EnumerateObject().ToDictionary(item => item.Name, item => ReadJson(item.Value)),
+            JsonValueKind.Array => value.EnumerateArray().Select(ReadJson).ToArray(),
+            JsonValueKind.String => value.GetString()!,
+            JsonValueKind.Number when value.TryGetInt32(out int number) => number,
+            JsonValueKind.Number => value.GetDouble(),
+            JsonValueKind.Null => null!,
+            _ => value.GetBoolean()
+        };
+
+        private static async Task<object> VerifyDevToolsArgumentsAsync(ChromiumWebBrowser browser, DevToolsClient tools)
         {
             string instance = await ExecuteDevToolsAsync(tools, "Runtime.evaluate", new Dictionary<string, object> { ["expression"] = "({})" });
-            string id = (string)((Dictionary<string, object>)json.Deserialize<Dictionary<string, object>>(instance)["result"])["objectId"];
+            string id = JsonSerializer.Deserialize<JsonElement>(instance).GetProperty("result").GetProperty("objectId").GetString()!;
             var result = await ExecuteDevToolsAsync(tools, "Runtime.callFunctionOn", new Dictionary<string, object>
             {
                 ["objectId"] = id,
@@ -384,7 +393,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 ["arguments"] = new object[] { new Dictionary<string, object>
                     { ["value"] = new object?[] { new Dictionary<string, object> { ["text"] = "测试" }, 42, null } } }
             });
-            var nested = (string)((Dictionary<string, object>)json.Deserialize<Dictionary<string, object>>(result)["result"])["value"];
+            var nested = JsonSerializer.Deserialize<JsonElement>(result).GetProperty("result").GetProperty("value").GetString();
             Require(nested == "[{\"text\":\"测试\"},42,null]", "nested DevTools list and dictionary parameters");
             var host = browser.GetBrowser().GetHost();
             int messageId = host.GetNextDevToolsMessageId();
@@ -485,7 +494,7 @@ namespace CefSharp.PInvoke.WindowsControls
             {
                 Require((await browser.LoadUrlAsync(url + "?reload=1")).Success, "shared OffScreen reload");
             }, output);
-            File.WriteAllText(Path.Combine(output, "observations.json"), new JavaScriptSerializer().Serialize(observations));
+            File.WriteAllText(Path.Combine(output, "observations.json"), JsonSerializer.Serialize(observations));
         }
 
         private static async Task VerifyOffScreenAsync(string url, string output, IDictionary<string, object> report)
