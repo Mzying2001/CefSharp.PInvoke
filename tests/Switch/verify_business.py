@@ -20,7 +20,6 @@ def run(repository, feed, output):
     version = package.name.removeprefix("CefSharp.PInvoke.Wpf.").removesuffix(".nupkg")
     report = dict(commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                   consumerCommit=CONSUMER["commit"], packageVersion=version, phases={})
-    version_property = f"-p:CefSharpVersion={LOCK['officialVersion']}"
     for phase in ("official", "replacement", "restored"):
         directory = output / phase
         print(f"Testing {phase} in {directory}", flush=True)
@@ -38,11 +37,11 @@ def run(repository, feed, output):
                     raise ValueError(f"Unexpected references in {project}")
                 project.write_bytes(changed)
         publish = directory / "publish"
-        build = ["dotnet", "publish", demo, version_property, "-c", "Release", "-p:Platform=x64", "-r", "win-x64",
+        build = ["dotnet", "publish", demo, "-c", "Release", "-p:Platform=x64", "-r", "win-x64",
                  "--self-contained", "false", "-p:NuGetAudit=false", "-o", publish, "-v:q"]
         if phase == "replacement":
             cache = directory / "packages"
-            subprocess.run(["dotnet", "restore", demo, version_property, "-p:Platform=x64", "-r", "win-x64", "-p:NuGetAudit=false",
+            subprocess.run(["dotnet", "restore", demo, "-p:Platform=x64", "-r", "win-x64", "-p:NuGetAudit=false",
                             "-p:SelfContained=false", "--configfile", feed.parent / "NuGet.Config",
                             f"-p:RestoreAdditionalProjectSources={Path.home() / '.nuget/packages'}", "--packages", cache], check=True)
             build += ["--no-restore", f"-p:RestorePackagesPath={cache}"]

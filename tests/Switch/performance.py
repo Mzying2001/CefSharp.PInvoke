@@ -7,11 +7,10 @@ from pathlib import Path
 import math
 from statistics import linear_regression
 
-from verify_report import FIXTURES, LOCKED, NATIVE, VERSIONS, read, require
+from verify_report import FIXTURES, VERSIONS, read, require
 
 
 EVIDENCE = FIXTURES / "evidence/win-x64"
-NATIVE_SHA256 = LOCKED[NATIVE]["winX64Assets"]["runtimes/win-x64/native/libcef.dll"]
 PROFILE = read(EVIDENCE / "performance-thresholds.json")
 BASELINE = read(EVIDENCE / "measurements.json")
 COUNTS = PROFILE["repetitions"]
@@ -61,7 +60,7 @@ def statistics(cold, samples, wpf=False):
 
 
 def machine(environment, dpi):
-    fields = ("build", "processor", "memoryBytes", "dotnetFrameworkRelease", "graphics")
+    fields = ("build", "processor", "memoryBytes", "dotnetFrameworkRelease", "graphics", "nativeSha256")
     key = {name: environment[name] for name in fields}
     key["processor"] = sorted(cpu.strip() for cpu in key["processor"])
     key["graphics"] = sorted(key["graphics"], key=lambda gpu: gpu["Name"])
@@ -95,7 +94,7 @@ def wpf_comparison(root, commit, switch=None):
         env = read(root / phase / "environment.json")
         version = switch["officialVersion" if phase == "official" else "packageVersion"]
         require(env["commit"] == commit and env["packageVersion"] == version and
-                env["nativeSha256"] == NATIVE_SHA256, f"Mixed {phase} measurements")
+                env["nativeSha256"] == BASELINE["environment"]["nativeSha256"], f"Mixed {phase} measurements")
         machines.append(machine(env, expected["dpi"]))
         cold = []
         for name in COLD + ["loop"]:

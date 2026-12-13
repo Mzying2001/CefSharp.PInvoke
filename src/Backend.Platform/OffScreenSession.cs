@@ -249,7 +249,7 @@ namespace Backend.Platform
             ScreenshotClip? clip = null, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var request = new CefScreenshotRequest(cancellationToken);
+            var request = new CefScreenshotRequest();
             await Post(() => request.Start(session.GetBrowser(browserId), format, quality, clip)).ConfigureAwait(false);
             try
             {

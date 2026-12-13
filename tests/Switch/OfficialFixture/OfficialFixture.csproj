@@ -13,8 +13,8 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CefSharp.Common" Version="[158.0.70]" />
-    <PackageReference Include="CefSharp.Wpf" Version="[158.0.70]" />
+    <PackageReference Include="CefSharp.Common" Version="[156.0.300]" />
+    <PackageReference Include="CefSharp.Wpf" Version="[156.0.300]" />
     <Reference Include="System.Web" />
     <Reference Include="System.Web.Extensions" />
     <None Update="Fixture.html" CopyToOutputDirectory="PreserveNewest" />

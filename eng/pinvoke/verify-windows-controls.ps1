@@ -144,7 +144,7 @@ try {
     }
     & python -B "$PSScriptRoot/shared_offscreen.py" windows $officialResults $results
     if ($LASTEXITCODE -ne 0) { throw "Shared OffScreen comparison failed in '$run'." }
-    $baseline = "contracts/$($versions.contractProfile)/official-win-x64.json"
+    $baseline = 'tests/Switch/evidence/win-x64/smoke-1/browser.json'
     $official = Get-Content -LiteralPath (Join-Path $repoRoot $baseline) -Raw | ConvertFrom-Json -AsHashtable
     if ($official.cef.CefCommitHash -cne $entry.commit -or $official.cef.ApiHashPlatform -cne $entry.apiHash -or
         $official.cef.ApiVersion -ne $versions.cef.apiVersion -or

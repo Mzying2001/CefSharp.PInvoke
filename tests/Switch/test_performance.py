@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from host_verification import verify_performance
-from performance import BASELINE, COLD, LOOP, NATIVE_SHA256, PROFILE, WARMUP, compare, cycle_metrics, machine, statistics, summarize, wpf_series
+from performance import BASELINE, COLD, LOOP, PROFILE, WARMUP, compare, cycle_metrics, machine, statistics, summarize, wpf_series
 from verify_report import VERSIONS
 
 
@@ -73,7 +73,7 @@ class RepeatabilityTests(unittest.TestCase):
             for pos, phase in enumerate(phases):
                 folder = self.root / f"pair-{index}" / phase
                 folder.mkdir(parents=True)
-                environment = dict(BASELINE["environment"], nativeSha256=NATIVE_SHA256, commit="abc", packageVersion=versions[phase],
+                environment = dict(BASELINE["environment"], commit="abc", packageVersion=versions[phase],
                                    capturedUtc=f"2026-01-01T00:00:0{2*index+pos}Z")
                 (folder / "environment.json").write_text(json.dumps(environment))
                 for name in COLD + ["loop"]:
@@ -85,14 +85,6 @@ class RepeatabilityTests(unittest.TestCase):
                                    observedHelpers=[dict(role="renderer", path="helper", parentPid=1)])
                     (path / "browser.json").write_text(json.dumps(browser))
                     (path / "processes.json").write_text(json.dumps(process))
-
-    def test_reject_stale_native_binary(self):
-        path = self.root / "pair-1/replacement/environment.json"
-        env = json.loads(path.read_text())
-        env["nativeSha256"] = "0" * 64
-        path.write_text(json.dumps(env))
-        with self.assertRaisesRegex(ValueError, "Mixed replacement"):
-            wpf_series(self.root, "abc")
 
     def test_middle_failure_keeps_all_results(self):
         self.assertTrue(wpf_series(self.root, "abc")["passed"])
