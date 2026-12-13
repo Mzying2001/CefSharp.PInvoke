@@ -118,14 +118,18 @@ def generate(rid, cef, distribution, output):
         if node["kind"] == "RecordDecl" and node.get("name") and node.get("completeDefinition")
     }
     record_types = RECORDS
+    exports = FUNCTIONS
     if rid == "win-x64":
+        record_types += ("cef_post_data_t", "cef_post_data_element_t", "cef_urlrequest_t",
+                         "cef_urlrequest_client_t", "cef_auth_callback_t")
+        exports += ("cef_request_create", "cef_post_data_create", "cef_post_data_element_create", "cef_urlrequest_create")
         record_types += ("cef_navigation_entry_t", "cef_key_event_t", "cef_range_t", "cef_composition_underline_t",
                          "cef_display_handler_t", "cef_point_t", "cef_size_t", "cef_cursor_info_t")
     record_names = {aliases[name].removeprefix("struct "): name for name in record_types}
     functions = {
         node["name"]: node for node in declarations if node["kind"] == "FunctionDecl"
     }
-    exports = sorted(set(FUNCTIONS + STRING_FUNCTIONS) |
+    exports = sorted(set(exports + STRING_FUNCTIONS) |
                      {name for name in functions if name.startswith(STRING_PREFIXES)})
 
     def managed_type(c_type):

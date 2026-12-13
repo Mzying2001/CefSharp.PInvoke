@@ -16,6 +16,8 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Contracts`. The verifier 
 
 The [binding report](../tests/Contracts/evidence/win-x64/runtime-binding.json) records process exit codes, loaded assembly identities and SHA256 hashes, and CLR resolution of the TypeRef, MemberRef, TypeSpec and MethodSpec records that reference Runtime. Four of 295 references resolved against the test Runtime. The 291 unresolved entries identify the missing types and methods by token and signature. Calls that require these references can fail during type loading or JIT compilation. Areas covered by those entries include initialization and shutdown, browser adapters, settings, cookie and request contexts, and native wrappers.
 
+The preview.6 production Runtime resolves 250 of the 295 references on Windows x64. It implements request creation, POST data and URL requests with CEF request contexts. The [packaged member baseline](../contracts/156.0.300/CefSharp.Core.Runtime.txt) protects the implemented surface.
+
 ## Windows packages
 
 [Packing the Windows compatibility packages](build-and-test.md#pack) creates a local feed under `artifacts/runtime/win-x64/pack/`. The Windows x64 preview targets net462. Replace each direct `CefSharp.Common`, `CefSharp.Wpf`, `CefSharp.WinForms` or `CefSharp.OffScreen` reference with the matching `CefSharp.PInvoke.*` package at the same preview version. A control package references Common transitively, which supplies the original interface and facade assemblies and depends on the signed replacement Runtime.
