@@ -5,7 +5,10 @@ param(
 
     [string] $OutputRoot = (Join-Path $PSScriptRoot '../../artifacts/official-baseline'),
 
-    [string] $PackageRoot = $(if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget/packages' }),
+    [ValidateSet('All', 'Wpf', 'WinForms', 'OffScreen')]
+    [string] $Control = 'All',
+
+    [string] $PackageRoot,
 
     [string] $NuGetSource = 'https://api.nuget.org/v3/index.json'
 )
@@ -17,8 +20,8 @@ $ErrorActionPreference = 'Stop'
 
 function Invoke-Fixture([string] $Name, [int] $Iterations, [int] $TimeoutSeconds) {
     $directory = Join-Path $runDirectory $Name
-    $result = Invoke-HostFixture $deployment 'OfficialFixture.exe' $directory $fixtureLock.helperPath $Iterations $TimeoutSeconds
-    if (!$result.shutdown -or $result.samples.Count -ne $Iterations -or
+    $result = Invoke-HostFixture $deployment "$projectName.exe" $directory $fixtureLock.helperPath $Iterations $TimeoutSeconds
+    if ($result.runtime -ne $fixtureLock.runtime -or !$result.shutdown -or $result.samples.Count -ne $Iterations -or
         $result.helperPath -ne $fixtureLock.helperPath -or
         $result.cef.ApiVersion -ne $versions.cef.apiVersion -or
         $result.cef.ApiHashPlatform -ne $versions.cef.distributions['win-x64'].apiHash -or
@@ -26,11 +29,13 @@ function Invoke-Fixture([string] $Name, [int] $Iterations, [int] $TimeoutSeconds
         throw "$Name failed its browser or runtime version checks. See $directory."
     }
     foreach ($expected in $fixtureLock.assemblies) {
+        $expected = $expected.Clone()
+        foreach ($key in 'FullName', 'path') { $expected[$key] = $expected[$key].Replace('CefSharp.Wpf', "CefSharp.$Control") }
         if (!($result.assemblies | Where-Object { $_.FullName -ceq $expected.FullName -and $_.path -ceq $expected.path })) {
             throw "$Name did not load $($expected.FullName) from $($expected.path)."
         }
     }
-    if ('CefSharp/libcef.dll' -notin $result.modules) {
+    if (@('libcef.dll','CefSharp.Core.Runtime.dll','ijwhost.dll','plugins/FrozenPlugin.dll') | Where-Object { $_ -notin $result.modules }) {
         throw "$Name did not load the deployed libcef.dll."
     }
     Write-Host "Passed $Name ($Iterations browser iterations)"
@@ -63,79 +68,80 @@ $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 $switch = Join-Path $repo 'tests/Switch'
 $fixtureLock = Get-Content -LiteralPath "$switch/fixture.lock.json" -Raw | ConvertFrom-Json -AsHashtable
 $versions = Get-Content -LiteralPath "$PSScriptRoot/versions.lock.json" -Raw | ConvertFrom-Json -AsHashtable
-$runDirectory = [IO.Path]::GetFullPath((Join-Path $OutputRoot ("{0}-{1}-{2}" -f (Get-Date -Format 'yyyyMMdd-HHmmss'), $Mode.ToLowerInvariant(), [Guid]::NewGuid().ToString('N').Substring(0, 8))))
-$source = Join-Path $runDirectory 'source'
-$deployment = Join-Path $runDirectory 'deployment'
-New-Item -ItemType Directory -Path $source -Force | Out-Null
-Write-Host "Evidence directory $runDirectory"
+if ($Mode -eq 'Measure' -and $Control -notin 'All', 'Wpf') { throw 'Measurement requires Wpf.' }
+$names = [ordered]@{ Wpf = 'OfficialFixture'; WinForms = 'WinFormsFixture'; OffScreen = 'OffScreenFixture' }
+$controls = if ($Mode -eq 'Measure') { 'Wpf' } elseif ($Control -eq 'All') { $names.Keys } else { $Control }
+$root = [IO.Path]::GetFullPath((Join-Path $OutputRoot ("{0}-{1}-{2}" -f (Get-Date -Format 'yyyyMMdd-HHmmss'), $Mode.ToLowerInvariant(), [Guid]::NewGuid().ToString('N').Substring(0, 8))))
+$hosts = Get-Content "$switch/hosts.lock.json" -Raw | ConvertFrom-Json -AsHashtable
+$inputs = $fixtureLock.files + $hosts.files
+function Invoke-OfficialControl([string] $Control) {
+    $projectName = $names[$Control]
+    $runDirectory = Join-Path $root $Control
+    $packages = if ($PackageRoot) { Join-Path $PackageRoot $Control } else { Join-Path $runDirectory 'packages' }
+    if (Test-Path $packages) { throw "Expected an unused package directory: $packages" }
 
-foreach ($file in $fixtureLock.files.GetEnumerator()) {
-    $inputFile = Join-Path $switch $file.Key
-    if ((Get-FileHash -LiteralPath $inputFile).Hash -ne $file.Value) {
-        throw "Frozen fixture input changed: $($file.Key)"
-    }
-    $destination = Join-Path $source $file.Key
-    New-Item -ItemType Directory -Path (Split-Path $destination) -Force | Out-Null
-    Copy-Item -LiteralPath $inputFile -Destination $destination
-}
-$project = Join-Path $source 'OfficialFixture/OfficialFixture.csproj'
-dotnet restore $project --locked-mode --packages $PackageRoot --source $NuGetSource -p:Platform=x64
-if ($LASTEXITCODE) { throw "Fixture restore failed ($LASTEXITCODE)." }
-& "$PSScriptRoot/verify-inputs.ps1" -PackageRoot $PackageRoot
-dotnet build $project --no-restore -c Release -p:Platform=x64 -o $deployment
-if ($LASTEXITCODE) { throw "Fixture build failed ($LASTEXITCODE)." }
-$deployedAssets = [ordered]@{}
-foreach ($package in $versions.packages) {
-    if (!$package.Contains('winX64Assets')) { continue }
-    foreach ($asset in $package.winX64Assets.GetEnumerator()) {
-        $relativePath = switch -Regex ($asset.Key) {
-            '^lib/net462/' { $asset.Key.Substring('lib/net462/'.Length); break }
-            '^CefSharp/x64/' { 'CefSharp/' + $asset.Key.Substring('CefSharp/x64/'.Length); break }
-            '^runtimes/win-x64/native/' { 'CefSharp/' + $asset.Key.Substring('runtimes/win-x64/native/'.Length); break }
-            '^CEF/win-x64/' { 'CefSharp/' + $asset.Key.Substring('CEF/win-x64/'.Length); break }
+    $source = Join-Path $runDirectory 'source'
+    $deployment = Join-Path $runDirectory 'deployment'
+    New-Item -ItemType Directory -Path $source -Force | Out-Null
+    Write-Host "Evidence directory $runDirectory"
+
+    foreach ($file in $inputs.GetEnumerator()) {
+        $inputFile = Join-Path $switch $file.Key
+        if ((Get-FileHash -LiteralPath $inputFile).Hash -ne $file.Value) {
+            throw "Frozen fixture input changed: $($file.Key)"
         }
-        $deployed = Join-Path $deployment $relativePath
-        if ((Get-FileHash -LiteralPath $deployed).Hash -ne $asset.Value) {
-            throw "Deployed package asset changed: $relativePath"
+        $destination = Join-Path $source $file.Key
+        New-Item -ItemType Directory -Path (Split-Path $destination) -Force | Out-Null
+        Copy-Item -LiteralPath $inputFile -Destination $destination
+    }
+    $project = Join-Path $source "$projectName/$projectName.csproj"
+    dotnet restore $project --locked-mode --packages $packages --source $NuGetSource --no-cache -p:Platform=x64
+    if ($LASTEXITCODE) { throw "Fixture restore failed ($LASTEXITCODE)." }
+    $ids = 'CefSharp.Common.NETCore', "CefSharp.$Control.NETCore", 'chromiumembeddedframework.runtime', 'chromiumembeddedframework.runtime.win-x64'
+    & "$PSScriptRoot/verify-inputs.ps1" -PackageRoot $packages -PackageId $ids
+    dotnet publish $project --no-restore -c Release -p:Platform=x64 --self-contained false -o $deployment
+    if ($LASTEXITCODE) { throw "Fixture publish failed ($LASTEXITCODE)." }
+    python -B "$switch/official.py" deployment $runDirectory $Control
+    if ($LASTEXITCODE) { throw 'Official deployment verification failed.' }
+    $environment = Get-FixtureEnvironment $versions (Get-FileHash "$deployment/libcef.dll").Hash.ToLowerInvariant()
+    $environment.commit = git -C $repo rev-parse HEAD
+    $environment.rid = $fixtureLock.rid
+    $environment.tfm = $fixtureLock.tfm
+    $environment.configuration = 'Release'
+    $environment.packageVersion = $versions.officialVersion
+    Write-Json (Join-Path $runDirectory 'environment.json') $environment
+
+    if ($Mode -eq 'Smoke') {
+        $null = Invoke-Fixture 'smoke' 1 60
+        python -B "$switch/official.py" smoke $runDirectory $Control
+        if ($LASTEXITCODE) { throw 'Official behavior verification failed.' }
+    }
+    else {
+        $cold = foreach ($iteration in 1..20) {
+            $trial = Invoke-Fixture ('cold-{0:d2}' -f $iteration) 1 60
+            $trial.samples[0]
         }
-        $deployedAssets[$relativePath] = @{ package = $package.id; version = $package.version; source = $asset.Key; sha256 = $asset.Value }
+        $loop = Invoke-Fixture 'loop-100' 100 300
+        $samples = $loop.samples
+        $warmed = @($samples | Select-Object -Skip 10)
+        $count = $warmed.Count
+        $stats = [ordered]@{
+            coldFirstPaintMsP95 = Get-Percentile95 $cold.FirstPaintMs
+            warmFirstPaintMsP95 = Get-Percentile95 $warmed.FirstPaintMs
+            warmRssSlopeBytesPerIteration = Get-RssSlope $warmed
+            warmCpuMsPerIteration = ($samples[-1].cpuMs - $samples[9].cpuMs) / $count
+            warmAllocatedBytesPerIteration = ($samples[-1].allocatedBytes - $samples[9].allocatedBytes) / $count
+            warmPeakLiveBrowserWrappers = ($warmed.liveBrowserWrappers | Measure-Object -Maximum).Maximum
+        }
+        Write-Json (Join-Path $runDirectory 'measurements.json') @{
+            cold = @($cold)
+            loop = $samples
+            warmupIterations = 10
+            environment = $environment
+            dpi = $loop.dpi
+            results = $stats
+        }
     }
 }
-$plugin = Get-FileHash -LiteralPath (Join-Path $deployment 'plugins/FrozenPlugin.dll')
-if ($plugin.Hash -ne $fixtureLock.files['OfficialFixture/plugins/FrozenPlugin.dll']) {
-    throw 'Deployed fixture plugin SHA256 changed.'
-}
-Write-Json (Join-Path $runDirectory 'deployment.json') $deployedAssets
 
-$environment = Get-FixtureEnvironment $versions $deployedAssets['CefSharp/libcef.dll'].sha256
-Write-Json (Join-Path $runDirectory 'environment.json') $environment
-
-if ($Mode -eq 'Smoke') {
-    $null = Invoke-Fixture 'smoke' 1 60
-}
-else {
-    $cold = foreach ($iteration in 1..20) {
-        $trial = Invoke-Fixture ('cold-{0:d2}' -f $iteration) 1 60
-        $trial.samples[0]
-    }
-    $loop = Invoke-Fixture 'loop-100' 100 300
-    $samples = $loop.samples
-    $warmed = @($samples | Select-Object -Skip 10)
-    $count = $warmed.Count
-    $stats = [ordered]@{
-        coldFirstPaintMsP95 = Get-Percentile95 $cold.FirstPaintMs
-        warmFirstPaintMsP95 = Get-Percentile95 $warmed.FirstPaintMs
-        warmRssSlopeBytesPerIteration = Get-RssSlope $warmed
-        warmCpuMsPerIteration = ($samples[-1].cpuMs - $samples[9].cpuMs) / $count
-        warmAllocatedBytesPerIteration = ($samples[-1].allocatedBytes - $samples[9].allocatedBytes) / $count
-        warmPeakLiveBrowserWrappers = ($warmed.liveBrowserWrappers | Measure-Object -Maximum).Maximum
-    }
-    Write-Json (Join-Path $runDirectory 'measurements.json') @{
-        cold = @($cold)
-        loop = $samples
-        warmupIterations = 10
-        environment = $environment
-        dpi = $loop.dpi
-        results = $stats
-    }
-}
+foreach ($name in $controls) { Invoke-OfficialControl $name }

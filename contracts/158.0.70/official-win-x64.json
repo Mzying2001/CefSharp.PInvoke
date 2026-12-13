@@ -7,8 +7,14 @@
     "ApiHashPlatform": "14400c7a2a1d409ff2c224be448e173545463ee5"
   },
   "javascript": {
-    "Result": "{\"name\":\"CefSharp\",\"count\":42,\"ok\":true,\"entries\":[1,null,\"\u6d4b\u8bd5\"]}",
+    "Result": "{\"name\":\"CefSharp\",\"count\":42,\"ok\":true,\"entries\":[1,null,\"测试\"]}",
     "exception": "Uncaught Error: fixture-js-error\n@ about:blank:1:0"
   },
-  "plugin": "FrozenPlugin, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+  "plugin": "FrozenPlugin, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+  "runtime": "8.0.34",
+  "screenshot": {
+    "PixelWidth": 320,
+    "PixelHeight": 240,
+    "rgb": "2d71b5"
+  }
 }

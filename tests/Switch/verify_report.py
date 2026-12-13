@@ -49,7 +49,8 @@ def reference_diff(name, original, current, control, version):
     for package in (("Common", "Wpf") if control == "Wpf" else (control,)):
         def reference(prefix, number):
             attr = "" if control == "OffScreen" and tag == "PackageReference" else f' Version="[{number}]"'
-            return f'<{tag} Include="{prefix}{package}"{attr} />'.encode()
+            suffix = ".NETCore" if prefix == "CefSharp." else ""
+            return f'<{tag} Include="{prefix}{package}{suffix}"{attr} />'.encode()
 
         updated = reference(REPLACEMENT, version)
         require(restored.count(updated) == 1, f"{name}: missing or duplicate {package} reference")

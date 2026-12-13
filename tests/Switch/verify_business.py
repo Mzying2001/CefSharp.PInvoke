@@ -12,6 +12,15 @@ LOCK = json.loads((ROOT / "eng/pinvoke/versions.lock.json").read_text(encoding="
 CONSUMER = LOCK["consumer"]
 
 
+def verify_source(repository):
+    git = ["git", "-C", repository]
+    tree = subprocess.check_output(git + ["rev-parse", CONSUMER["commit"] + "^{tree}"], text=True).strip()
+    listing = subprocess.check_output(git + ["ls-tree", "-rz", CONSUMER["commit"]])
+    if tree != CONSUMER["tree"] or hashlib.sha256(listing).hexdigest() != CONSUMER["treeListingSha256"]:
+        raise ValueError("Unexpected MonkeySharp source tree")
+    print(f"Verified {CONSUMER['commit']} tree {tree}")
+
+
 def run(repository, feed, output):
     output.mkdir(parents=True)
     snapshot = output / "source.zip"
@@ -54,15 +63,15 @@ def run(repository, feed, output):
         for path, sha in inputs.items():
             if hashlib.sha256((directory / path).read_bytes()).hexdigest() != sha:
                 raise ValueError(f"Changed consumer source {path}")
-        runtime = publish / CONSUMER["cefSharpTargetDirectory"] / "CefSharp.Core.Runtime.dll"
+        runtime = publish / "CefSharp.Core.Runtime.dll"
         digest = hashlib.sha256(runtime.read_bytes()).hexdigest()
         if phase == "replacement":
             contract = json.loads((feed.parent / "package-contract.json").read_text())
             if digest != contract["assemblies"][runtime.name] or contract["packageVersion"] != version:
                 raise ValueError("Incorrect production Runtime")
         else:
-            common = next(item for item in LOCK["packages"] if item["id"] == "CefSharp.Common")
-            if digest != common["winX64Assets"]["CefSharp/x64/CefSharp.Core.Runtime.dll"]:
+            common = next(item for item in LOCK["packages"] if item["id"] == "CefSharp.Common.NETCore")
+            if digest != common["winX64Assets"]["runtimes/win-x64/lib/net6.0/CefSharp.Core.Runtime.dll"]:
                 raise ValueError("Incorrect official Runtime")
         evidence = directory / "smoke.json"
         with (directory / "browser.log").open("w") as log:
@@ -95,7 +104,13 @@ def run(repository, feed, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("repository", "feed", "output"):
-        parser.add_argument(name, type=Path)
+    parser.add_argument("repository", type=Path)
+    parser.add_argument("--source-only", action="store_true")
+    for name in ("feed", "output"):
+        parser.add_argument(name, type=Path, nargs="?")
     args = parser.parse_args()
-    run(args.repository.resolve(), args.feed.resolve(), args.output.resolve())
+    verify_source(args.repository.resolve())
+    if not args.source_only:
+        if not args.feed or not args.output:
+            parser.error("Provide feed and output or specify --source-only")
+        run(args.repository.resolve(), args.feed.resolve(), args.output.resolve())

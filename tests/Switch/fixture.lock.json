@@ -1,10 +1,10 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "officialVersion": "158.0.70",
-  "tfm": "net462",
+  "tfm": "net8.0-windows",
   "rid": "win-x64",
   "host": "WPF",
-  "helperPath": "CefSharp/CefSharp.BrowserSubprocess.exe",
+  "helperPath": "CefSharp.BrowserSubprocess.exe",
   "assemblies": [
     {
       "FullName": "CefSharp, Version=158.0.70.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
@@ -16,7 +16,7 @@
     },
     {
       "FullName": "CefSharp.Core.Runtime, Version=158.0.70.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
-      "path": "CefSharp/CefSharp.Core.Runtime.dll"
+      "path": "CefSharp.Core.Runtime.dll"
     },
     {
       "FullName": "CefSharp.Wpf, Version=158.0.70.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
@@ -25,13 +25,15 @@
   ],
   "files": {
     "FrozenPlugin/BrowserCheck.cs": "276b0fcd92231ba35c6462920e788fac3b27703d53621887b7e390bd92005a08",
-    "FrozenPlugin/FrozenPlugin.csproj": "936ba7bd1da42e31c8dc8b46158d0ddeb575ab3e35e8dc534f73fa61ee1eb595",
-    "OfficialFixture/App.config": "63c8329283a372a3e3ba59f56a89c1c129df25f5dcf60a61501e326885933180",
+    "FrozenPlugin/FrozenPlugin.csproj": "2254e2a6b0b5a85fca913130f86e521c5dcf6302ba0e8607b2e3f3f7c1b87853",
+    "FrozenPlugin/packages.lock.json": "3f504af5edc8a068060717adcec0fc6dae6dae67cb22d2b7123131b56227bcc4",
     "OfficialFixture/BrowserWindow.xaml": "61d94459110b38c6c044a7dc5f14dcf2c07fb446367db5787f7c69ca9239b3c9",
-    "OfficialFixture/BrowserWindow.xaml.cs": "4d2a852b59fb8ed2f299df26e1736baa48a2a867772862ca24af8c689a1eae05",
+    "OfficialFixture/BrowserWindow.xaml.cs": "7180226935708db16de09386555258921dd12518bd62d6c45a290da0c63cb01a",
     "OfficialFixture/Fixture.html": "5b20bf092a19ede42f22a073ad4548e968fcb066723c37823a2f386fc2d609f8",
-    "OfficialFixture/OfficialFixture.csproj": "d4c18aa5848cc779e0d1ab92b47c0863ccb5c8a01a841b0431f156f1ba9697e4",
-    "OfficialFixture/packages.lock.json": "afdc5ac12d9d097adece6cd8c990105b5aac58d5fac7fbfadb3c7c9d1ecb5bf3",
-    "OfficialFixture/plugins/FrozenPlugin.dll": "c08f12a40ca02b83c1637f02afb8c28f4386452c6d4b57825bb58e168ea7db95"
-  }
+    "OfficialFixture/OfficialFixture.csproj": "909c0ed6feaa6fdb5002d2e84e6eee2dfb92ce3e35c53a9a234f5f40ef208c72",
+    "OfficialFixture/packages.lock.json": "2a8dd0ec93586312a6789631cc64e384a0477de2356643b876e76eef5ec0911b",
+    "OfficialFixture/plugins/FrozenPlugin.dll": "0157fdb8a7ec1be7e3f6a08c301b43490339719b1131827b36f32bd5b3195250"
+  },
+  "restoreTarget": "net8.0-windows7.0/win-x64",
+  "runtime": "8.0.34"
 }

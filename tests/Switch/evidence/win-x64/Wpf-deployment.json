@@ -1,0 +1,1549 @@
+{
+  "control": "Wpf",
+  "sourceSha256": {
+    "FrozenPlugin/BrowserCheck.cs": "276b0fcd92231ba35c6462920e788fac3b27703d53621887b7e390bd92005a08",
+    "FrozenPlugin/FrozenPlugin.csproj": "2254e2a6b0b5a85fca913130f86e521c5dcf6302ba0e8607b2e3f3f7c1b87853",
+    "FrozenPlugin/packages.lock.json": "3f504af5edc8a068060717adcec0fc6dae6dae67cb22d2b7123131b56227bcc4",
+    "OfficialFixture/BrowserWindow.xaml": "61d94459110b38c6c044a7dc5f14dcf2c07fb446367db5787f7c69ca9239b3c9",
+    "OfficialFixture/BrowserWindow.xaml.cs": "7180226935708db16de09386555258921dd12518bd62d6c45a290da0c63cb01a",
+    "OfficialFixture/Fixture.html": "5b20bf092a19ede42f22a073ad4548e968fcb066723c37823a2f386fc2d609f8",
+    "OfficialFixture/OfficialFixture.csproj": "909c0ed6feaa6fdb5002d2e84e6eee2dfb92ce3e35c53a9a234f5f40ef208c72",
+    "OfficialFixture/packages.lock.json": "2a8dd0ec93586312a6789631cc64e384a0477de2356643b876e76eef5ec0911b",
+    "OfficialFixture/plugins/FrozenPlugin.dll": "0157fdb8a7ec1be7e3f6a08c301b43490339719b1131827b36f32bd5b3195250",
+    "BrowserChecks.cs": "d9dfbaee57386c2102aef4acbff8382f329fc56603d60cfa3b7457117f55d961",
+    "OffScreenFixture/Directory.Packages.props": "36a5b54fde44c48c5cae72af149e34d23fecb641dfc688b6e753f1782632addb",
+    "OffScreenFixture/OffScreenFixture.csproj": "fe6681b97ca6d841d125fb3375a79e43c382773da7dea99003873422262dd900",
+    "OffScreenFixture/Program.cs": "1373127169422caea8052e0c98adfeb47fb0704e65f7859ef6c8e3423c740ef1",
+    "OffScreenFixture/packages.lock.json": "55e10dc45d580df1aa7ecf47936dd0fcad01c2562ab2f22591fa15dc43614b20",
+    "WinFormsFixture/Program.cs": "16f6d2b716daaa7bd5f7f4c3c2db1f924081dbead9e4d01e6d47e582b87b8e78",
+    "WinFormsFixture/WinFormsFixture.csproj": "ad552611eda702b3e23a75a5d48d8a3242a22d6ec2f3584863e6020e2534ad88",
+    "WinFormsFixture/packages.lock.json": "ed6445a2ccd01ce1fe406ac81a946d70677caec44c6980742554f74655828576"
+  },
+  "restoreGraph": {
+    "CefSharp.Common.NETCore/158.0.70": {
+      "type": "package",
+      "dependencies": {
+        "chromiumembeddedframework.runtime": "[158.0.7]"
+      },
+      "compile": {
+        "ref/net6.0/CefSharp.Core.Runtime.dll": {},
+        "ref/net6.0/CefSharp.Core.dll": {},
+        "ref/net6.0/CefSharp.dll": {}
+      },
+      "runtime": {
+        "runtimes/win-x64/lib/net6.0/CefSharp.Core.Runtime.dll": {
+          "related": ".pdb"
+        },
+        "runtimes/win-x64/lib/net6.0/CefSharp.Core.dll": {
+          "related": ".Runtime.pdb;.xml"
+        },
+        "runtimes/win-x64/lib/net6.0/CefSharp.dll": {
+          "related": ".BrowserSubprocess.Core.pdb;.Core.Runtime.pdb;.Core.xml;.xml"
+        },
+        "runtimes/win-x64/lib/net6.0/Ijwhost.dll": {}
+      },
+      "native": {
+        "runtimes/win-x64/native/CefSharp.BrowserSubprocess.Core.dll": {},
+        "runtimes/win-x64/native/CefSharp.BrowserSubprocess.dll": {},
+        "runtimes/win-x64/native/CefSharp.BrowserSubprocess.exe": {},
+        "runtimes/win-x64/native/CefSharp.BrowserSubprocess.runtimeconfig.json": {}
+      },
+      "build": {
+        "buildTransitive/CefSharp.Common.NETCore.targets": {}
+      }
+    },
+    "CefSharp.Wpf.NETCore/158.0.70": {
+      "type": "package",
+      "dependencies": {
+        "CefSharp.Common.NETCore": "[158.0.70]"
+      },
+      "compile": {
+        "ref/net6.0-windows7.0/CefSharp.Wpf.dll": {}
+      },
+      "runtime": {
+        "lib/net6.0-windows7.0/CefSharp.Wpf.dll": {
+          "related": ".xml"
+        }
+      }
+    },
+    "chromiumembeddedframework.runtime/158.0.7": {
+      "type": "package",
+      "dependencies": {
+        "chromiumembeddedframework.runtime.win-x64": "158.0.7"
+      },
+      "build": {
+        "buildTransitive/chromiumembeddedframework.runtime.props": {}
+      }
+    },
+    "chromiumembeddedframework.runtime.win-x64/158.0.7": {
+      "type": "package",
+      "native": {
+        "runtimes/win-x64/native/chrome_100_percent.pak": {},
+        "runtimes/win-x64/native/chrome_200_percent.pak": {},
+        "runtimes/win-x64/native/chrome_elf.dll": {},
+        "runtimes/win-x64/native/d3dcompiler_47.dll": {},
+        "runtimes/win-x64/native/dxcompiler.dll": {},
+        "runtimes/win-x64/native/icudtl.dat": {},
+        "runtimes/win-x64/native/libcef.dll": {},
+        "runtimes/win-x64/native/resources.pak": {},
+        "runtimes/win-x64/native/v8_context_snapshot.bin": {},
+        "runtimes/win-x64/native/vk_swiftshader.dll": {},
+        "runtimes/win-x64/native/vk_swiftshader_icd.json": {},
+        "runtimes/win-x64/native/vulkan-1.dll": {}
+      },
+      "build": {
+        "buildTransitive/chromiumembeddedframework.runtime.win-x64.props": {}
+      }
+    }
+  },
+  "files": {
+    "CefSharp.Core.Runtime.dll": {
+      "package": "CefSharp.Common.NETCore",
+      "version": "158.0.70",
+      "source": "runtimes/win-x64/lib/net6.0/CefSharp.Core.Runtime.dll",
+      "sha256": "1124eb80e261c0ab97111edd11c8bc7540645495065cdbb56e3e67d27fc97802"
+    },
+    "CefSharp.Core.dll": {
+      "package": "CefSharp.Common.NETCore",
+      "version": "158.0.70",
+      "source": "runtimes/win-x64/lib/net6.0/CefSharp.Core.dll",
+      "sha256": "9405603f6ba1c820e1c6bd8cc38745c036f3c9cf03958c73892bb18ab5c76d8d"
+    },
+    "CefSharp.dll": {
+      "package": "CefSharp.Common.NETCore",
+      "version": "158.0.70",
+      "source": "runtimes/win-x64/lib/net6.0/CefSharp.dll",
+      "sha256": "8dc756051d5dc375151daa02f948f4b377e393b6745fd40d493bdfb7822e6c86"
+    },
+    "Ijwhost.dll": {
+      "package": "CefSharp.Common.NETCore",
+      "version": "158.0.70",
+      "source": "runtimes/win-x64/lib/net6.0/Ijwhost.dll",
+      "sha256": "15a4c0338b55eff0538d0dd1ed64a95c5f6ed1ad8a3102f5640f3789c920c967"
+    },
+    "CefSharp.BrowserSubprocess.Core.dll": {
+      "package": "CefSharp.Common.NETCore",
+      "version": "158.0.70",
+      "source": "runtimes/win-x64/native/CefSharp.BrowserSubprocess.Core.dll",
+      "sha256": "22a887a72eda7846f7d3c09e33cd9ef6839ba4e5b050671ef5422ed424220dfc"
+    },
+    "CefSharp.BrowserSubprocess.dll": {
+      "package": "CefSharp.Common.NETCore",
+      "version": "158.0.70",
+      "source": "runtimes/win-x64/native/CefSharp.BrowserSubprocess.dll",
+      "sha256": "b6bb9973437f9747276ab9e6884a7251e7540a644d1fe39efea5e3c74c16c095"
+    },
+    "CefSharp.BrowserSubprocess.exe": {
+      "package": "CefSharp.Common.NETCore",
+      "version": "158.0.70",
+      "source": "runtimes/win-x64/native/CefSharp.BrowserSubprocess.exe",
+      "sha256": "d29be022327ba196546f744a4bea09c547325a3268e15c39534f932d94a50778"
+    },
+    "CefSharp.BrowserSubprocess.runtimeconfig.json": {
+      "package": "CefSharp.Common.NETCore",
+      "version": "158.0.70",
+      "source": "runtimes/win-x64/native/CefSharp.BrowserSubprocess.runtimeconfig.json",
+      "sha256": "ec90df72c69bb4788924ac4569085efbfab3bec675ba756e7c8b9ee62fcaf4da"
+    },
+    "CefSharp.Wpf.dll": {
+      "package": "CefSharp.Wpf.NETCore",
+      "version": "158.0.70",
+      "source": "lib/net6.0-windows7.0/CefSharp.Wpf.dll",
+      "sha256": "8165b940b7712c1e47a36745255cb242d47192f8518d31ec361d042e6448df90"
+    },
+    "locales/af.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/af.pak",
+      "sha256": "5408c565a69a593847013b5b696a6550311ce70f31ae4dde8f77b2049fd32492"
+    },
+    "locales/af_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/af_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/af_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/af_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/af_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/af_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/am.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/am.pak",
+      "sha256": "181a3863ed7b2b645b43d77a8c6d418ed0457a85dd2c61405af56b5c9ee30a15"
+    },
+    "locales/am_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/am_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/am_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/am_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/am_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/am_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ar.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ar.pak",
+      "sha256": "5f021010d1fb9df78d3bf4f3d04f9db5b422e2262af354682956aa5ce434aada"
+    },
+    "locales/ar_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ar_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ar_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ar_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ar_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ar_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/bg.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/bg.pak",
+      "sha256": "4ed3df0f77d6adff5ccd1e0ca22dfe4e8d5e028c70cef2ba6668894ecff36a61"
+    },
+    "locales/bg_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/bg_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/bg_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/bg_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/bg_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/bg_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/bn.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/bn.pak",
+      "sha256": "381d027fb7d81abb6a08bdc05110d5e14f85f00594abf22951c6a0d36eeef90c"
+    },
+    "locales/bn_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/bn_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/bn_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/bn_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/bn_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/bn_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ca.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ca.pak",
+      "sha256": "17e4d4e5cbfc8b47ffa5a0c35c6eeb2423c361afb841bc0f9d5f1d0c32cb7fdb"
+    },
+    "locales/ca_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ca_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ca_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ca_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ca_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ca_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/cs.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/cs.pak",
+      "sha256": "be5e147c00185c3fd0f76800b8ee8d8646c39e9b73ee8868a1f8cf03e5561f6a"
+    },
+    "locales/cs_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/cs_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/cs_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/cs_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/cs_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/cs_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/da.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/da.pak",
+      "sha256": "8a2a1f665a888ab86e5b3004677820fa921ce9fd056978530d0ffcbb783e505e"
+    },
+    "locales/da_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/da_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/da_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/da_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/da_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/da_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/de.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/de.pak",
+      "sha256": "69f3e6e9d448385b4872b891e4eba2bd27dd68c7af52690a0e9183393e3a5cfc"
+    },
+    "locales/de_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/de_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/de_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/de_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/de_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/de_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/el.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/el.pak",
+      "sha256": "9662fbc13f7c1283558a2eaa7458cef59bd9c03fb82abfcbaf39973f7560e2d6"
+    },
+    "locales/el_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/el_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/el_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/el_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/el_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/el_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/en-GB.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/en-GB.pak",
+      "sha256": "c36f8570a8ac359ae5fd72948ad8812f2676a4674487e4a8042a3738470ccf72"
+    },
+    "locales/en-GB_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/en-GB_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/en-GB_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/en-GB_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/en-GB_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/en-GB_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/en-US.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/en-US.pak",
+      "sha256": "08b95d96f1866a95caf8982605d4e095c475be3268582fad96549c17c6b99dbc"
+    },
+    "locales/en-US_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/en-US_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/en-US_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/en-US_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/en-US_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/en-US_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/es-419.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/es-419.pak",
+      "sha256": "14b0e1992022b7e680775cefe1b6c4675976ea165f191ec7dbf18d6de9da5e5b"
+    },
+    "locales/es-419_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/es-419_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/es-419_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/es-419_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/es-419_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/es-419_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/es.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/es.pak",
+      "sha256": "6d71fb8831210d830cee53140040a09233c4399511d6548ef1cc15f1f7630dbd"
+    },
+    "locales/es_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/es_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/es_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/es_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/es_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/es_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/et.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/et.pak",
+      "sha256": "ebc793731f1c8c5341ba4462fa500b29fa154088e30a6ce8c803f2cee0abf6b6"
+    },
+    "locales/et_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/et_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/et_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/et_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/et_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/et_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/fa.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fa.pak",
+      "sha256": "c2cbb504a36382717bd0707c42d24a918977b665f30f55c34320fad3608ea767"
+    },
+    "locales/fa_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fa_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/fa_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fa_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/fa_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fa_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/fi.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fi.pak",
+      "sha256": "4e1ecab93aef2327cbd28336c9ff332336b8de9779e65518e0258f58a1d1bf9a"
+    },
+    "locales/fi_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fi_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/fi_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fi_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/fi_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fi_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/fil.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fil.pak",
+      "sha256": "4aa831b84d911b2d7a0baf60c6248c943d44094259aaea374fde4bd3737cd50c"
+    },
+    "locales/fil_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fil_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/fil_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fil_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/fil_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fil_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/fr.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fr.pak",
+      "sha256": "ceb404706c5a6a659739fb73a6f06de23ca3132ec130dddc3fbabe69d1e6f1ac"
+    },
+    "locales/fr_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fr_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/fr_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fr_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/fr_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/fr_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/gu.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/gu.pak",
+      "sha256": "84c491d2190b6d214e89e5205b37aafdf29f895a45f2712fab9a6b5f55785a95"
+    },
+    "locales/gu_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/gu_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/gu_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/gu_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/gu_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/gu_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/he.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/he.pak",
+      "sha256": "5cbc3124eb0184ad88b2be56ec31cd42d69e54f341efa3cfa040e3dbfe1a66e2"
+    },
+    "locales/he_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/he_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/he_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/he_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/he_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/he_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/hi.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/hi.pak",
+      "sha256": "347615a22fec814e74b0fb5123d55847f84b1bad02ccffb0bde7f7ee60785d4e"
+    },
+    "locales/hi_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/hi_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/hi_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/hi_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/hi_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/hi_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/hr.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/hr.pak",
+      "sha256": "195f3d481e59a5c9b880d1e8cf2d7602321c511e422970848cc839162d9b356c"
+    },
+    "locales/hr_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/hr_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/hr_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/hr_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/hr_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/hr_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/hu.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/hu.pak",
+      "sha256": "423a829ea9c4edb3d96a402a3cda364711334b3b691c58638abcb56504d2d2bb"
+    },
+    "locales/hu_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/hu_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/hu_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/hu_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/hu_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/hu_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/id.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/id.pak",
+      "sha256": "08f61f1c0af4f53600eb7978f4e00a49c31ef07e584c1441ff79512b9b691669"
+    },
+    "locales/id_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/id_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/id_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/id_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/id_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/id_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/it.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/it.pak",
+      "sha256": "a3910c93568611d8995d51aae0860e922ab54e8a95a9228463625ec9c3274fd1"
+    },
+    "locales/it_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/it_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/it_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/it_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/it_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/it_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ja.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ja.pak",
+      "sha256": "7b23d97723efb529ae6a3d48e5fc018c9d1d8fb63e79115bfac0364f22e55075"
+    },
+    "locales/ja_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ja_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ja_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ja_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ja_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ja_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/kn.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/kn.pak",
+      "sha256": "085f865697f2e24e85a3e4310c8a2a72287a1a087886f0367f0b128d87a927a0"
+    },
+    "locales/kn_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/kn_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/kn_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/kn_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/kn_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/kn_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ko.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ko.pak",
+      "sha256": "4c87f6c3cc553afba7cd8adf00c1e7fa5300af4a2b54992d85e6d155daed8124"
+    },
+    "locales/ko_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ko_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ko_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ko_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ko_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ko_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/lt.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/lt.pak",
+      "sha256": "2808e5843299b236fb4179403ffa5019971aa273f2b7b6efa016bf8ea12103d1"
+    },
+    "locales/lt_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/lt_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/lt_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/lt_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/lt_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/lt_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/lv.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/lv.pak",
+      "sha256": "72aaa24e3dcb0f6cae55f1966244460bafd956bd99700d69e10f5c1ec1da1645"
+    },
+    "locales/lv_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/lv_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/lv_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/lv_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/lv_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/lv_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ml.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ml.pak",
+      "sha256": "082584eabe68fa11bfbc3c44ce2be21c0732d9693a513e13776ca5550218c1f0"
+    },
+    "locales/ml_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ml_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ml_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ml_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ml_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ml_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/mr.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/mr.pak",
+      "sha256": "4059520c77b5f07050f80e9cfc69642e29788b04c5cfdea16cf5cf0941324492"
+    },
+    "locales/mr_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/mr_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/mr_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/mr_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/mr_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/mr_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ms.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ms.pak",
+      "sha256": "7ec0f8320abba197e681dbf2ff51a1b6162d5e2f69ecb1cb86df40ecbc7db9c5"
+    },
+    "locales/ms_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ms_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ms_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ms_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ms_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ms_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/nb.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/nb.pak",
+      "sha256": "a3f867cd7058219364399626a41b446cfbb9c6151d4248c2ba76e3400872b47e"
+    },
+    "locales/nb_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/nb_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/nb_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/nb_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/nb_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/nb_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/nl.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/nl.pak",
+      "sha256": "f6a915838bd8011ead0dbb4813731f99b86ce597355606736face72a71a1c8fd"
+    },
+    "locales/nl_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/nl_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/nl_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/nl_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/nl_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/nl_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/pl.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/pl.pak",
+      "sha256": "92defc34c5f8046215111d8a12d8826b76222cd1a448ea41428357a66173c173"
+    },
+    "locales/pl_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/pl_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/pl_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/pl_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/pl_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/pl_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/pt-BR.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/pt-BR.pak",
+      "sha256": "8d6a1e3b4ffd1851474e3762b0e0136959be1fea080ede51563fa7b989dafd97"
+    },
+    "locales/pt-BR_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/pt-BR_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/pt-BR_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/pt-BR_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/pt-BR_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/pt-BR_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/pt-PT.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/pt-PT.pak",
+      "sha256": "518c0b0ba5ec2bdea074d5366e4cded0aeb174319dd1e628f1176fa8fc960c50"
+    },
+    "locales/pt-PT_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/pt-PT_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/pt-PT_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/pt-PT_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/pt-PT_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/pt-PT_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ro.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ro.pak",
+      "sha256": "f0bbc396f8cbdc5a1a52f1c30a99692623b1442c3836cbcace0dd81990cf13ef"
+    },
+    "locales/ro_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ro_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ro_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ro_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ro_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ro_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ru.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ru.pak",
+      "sha256": "e9fd85ae429ddc974668c88a7f6e65ca05472f97f3a5f47b8655578202e2b6e6"
+    },
+    "locales/ru_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ru_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ru_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ru_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ru_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ru_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/sk.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sk.pak",
+      "sha256": "823e8b4e301aa187cb7286a973189735239306e0f1815da4636c0e407aa67ff5"
+    },
+    "locales/sk_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sk_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/sk_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sk_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/sk_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sk_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/sl.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sl.pak",
+      "sha256": "c4c8cf16a8b846283209a509e6a4961f53e831b8444241e6521f964e70e00262"
+    },
+    "locales/sl_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sl_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/sl_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sl_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/sl_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sl_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/sr.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sr.pak",
+      "sha256": "46f62341acc1454910df8a7d3ac5c50d6812f1f16710e0de7fde37a82b68dcb3"
+    },
+    "locales/sr_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sr_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/sr_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sr_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/sr_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sr_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/sv.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sv.pak",
+      "sha256": "d5aa2b9592103baf1674d61c4357c608d6646c7db366ec7a40b0931dd907a40b"
+    },
+    "locales/sv_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sv_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/sv_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sv_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/sv_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sv_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/sw.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sw.pak",
+      "sha256": "5292e272a8e4228489737186b3c87013436319bbe8c5caf04101b33e35c850f0"
+    },
+    "locales/sw_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sw_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/sw_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sw_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/sw_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/sw_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ta.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ta.pak",
+      "sha256": "6775189d65ce94ec4aabf37b24b46d320a736bb8f882dfe0255b5f7afe74b0d2"
+    },
+    "locales/ta_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ta_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ta_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ta_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ta_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ta_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/te.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/te.pak",
+      "sha256": "6e535dae16fbce653a16f7956b501b0ec3a16dc121af9f846f5a9f42157f261a"
+    },
+    "locales/te_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/te_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/te_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/te_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/te_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/te_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/th.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/th.pak",
+      "sha256": "d83d6e907d3826e66dd492dbe7a6e3c23d969feabfa01b49a235c2ca62a68c48"
+    },
+    "locales/th_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/th_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/th_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/th_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/th_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/th_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/tr.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/tr.pak",
+      "sha256": "0b02a1a19d96d19eaf6195fb06c5b053a67be7165c429a1758fafca44475e17c"
+    },
+    "locales/tr_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/tr_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/tr_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/tr_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/tr_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/tr_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/uk.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/uk.pak",
+      "sha256": "1480c9184c975179266e8d51e10057a5f9b4e15046f0a4afa9ac191ace2ad694"
+    },
+    "locales/uk_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/uk_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/uk_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/uk_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/uk_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/uk_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ur.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ur.pak",
+      "sha256": "7e221b590f888b1637559e8993ae3bdace5476f9f7027e6844b897012f96cb8f"
+    },
+    "locales/ur_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ur_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ur_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ur_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/ur_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/ur_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/vi.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/vi.pak",
+      "sha256": "5e555924681be20044fb1c57365e741659c16eee4f5455eef82f6eca351e9fd9"
+    },
+    "locales/vi_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/vi_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/vi_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/vi_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/vi_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/vi_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/zh-CN.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/zh-CN.pak",
+      "sha256": "418ead62f4a8795d35c1c5a00b12f552bb88a6b3e1ed563809515709965da00a"
+    },
+    "locales/zh-CN_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/zh-CN_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/zh-CN_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/zh-CN_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/zh-CN_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/zh-CN_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/zh-TW.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/zh-TW.pak",
+      "sha256": "02dc6d814717c02ec5e08c3ab742ee26a8b78fe58ea246f8e1496524718e9cc9"
+    },
+    "locales/zh-TW_FEMININE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/zh-TW_FEMININE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/zh-TW_MASCULINE.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/zh-TW_MASCULINE.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "locales/zh-TW_NEUTER.pak": {
+      "package": "chromiumembeddedframework.runtime",
+      "version": "158.0.7",
+      "source": "CEF/win-x64/locales/zh-TW_NEUTER.pak",
+      "sha256": "ca73097bd968b363b7145e86b64f3c595e533808b0763dc8863a27fc363cfa51"
+    },
+    "chrome_100_percent.pak": {
+      "package": "chromiumembeddedframework.runtime.win-x64",
+      "version": "158.0.7",
+      "source": "runtimes/win-x64/native/chrome_100_percent.pak",
+      "sha256": "42df923dacd483e9d758c04acd9de1cd7d4c702b72407419b2e24b880694e12f"
+    },
+    "chrome_200_percent.pak": {
+      "package": "chromiumembeddedframework.runtime.win-x64",
+      "version": "158.0.7",
+      "source": "runtimes/win-x64/native/chrome_200_percent.pak",
+      "sha256": "a9ee364a709c3a7a2caf7ae70168c5ba313c8d51ba0992d3f957949b826d7d96"
+    },
+    "chrome_elf.dll": {
+      "package": "chromiumembeddedframework.runtime.win-x64",
+      "version": "158.0.7",
+      "source": "runtimes/win-x64/native/chrome_elf.dll",
+      "sha256": "b5761632ac9c8ac7a1edf4cb8c841168c31758d5e5dcfdc66dedb0f8513431cf"
+    },
+    "d3dcompiler_47.dll": {
+      "package": "chromiumembeddedframework.runtime.win-x64",
+      "version": "158.0.7",
+      "source": "runtimes/win-x64/native/d3dcompiler_47.dll",
+      "sha256": "f5c95e919b4ffa1ac71049cd45b9f986d2965e6888395ca2806337985334fa56"
+    },
+    "dxcompiler.dll": {
+      "package": "chromiumembeddedframework.runtime.win-x64",
+      "version": "158.0.7",
+      "source": "runtimes/win-x64/native/dxcompiler.dll",
+      "sha256": "704fda30e70705f84f2369d42e00e336b6ad32ec0d585340874bad1589699edd"
+    },
+    "icudtl.dat": {
+      "package": "chromiumembeddedframework.runtime.win-x64",
+      "version": "158.0.7",
+      "source": "runtimes/win-x64/native/icudtl.dat",
+      "sha256": "e1ed8f674bb8449731b79cae956042da59f9ecbd37c8d3f86586a22b4836e5b2"
+    },
+    "libcef.dll": {
+      "package": "chromiumembeddedframework.runtime.win-x64",
+      "version": "158.0.7",
+      "source": "runtimes/win-x64/native/libcef.dll",
+      "sha256": "75d159c9ed66a0425742e417a9dbda917dc521f9a4275c51c6a9b1690cd23184"
+    },
+    "resources.pak": {
+      "package": "chromiumembeddedframework.runtime.win-x64",
+      "version": "158.0.7",
+      "source": "runtimes/win-x64/native/resources.pak",
+      "sha256": "4a0aa53cd715976802d3b4ac4d59474a71d7a84d6f7b10c254afd1681cd77190"
+    },
+    "v8_context_snapshot.bin": {
+      "package": "chromiumembeddedframework.runtime.win-x64",
+      "version": "158.0.7",
+      "source": "runtimes/win-x64/native/v8_context_snapshot.bin",
+      "sha256": "7b6b759e711d1a69d1f51f73e13662c6fc4e9282f541a3dbac9da679bdae7b44"
+    },
+    "vk_swiftshader.dll": {
+      "package": "chromiumembeddedframework.runtime.win-x64",
+      "version": "158.0.7",
+      "source": "runtimes/win-x64/native/vk_swiftshader.dll",
+      "sha256": "fdb77d66e163b7aa4670f0fb358691dbcfc58f4058600925833e8417b893a771"
+    },
+    "vk_swiftshader_icd.json": {
+      "package": "chromiumembeddedframework.runtime.win-x64",
+      "version": "158.0.7",
+      "source": "runtimes/win-x64/native/vk_swiftshader_icd.json",
+      "sha256": "32d83ff113fef532a9f97e0d2831f8656628ab1c99e9060f0332b1532839afd9"
+    },
+    "vulkan-1.dll": {
+      "package": "chromiumembeddedframework.runtime.win-x64",
+      "version": "158.0.7",
+      "source": "runtimes/win-x64/native/vulkan-1.dll",
+      "sha256": "ed243fdfd6cd61a0aa47423ee126712119ac6749ae0dba1c4995a441929fc45e"
+    }
+  },
+  "depsSha256": "1ed843f00d1d9e912d701e2503227b976976319cb5dc041ec0ab5b9ec44c960f",
+  "bamlSha256": "64088e93500bc05bdc6faaba94af6c06194e23071f5d57cc6989c3127b251d71"
+}

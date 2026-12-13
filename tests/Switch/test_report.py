@@ -15,11 +15,11 @@ class SwitchChecks(unittest.TestCase):
         original = (checks.FIXTURES / name).read_bytes()
         official = checks.VERSIONS["officialVersion"]
         version = official + "-preview.1"
-        switched = original.replace(b"CefSharp.WinForms", b"CefSharp.PInvoke.WinForms").replace(
+        switched = original.replace(b"CefSharp.WinForms.NETCore", b"CefSharp.PInvoke.WinForms").replace(
             f"[{official}]".encode(), f"[{version}]".encode())
         self.assertIn("PackageReference", checks.reference_diff(name, original, switched, "WinForms", version))
         with self.assertRaisesRegex(ValueError, "outside approved"):
-            checks.reference_diff(name, original, switched.replace(b"net462", b"net48"), "WinForms", version)
+            checks.reference_diff(name, original, switched.replace(b"net8.0-windows", b"net9.0-windows"), "WinForms", version)
 
     def test_rejects_source_and_plugin_changes(self):
         with tempfile.TemporaryDirectory() as temp:
