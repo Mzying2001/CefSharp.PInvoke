@@ -209,7 +209,7 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
         }
     })
 
-    $baselinePath = Join-Path $repoRoot "tests/Switch/evidence/$Rid/smoke-1/browser.json"
+    $baselinePath = Join-Path $repoRoot "contracts/$($versions.contractProfile)/official-win-x64.json"
     $baseline = Get-Content -LiteralPath $baselinePath -Raw | ConvertFrom-Json -AsHashtable
     $expectedVersion = $baseline.cef.CefSharpVersion
     $stdout = "$consumer/browser.json"

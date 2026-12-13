@@ -230,7 +230,7 @@ def check_round_trip(official, replacement, restored, phases):
 
 def verify(run, report, requested):
     require(set(report["hosts"]) == set(requested), "Missing or unexpected host")
-    baseline = read(FIXTURES / "evidence/win-x64/smoke-1/browser.json")
+    baseline = read(FIXTURES.parents[1] / "contracts" / VERSIONS["contractProfile"] / "official-win-x64.json")
     report.pop("error", None)
     report["comparisons"] = {}
     for control, phases in report["hosts"].items():
