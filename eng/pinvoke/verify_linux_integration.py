@@ -134,6 +134,8 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
         env.pop(key, None)
     if display:
         env.update(display)
+    if require_sandbox:
+        env["CEF_PINVOKE_TEST_SANDBOX"] = "1"
     if mode == "repeated":
         env["CEF_PINVOKE_TEST_CYCLES"] = str(cycles)
     if mode == "popup":
@@ -282,6 +284,10 @@ def main():
     print(f"Integration results in {run}", flush=True)
     versions = json.loads((REPO / "eng" / "pinvoke" / "versions.lock.json").read_text(encoding="utf-8-sig"))
     install = publish(run, versions, REPO / "artifacts" / "cef-cache")
+    if args.stability_only:
+        from pack_portable import linux_renderer
+        dist = get_distribution(RID, versions["cef"], REPO / "artifacts/cef-cache")
+        linux_renderer(dist, install / "Backend.Subprocess", run / "generated")
     sys.path.insert(0, str(PROJECT))
     from fixture_server import FixtureHandler
 
@@ -289,10 +295,12 @@ def main():
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         url = f"http://127.0.0.1:{server.server_port}/index.html"
-        run_case = partial(case, run, install, url)
+        run_case = partial(case, run, install, url, require_sandbox=args.stability_only)
         try:
             with virtual_display(run) as display:
                 x11 = ["--no-zygote", "--ozone-platform=x11"]
+                if args.stability_only:
+                    x11.remove("--no-zygote")
                 reports = []
                 if not (args.exclude_gui or args.stability_only):
                     reports.extend([run_case("dedicated-helper", "dedicated-helper", display, x11),

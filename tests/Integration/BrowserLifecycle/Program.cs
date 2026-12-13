@@ -22,6 +22,7 @@ namespace BrowserLifecycle
     internal static class Program
     {
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+        internal static bool Sandboxed => Environment.GetEnvironmentVariable("CEF_PINVOKE_TEST_SANDBOX") == "1";
         private const int Width = 320;
         private const int Height = 240;
         private const uint LeftColor = 0xffdb3412;
@@ -228,7 +229,7 @@ namespace BrowserLifecycle
                     currentRenderers[info.BrowserId] = info;
                     renderer.TrySetResult(info);
                 }, error => renderer.TrySetException(error),
-                noSandbox: macLoop != null ? mode == "unsandboxed" : mode != "sandboxed", macLoop: macLoop,
+                noSandbox: macLoop != null ? mode == "unsandboxed" : !Sandboxed && mode != "sandboxed", macLoop: macLoop,
                 schemes: customScheme ? SchemeFixture.Schemes : null);
             CefPaintFrame frame;
             int browserId;

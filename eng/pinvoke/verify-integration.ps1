@@ -117,15 +117,16 @@ function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int
     $process = $null
     $started = Get-Date
     $checksRenderer = $Mode -in 'dedicated-helper', 'same-entry', 'custom-scheme', 'script-lifecycle'
+    $executable = if ($StabilityOnly) { 'SandboxHost.exe' } else { 'BrowserLifecycle.exe' }
     $report = [ordered]@{
         name = $Name; mode = $Mode; outcome = 'Failed'; directory = $directory; duration = $null; error = $null
         browserPid = $null; browserExitCode = $null; children = @(); readiness = $null; shutdown = $null
         forcedCleanup = $false; cycles = $null
     }
     try {
-        $process = Start-Process -FilePath (Join-Path $install 'BrowserLifecycle.exe') -WorkingDirectory $install `
+        $process = Start-Process -FilePath (Join-Path $install $executable) -WorkingDirectory $install `
             -ArgumentList @($Mode, $Url, ('"{0}"' -f $directory)) -NoNewWindow -PassThru `
-            -Environment @{ CEF_PINVOKE_TEST_CYCLES = "$Cycles" } `
+            -Environment @{ CEF_PINVOKE_TEST_CYCLES = "$Cycles"; CEF_PINVOKE_TEST_SANDBOX = [string][int][bool]$StabilityOnly } `
             -RedirectStandardOutput (Join-Path $directory 'stdout.log') -RedirectStandardError (Join-Path $directory 'stderr.log')
         $report.browserPid = $process.Id
         if ($checksRenderer) {
@@ -135,7 +136,7 @@ function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int
             $children = @(Get-Descendants $process.Id $started)
             $report.children = $children
             $renderer = @($children.Where({ $_.processId -eq $report.readiness.rendererPid -and $_.role -eq 'renderer' }))
-            $expected = if ($Mode -eq 'same-entry') { 'BrowserLifecycle.exe' } else { 'Backend.Subprocess.exe' }
+            $expected = if ($StabilityOnly -or $Mode -eq 'same-entry') { $executable } else { 'Backend.Subprocess.exe' }
             if ($renderer.Count -ne 1 -or $renderer[0].executable -ne (Join-Path $install $expected)) {
                 throw "Renderer PID $($report.readiness.rendererPid) was not observed running '$expected'."
             }
@@ -257,6 +258,14 @@ $name = $entry.fileName -replace '\.tar\.bz2$', ''
 $distribution = Join-Path $repoRoot "artifacts/cef-cache/$($entry.sha256)/$name"
 Get-ChildItem -LiteralPath "$distribution/Release" | Where-Object Extension -in '.dll', '.bin', '.json' | Copy-Item -Destination $install
 Copy-Item -Path "$distribution/Resources/*" -Destination $install -Recurse
+
+if ($StabilityOnly) {
+    Invoke-Checked pwsh @('-NoProfile', '-File', "$repoRoot/packaging/Windows/build-bootstrap.ps1",
+        "$run/bootstrap", $distribution, 'BrowserLifecycle.dll')
+    Copy-Item "$run/bootstrap/Bootstrap.dll" "$install/SandboxHost.dll"
+    Copy-Item "$distribution/Release/bootstrapc.exe" "$install/SandboxHost.exe"
+    Set-Content "$install/SandboxHost.exe.cef" '.' -Encoding utf8
+}
 
 $serverLog = Join-Path $run 'http.log'
 $server = Start-Process python -ArgumentList @('-u', '-m', 'http.server', '0', '--bind', '127.0.0.1', '--directory', ('"{0}"' -f (Join-Path $project 'fixture'))) `

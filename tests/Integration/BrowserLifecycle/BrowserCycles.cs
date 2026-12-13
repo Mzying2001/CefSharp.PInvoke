@@ -108,7 +108,8 @@ namespace BrowserLifecycle
             string? helper = macLoop == null ? Path.Combine(AppContext.BaseDirectory, helperName) : null;
             var cef = OffScreenSession.Initialize(callbacks, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
                 helper, info => Volatile.Read(ref current)?.Renderer.TrySetResult(info),
-                error => Volatile.Read(ref current)?.Renderer.TrySetException(error), macLoop: macLoop);
+                error => Volatile.Read(ref current)?.Renderer.TrySetException(error),
+                noSandbox: Program.Sandboxed ? false : null, macLoop: macLoop);
             session = cef;
             string? screenshotRace = null;
             string? shutdownTimeout = null;
