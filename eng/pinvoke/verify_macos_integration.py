@@ -163,7 +163,8 @@ def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, e
                 if renderer["seatbeltClient"] != report["sandboxEnabled"]:
                     raise RuntimeError(f"CEF renderer PID {renderer_pid} has an unexpected Seatbelt launch argument.")
                 (directory / "processes-inspected").touch()
-            if browser.wait(timeout=180 if mode == "repeated" and cycles > 3 else 40) != 0:
+            timeout = 720 if mode == "stress" else 180 if mode == "repeated" and cycles > 3 else 40
+            if browser.wait(timeout=timeout) != 0:
                 raise RuntimeError(f"CEF app exited with code {browser.returncode}.")
             if mode in ("portable", "portable-app"):
                 trace = (directory / "stderr.log").read_text(errors="replace")
@@ -182,9 +183,11 @@ def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, e
                                                         (240 * scale, 120 * scale, b"\x24\x68\xbc")])
             if mode in ("portable", "portable-app"):
                 report["clipBytes"] = check_png(directory / "clip.png", 64, 40, [(32, 20, b"\xdb\x34\x12")])
-            if mode == "repeated":
+            if mode in ("repeated", "stress"):
                 report["cycles"] = json.loads((directory / "cycles.json").read_text())
-                if len(report["cycles"]["samples"]) != cycles:
+                if mode == "stress" and report["cycles"]["durationMs"] < 600000:
+                    raise ValueError("Short stress run")
+                if mode == "repeated" and len(report["cycles"]["samples"]) != cycles:
                     raise ValueError(f"Expected {cycles} create/close cycles")
             deadline = time.monotonic() + 5
             while remaining := process_tree(browser.pid):
@@ -229,7 +232,10 @@ def main():
     parser.add_argument("--automated-drag", action="store_true", help="Drag the AppKit title bar with system mouse events")
     parser.add_argument("--interactive", action="store_true", help="Require a real title-bar drag")
     selection.add_argument("--portable-app", action="store_true", help="Publish and verify the independent portable app")
+    parser.add_argument("--performance", action="store_true", help="Add ten minutes of browser stress to Stability")
     args = parser.parse_args()
+    if args.performance and not args.stability_only:
+        parser.error("--performance requires --stability-only")
     extended = args.stability or args.stability_only
     if args.interactive and not args.gui:
         parser.error("--interactive requires --gui and --gui requires the lifecycle app")
@@ -271,13 +277,15 @@ def main():
                 reports.append(run_case(run, app, url, "repeated", cycles=100 if extended else 3))
                 if extended and all(report["outcome"] == "Passed" for report in reports):
                     reports.extend(run_case(run, app, url, "sandboxed", name=f"cold-{number:02}") for number in range(1, 21))
+                if args.performance:
+                    reports.append(run_case(run, app, url, "stress"))
             if args.automated_drag:
                 reports.append(run_case(run, app, url, "automated-drag"))
         finally:
             server.shutdown()
             worker.join()
     info = dict(rid=RID, commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
-                os=platform.platform(), app=str(app), portableApp=args.portable_app, upstreamCommit=versions["upstreamCommit"],
+                os=platform.platform(), display="AppKit", app=str(app), portableApp=args.portable_app, upstreamCommit=versions["upstreamCommit"],
                 cefVersion=versions["cef"]["version"], cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
     (run / "processes.json").write_text(json.dumps(info, indent=2) + "\n")
     if not (args.portable_app or args.exclude_gui or args.stability_only):

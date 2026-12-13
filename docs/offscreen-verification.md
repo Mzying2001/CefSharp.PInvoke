@@ -18,6 +18,12 @@ The local Windows desktop run verified the original WPF and OffScreen assemblies
 
 Real macOS desktop dragging is part of desktop host acceptance. Windows and Linux production sandbox configurations are part of release acceptance.
 
+## Lifecycle measurements
+
+The repeated case records the first matching paint and HTTP navigation from browser creation, plus the host process working set, CPU time, managed allocations, live managed memory estimate and callback roots after each close. The stress case runs for ten minutes using a monotonic clock. Each browser evaluates eight concurrent scripts on each of two documents, cancels a pending Promise on navigation and alternates screenshot and Promise races on close. Every tenth cycle forces a compacting GC.
+
+Both cases flush each completed sample to `samples.jsonl`. Only the fixed-length case keeps the samples in `cycles.json`. The stress summary records the count and elapsed time so the measurement process does not retain a growing sample list.
+
 ## JavaScript evaluation
 
 Use `EvaluateScriptAsync` on the original Windows CefSharp browser or on the portable OffScreen browser. After navigation, Portable OffScreen waits for the main frame's V8 context when the renderer announcement is still pending. The response carries the script result or a JavaScript error with source location. The renderer waits for a returned Promise to resolve or reject. Use `EvaluateScriptAsPromiseAsync` for a script body containing `await` or `return`. A supplied timeout covers both context readiness and evaluation and cancels the managed task.

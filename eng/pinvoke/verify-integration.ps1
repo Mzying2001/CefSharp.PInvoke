@@ -1,7 +1,8 @@
 ﻿[CmdletBinding()]
-param([switch] $Stability, [switch] $StabilityOnly)
+param([switch] $Stability, [switch] $StabilityOnly, [switch] $Performance)
 
 Set-StrictMode -Version Latest
+if ($Performance -and !$StabilityOnly) { throw 'Performance requires Stability only.' }
 if ($StabilityOnly -and $Stability) { throw 'Select either extended Integration or Stability only.' }
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path "$PSScriptRoot/../..").Path
@@ -159,7 +160,7 @@ function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int
             New-Item -ItemType File -Path (Join-Path $directory 'processes-inspected') | Out-Null
         }
 
-        $exitTimeout = if ($Mode -eq 'repeated') { 180000 } else { 35000 }
+        $exitTimeout = if ($Mode -eq 'stress') { 720000 } elseif ($Mode -eq 'repeated') { 180000 } else { 35000 }
         if (-not $process.WaitForExit($exitTimeout)) {
             throw "Browser PID $($process.Id) did not exit."
         }
@@ -188,13 +189,15 @@ function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int
         if ($remaining.Count -ne 0) {
             throw "CEF left $($remaining.Count) untracked child processes after browser exit."
         }
+        $report.remainingHelpers = $remaining.Count
         if ($checksRenderer) {
             $report.shutdown = Get-Content -LiteralPath (Join-Path $directory 'closed.json') -Raw | ConvertFrom-Json -AsHashtable
-        } elseif ($Mode -eq 'repeated') {
+        } elseif ($Mode -in 'repeated', 'stress') {
             $report.cycles = Get-Content -LiteralPath (Join-Path $directory 'cycles.json') -Raw | ConvertFrom-Json -AsHashtable
-            if ($report.cycles.samples.Count -ne $Cycles -or $report.cycles.finalRoots -ne 0 -or
+            if (($Mode -eq 'repeated' -and $report.cycles.samples.Count -ne $Cycles) -or
+                ($Mode -eq 'stress' -and $report.cycles.durationMs -lt 600000) -or $report.cycles.finalRoots -ne 0 -or
                 $report.cycles.shutdownThread -ne $report.cycles.ownerThread -or -not $report.cycles.shutdownTimeout) {
-                throw "Expected $Cycles browser cycles, an owner-thread shutdown and zero callback roots."
+                throw "Invalid $Mode coverage, shutdown thread or callback root count."
             }
         }
         $report.outcome = 'Passed'
@@ -277,6 +280,7 @@ try {
                 Invoke-Case ('cold-{0:00}' -f $number) $url -Mode dedicated-helper
             }
         }
+        if ($Performance) { Invoke-Case stress $url }
     )
 }
 finally {
@@ -291,6 +295,7 @@ finally {
     rid = 'win-x64'
     commit = (git -C $repoRoot rev-parse HEAD)
     os = [Runtime.InteropServices.RuntimeInformation]::OSDescription
+    display = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution)
     upstreamCommit = $versions.upstreamCommit
     cefVersion = $versions.cef.version
     cefApiHash = $entry.apiHash

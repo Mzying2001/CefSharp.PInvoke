@@ -147,7 +147,7 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
             ready = directory / ("portable-ready.json" if mode == "portable" else "ready.json")
             expects_browser = mode in ("dedicated-helper", "same-entry", "scaled", "sandboxed", "popup", "custom-scheme", "script-lifecycle")
             wait_limit = 180 if mode == "repeated" else 45
-            while browser.poll() is None and not ready.is_file() and time.monotonic() - start < wait_limit:
+            while mode != "stress" and browser.poll() is None and not ready.is_file() and time.monotonic() - start < wait_limit:
                 if experimental:
                     observed.update((row["pid"], row) for row in process_tree(browser.pid) if row["executable"])
                 time.sleep(0.1)
@@ -167,7 +167,7 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
                 if not renderer or renderer["role"] != "renderer" or renderer["executable"] != str(exe):
                     raise RuntimeError(f"Handshake PID did not identify a renderer running {exe}")
                 (directory / "processes-inspected").touch()
-            if browser.wait(timeout=35) != 0:
+            if browser.wait(timeout=720 if mode == "stress" else 35) != 0:
                 raise RuntimeError(f"Browser exited with status {browser.returncode}. See stderr.log and cef.log")
             if expects_browser:
                 report["shutdown"] = json.loads((directory / "closed.json").read_text())
@@ -185,15 +185,18 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
                     raise RuntimeError("The portable host did not report a clean CEF Shutdown.")
                 report["network"] = {name: json.loads((directory / f"{name}.json").read_text())
                                      for name in ("cookies", "requests", "resources")}
-            if mode == "repeated":
+            if mode in ("repeated", "stress"):
                 report["cycles"] = json.loads((directory / "cycles.json").read_text())
-                if len(report["cycles"]["samples"]) != cycles:
+                if mode == "stress" and report["cycles"]["durationMs"] < 600000:
+                    raise ValueError("Short stress run")
+                if mode == "repeated" and len(report["cycles"]["samples"]) != cycles:
                     raise ValueError(f"Expected {cycles} create/close cycles")
             end = time.monotonic() + 5
             while remaining := process_tree(browser.pid):
                 if time.monotonic() >= end:
                     raise RuntimeError(f"CEF left {len(remaining)} child processes after shutdown")
                 time.sleep(0.05)
+            report["remainingHelpers"] = len(remaining)
             if mode == "portable":
                 record_shared(directory, RID, "portable")
             report["outcome"] = "Passed"
@@ -250,7 +253,10 @@ def main():
     selection.add_argument("--gui", action="store_true", help="Run the Xvfb geometry and popup cases only")
     parser.add_argument("--experiments", action="store_true", help="Record zygote and display failure experiments")
     selection.add_argument("--stability", action="store_true", help="Run 20 cold starts and 100 create/close cycles")
+    parser.add_argument("--performance", action="store_true", help="Add ten minutes of browser stress to Stability")
     args = parser.parse_args()
+    if args.performance and not args.stability_only:
+        parser.error("--performance requires --stability-only")
     extended = args.stability or args.stability_only
     if args.experiments and (args.gui or args.stability_only):
         parser.error("--experiments requires integration cases")
@@ -287,6 +293,8 @@ def main():
                     reports.append(run_case("repeated", "repeated", display, x11, cycles=100 if extended else 3))
                     if extended:
                         reports.extend(run_case(f"cold-{number:02}", "dedicated-helper", display, x11) for number in range(1, 21))
+                    if args.performance:
+                        reports.append(run_case("stress", "stress", display, x11))
                     if args.experiments:
                         reports.append(run_case("zygote", "same-entry", display, ["--ozone-platform=x11"], experimental=True))
                         reports.append(run_case("namespace-sandbox", "sandboxed", display,
@@ -296,7 +304,7 @@ def main():
             server.shutdown()
             worker.join()
     report = dict(rid=RID, commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
-                  os=platform.platform(), distribution=platform.freedesktop_os_release(),
+                  os=platform.platform(), display="Xvfb/X11", distribution=platform.freedesktop_os_release(),
                   upstreamCommit=versions["upstreamCommit"], cefVersion=versions["cef"]["version"],
                   cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
     (run / "processes.json").write_text(json.dumps(report, indent=2) + "\n")
