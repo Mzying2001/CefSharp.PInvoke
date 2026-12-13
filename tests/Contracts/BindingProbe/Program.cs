@@ -43,9 +43,12 @@ namespace CefSharp.PInvoke.BindingProbe
                         break;
                     case "resolve":
                         report["getter"] = GetVersion();
-                        report["coreTypes"] = Assembly.Load("CefSharp.Core").GetTypes().Length;
+                        var core = Assembly.Load("CefSharp.Core");
+                        report["coreTypes"] = core.GetTypes().Length;
+                        report["derivedTypes"] = VerifyDerivedTypes(core);
                         if (OperatingSystem.IsWindows())
                         {
+                            report["designDependency"] = VerifyDesignerIsolation();
                             foreach (string control in new[] { "Wpf", "WinForms", "OffScreen" })
                             {
                                 var type = Assembly.Load("CefSharp." + control).GetType("CefSharp." + control + ".CefSettings", true);
@@ -95,6 +98,47 @@ namespace CefSharp.PInvoke.BindingProbe
                 handler.Calls,
                 handler.Marker,
             };
+        }
+
+        private static string[] VerifyDerivedTypes(Assembly core)
+        {
+            string[] names = { "BrowserSettings", "PostData", "PostDataElement", "Request", "RequestContext", "UrlRequest", "WindowInfo" };
+            foreach (string name in names)
+            {
+                var parent = core.GetType("CefSharp." + name, true).BaseType;
+                var dispose = parent.GetMethod("Dispose", BindingFlags.NonPublic | BindingFlags.Instance, null, new[] { typeof(bool) }, null);
+                if (parent.FullName != "CefSharp.Core." + name || parent.Assembly.GetName().Name != "CefSharp.Core.Runtime" ||
+                    parent.IsSealed || dispose is not { IsFamily: true, IsVirtual: true, IsFinal: false })
+                {
+                    throw new TypeLoadException("Invalid Runtime base or disposal contract for " + name);
+                }
+            }
+            using var settings = new BrowserSettings();
+            settings.BackgroundColor = 0xff123456;
+            if (settings.BackgroundColor != 0xff123456) { throw new InvalidOperationException("Browser setting did not round trip."); }
+            settings.Dispose();
+            if (!settings.IsDisposed) { throw new InvalidOperationException("Browser settings were not disposed."); }
+            return names;
+        }
+
+        private static string VerifyDesignerIsolation()
+        {
+            var forms = Assembly.Load("CefSharp.WinForms");
+            const string server = "Microsoft.DotNet.DesignTools.Server";
+            var designer = forms.GetReferencedAssemblies().Single(item => item.Name == server);
+            if (File.Exists(Path.Combine(AppContext.BaseDirectory, server + ".dll")))
+            {
+                throw new InvalidOperationException("Design-time server deployed to the runtime fixture.");
+            }
+            try { forms.GetTypes(); }
+            catch (ReflectionTypeLoadException error)
+            {
+                foreach (var cause in error.LoaderExceptions)
+                {
+                    if (cause is not FileNotFoundException missing || new AssemblyName(missing.FileName).Name != server) { throw; }
+                }
+            }
+            return designer.FullName;
         }
 
         private static object[] ResolveReferences(IEnumerable<ReferenceSet> sets)

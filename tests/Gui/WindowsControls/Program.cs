@@ -100,6 +100,13 @@ namespace CefSharp.PInvoke.WindowsControls
                     settings.BrowserSubprocessPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CefSharp.BrowserSubprocess.exe");
                 }
                 Require(Cef.Initialize(settings, true, handler), "Cef.Initialize");
+                if (!officialJavascript)
+                {
+                    bool rejected = false;
+                    try { Cef.Initialize(settings); }
+                    catch (InvalidOperationException) { rejected = true; }
+                    Require(rejected && Cef.IsInitialized == true, "Reject repeated initialization without losing the session");
+                }
                 Require(Cef.GetExitCode() == CefSharp.Enums.ResultCode.NormalExit, "Successful initialization exit code");
             }
 

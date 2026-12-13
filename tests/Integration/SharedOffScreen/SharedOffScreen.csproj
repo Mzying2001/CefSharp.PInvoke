@@ -7,7 +7,7 @@
     <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../artifacts/runtime/netcore'))</CefSharpRuntimeInputs>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="CefSharp.Core.Runtime" HintPath="$(CefSharpRuntimeInputs)/official-CefSharp.Core.Runtime.dll" Private="false" />
+    <Reference Condition="'$(CefRid)' == 'win-x64'" Include="CefSharp.Core.Runtime" HintPath="$(CefSharpRuntimeInputs)/official-CefSharp.Core.Runtime.dll" Private="false" />
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />
     <Reference Condition="'$(CefRid)' == 'win-x64'" Include="CefSharp.OffScreen" HintPath="$(CefSharpRuntimeInputs)/CefSharp.OffScreen.dll" />

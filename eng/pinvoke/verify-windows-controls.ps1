@@ -231,6 +231,9 @@ try {
         desktopReview = 'pending'
     } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$results/gui.json" -Encoding utf8
     Write-Host "GUI evidence in '$results/gui.json'."
+    if (!$PackageFeed -and !$Interactive) {
+        & "$PSScriptRoot/run-official.ps1" -Mode Smoke -OutputRoot "$run/hosts" -ReplacementDirectory $app
+    }
     Write-Host 'Windows controls and official JavaScript, network, download and DevTools comparisons passed.'
 }
 finally {

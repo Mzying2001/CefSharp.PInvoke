@@ -194,6 +194,9 @@ jobs:
       - name: Verify basic browser lifecycle
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Integration -ExcludeGui
+      - name: Verify macOS portable browser
+        if: runner.os == 'macOS' && inputs.runtimeOnly
+        run: python3 -B eng/pinvoke/verify_macos_integration.py --portable-app
       - name: Record runner diagnostics
         if: always()
         run: python -B eng/pinvoke/release_evidence.py record native ${{ matrix.rid }} ${{ job.status }}
@@ -223,6 +226,9 @@ jobs:
             artifacts/runtime/${{ matrix.rid }}/contracts/*/*/*.json
             artifacts/win-x64/controls/*/*results/*.json
             artifacts/win-x64/controls/*/*results/runtime.log
+            artifacts/win-x64/controls/*/hosts/*/*/comparison/*.json
+            artifacts/win-x64/controls/*/hosts/*/*/deployment.json
+            artifacts/win-x64/controls/*/hosts/*/*/smoke/*.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

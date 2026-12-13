@@ -10,6 +10,8 @@ param(
 
     [string] $PackageRoot,
 
+    [string] $ReplacementDirectory,
+
     [string] $NuGetSource = 'https://api.nuget.org/v3/index.json'
 )
 
@@ -68,6 +70,7 @@ $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 $switch = Join-Path $repo 'tests/Switch'
 $fixtureLock = Get-Content -LiteralPath "$switch/fixture.lock.json" -Raw | ConvertFrom-Json -AsHashtable
 $versions = Get-Content -LiteralPath "$PSScriptRoot/versions.lock.json" -Raw | ConvertFrom-Json -AsHashtable
+if ($ReplacementDirectory -and $Mode -ne 'Smoke') { throw 'Replacement comparisons require Smoke mode.' }
 if ($Mode -eq 'Measure' -and $Control -notin 'All', 'Wpf') { throw 'Measurement requires Wpf.' }
 $names = [ordered]@{ Wpf = 'OfficialFixture'; WinForms = 'WinFormsFixture'; OffScreen = 'OffScreenFixture' }
 $controls = if ($Mode -eq 'Measure') { 'Wpf' } elseif ($Control -eq 'All') { $names.Keys } else { $Control }
@@ -115,9 +118,40 @@ function Invoke-OfficialControl([string] $Control) {
     Write-Json (Join-Path $runDirectory 'environment.json') $environment
 
     if ($Mode -eq 'Smoke') {
-        $null = Invoke-Fixture 'smoke' 1 60
+        $reference = Invoke-Fixture 'smoke' 1 60
         python -B "$switch/official.py" smoke $runDirectory $Control
         if ($LASTEXITCODE) { throw 'Official behavior verification failed.' }
+        if ($ReplacementDirectory) {
+            # Run the exact published application and BAML against a separate flat application layout.
+            $app = Join-Path $runDirectory 'replacement'
+            New-Item -ItemType Directory -Path $app | Out-Null
+            foreach ($name in "$projectName.exe", "$projectName.dll", "$projectName.runtimeconfig.json", 'Fixture.html', 'plugins') {
+                Copy-Item -LiteralPath "$deployment/$name" -Destination $app -Recurse
+            }
+            foreach ($name in 'CefSharp.dll', 'CefSharp.Core.dll', "CefSharp.$Control.dll") {
+                Copy-Item -LiteralPath "$deployment/$name" -Destination $app
+            }
+            foreach ($pattern in 'Backend.*.dll', 'CefSharp.Core.Runtime.dll', 'subprocess') {
+                Copy-Item -Path "$ReplacementDirectory/$pattern" -Destination $app -Recurse
+            }
+            $helper = 'subprocess/Backend.Subprocess.exe'
+            $result = Invoke-HostFixture $app "$projectName.exe" "$runDirectory/comparison" $helper 1 60
+            foreach ($field in 'cef', 'javascript', 'plugin', 'screenshot', 'defaults', 'runtime', 'assemblies') {
+                if (($result[$field] | ConvertTo-Json -Depth 8 -Compress) -cne ($reference[$field] | ConvertTo-Json -Depth 8 -Compress)) {
+                    throw "$Control changed $field. See $runDirectory."
+                }
+            }
+            if (($result.samples[0].Events -join ',') -cne ($reference.samples[0].Events -join ',') -or
+                'subprocess/libcef.dll' -notin $result.modules -or 'CefSharp.Core.Runtime.dll' -notin $result.modules -or
+                'ijwhost.dll' -in $result.modules -or 'plugins/FrozenPlugin.dll' -notin $result.modules) {
+                throw "$Control changed browser events or loaded unexpected modules. See $runDirectory."
+            }
+            $files = foreach ($file in $result.assemblies.path + @("$projectName.dll", $helper, 'subprocess/libcef.dll')) {
+                [ordered]@{ path = $file; sha256 = (Get-FileHash -LiteralPath "$app/$file").Hash }
+            }
+            Write-Json "$runDirectory/comparison/loaded.json" $files
+            Write-Host "Passed $Control replacement comparison."
+        }
     }
     else {
         $cold = foreach ($iteration in 1..20) {

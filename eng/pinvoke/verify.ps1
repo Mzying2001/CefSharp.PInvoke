@@ -185,9 +185,25 @@ if ($productionReport.exitCode -ne 0 -or $productionReport.getter -ne "$($versio
 Assert-ProbeAssembly $productionReport $productionRuntime (Get-FileHash -LiteralPath $productionRuntime).Hash
 $productionReferences = @($productionReport.references | ForEach-Object { $_.references })
 if ($productionReferences.Count -ne $all.Count) { throw 'The production probe did not resolve the expected reference set.' }
+$profileRoot = Join-Path $repoRoot "contracts/$($versions.contractProfile)"
+Assert-RuntimeCoverage $profileRoot $productionReport $Rid
+$surface = Join-Path $run 'surface'
+New-Item -ItemType Directory -Path $surface | Out-Null
+Copy-Item -LiteralPath $productionRuntime -Destination $surface
+Invoke-Dotnet run --project "$repoRoot/tools/ContractExtractor" -c Release -- --surface $surface
+if (Compare-Object (Get-Content "$profileRoot/CefSharp.Core.Runtime.txt") (Get-Content "$surface/CefSharp.Core.Runtime.txt") -CaseSensitive) {
+    throw "Unexpected Runtime API on $Rid. See $surface."
+}
+foreach ($component in $components) {
+    foreach ($asset in Get-OfficialImplementations $component) {
+        Assert-ProbeAssembly $productionReport (Join-Path $production $asset.Name) $asset.Hash
+    }
+}
 $productionResolved = @($productionReferences | Where-Object target).Count
 $report = [ordered]@{
     status = 'passed'
+    commit = git -C $repoRoot rev-parse HEAD
+    configuration = 'Release'
     upstreamCommit = $versions.upstreamCommit
     officialVersion = $versions.officialVersion
     rid = $Rid

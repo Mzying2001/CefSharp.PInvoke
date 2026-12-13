@@ -1,5 +1,6 @@
 CefSharp.Core.BrowserSettings::.ctor Public 20 Void () genericArity=0
 CefSharp.Core.BrowserSettings::.ctor Public 20 Void (Boolean) genericArity=0
+CefSharp.Core.BrowserSettings::Dispose Family 20 Void (Boolean) genericArity=0
 CefSharp.Core.BrowserSettings::Dispose Public 20 Void () genericArity=0
 CefSharp.Core.BrowserSettings::UnWrap Public 20 [CefSharp]CefSharp.IBrowserSettings () genericArity=0
 CefSharp.Core.BrowserSettings::get_AutoDispose Public 20 Boolean () genericArity=0
@@ -58,7 +59,7 @@ CefSharp.Core.BrowserSettings::set_TabToLinks Public 20 Void ([CefSharp]CefSharp
 CefSharp.Core.BrowserSettings::set_TextAreaResize Public 20 Void ([CefSharp]CefSharp.CefState) genericArity=0
 CefSharp.Core.BrowserSettings::set_WebGl Public 20 Void ([CefSharp]CefSharp.CefState) genericArity=0
 CefSharp.Core.BrowserSettings::set_WindowlessFrameRate Public 20 Void (Int32) genericArity=0
-CefSharp.Core.Cef::AddDisposable Public 00 Void ([mscorlib]System.IDisposable) genericArity=0
+CefSharp.Core.Cef::AddDisposable Public 00 Void ([System.Runtime]System.IDisposable) genericArity=0
 CefSharp.Core.Cef::ClearSchemeHandlerFactories Public 00 Boolean () genericArity=0
 CefSharp.Core.Cef::CurrentlyOnThread Public 00 Boolean ([CefSharp]CefSharp.CefThreadIds) genericArity=0
 CefSharp.Core.Cef::EnableWaitForBrowsersToClose Public 00 Void () genericArity=0
@@ -68,9 +69,9 @@ CefSharp.Core.Cef::GetGlobalRequestContext Public 00 [CefSharp]CefSharp.IRequest
 CefSharp.Core.Cef::Initialize Public 00 Boolean (CefSharp.Core.CefSettingsBase) genericArity=0
 CefSharp.Core.Cef::Initialize Public 00 Boolean (CefSharp.Core.CefSettingsBase, Boolean) genericArity=0
 CefSharp.Core.Cef::Initialize Public 00 Boolean (CefSharp.Core.CefSettingsBase, Boolean, [CefSharp]CefSharp.IBrowserProcessHandler) genericArity=0
-CefSharp.Core.Cef::PostAction Public 00 Boolean ([CefSharp]CefSharp.CefThreadIds, [mscorlib]System.Action) genericArity=0
+CefSharp.Core.Cef::PostAction Public 00 Boolean ([CefSharp]CefSharp.CefThreadIds, [System.Runtime]System.Action) genericArity=0
 CefSharp.Core.Cef::PreShutdown Public 00 Void () genericArity=0
-CefSharp.Core.Cef::RemoveDisposable Public 00 Void ([mscorlib]System.IDisposable) genericArity=0
+CefSharp.Core.Cef::RemoveDisposable Public 00 Void ([System.Runtime]System.IDisposable) genericArity=0
 CefSharp.Core.Cef::Shutdown Public 00 Void () genericArity=0
 CefSharp.Core.Cef::ShutdownWithoutChecks Public 00 Void () genericArity=0
 CefSharp.Core.Cef::WaitForBrowsersToClose Public 00 Void () genericArity=0
@@ -80,9 +81,9 @@ CefSharp.Core.Cef::get_ApiVersion Public 00 Int32 () genericArity=0
 CefSharp.Core.Cef::get_CefCommitHash Public 00 String () genericArity=0
 CefSharp.Core.Cef::get_CefSharpVersion Public 00 String () genericArity=0
 CefSharp.Core.Cef::get_CefVersion Public 00 String () genericArity=0
-CefSharp.Core.Cef::get_IsInitialized Public 00 [mscorlib]System.Nullable`1<Boolean> () genericArity=0
+CefSharp.Core.Cef::get_IsInitialized Public 00 [System.Runtime]System.Nullable`1<Boolean> () genericArity=0
 CefSharp.Core.Cef::get_IsShutdown Public 00 Boolean () genericArity=0
-CefSharp.Core.Cef::get_UIThreadTaskFactory Public 00 [mscorlib]System.Threading.Tasks.TaskFactory () genericArity=0
+CefSharp.Core.Cef::get_UIThreadTaskFactory Public 00 [System.Runtime]System.Threading.Tasks.TaskFactory () genericArity=0
 CefSharp.Core.CefSettingsBase::.ctor Public 20 Void () genericArity=0
 CefSharp.Core.CefSettingsBase::get_BackgroundColor Public 20 UInt32 () genericArity=0
 CefSharp.Core.CefSettingsBase::get_BrowserSubprocessPath Public 20 String () genericArity=0
@@ -134,15 +135,17 @@ CefSharp.Core.NativeMethodWrapper::SetWindowPosition Public 00 Void (IntPtr, Int
 CefSharp.Core.PostData::.ctor Public 20 Void () genericArity=0
 CefSharp.Core.PostData::AddElement Public 20 Boolean ([CefSharp]CefSharp.IPostDataElement) genericArity=0
 CefSharp.Core.PostData::CreatePostDataElement Public 20 [CefSharp]CefSharp.IPostDataElement () genericArity=0
+CefSharp.Core.PostData::Dispose Family 20 Void (Boolean) genericArity=0
 CefSharp.Core.PostData::Dispose Public 20 Void () genericArity=0
 CefSharp.Core.PostData::RemoveElement Public 20 Boolean ([CefSharp]CefSharp.IPostDataElement) genericArity=0
 CefSharp.Core.PostData::RemoveElements Public 20 Void () genericArity=0
 CefSharp.Core.PostData::UnWrap Public 20 [CefSharp]CefSharp.IPostData () genericArity=0
-CefSharp.Core.PostData::get_Elements Public 20 [mscorlib]System.Collections.Generic.IList`1<[CefSharp]CefSharp.IPostDataElement> () genericArity=0
+CefSharp.Core.PostData::get_Elements Public 20 [System.Runtime]System.Collections.Generic.IList`1<[CefSharp]CefSharp.IPostDataElement> () genericArity=0
 CefSharp.Core.PostData::get_HasExcludedElements Public 20 Boolean () genericArity=0
 CefSharp.Core.PostData::get_IsDisposed Public 20 Boolean () genericArity=0
 CefSharp.Core.PostData::get_IsReadOnly Public 20 Boolean () genericArity=0
 CefSharp.Core.PostDataElement::.ctor Public 20 Void () genericArity=0
+CefSharp.Core.PostDataElement::Dispose Family 20 Void (Boolean) genericArity=0
 CefSharp.Core.PostDataElement::Dispose Public 20 Void () genericArity=0
 CefSharp.Core.PostDataElement::SetToEmpty Public 20 Void () genericArity=0
 CefSharp.Core.PostDataElement::UnWrap Public 20 [CefSharp]CefSharp.IPostDataElement () genericArity=0
@@ -153,6 +156,7 @@ CefSharp.Core.PostDataElement::get_Type Public 20 [CefSharp]CefSharp.PostDataEle
 CefSharp.Core.PostDataElement::set_Bytes Public 20 Void (Byte[]) genericArity=0
 CefSharp.Core.PostDataElement::set_File Public 20 Void (String) genericArity=0
 CefSharp.Core.Request::.ctor Public 20 Void () genericArity=0
+CefSharp.Core.Request::Dispose Family 20 Void (Boolean) genericArity=0
 CefSharp.Core.Request::Dispose Public 20 Void () genericArity=0
 CefSharp.Core.Request::GetHeaderByName Public 20 String (String) genericArity=0
 CefSharp.Core.Request::InitializePostData Public 20 Void () genericArity=0
@@ -160,7 +164,7 @@ CefSharp.Core.Request::SetHeaderByName Public 20 Void (String, String, Boolean) 
 CefSharp.Core.Request::SetReferrer Public 20 Void (String, [CefSharp]CefSharp.ReferrerPolicy) genericArity=0
 CefSharp.Core.Request::UnWrap Public 20 [CefSharp]CefSharp.IRequest () genericArity=0
 CefSharp.Core.Request::get_Flags Public 20 [CefSharp]CefSharp.UrlRequestFlags () genericArity=0
-CefSharp.Core.Request::get_Headers Public 20 [System]System.Collections.Specialized.NameValueCollection () genericArity=0
+CefSharp.Core.Request::get_Headers Public 20 [System.Collections.Specialized]System.Collections.Specialized.NameValueCollection () genericArity=0
 CefSharp.Core.Request::get_Identifier Public 20 UInt64 () genericArity=0
 CefSharp.Core.Request::get_IsDisposed Public 20 Boolean () genericArity=0
 CefSharp.Core.Request::get_IsReadOnly Public 20 Boolean () genericArity=0
@@ -172,7 +176,7 @@ CefSharp.Core.Request::get_ResourceType Public 20 [CefSharp]CefSharp.ResourceTyp
 CefSharp.Core.Request::get_TransitionType Public 20 [CefSharp]CefSharp.TransitionType () genericArity=0
 CefSharp.Core.Request::get_Url Public 20 String () genericArity=0
 CefSharp.Core.Request::set_Flags Public 20 Void ([CefSharp]CefSharp.UrlRequestFlags) genericArity=0
-CefSharp.Core.Request::set_Headers Public 20 Void ([System]System.Collections.Specialized.NameValueCollection) genericArity=0
+CefSharp.Core.Request::set_Headers Public 20 Void ([System.Collections.Specialized]System.Collections.Specialized.NameValueCollection) genericArity=0
 CefSharp.Core.Request::set_Method Public 20 Void (String) genericArity=0
 CefSharp.Core.Request::set_PostData Public 20 Void ([CefSharp]CefSharp.IPostData) genericArity=0
 CefSharp.Core.Request::set_Url Public 20 Void (String) genericArity=0
@@ -189,8 +193,9 @@ CefSharp.Core.RequestContext::ClearHttpAuthCredentials Public 20 Void ([CefSharp
 CefSharp.Core.RequestContext::ClearHttpCache Public 20 Void ([CefSharp]CefSharp.ICompletionCallback) genericArity=0
 CefSharp.Core.RequestContext::ClearSchemeHandlerFactories Public 20 Boolean () genericArity=0
 CefSharp.Core.RequestContext::CloseAllConnections Public 20 Void ([CefSharp]CefSharp.ICompletionCallback) genericArity=0
+CefSharp.Core.RequestContext::Dispose Family 20 Void (Boolean) genericArity=0
 CefSharp.Core.RequestContext::Dispose Public 20 Void () genericArity=0
-CefSharp.Core.RequestContext::GetAllPreferences Public 20 [mscorlib]System.Collections.Generic.IDictionary`2<String, Object> (Boolean) genericArity=0
+CefSharp.Core.RequestContext::GetAllPreferences Public 20 [System.Runtime]System.Collections.Generic.IDictionary`2<String, Object> (Boolean) genericArity=0
 CefSharp.Core.RequestContext::GetContentSetting Public 20 [CefSharp]CefSharp.Enums.ContentSettingValues (String, String, [CefSharp]CefSharp.Enums.ContentSettingTypes) genericArity=0
 CefSharp.Core.RequestContext::GetCookieManager Public 20 [CefSharp]CefSharp.ICookieManager ([CefSharp]CefSharp.ICompletionCallback) genericArity=0
 CefSharp.Core.RequestContext::GetPreference Public 20 Object (String) genericArity=0
@@ -199,7 +204,7 @@ CefSharp.Core.RequestContext::HasPreference Public 20 Boolean (String) genericAr
 CefSharp.Core.RequestContext::IsSame Public 20 Boolean ([CefSharp]CefSharp.IRequestContext) genericArity=0
 CefSharp.Core.RequestContext::IsSharingWith Public 20 Boolean ([CefSharp]CefSharp.IRequestContext) genericArity=0
 CefSharp.Core.RequestContext::RegisterSchemeHandlerFactory Public 20 Boolean (String, String, [CefSharp]CefSharp.ISchemeHandlerFactory) genericArity=0
-CefSharp.Core.RequestContext::ResolveHostAsync Public 20 [mscorlib]System.Threading.Tasks.Task`1<[CefSharp]CefSharp.ResolveCallbackResult> ([System]System.Uri) genericArity=0
+CefSharp.Core.RequestContext::ResolveHostAsync Public 20 [System.Runtime]System.Threading.Tasks.Task`1<[CefSharp]CefSharp.ResolveCallbackResult> ([System.Runtime]System.Uri) genericArity=0
 CefSharp.Core.RequestContext::SetContentSetting Public 20 Void (String, String, [CefSharp]CefSharp.Enums.ContentSettingTypes, [CefSharp]CefSharp.Enums.ContentSettingValues) genericArity=0
 CefSharp.Core.RequestContext::SetPreference Public 20 Boolean (String, Object, String&) genericArity=0
 CefSharp.Core.RequestContext::SetWebsiteSetting Public 20 Void (String, String, [CefSharp]CefSharp.Enums.ContentSettingTypes, Object) genericArity=0
@@ -220,11 +225,13 @@ CefSharp.Core.RequestContextSettings::set_CookieableSchemesList Public 20 Void (
 CefSharp.Core.RequestContextSettings::set_PersistSessionCookies Public 20 Void (Boolean) genericArity=0
 CefSharp.Core.UrlRequest::.ctor Public 20 Void ([CefSharp]CefSharp.IRequest, [CefSharp]CefSharp.IUrlRequestClient) genericArity=0
 CefSharp.Core.UrlRequest::.ctor Public 20 Void ([CefSharp]CefSharp.IRequest, [CefSharp]CefSharp.IUrlRequestClient, [CefSharp]CefSharp.IRequestContext) genericArity=0
+CefSharp.Core.UrlRequest::Dispose Family 20 Void (Boolean) genericArity=0
 CefSharp.Core.UrlRequest::Dispose Public 20 Void () genericArity=0
 CefSharp.Core.UrlRequest::get_RequestStatus Public 20 [CefSharp]CefSharp.UrlRequestStatus () genericArity=0
 CefSharp.Core.UrlRequest::get_Response Public 20 [CefSharp]CefSharp.IResponse () genericArity=0
 CefSharp.Core.UrlRequest::get_ResponseWasCached Public 20 Boolean () genericArity=0
 CefSharp.Core.WindowInfo::.ctor Public 20 Void () genericArity=0
+CefSharp.Core.WindowInfo::Dispose Family 20 Void (Boolean) genericArity=0
 CefSharp.Core.WindowInfo::Dispose Public 20 Void () genericArity=0
 CefSharp.Core.WindowInfo::SetAsChild Public 20 Void (IntPtr) genericArity=0
 CefSharp.Core.WindowInfo::SetAsChild Public 20 Void (IntPtr, Int32, Int32, Int32, Int32) genericArity=0
@@ -260,15 +267,15 @@ CefSharp.Core.WindowInfo::set_X Public 20 Void (Int32) genericArity=0
 CefSharp.Core.WindowInfo::set_Y Public 20 Void (Int32) genericArity=0
 assembly CefSharp.Core.Runtime, Version=158.0.70.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138
 reference CefSharp, Version=158.0.70.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138
-type CefSharp.Core.BrowserSettings Public, Sealed, BeforeFieldInit
+type CefSharp.Core.BrowserSettings Public, BeforeFieldInit
 type CefSharp.Core.Cef Public, Abstract, Sealed, BeforeFieldInit
 type CefSharp.Core.CefSettingsBase Public, Sealed, BeforeFieldInit
 type CefSharp.Core.ManagedCefBrowserAdapter Public, Sealed, BeforeFieldInit
 type CefSharp.Core.NativeMethodWrapper Public, Abstract, Sealed, BeforeFieldInit
-type CefSharp.Core.PostData Public, Sealed, BeforeFieldInit
-type CefSharp.Core.PostDataElement Public, Sealed, BeforeFieldInit
-type CefSharp.Core.Request Public, Sealed, BeforeFieldInit
-type CefSharp.Core.RequestContext Public, Sealed, BeforeFieldInit
+type CefSharp.Core.PostData Public, BeforeFieldInit
+type CefSharp.Core.PostDataElement Public, BeforeFieldInit
+type CefSharp.Core.Request Public, BeforeFieldInit
+type CefSharp.Core.RequestContext Public, BeforeFieldInit
 type CefSharp.Core.RequestContextSettings Public, Sealed, BeforeFieldInit
-type CefSharp.Core.UrlRequest Public, Sealed, BeforeFieldInit
-type CefSharp.Core.WindowInfo Public, Sealed, BeforeFieldInit
+type CefSharp.Core.UrlRequest Public, BeforeFieldInit
+type CefSharp.Core.WindowInfo Public, BeforeFieldInit

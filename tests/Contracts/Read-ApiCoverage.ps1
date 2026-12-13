@@ -51,3 +51,25 @@
         portable = @{ rids = @('linux-x64', 'osx-arm64'); tfm = 'net8.0'; host = 'OffScreen'; members = @($portable) }
     }
 }
+
+function Assert-RuntimeCoverage([string] $ProfileDirectory, $Report, [string] $Rid) {
+    $known = @{}
+    foreach ($entry in (Get-Content -Raw "$ProfileDirectory/runtime-gaps.json" | ConvertFrom-Json)) {
+        if ($Rid -notin $entry.rids) { continue }
+        foreach ($member in $entry.members) {
+            $known.Add("$($entry.caller)/$($member.token)", $member)
+        }
+    }
+    foreach ($caller in $Report.references) {
+        foreach ($reference in $caller.references) {
+            if ($reference.target) { continue }
+            $key = "$($caller.assembly)/$($reference.token)"
+            if (!$known.ContainsKey($key) -or $reference.signature -cne $known[$key].signature) {
+                throw "Unexpected unresolved Runtime reference $key on $Rid ($($reference.signature))."
+            }
+            $reference.impact = $known[$key].impact
+            $known.Remove($key)
+        }
+    }
+    if ($known.Count) { throw "Stale Runtime gaps on $Rid ($($known.Keys -join ', '))." }
+}
