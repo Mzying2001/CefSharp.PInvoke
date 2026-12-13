@@ -126,18 +126,18 @@ $testProject = Join-Path $repoRoot 'tests/Contracts/TestRuntime/TestRuntime.cspr
 $probeProject = Join-Path $repoRoot 'tests/Contracts/BindingProbe/BindingProbe.csproj'
 $probe = 'BindingProbe.exe'
 Invoke-Dotnet build $testProject -c Release -o $test
-Invoke-Dotnet build $probeProject -c Release -o $test
+Invoke-Dotnet build $probeProject -c Release -o $test "-p:CefSharpRuntimeInputs=$inputRoot"
 $testRuntime = Join-Path $test $runtimeName
 Assert-RuntimeIdentity $testRuntime
 
 $officialWpf = Join-Path $test 'CefSharp.Wpf.dll'
-Export-OfficialFiles 'CefSharp.Wpf' @{ 'lib/net462/CefSharp.Wpf.dll' = $officialWpf }
+Export-OfficialImplementations $test @('Common', 'Wpf', 'WinForms', 'OffScreen')
 $sets = @(Get-RuntimeReferenceSets)
 ConvertTo-Json -InputObject $sets -Depth 5 | Set-Content -LiteralPath "$test/references.json" -Encoding utf8
 
 New-Item -ItemType Directory -Path $missing | Out-Null
-$common = $versions.packages | Where-Object id -eq 'CefSharp.Common'
-$wpf = $versions.packages | Where-Object id -eq 'CefSharp.Wpf'
+$common = $versions.packages | Where-Object id -eq 'CefSharp.Common.NETCore'
+$wpf = $versions.packages | Where-Object id -eq 'CefSharp.Wpf.NETCore'
 foreach ($file in $probe, 'CefSharp.dll', 'CefSharp.Core.dll') {
     Copy-Item -LiteralPath (Join-Path $test $file) -Destination $missing
 }
@@ -153,9 +153,9 @@ if ($positive.consumer.sha256 -ne $consumerSha256) {
     throw 'The dispatch probe loaded an unexpected consumer binary.'
 }
 Assert-ProbeAssembly $positive $testRuntime (Get-FileHash -LiteralPath $testRuntime).Hash
-Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.dll') $common.winX64Assets['lib/net462/CefSharp.dll']
-Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.Core.dll') $common.winX64Assets['lib/net462/CefSharp.Core.dll']
-Assert-ProbeAssembly $positive $officialWpf $wpf.winX64Assets['lib/net462/CefSharp.Wpf.dll']
+Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.dll') $common.winX64Assets['runtimes/win-x64/lib/net6.0/CefSharp.dll']
+Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.Core.dll') $common.winX64Assets['runtimes/win-x64/lib/net6.0/CefSharp.Core.dll']
+Assert-ProbeAssembly $positive $officialWpf $wpf.winX64Assets['lib/net6.0-windows7.0/CefSharp.Wpf.dll']
 
 $negative = Invoke-BindingProbe $missing $probe 'getter'
 if ($negative.exitCode -eq 0 -or $negative.error -ne 'System.IO.FileNotFoundException' -or
@@ -167,7 +167,7 @@ if ($negative.exitCode -eq 0 -or $negative.error -ne 'System.IO.FileNotFoundExce
 $all = @($positive.references | ForEach-Object { $_.references })
 $resolved = @($all | Where-Object target).Count
 New-Item -ItemType Directory -Path $production | Out-Null
-foreach ($file in $probe, 'references.json', 'CefSharp.dll', 'CefSharp.Core.dll', 'CefSharp.Wpf.dll') {
+foreach ($file in $probe, 'references.json', 'CefSharp.dll', 'CefSharp.Core.dll', 'CefSharp.Wpf.dll', 'CefSharp.WinForms.dll', 'CefSharp.OffScreen.dll') {
     Copy-Item -LiteralPath (Join-Path $test $file) -Destination $production
 }
 Initialize-WindowsBindings

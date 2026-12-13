@@ -14,17 +14,24 @@ New-Item -ItemType Directory -Path $app, $helper, $results, $officialApp, $offic
 Write-Host "Windows controls results in '$results'."
 
 Initialize-RuntimeInputs
-Export-OfficialFiles 'CefSharp.WinForms' @{ 'lib/net462/CefSharp.WinForms.dll' = Join-Path $inputRoot 'CefSharp.WinForms.dll' }
-Export-OfficialFiles 'CefSharp.Wpf' @{ 'lib/net462/CefSharp.Wpf.dll' = Join-Path $inputRoot 'CefSharp.Wpf.dll' }
-Export-OfficialFiles 'CefSharp.OffScreen' @{ 'lib/net462/CefSharp.OffScreen.dll' = Join-Path $inputRoot 'CefSharp.OffScreen.dll' }
+$components = 'Common', 'WinForms', 'Wpf', 'OffScreen'
+foreach ($component in $components[1..3]) {
+    Export-OfficialFiles "CefSharp.$component.NETCore" @{
+        "ref/net6.0-windows7.0/CefSharp.$component.dll" = Join-Path $inputRoot "CefSharp.$component.dll"
+    }
+}
 Initialize-WindowsBindings
 $fixture = Join-Path $repoRoot 'tests/Gui/WindowsControls'
 Invoke-Dotnet build $fixture -c Release -o $officialApp "-p:CefSharpRuntimeInputs=$inputRoot"
+Export-OfficialImplementations $officialApp $components
 if (!$PackageFeed) { Copy-Item -Path "$officialApp/*" -Destination $app -Recurse }
-Export-OfficialFiles 'CefSharp.Common' @{
-    'CefSharp/x64/CefSharp.Core.Runtime.dll' = Join-Path $officialApp $runtimeName
-    'CefSharp/x64/CefSharp.BrowserSubprocess.exe' = Join-Path $officialApp 'CefSharp.BrowserSubprocess.exe'
-    'CefSharp/x64/CefSharp.BrowserSubprocess.Core.dll' = Join-Path $officialApp 'CefSharp.BrowserSubprocess.Core.dll'
+Export-OfficialFiles 'CefSharp.Common.NETCore' @{
+    'runtimes/win-x64/lib/net6.0/CefSharp.Core.Runtime.dll' = Join-Path $officialApp $runtimeName
+    'runtimes/win-x64/lib/net6.0/Ijwhost.dll' = Join-Path $officialApp 'Ijwhost.dll'
+    'runtimes/win-x64/native/CefSharp.BrowserSubprocess.runtimeconfig.json' = Join-Path $officialApp 'CefSharp.BrowserSubprocess.runtimeconfig.json'
+    'runtimes/win-x64/native/CefSharp.BrowserSubprocess.dll' = Join-Path $officialApp 'CefSharp.BrowserSubprocess.dll'
+    'runtimes/win-x64/native/CefSharp.BrowserSubprocess.exe' = Join-Path $officialApp 'CefSharp.BrowserSubprocess.exe'
+    'runtimes/win-x64/native/CefSharp.BrowserSubprocess.Core.dll' = Join-Path $officialApp 'CefSharp.BrowserSubprocess.Core.dll'
 }
 $targets = @($officialApp)
 if ($PackageFeed) {
@@ -44,10 +51,9 @@ else {
 }
 
 Assert-RuntimeIdentity (Join-Path $app $runtimeName)
-foreach ($id in 'CefSharp.Common', 'CefSharp.Wpf', 'CefSharp.WinForms', 'CefSharp.OffScreen') {
-    $package = Get-LockedPackage $id
-    foreach ($asset in $package.winX64Assets.Keys | Where-Object { $_ -like 'lib/net462/*.dll' }) {
-        Assert-FileHash (Join-Path $app ([IO.Path]::GetFileName($asset))) $package.winX64Assets[$asset]
+foreach ($component in $components) {
+    foreach ($asset in Get-OfficialImplementations $component) {
+        Assert-FileHash (Join-Path $app $asset.Name) $asset.Hash
     }
 }
 $entry = $versions.cef.distributions.'win-x64'

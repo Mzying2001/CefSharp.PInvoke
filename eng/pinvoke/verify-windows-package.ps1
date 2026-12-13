@@ -81,16 +81,16 @@ try {
 }
 finally { $reader.Dispose() }
 
-$common = Get-LockedPackage 'CefSharp.Common'
+$common = Get-LockedPackage 'CefSharp.Common.NETCore'
 $facades = @{}
 $packageFiles = @(
     foreach ($component in 'Common', 'Wpf', 'WinForms', 'OffScreen') {
         $id = "CefSharp.PInvoke.$component"
-        $locked = Get-LockedPackage "CefSharp.$component"
-        $expected = @{ 'LICENSE' = (Get-FileHash -LiteralPath "$inputRoot/LICENSE").Hash }
-        foreach ($asset in $locked.winX64Assets.Keys | Where-Object { $_ -like 'lib/net462/*.dll' }) {
-            $expected[$asset] = $locked.winX64Assets[$asset]
-            $facades[$asset] = $expected[$asset]
+        $expected = @{ 'LICENSE' = (Get-FileHash -LiteralPath "$inputRoot/implementations/LICENSE").Hash }
+        foreach ($asset in Get-OfficialImplementations $component) {
+            $path = "lib/net462/$($asset.Name)"
+            $expected[$path] = $asset.Hash
+            $facades[$path] = $asset.Hash
         }
         @{ id = $id; files = @(Read-PackageManifest "$run/feed/$id.$version.nupkg" $expected) }
     }
@@ -162,7 +162,7 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
             Assert-FileHash (Join-Path $publish $asset.Substring("tools/$Rid/".Length)) $runtimePayload[$asset]
         }
     }
-    if ($runtimeHash -eq $common.winX64Assets["CefSharp/x64/$runtimeName"]) {
+    if ($runtimeHash -eq $common.winX64Assets["runtimes/win-x64/lib/net6.0/$runtimeName"]) {
         throw 'The published Runtime is the upstream mixed-mode assembly.'
     }
     $deps = Get-Content -Raw -LiteralPath "$publish/subprocess/Backend.Subprocess.deps.json" | ConvertFrom-Json -AsHashtable
@@ -276,7 +276,7 @@ if (!$Smoke) {
 }
 [IO.Directory]::Delete($workspace, $true)
 $official = foreach ($package in $versions.packages) {
-    if ($package.id -eq 'CefSharp.Common' -or $package.id -like 'chromiumembeddedframework.runtime.*') {
+    if ($package.id -eq 'CefSharp.Common.NETCore' -or $package.id -like 'chromiumembeddedframework.runtime*') {
         Get-OfficialPackage $package.id
     }
 }
