@@ -219,7 +219,7 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
             $browser.Kill($true)
             throw "Browser timeout. See $consumer."
         }
-        if ($browser.ExitCode -ne 0) { throw "Browser failed. See $stderr. $(Get-Content $stderr -Tail 10)" }
+        if ($browser.ExitCode -ne 0) { throw "Browser failed. See $stderr. $(Get-Content $stderr -First 20)" }
         $process = Get-Content $stdout -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
         $process.exitCode = $browser.ExitCode
         if (!$process.restrictedRenderer -or $process.rendererPath -ne [IO.Path]::GetFullPath("$publish/PackageConsumer.exe") -or

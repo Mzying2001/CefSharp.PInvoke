@@ -6,8 +6,8 @@ Run the commands from the repository root in PowerShell 7. Use the .NET 8 SDK, P
 
 | RID | Additional requirements |
 | --- | --- |
-| [`win-x64`](windows-offscreen.md) | Windows SDK and .NET Framework 4.6.2 Developer Pack. Integration uses the .NET 8 Desktop runtime. Sign in to a desktop session for GUI, control and package switching tests. |
-| [`linux-x64`](linux-offscreen.md) | Install binutils and the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. |
+| [`win-x64`](windows-offscreen.md) | Windows SDK, Visual C++ x64 build tools, x64 .NET 8 SDK and .NET Framework 4.6.2 Developer Pack. Integration uses the .NET 8 Desktop runtime. Sign in to a desktop session for GUI, control and package switching tests. |
+| [`linux-x64`](linux-offscreen.md) | Install binutils and the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. Sandboxed runs require [user namespaces and seccomp](linux-offscreen.md#portable-browser). |
 | [`osx-arm64`](macos-offscreen.md) | Install the Xcode command-line tools. See [desktop checks](../tests/Gui/README.md) for mouse permissions and interactive runs. |
 
 ```powershell
@@ -52,7 +52,7 @@ CI runs Packaging on a fresh runner for each RID, separately from the source-bas
 
 The portable suite tests framework-dependent and self-contained consumers with `PublishSingleFile` both off and on. The single-file setting bundles managed code. Keep the published helper, native libraries, resources and macOS bundle layout intact. See `deployment-report.json` for mode-specific manifests and process reports. The portable consumers also run the shared browser scenario and record renderer and shutdown evidence.
 
-The full suite also runs copies of the framework-dependent OffScreen deployment with a missing native library, missing helper, corrupt ICU data, wrong CEF API hash or incompatible renderer handshake. macOS checks a broken bundle signature separately. See `failure-report.json` and `failures/<case>/diagnostic.log`. A crash, timeout or surviving helper fails the test. macOS process reports record the application path alongside the system process lookup.
+The full suite also runs isolated copies of the OffScreen deployment with a missing native library, missing helper, corrupt ICU data, wrong CEF API hash or incompatible renderer handshake. macOS checks a broken bundle signature separately. See `failure-report.json` and `failures/<case>/diagnostic.log`. A crash, timeout or surviving helper fails the test. On Windows the consumer waits for the main frame V8 context before evaluating JavaScript. The failure runner checks for surviving child processes before removing the copy. macOS process reports record the application path alongside the system process lookup.
 
 `conflict-report.json` covers direct and transitive conflicts, a corrected dependency, and a wrong RID. Windows also tests the locked official Common package as a transitive dependency. See [dependency compatibility](support.md#dependency-compatibility).
 

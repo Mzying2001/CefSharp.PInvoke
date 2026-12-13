@@ -1,5 +1,6 @@
 """Launch isolated copies of the published OffScreen consumer with one broken asset each."""
 
+from contextlib import contextmanager
 import json
 import os
 import plistlib
@@ -94,7 +95,28 @@ def execute(command, directory, expected):
                 os.killpg(process.pid, signal.SIGKILL)
             process.wait()
             raise
-    if os.name != "nt":
+    if os.name == "nt":
+        # The sandboxed child uses the same executable and can briefly outlive the browser.
+        script = """
+        $ErrorActionPreference = 'Stop'
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            $children = @(Get-CimInstance Win32_Process -Filter "Name='PackageConsumer.exe'" |
+                Where-Object { $_.ParentProcessId -eq $env:TEST_BROWSER_PID -or $_.ExecutablePath -eq $env:TEST_BROWSER_EXE })
+            if (!$children.Count) { break }
+            Start-Sleep -Milliseconds 100
+        } while ($deadline.Elapsed.TotalSeconds -lt 5)
+        if ($children.Count) {
+            $children | Select-Object ProcessId, ParentProcessId, Name | ConvertTo-Json -AsArray
+        }
+        """
+        tree = subprocess.check_output(["pwsh", "-NoProfile", "-Command", script], text=True,
+                                       env=dict(os.environ, TEST_BROWSER_PID=str(process.pid),
+                                                TEST_BROWSER_EXE=str(command[0])))
+        if tree.strip():
+            (directory / "failure-tree.json").write_text(tree, encoding="utf-8")
+            raise RuntimeError(f"Orphan processes after {directory.name}: {tree}")
+    else:
         # An exited parent can still have helpers in its process group writing logs.
         deadline = time.monotonic() + 5
         while True:
@@ -119,6 +141,24 @@ def execute(command, directory, expected):
     return dict(scenario=directory.name, exitCode=code, expected=expected, diagnostic=log[:2400])
 
 
+@contextmanager
+def deployment_copy(work):
+    temporary = tempfile.TemporaryDirectory(dir=work)
+    try:
+        yield temporary.name
+    finally:
+        # Windows can still hold the image after all processes have exited.
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                temporary.cleanup()
+                break
+            except PermissionError:
+                if os.name != "nt" or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.1)
+
+
 def verify(run, rid, published, work):
     windows, mac = rid == "win-x64", rid == "osx-arm64"
     cef = json.loads((REPO / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))["cef"]
@@ -139,7 +179,7 @@ def verify(run, rid, published, work):
         directory = run / "failures" / case
         directory.mkdir(parents=True, exist_ok=True)
         print(f"Checking {rid} {case}", flush=True)
-        with tempfile.TemporaryDirectory(dir=work) as temp:
+        with deployment_copy(work) as temp:
             root = Path(temp) / "浏览器 发布"
             shutil.copytree(published, root, symlinks=True)
             native = root / "subprocess" if windows else root

@@ -136,6 +136,16 @@ namespace CefSharp.PInvoke.PackageConsumer
 
         private static async Task CheckAsync(IWebBrowser browser)
         {
+            // FrameLoadEnd and the renderer context notification travel independently.
+            var timer = Stopwatch.StartNew();
+            while (!browser.CanExecuteJavascriptInMainFrame)
+            {
+                if (timer.Elapsed >= TimeSpan.FromSeconds(10))
+                {
+                    throw new TimeoutException("The main frame did not announce its V8 context after navigation.");
+                }
+                await Task.Delay(10);
+            }
             var js = await browser.EvaluateScriptAsync("document.title === 'Package' ? '页面 ' + (6 * 7) : 'failed'");
             if (!js.Success || (string)js.Result != "页面 42") { throw new InvalidOperationException("JS failed: " + js.Message); }
             javascript = (string)js.Result;
