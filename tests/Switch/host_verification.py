@@ -21,6 +21,11 @@ def verify_stability(report, rid, commit):
     require(report["rid"] == rid and report["commit"] == commit, f"Mixed stability evidence for {rid}")
     cases = report["cases"]
     expected = {"repeated"} | {f"cold-{n:02}" for n in range(1, 21)}
+    # Older runs predate the sandbox contract cases. Accept the entire pair or neither.
+    contracts = {"win-x64": {"custom-scheme", "script-lifecycle"},
+                 "linux-x64": {"custom-scheme", "headless"}}.get(rid, set())
+    if any(case["name"] in contracts for case in cases):
+        expected.update(contracts)
     require(len(cases) == len(expected) and {case["name"] for case in cases} == expected,
             f"Incomplete stability coverage for {rid}")
     for case in cases:
@@ -30,7 +35,7 @@ def verify_stability(report, rid, commit):
     require(len(cycles["samples"]) == 100 and cycles["finalRoots"] == 0 and
             cycles["ownerThread"] == cycles["shutdownThread"] and cycles["shutdownTimeout"],
             f"Invalid cycle count or shutdown for {rid}")
-    return dict(coldStarts=len(cases) - 1, cycles=len(cycles["samples"]))
+    return dict(coldStarts=sum(case["name"].startswith("cold-") for case in cases), cycles=len(cycles["samples"]))
 
 
 def verify_performance(directory, rid, commit, package_version):

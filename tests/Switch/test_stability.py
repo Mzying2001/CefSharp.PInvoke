@@ -18,6 +18,14 @@ class StabilityEvidence(unittest.TestCase):
     def test_complete(self):
         self.assertEqual(self.verify(), {"coldStarts": 20, "cycles": 100})
 
+    def test_sandbox_contracts(self):
+        self.cases.append(dict(self.cases[-1], name="custom-scheme"))
+        self.assertRaises(ValueError, self.verify)
+        self.cases.append(dict(self.cases[-1], name="script-lifecycle"))
+        self.assertEqual(self.verify(), {"coldStarts": 20, "cycles": 100})
+        self.cases[-1]["forcedCleanup"] = True
+        self.assertRaises(ValueError, self.verify)
+
     def test_duplicate_start(self):
         self.cases[-1] = self.cases[-2]
         self.assertRaises(ValueError, self.verify)

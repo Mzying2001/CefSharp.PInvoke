@@ -287,6 +287,11 @@ try {
                 Invoke-Case $mode $url
             }
         }
+        if ($StabilityOnly -and !$Performance) {
+            # Exercise the same contracts as Integration with the sandboxed native renderer.
+            Invoke-Case custom-scheme $url
+            Invoke-Case script-lifecycle $url
+        }
         Invoke-Case repeated $url -Cycles $(if ($Stability -or $StabilityOnly) { 100 } else { 3 })
         if ($Stability -or $StabilityOnly) {
             foreach ($number in 1..20) {

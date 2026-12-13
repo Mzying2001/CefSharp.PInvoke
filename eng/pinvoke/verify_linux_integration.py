@@ -312,6 +312,9 @@ def main():
                     reports.append(run_case("portable", "portable", None, []))
                     reports.extend(run_case(mode, mode, None, x11) for mode in ("missing-helper", "protocol-mismatch"))
                     reports.append(run_case("utf8-argv", "utf8-argv", None, ["--probe=中文 空格", ""]))
+                if args.stability_only and not args.performance:
+                    reports.append(run_case("custom-scheme", "custom-scheme", display, x11))
+                    reports.append(run_case("headless", "dedicated-helper", None, ["--ozone-platform=headless"]))
                 if not args.gui:
                     reports.append(run_case("repeated", "repeated", display, x11, cycles=100 if extended else 3))
                     if extended:
