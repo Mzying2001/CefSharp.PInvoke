@@ -37,7 +37,7 @@ if ($missingRuntimeInputs) {
     Initialize-RuntimeInputs
 }
 
-Export-OfficialFiles 'CefSharp.OffScreen' @{ 'lib/net462/CefSharp.OffScreen.dll' = Join-Path $inputRoot 'CefSharp.OffScreen.dll' }
+Export-OfficialFiles 'CefSharp.OffScreen.NETCore' @{ 'ref/net6.0-windows7.0/CefSharp.OffScreen.dll' = Join-Path $inputRoot 'CefSharp.OffScreen.dll' }
 
 & "$repo/eng/pinvoke/prepare-demo-packages.ps1" -Refresh:$RefreshDemoPackages
 

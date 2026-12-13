@@ -31,7 +31,8 @@ def verify_package(manifest, rid, contract):
             f"Unexpected package or helper protocol on {rid}")
     for package in manifest["officialPackages"]:
         for path, digest in package["assets"].items():
-            if path.startswith("lib/net462/") and (rid == "win-x64" or package["officialPackageId"] == "CefSharp.Common"):
+            if (path.startswith("runtimes/win-x64/lib/net6.0/") and Path(path).name in ("CefSharp.dll", "CefSharp.Core.dll")
+                    or rid == "win-x64" and path.startswith("lib/net6.0-windows7.0/") and path.endswith(".dll")):
                 require(contract["assemblies"][Path(path).name] == digest, f"Changed original facade {path}")
 
 

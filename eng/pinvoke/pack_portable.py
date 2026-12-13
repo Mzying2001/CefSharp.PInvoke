@@ -24,12 +24,12 @@ FACADE = "CefSharp.OffScreen.Portable.dll"
 
 
 def contract_files(run, versions):
-    entry = next(item for item in versions["packages"] if item["id"] == "CefSharp.Common")
+    entry = next(item for item in versions["packages"] if item["id"] == "CefSharp.Common.NETCore")
     output = run / "contract"
     output.mkdir()
-    filename = f"cefsharp.common.{entry['version']}.nupkg"
+    filename = f"cefsharp.common.netcore.{entry['version']}.nupkg"
     cache = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget/packages"))
-    archive = cache / "cefsharp.common" / entry["version"] / filename
+    archive = cache / "cefsharp.common.netcore" / entry["version"] / filename
     if not archive.is_file():
         archive = REPO / "artifacts/runtime/inputs" / filename
     if not archive.is_file():
@@ -40,7 +40,7 @@ def contract_files(run, versions):
         raise ValueError(f"CefSharp.Common package hash mismatch: {archive}")
     with zipfile.ZipFile(archive) as contents:
         for name in CONTRACT:
-            member = f"lib/net462/{name}"
+            member = f"runtimes/win-x64/lib/net6.0/{name}"
             (output / name).write_bytes(contents.read(member))
             if sha256(output / name) != entry["winX64Assets"][member]:
                 raise ValueError(f"Contract hash mismatch: {member}")

@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = (Resolve-Path "$PSScriptRoot/../..").Path
 $runtimeArtifacts = Join-Path $repoRoot 'artifacts/runtime'
-$inputRoot = Join-Path $runtimeArtifacts 'inputs'
+$inputRoot = Join-Path $runtimeArtifacts 'netcore'
 $versions = Get-Content -LiteralPath "$PSScriptRoot/versions.lock.json" -Raw | ConvertFrom-Json -AsHashtable
 $runtimeProject = Join-Path $repoRoot 'src/CefSharp.Runtime/CefSharp.Runtime.csproj'
 $runtimeName = 'CefSharp.Core.Runtime.dll'
@@ -108,13 +108,17 @@ function Export-OfficialFiles([string] $Id, [hashtable] $Files) {
 
 function Initialize-RuntimeInputs {
     New-Item -ItemType Directory -Path $inputRoot -Force | Out-Null
-    Export-OfficialFiles 'CefSharp.Common' @{
-        'lib/net462/CefSharp.dll' = Join-Path $inputRoot 'CefSharp.dll'
-        'lib/net462/CefSharp.Core.dll' = Join-Path $inputRoot 'CefSharp.Core.dll'
-        'CefSharp/x64/CefSharp.Core.Runtime.dll' = Join-Path $inputRoot "official-$runtimeName"
+    Export-OfficialFiles 'CefSharp.Common.NETCore' @{
+        'ref/net6.0/CefSharp.dll' = Join-Path $inputRoot 'CefSharp.dll'
+        'ref/net6.0/CefSharp.Core.dll' = Join-Path $inputRoot 'CefSharp.Core.dll'
+        'ref/net6.0/CefSharp.Core.Runtime.dll' = Join-Path $inputRoot "official-$runtimeName"
     }
-    $keyUrl = "https://raw.githubusercontent.com/cefsharp/CefSharp/$($versions.upstreamCommit)/CefSharp.snk"
-    Save-LockedDownload $keyUrl (Join-Path $inputRoot 'CefSharp.snk') $versions.upstreamStrongNameKeySha256
+    $zip = [IO.Compression.ZipFile]::OpenRead((Get-OfficialSource $inputRoot))
+    try {
+        $entry = $zip.GetEntry("CefSharp-$($versions.upstreamCommit)/CefSharp.snk")
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $inputRoot 'CefSharp.snk'), $true)
+    }
+    finally { $zip.Dispose() }
 }
 
 function Get-RuntimeBuildProperties([string] $BuildRoot) {

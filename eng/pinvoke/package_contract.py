@@ -75,7 +75,10 @@ def inspect_package(archive, component, version, rid, directory):
         for path in assets:
             data = contents.read(path)
             dest = directory / Path(path).name
-            digest = HASHES.get("lib/net462/" + dest.name) if dest.stem in reference else None
+            digest = None
+            if dest.stem in reference:
+                prefix = "runtimes/win-x64/lib/net6.0/" if dest.stem in ("CefSharp", "CefSharp.Core") else "lib/net6.0-windows7.0/"
+                digest = HASHES[prefix + dest.name]
             if digest and hashlib.sha256(data).hexdigest() != digest:
                 raise ValueError(f"Official SHA256 mismatch for {path}")
             if dest.exists() and dest.read_bytes() != data:
