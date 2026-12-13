@@ -86,6 +86,7 @@ namespace CefSharp.Core
                     command_line_args_disabled = settings.CommandLineArgsDisabled ? 1 : 0,
                     persist_session_cookies = settings.PersistSessionCookies ? 1 : 0,
                     background_color = settings.BackgroundColor,
+                    uncaught_exception_stack_size = settings.UncaughtExceptionStackSize,
                     remote_debugging_port = settings.RemoteDebuggingPort,
                     log_severity = (cef_log_severity_t)settings.LogSeverity
                 };

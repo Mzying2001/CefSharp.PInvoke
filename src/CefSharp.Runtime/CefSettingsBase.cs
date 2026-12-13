@@ -25,6 +25,7 @@ namespace CefSharp.Core
         public string ResourcesDirPath { get; set; } = string.Empty;
         public string LogFile { get; set; } = string.Empty;
         public LogSeverity LogSeverity { get; set; }
+        public int UncaughtExceptionStackSize { get; set; }
         public int RemoteDebuggingPort { get; set; }
         public bool WindowlessRenderingEnabled { get; set; }
         public bool PersistSessionCookies { get; set; }
