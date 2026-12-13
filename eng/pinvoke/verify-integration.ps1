@@ -6,6 +6,7 @@ if ($Performance -and !$StabilityOnly) { throw 'Performance requires Stability o
 if ($StabilityOnly -and $Stability) { throw 'Select either extended Integration or Stability only.' }
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path "$PSScriptRoot/../..").Path
+$commit = git -C $repoRoot rev-parse HEAD
 $output = Join-Path $repoRoot 'artifacts/win-x64'
 $run = Join-Path $output "integration/$([guid]::NewGuid().ToString('N'))"
 $install = Join-Path $run '应用 发布'
@@ -293,7 +294,7 @@ finally {
 
 [ordered]@{
     rid = 'win-x64'
-    commit = (git -C $repoRoot rev-parse HEAD)
+    commit = $commit
     os = [Runtime.InteropServices.RuntimeInformation]::OSDescription
     display = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution)
     upstreamCommit = $versions.upstreamCommit
@@ -306,4 +307,8 @@ Write-Trx $reports (Join-Path $run 'integration.trx')
 Write-Host "Integration results in '$run'."
 if (@($reports.Where({ $_.outcome -eq 'Failed' })).Count -ne 0) {
     throw 'Windows CEF integration failed.'
+}
+if ($Performance) {
+    & "$PSScriptRoot/measure-wpf.ps1" -OutputRoot "$run/wpf"
+    Invoke-Checked python @('-B', "$repoRoot/tests/Switch/performance.py", $run, 'win-x64', $commit)
 }

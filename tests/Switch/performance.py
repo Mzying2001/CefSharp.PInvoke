@@ -1,6 +1,8 @@
 """Replay host performance evidence without a browser or platform-specific tools."""
 
 import json
+import sys
+from pathlib import Path
 import math
 from statistics import linear_regression
 
@@ -111,3 +113,94 @@ def wpf_comparison(root, commit):
                 cold.append(sample)
     require(machines[0] == machines[1], "Windows machine or DPI changed between runs")
     return dict(packageVersion=switch["packageVersion"], **compare(stats["official"], stats["replacement"], machines[0]))
+
+
+def cycle_metrics(directory, case, stress):
+    summary = case["cycles"]
+    name = case["name"]
+    require(summary == read(directory / "cycles.json"), f"Inconsistent {name} summary")
+    require(summary["initialRoots"] == summary["finalRoots"] == summary["terminations"] == 0 and
+            summary["ownerThread"] == summary["shutdownThread"] and summary["shutdownTimeout"],
+            f"Unclean {name} shutdown")
+    with (directory / "samples.jsonl").open(encoding="utf-8") as source:
+        rows = [json.loads(line) for line in source]
+    require(len(rows) == summary["completed"] and len(rows) > WARMUP + 1, f"Incomplete {name} samples")
+    if stress:
+        require(summary["durationMs"] >= 600000 and rows[-1]["elapsedMs"] >= 599000 and rows[-1]["elapsedMs"] <= summary["durationMs"],
+                "Short or truncated stress run")
+    else:
+        require(len(rows) == LOOP and rows == summary["samples"], "Inconsistent repeated samples")
+    for number, row in enumerate(rows, 1):
+        check_metrics(row, ["firstPaintMs", "navigationMs", "elapsedMs", "rssBytes", "cpuMs", "allocatedBytes",
+                            "heapBytes", "roots", "ProcessId", "browserId"])
+        require(row["number"] == number and row["pendingScripts"] == row["openBrowsers"] == 0 and
+                min(row[k] for k in ("firstPaintMs", "navigationMs", "rssBytes", "ProcessId", "browserId")) > 0,
+                f"Invalid {name} sample {number}")
+        if number > 1:
+            previous = rows[number - 2]
+            require(row["elapsedMs"] > previous["elapsedMs"] and row["cpuMs"] >= previous["cpuMs"] and
+                    row["allocatedBytes"] >= previous["allocatedBytes"], f"Invalid {name} counters {number}")
+        if stress:
+            race = ("canceled", "captured-before-close") if number % 2 else ("promise-canceled",)
+            require(row["scripts"] == 16 and row["navigationCanceled"] and row["closeRace"] in race,
+                    f"Missing script or race evidence at {number}")
+    return rows
+
+
+def summarize(root, rid, commit):
+    report = read(root / "processes.json")
+    cef = VERSIONS["cef"]
+    require(report["commit"] == commit and report["rid"] == rid and report["os"] and
+            report["upstreamCommit"] == VERSIONS["upstreamCommit"] and report["cefVersion"] == cef["version"] and
+            report["cefApiHash"] == cef["distributions"][rid]["apiHash"], "Mixed performance inputs")
+    cases = {case["name"]: case for case in report["cases"]}
+    require(len(cases) == len(report["cases"]) and set(cases) == set(COLD + ["stress", "repeated"]),
+            "Incomplete stability coverage")
+    for name, case in cases.items():
+        require(case["outcome"] == "Passed" and case["browserExitCode"] == 0 and not case["forcedCleanup"] and
+                case["remainingHelpers"] == 0, f"Unclean {name} exit")
+    cold = []
+    for name in COLD:
+        ready, closed = cases[name]["readiness"], cases[name]["shutdown"]
+        require(ready["rendererPid"] > 0 and ready["browserId"] == closed["closedId"] and closed["closes"] == 1 and
+                closed["initialRoots"] == closed["finalRoots"] == closed["pendingScripts"] == 0 and
+                ready["ownerThread"] == closed["shutdownThread"], f"Invalid {name} shutdown")
+        cold.append(ready)
+    repeated = cycle_metrics(root / "repeated", cases["repeated"], False)
+    stress = cycle_metrics(root / "stress", cases["stress"], True)
+    warm = stress[WARMUP:]
+    result = dict(rid=rid, commit=commit, os=report["os"], display=report["display"],
+                  upstreamCommit=report["upstreamCommit"], cefVersion=report["cefVersion"],
+                  cefApiHash=report["cefApiHash"], coldStarts=len(cold), cycles=len(repeated),
+                  warmupIterations=WARMUP, lifecycle=statistics(cold, repeated),
+                  stress=dict(durationMs=cases["stress"]["cycles"]["durationMs"], cycles=len(stress),
+                              scripts=sum(row["scripts"] for row in stress),
+                              peakRoots=max(row["roots"] for row in warm),
+                              finalRoots=cases["stress"]["cycles"]["finalRoots"],
+                              firstPaintMsP95=p95([row["firstPaintMs"] for row in warm]),
+                              navigationMsP95=p95([row["navigationMs"] for row in warm]),
+                              rssSlopeBytesPerIteration=slope(warm, "rssBytes"),
+                              heapSlopeBytesPerIteration=slope(warm, "heapBytes"),
+                              cpuMsPerIteration=(stress[-1]["cpuMs"] - stress[WARMUP - 1]["cpuMs"]) / len(warm),
+                              allocatedBytesPerIteration=(stress[-1]["allocatedBytes"] -
+                                                          stress[WARMUP - 1]["allocatedBytes"]) / len(warm)))
+    if rid == "win-x64":
+        result["wpf"] = wpf_comparison(root / "wpf", commit)
+    return result
+
+
+if __name__ == "__main__":
+    directory = Path(sys.argv[1])
+    output = directory / "performance.json"
+    result = dict(status="failed")
+    try:
+        result.update(summarize(directory, sys.argv[2], sys.argv[3]))
+        if "wpf" in result:
+            require(result["wpf"]["passed"], f'WPF limits exceeded: {result["wpf"]["exceeded"]}')
+        result["status"] = "passed"
+    except Exception as error:
+        result["error"] = str(error)
+        raise
+    finally:
+        output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        print(f"Performance report: {output}")

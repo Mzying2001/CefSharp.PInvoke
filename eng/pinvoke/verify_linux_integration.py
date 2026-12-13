@@ -262,6 +262,7 @@ def main():
         parser.error("--experiments requires integration cases")
     if host_rid() != RID:
         parser.error(f"{RID} requires a native Linux x64 execution environment")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
     run = args.output.resolve() / uuid.uuid4().hex
     run.mkdir(parents=True)
     print(f"Integration results in {run}", flush=True)
@@ -303,7 +304,7 @@ def main():
         finally:
             server.shutdown()
             worker.join()
-    report = dict(rid=RID, commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
+    report = dict(rid=RID, commit=commit,
                   os=platform.platform(), display="Xvfb/X11", distribution=platform.freedesktop_os_release(),
                   upstreamCommit=versions["upstreamCommit"], cefVersion=versions["cef"]["version"],
                   cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
@@ -312,7 +313,15 @@ def main():
         gui = {**report, "display": "Xvfb/X11", "desktopReview": "pending",
                "cases": [row for row in reports if row["name"] in ("dedicated-helper", "scale-two", "popup")]}
         (run / "gui.json").write_text(json.dumps(gui, indent=2) + "\n")
-    return 0 if write_trx(run / "integration.trx", reports) else 1
+    if not write_trx(run / "integration.trx", reports):
+        return 1
+    if args.performance:
+        verify_performance(run, RID, commit)
+    return 0
+
+
+def verify_performance(run, rid, commit):
+    subprocess.run([sys.executable, "-B", REPO / "tests/Switch/performance.py", run, rid, commit], check=True)
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ import uuid
 
 sys.dont_write_bytecode = True
 from shared_offscreen import check_png, record_shared
-from verify_linux_integration import REPO, PROJECT, generate, get_distribution, host_rid, official_contract, write_trx
+from verify_linux_integration import REPO, PROJECT, generate, get_distribution, host_rid, official_contract, verify_performance, write_trx
 
 sys.path.insert(0, str(REPO / "packaging/Portable"))
 from bundle import assemble_bundle
@@ -244,6 +244,7 @@ def main():
         parser.error("--automated-drag requires a noninteractive lifecycle run")
     if host_rid() != RID:
         parser.error(f"{RID} requires a macOS arm64 host")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
     run = args.output.resolve() / uuid.uuid4().hex
     run.mkdir(parents=True)
     print(f"Integration results in {run}", flush=True)
@@ -284,7 +285,7 @@ def main():
         finally:
             server.shutdown()
             worker.join()
-    info = dict(rid=RID, commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
+    info = dict(rid=RID, commit=commit,
                 os=platform.platform(), display="AppKit", app=str(app), portableApp=args.portable_app, upstreamCommit=versions["upstreamCommit"],
                 cefVersion=versions["cef"]["version"], cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
     (run / "processes.json").write_text(json.dumps(info, indent=2) + "\n")
@@ -295,6 +296,8 @@ def main():
         (run / "gui.json").write_text(json.dumps(gui, indent=2) + "\n")
     if not write_trx(run / "integration.trx", reports, name="macOS CEF OffScreen"):
         return 1
+    if args.performance:
+        verify_performance(run, RID, commit)
     if args.automated_drag:
         sys.path.insert(0, str(REPO / "tests/Gui"))
         import automated_drag

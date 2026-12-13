@@ -67,7 +67,7 @@ pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Abi
 | `Abi` | All | [Generated bindings, native layouts, calling conventions and core package](cef-abi.md) |
 | `Integration` | All | Browser lifecycle, renderer and OffScreen behavior on [Windows](windows-offscreen.md#verification), [Linux](linux-offscreen.md#verification) and [macOS](macos-offscreen.md#verification) |
 | `Gui` | All | [Windows controls, Linux Xvfb rendering and macOS AppKit behavior](../tests/Gui/README.md) |
-| `Stability` | All | 20 cold starts and 100 create/close cycles only |
+| `Stability` | All | 20 cold starts and 100 create/close cycles, optionally with [stress and performance measurements](#performance) |
 | `Contracts` | Windows | [Runtime binding and reference resolution](runtime-binding.md#facade-binding) |
 | `Packaging` | All | [NuGet assets, published consumers and loaded modules](#pack) |
 | `WindowsControls` | Windows | [Official and replacement WPF, WinForms and shared OffScreen behavior](runtime-binding.md#acceptance) |
@@ -80,11 +80,18 @@ On Windows, `Gui` and `WindowsControls` run the same automated checks. Choose `G
 | Option | Suite | When to use it |
 | --- | --- | --- |
 | `-PackagingSmoke` | `Packaging` | Run the default deployment and provider checks used by pull requests. |
+| `-Performance` | `Stability` | Add the ten-minute stress run and the Windows official WPF comparison. |
 | `-Stability` | `Integration` | Include the stability checks in a local integration run. |
 | `-ExcludeGui` | `Integration` | Match [CI](../.github/workflows/ci.yml), which runs `Gui` separately. Use without `-Stability` or `-AutomatedDrag`. |
 | `-Interactive` | `Gui` | Perform [manual checks](../tests/Gui/README.md#interactive-review) on Windows or macOS. |
 | `-AutomatedDrag` | `Gui`, `Integration` | [Drag a real macOS title bar](../tests/Gui/README.md#automated-macos-drag) without `-Interactive`. |
 | `-Control` | `Switch` | Limit the run to `Wpf`, `WinForms` or `OffScreen`. |
+
+### Performance
+
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Stability -Performance` on an otherwise idle host. Windows also needs a signed-in desktop and space for the isolated WPF package deployments. Linux can use `python3 -B eng/pinvoke/verify_linux_integration.py --stability-only --performance`. The standard Stability and Integration commands retain their existing workloads.
+
+Inspect `artifacts/<rid>/integration/<run>/performance.json` and the [lifecycle journals](offscreen-verification.md#lifecycle-measurements). Each host reports cold and warm first paint, CPU, allocation and working set trends. Compare warm RSS with managed heap samples after forced collections, callback roots, CEF logs and native diagnostics before attributing a rise to a leak. The [Windows comparison](../tests/Switch/README.md#official-baselines) applies the frozen limits to matching WPF runs only. All hosts require complete journals, successful shutdown and clean helper exit.
 
 ## Tools and fixtures
 

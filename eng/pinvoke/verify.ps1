@@ -15,9 +15,11 @@ param(
     [switch] $AutomatedDrag,
     [switch] $ExcludeGui,
     [switch] $PackagingSmoke,
-    [switch] $Stability
+    [switch] $Stability,
+    [switch] $Performance
 )
 
+if ($Performance -and $Suite -ne 'Stability') { throw '-Performance requires -Suite Stability.' }
 if ($PackagingSmoke -and $Suite -ne 'Packaging') { throw '-PackagingSmoke requires -Suite Packaging.' }
 if ($Stability -and $Suite -ne 'Integration') { throw '-Stability requires -Suite Integration.' }
 if ($ExcludeGui -and ($Suite -ne 'Integration' -or $AutomatedDrag -or $Stability)) {
@@ -68,6 +70,7 @@ if ($Suite -in 'Integration', 'Stability') {
     $ErrorActionPreference = 'Stop'
     $arguments = @()
     if ($Suite -eq 'Stability') { $arguments += '--stability-only' }
+    if ($Performance) { $arguments += '--performance' }
     if ($ExcludeGui) { $arguments += '--exclude-gui' }
     if ($AutomatedDrag) { $arguments += '--automated-drag' }
     if ($Stability) { $arguments += '--stability' }
@@ -84,7 +87,7 @@ if ($Suite -in 'Integration', 'Stability') {
     if (-not $IsWindows -or $Rid -ne 'win-x64') {
         throw 'The browser lifecycle integration suite requires a matching Windows x64, Linux x64 or macOS arm64 host.'
     }
-    & "$PSScriptRoot/verify-integration.ps1" -Stability:$Stability -StabilityOnly:($Suite -eq 'Stability')
+    & "$PSScriptRoot/verify-integration.ps1" -Stability:$Stability -StabilityOnly:($Suite -eq 'Stability') -Performance:$Performance
     return
 }
 
