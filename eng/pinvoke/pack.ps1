@@ -140,6 +140,7 @@ Invoke-Dotnet pack $runtimeProject -c $Configuration -o $feed @runtimeProperties
 $compiledRuntime = Join-Path $OutputRoot "runtime-build/bin/CefSharp.Runtime/$($Configuration.ToLowerInvariant())"
 New-Item -ItemType Directory -Path $runtimeOutput -Force | Out-Null
 Get-ChildItem -LiteralPath $compiledRuntime -Filter '*.dll' | Copy-Item -Destination $runtimeOutput
+Copy-Item -LiteralPath "$compiledRuntime/CefSharp.Core.Runtime.xml", "$compiledRuntime/Backend.Cef.xml" -Destination $runtimeOutput
 $builtRuntime = Join-Path $runtimeOutput $runtimeName
 Assert-RuntimeIdentity $builtRuntime
 $version = Invoke-Dotnet msbuild $runtimeProject -nologo '-getProperty:Version'

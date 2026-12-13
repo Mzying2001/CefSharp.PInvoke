@@ -28,6 +28,7 @@
   <Target Name="IncludeBackendInPackage" DependsOnTargets="BuildOnlySettings;ResolveReferences">
     <ItemGroup>
       <BuildOutputInPackage Include="$(TargetDir)Backend.Cef.dll;$(TargetDir)Backend.Cef.Interop.dll;$(TargetDir)Backend.Ipc.dll;$(TargetDir)Backend.Platform.dll" />
+      <BuildOutputInPackage Include="$(TargetDir)Backend.Cef.xml" />
     </ItemGroup>
   </Target>
 </Project>

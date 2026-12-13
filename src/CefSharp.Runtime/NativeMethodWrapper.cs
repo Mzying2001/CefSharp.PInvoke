@@ -4,20 +4,32 @@ using System.Runtime.InteropServices;
 
 namespace CefSharp.Core
 {
+    /// <summary>Exposes native memory and Win32 window operations used by CefSharp controls.</summary>
     public static class NativeMethodWrapper
     {
+        /// <summary>Copies bytes between unmanaged buffers.</summary>
+        /// <param name="destination">The writable destination address.</param>
+        /// <param name="source">The readable source address.</param>
+        /// <param name="numberOfBytes">The number of bytes to copy.</param>
+        /// <remarks>Both buffers must remain valid for the requested byte count throughout the call.</remarks>
+        /// <exception cref="ArgumentOutOfRangeException">The byte count is negative.</exception>
         public static unsafe void MemoryCopy(IntPtr destination, IntPtr source, int numberOfBytes)
         {
             if (numberOfBytes < 0) { throw new ArgumentOutOfRangeException(nameof(numberOfBytes)); }
             Buffer.MemoryCopy((void*)source, (void*)destination, numberOfBytes, numberOfBytes);
         }
 
+        /// <summary>Checks whether a descendant of a window has keyboard focus on the calling thread.</summary>
+        /// <param name="handle">The parent window handle.</param>
+        /// <returns><see langword="true"/> if the focused window is a descendant of the specified window.</returns>
         public static bool IsFocused(IntPtr handle)
         {
             var focused = GetFocus();
             return focused != IntPtr.Zero && IsChild(handle, focused);
         }
 
+        /// <summary>Clears the <c>WS_EX_NOACTIVATE</c> flag so the browser window can be activated.</summary>
+        /// <param name="browserHwnd">The browser window handle.</param>
         public static void RemoveExNoActivateStyle(IntPtr browserHwnd)
         {
             const int extendedStyle = -20, noActivate = 0x08000000;
@@ -37,6 +49,13 @@ namespace CefSharp.Core
         [DllImport("user32.dll", ExactSpelling = true)]
         private static extern int SetWindowLongW(IntPtr window, int index, int value);
 
+        /// <summary>Moves and resizes a window without activating it or changing its Z order.</summary>
+        /// <param name="window">The window handle.</param>
+        /// <param name="x">The new left coordinate in pixels.</param>
+        /// <param name="y">The new top coordinate in pixels.</param>
+        /// <param name="width">The new width in pixels.</param>
+        /// <param name="height">The new height in pixels.</param>
+        /// <exception cref="Win32Exception">Windows could not move or resize the window.</exception>
         public static void SetWindowPosition(IntPtr window, int x, int y, int width, int height)
         {
             if (!SetWindowPos(window, IntPtr.Zero, x, y, width, height, 0x0014))

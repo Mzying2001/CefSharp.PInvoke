@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 
 namespace CefSharp.Core
 {
+    /// <summary>Manages a CEF request context for browser storage, cookies and scheme handlers.</summary>
 #if NETFRAMEWORK
     public
 #else
@@ -20,12 +21,30 @@ namespace CefSharp.Core
         private readonly CefReference native;
 
 #if NETFRAMEWORK
+        /// <summary>Creates a request context with default settings.</summary>
         public RequestContext() : this(new RequestContextSettings(), null) { }
+
+        /// <summary>Creates a request context with default settings and a handler.</summary>
+        /// <param name="handler">The handler for request context callbacks.</param>
         public RequestContext(IRequestContextHandler handler) : this(new RequestContextSettings(), handler) { }
+
+        /// <summary>Creates a request context with the supplied settings.</summary>
+        /// <param name="settings">The storage, language and cookie settings for the context.</param>
         public RequestContext(RequestContextSettings settings) : this(settings, null) { }
+
+        /// <summary>Creates a request context with the supplied settings and an optional handler.</summary>
+        /// <param name="settings">The storage, language and cookie settings for the context.</param>
+        /// <param name="handler">The optional handler for request context callbacks.</param>
         public RequestContext(RequestContextSettings settings, IRequestContextHandler? handler)
             : this(Cef.Session.ContextReferences, settings, handler) { }
+
+        /// <summary>Creates a context that shares storage with an existing context.</summary>
+        /// <param name="other">The existing P/Invoke request context whose storage will be shared.</param>
         public RequestContext(IRequestContext other) : this(other, null) { }
+
+        /// <summary>Creates a context that shares storage with an existing context and can receive its own callbacks.</summary>
+        /// <param name="other">The existing P/Invoke request context whose storage will be shared.</param>
+        /// <param name="handler">The optional handler for the new context.</param>
         public RequestContext(IRequestContext other, IRequestContextHandler? handler)
             : this(Cef.Session.ContextReferences, other, handler) { }
 #endif
@@ -54,11 +73,27 @@ namespace CefSharp.Core
         private static RequestContext Unwrap(IRequestContext context) =>
             context.UnWrap() as RequestContext ?? throw new ArgumentException("Expected a CEF P/Invoke request context.", nameof(context));
 
+        /// <summary>Returns the underlying request context.</summary>
+        /// <returns>This instance.</returns>
         public IRequestContext UnWrap() => this;
+
+        /// <summary>Gets whether this wrapper has released its native request context reference.</summary>
         public bool IsDisposed => native.IsDisposed;
+
+        /// <summary>Gets whether this is the process-wide global request context.</summary>
         public bool IsGlobal => native.Use(self => ((cef_request_context_t*)self)->is_global_fn(self) != 0);
+
+        /// <summary>Gets the cache directory, or an empty string when the context has no disk cache.</summary>
         public string CachePath => native.Use(self => CefStrings.TakeUserFree(((cef_request_context_t*)self)->get_cache_path_fn(self)) ?? string.Empty);
+
+        /// <summary>Checks whether two wrappers refer to the same native request context.</summary>
+        /// <param name="that">The context to compare.</param>
+        /// <returns><see langword="true"/> if both wrappers refer to the same context.</returns>
         public bool IsSame(IRequestContext that) => Compare(that, sharing: false);
+
+        /// <summary>Checks whether two request contexts share storage.</summary>
+        /// <param name="that">The context to compare.</param>
+        /// <returns><see langword="true"/> if the contexts share storage.</returns>
         public bool IsSharingWith(IRequestContext that) => Compare(that, sharing: true);
 
         private bool Compare(IRequestContext that, bool sharing) => native.Use(self =>
@@ -69,39 +104,57 @@ namespace CefSharp.Core
                     : ((cef_request_context_t*)self)->is_same_fn(self, other)) != 0;
             }));
 
+        /// <summary>Gets the cookie manager for this request context.</summary>
+        /// <param name="callback">An optional callback invoked when the cookie manager is ready.</param>
+        /// <returns>The cookie manager, or <see langword="null"/> if it is unavailable.</returns>
         public ICookieManager? GetCookieManager(ICompletionCallback? callback) => native.Use(self =>
         {
             nint manager = ((cef_request_context_t*)self)->get_cookie_manager_fn(self, RuntimeCookieManager.Completion(callback));
             return manager != 0 ? new RuntimeCookieManager(references, manager) : null;
         });
 
+        /// <summary>Removes all scheme handler factories from this context.</summary>
+        /// <returns><see langword="true"/> if CEF cleared the factories.</returns>
         public bool ClearSchemeHandlerFactories() =>
             native.Use(self => ((cef_request_context_t*)self)->clear_scheme_handler_factories_fn(self) != 0);
 
+        /// <summary>Forgets certificate exceptions stored by this context.</summary>
+        /// <param name="callback">An optional callback invoked when the operation completes.</param>
         public void ClearCertificateExceptions(ICompletionCallback? callback) => native.Use(self =>
         {
             ((cef_request_context_t*)self)->clear_certificate_exceptions_fn(self, RuntimeCookieManager.Completion(callback));
             return 0;
         });
 
+        /// <summary>Forgets cached HTTP authentication credentials in this context.</summary>
+        /// <param name="callback">An optional callback invoked when the operation completes.</param>
         public void ClearHttpAuthCredentials(ICompletionCallback? callback) => native.Use(self =>
         {
             ((cef_request_context_t*)self)->clear_http_auth_credentials_fn(self, RuntimeCookieManager.Completion(callback));
             return 0;
         });
 
+        /// <summary>Clears cached HTTP responses in this context.</summary>
+        /// <param name="callback">An optional callback invoked when the operation completes.</param>
         public void ClearHttpCache(ICompletionCallback? callback) => native.Use(self =>
         {
             ((cef_request_context_t*)self)->clear_http_cache_fn(self, RuntimeCookieManager.Completion(callback));
             return 0;
         });
 
+        /// <summary>Closes network connections associated with this context.</summary>
+        /// <param name="callback">An optional callback invoked when the operation completes.</param>
         public void CloseAllConnections(ICompletionCallback? callback) => native.Use(self =>
         {
             ((cef_request_context_t*)self)->close_all_connections_fn(self, RuntimeCookieManager.Completion(callback));
             return 0;
         });
 
+        /// <summary>Registers or removes a factory that can serve requests for a scheme and domain.</summary>
+        /// <param name="schemeName">The URL scheme to handle.</param>
+        /// <param name="domainName">The domain to match, or an empty string to match all domains for the scheme.</param>
+        /// <param name="factory">The factory to register, or <see langword="null"/> to remove the matching registration.</param>
+        /// <returns><see langword="true"/> if CEF accepted the change.</returns>
         public bool RegisterSchemeHandlerFactory(string schemeName, string domainName, ISchemeHandlerFactory? factory) =>
             native.Use(self => MessageHeaders.WithString(schemeName, scheme => MessageHeaders.WithString(domainName, domain =>
                 references.RegisterSchemeFactory(self,
@@ -131,19 +184,87 @@ namespace CefSharp.Core
             }
             finally { CefClient.ReleaseRequestArguments(browser, frame, request); }
         };
+
+        /// <summary>Checks a named preference through the CefSharp compatibility interface.</summary>
+        /// <param name="name">The preference name.</param>
+        /// <returns>No value is returned.</returns>
+        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement request context preferences.</exception>
         public bool HasPreference(string name) => throw new NotSupportedException();
+
+        /// <summary>Reads a named preference through the CefSharp compatibility interface.</summary>
+        /// <param name="name">The preference name.</param>
+        /// <returns>No value is returned.</returns>
+        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement request context preferences.</exception>
         public object GetPreference(string name) => throw new NotSupportedException();
+
+        /// <summary>Reads the context preferences through the CefSharp compatibility interface.</summary>
+        /// <param name="includeDefaults">Whether to include preferences with default values.</param>
+        /// <returns>No value is returned.</returns>
+        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement request context preferences.</exception>
         public IDictionary<string, object> GetAllPreferences(bool includeDefaults) => throw new NotSupportedException();
+
+        /// <summary>Checks whether a named preference is writable through the CefSharp compatibility interface.</summary>
+        /// <param name="name">The preference name.</param>
+        /// <returns>No value is returned.</returns>
+        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement request context preferences.</exception>
         public bool CanSetPreference(string name) => throw new NotSupportedException();
+
+        /// <summary>Sets a named preference through the CefSharp compatibility interface.</summary>
+        /// <param name="name">The preference name.</param>
+        /// <param name="value">The requested preference value.</param>
+        /// <param name="errorMessage">The output slot for an error message.</param>
+        /// <returns>No value is returned.</returns>
+        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement request context preferences.</exception>
         public bool SetPreference(string name, object value, out string errorMessage) => throw new NotSupportedException();
+
+        /// <summary>Registers for preference changes through the CefSharp compatibility interface.</summary>
+        /// <param name="name">The preference name.</param>
+        /// <param name="observer">The observer that would receive preference changes.</param>
+        /// <returns>No registration is returned.</returns>
+        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement request context preferences.</exception>
         public IRegistration AddPreferenceObserver(string name, IPreferenceObserver observer) => throw new NotSupportedException();
+
+        /// <summary>Resolves an origin through the CefSharp compatibility interface.</summary>
+        /// <param name="origin">The origin whose host would be resolved.</param>
+        /// <returns>No task is returned.</returns>
+        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement host resolution through the request context.</exception>
         public Task<ResolveCallbackResult> ResolveHostAsync(Uri origin) => throw new NotSupportedException();
+
+        /// <summary>Reads a website setting through the CefSharp compatibility interface.</summary>
+        /// <param name="requestingUrl">The URL of the requesting page.</param>
+        /// <param name="topLevelUrl">The URL of the top-level page.</param>
+        /// <param name="contentType">The category of setting.</param>
+        /// <returns>No value is returned.</returns>
+        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement website settings.</exception>
         public object GetWebsiteSetting(string requestingUrl, string topLevelUrl, ContentSettingTypes contentType) => throw new NotSupportedException();
+
+        /// <summary>Sets a website setting through the CefSharp compatibility interface.</summary>
+        /// <param name="requestingUrl">The URL of the requesting page.</param>
+        /// <param name="topLevelUrl">The URL of the top-level page.</param>
+        /// <param name="contentType">The category of setting.</param>
+        /// <param name="value">The requested website setting value.</param>
+        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement website settings.</exception>
         public void SetWebsiteSetting(string requestingUrl, string topLevelUrl, ContentSettingTypes contentType, object value) => throw new NotSupportedException();
+
+        /// <summary>Reads a content setting through the CefSharp compatibility interface.</summary>
+        /// <param name="requestingUrl">The URL of the requesting page.</param>
+        /// <param name="topLevelUrl">The URL of the top-level page.</param>
+        /// <param name="contentType">The category of setting.</param>
+        /// <returns>No value is returned.</returns>
+        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement content settings.</exception>
         public ContentSettingValues GetContentSetting(string requestingUrl, string topLevelUrl, ContentSettingTypes contentType) =>
             throw new NotSupportedException();
+
+        /// <summary>Sets a content setting through the CefSharp compatibility interface.</summary>
+        /// <param name="requestingUrl">The URL of the requesting page.</param>
+        /// <param name="topLevelUrl">The URL of the top-level page.</param>
+        /// <param name="contentType">The category of setting.</param>
+        /// <param name="value">The requested content setting value.</param>
+        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement content settings.</exception>
         public void SetContentSetting(string requestingUrl, string topLevelUrl, ContentSettingTypes contentType, ContentSettingValues value) =>
             throw new NotSupportedException();
+
+        /// <summary>Releases this wrapper's reference to the CEF request context.</summary>
         public void Dispose() => references.Release(native);
 
         private static nint Create(CefContextReferences references, RequestContextSettings settings, IRequestContextHandler? handler)
@@ -239,12 +360,22 @@ namespace CefSharp.Core
         }
     }
 
+    /// <summary>Configures storage, cookies and accepted languages for a newly created request context.</summary>
     public sealed class RequestContextSettings
     {
+        /// <summary>Gets or sets whether to save session cookies when the context uses a disk cache.</summary>
         public bool PersistSessionCookies { get; set; }
+
+        /// <summary>Gets or sets the disk cache directory. An empty path configures in-memory storage.</summary>
         public string CachePath { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the comma-separated language tags used in the Accept-Language header.</summary>
         public string AcceptLanguageList { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the comma-separated URL schemes that can use cookies in this context.</summary>
         public string CookieableSchemesList { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets whether to exclude the default cookieable schemes from the configured list.</summary>
         public bool CookieableSchemesExcludeDefaults { get; set; }
     }
 }

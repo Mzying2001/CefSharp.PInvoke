@@ -12,6 +12,7 @@ using System.Windows.Threading;
 
 namespace CefSharp.Core
 {
+    /// <summary>Manages the Windows CEF runtime, its thread dispatch and its process-wide browser resources.</summary>
     public static class Cef
     {
         private static readonly object Gate = new();
@@ -20,33 +21,66 @@ namespace CefSharp.Core
         private static WindowsBrowserSession? session;
         private static bool stopping;
 
+        /// <summary>Gets the compatibility Runtime assembly version.</summary>
         public static string CefSharpVersion => typeof(Cef).Assembly.GetName().Version.ToString();
+
+        /// <summary>Gets the targeted CEF release version prefixed with <c>r</c>.</summary>
         public static string CefVersion => "r" + NativeMethods.CefVersion;
+
+        /// <summary>Gets the commit hash of the targeted CEF release.</summary>
         public static string CefCommitHash => NativeMethods.CefCommit;
+
+        /// <summary>Gets the CEF C API version used by the interop bindings.</summary>
         public static int ApiVersion => NativeMethods.ApiVersion;
+
+        /// <summary>Gets the platform-specific API hash expected from the CEF library.</summary>
         public static string ApiHashPlatform => NativeMethods.ApiHash;
+
+        /// <summary>Gets the result of CEF initialization, or <see langword="null"/> if initialization has yet to report a result.</summary>
         public static bool? IsInitialized { get; private set; }
+
+        /// <summary>Gets whether CEF shutdown has completed.</summary>
         public static bool IsShutdown { get; private set; }
+
+        /// <summary>Gets a task factory that schedules work on the CEF UI thread.</summary>
         public static TaskFactory UIThreadTaskFactory { get; } = new(new CefTaskScheduler());
         internal static WindowsBrowserSession Session => session ?? throw new InvalidOperationException("CEF is not initialized.");
 
+        /// <summary>Gets a disposable reference to the process-wide request context.</summary>
+        /// <returns>The global context, or <see langword="null"/> if it is unavailable.</returns>
         public static IRequestContext? GetGlobalRequestContext() =>
             session is { } active ? RequestContext.Global(active.ContextReferences) : null;
 
+        /// <summary>Gets the cookie manager for the global request context.</summary>
+        /// <param name="callback">An optional callback invoked when the cookie manager is ready.</param>
+        /// <returns>The cookie manager, or <see langword="null"/> if it is unavailable.</returns>
         public static ICookieManager? GetGlobalCookieManager(ICompletionCallback? callback)
         {
             using var context = GetGlobalRequestContext();
             return context?.GetCookieManager(callback);
         }
 
+        /// <summary>Removes all scheme handler factories from the global request context.</summary>
+        /// <returns><see langword="true"/> if the global context cleared its factories.</returns>
         public static bool ClearSchemeHandlerFactories()
         {
             using var context = GetGlobalRequestContext();
             return context?.ClearSchemeHandlerFactories() == true;
         }
 
+        /// <summary>Initializes CEF with deployment checks enabled.</summary>
+        /// <param name="settings">The settings to apply during CEF initialization.</param>
+        /// <returns><see langword="true"/> when initialization succeeds.</returns>
+        /// <remarks>Call from the thread that will call <see cref="Shutdown"/>.</remarks>
         public static bool Initialize(CefSettingsBase settings) => Initialize(settings, true);
 
+        /// <summary>Initializes the Windows CEF runtime on the calling thread.</summary>
+        /// <param name="settings">The settings to apply during CEF initialization.</param>
+        /// <param name="performDependencyCheck">Whether to validate the helper and CEF installation before loading. Sandboxed hosts always perform this check.</param>
+        /// <returns><see langword="true"/> when initialization succeeds.</returns>
+        /// <remarks>Call once from the thread that owns the host dispatcher, and use that same thread for <see cref="Shutdown"/>.</remarks>
+        /// <exception cref="ArgumentNullException">The settings are null.</exception>
+        /// <exception cref="NotSupportedException">The settings disable the multithreaded message loop or enable an external message pump.</exception>
         public static unsafe bool Initialize(CefSettingsBase settings, bool performDependencyCheck)
         {
             if (settings == null) { throw new ArgumentNullException(nameof(settings)); }
@@ -125,9 +159,16 @@ namespace CefSharp.Core
             }
         }
 
+        /// <summary>Checks whether the caller is running on the specified CEF thread.</summary>
+        /// <param name="threadId">The CEF thread to check.</param>
+        /// <returns><see langword="true"/> if CEF is active and the caller is on that thread.</returns>
         public static bool CurrentlyOnThread(CefThreadIds threadId) =>
             IsInitialized == true && !IsShutdown && NativeMethods.cef_currently_on((cef_thread_id_t)threadId) != 0;
 
+        /// <summary>Queues an action on the specified CEF thread.</summary>
+        /// <param name="threadId">The destination CEF thread.</param>
+        /// <param name="action">The action to run.</param>
+        /// <returns><see langword="true"/> if the action was posted without an immediate failure.</returns>
         public static bool PostAction(CefThreadIds threadId, Action action)
         {
             if (IsInitialized != true || IsShutdown) { return false; }
@@ -136,16 +177,23 @@ namespace CefSharp.Core
             return !posted.IsFaulted;
         }
 
+        /// <summary>Registers an object for disposal during <see cref="PreShutdown"/>.</summary>
+        /// <param name="item">The object to register.</param>
         public static void AddDisposable(IDisposable item)
         {
             lock (Gate) { Disposables.Add(item); }
         }
 
+        /// <summary>Removes an object from the shutdown disposal list.</summary>
+        /// <param name="item">The registered object to remove.</param>
         public static void RemoveDisposable(IDisposable item)
         {
             lock (Gate) { Disposables.Remove(item); }
         }
 
+        /// <summary>Enables browser lifetime tracking for <see cref="WaitForBrowsersToClose()"/>.</summary>
+        /// <remarks>Call before initializing CEF.</remarks>
+        /// <exception cref="InvalidOperationException">CEF initialization has already started.</exception>
         public static void EnableWaitForBrowsersToClose()
         {
             lock (Gate)
@@ -155,8 +203,12 @@ namespace CefSharp.Core
             }
         }
 
+        /// <summary>Disposes registered objects and waits up to 500 milliseconds for tracked browsers to close, followed by a short cleanup interval.</summary>
         public static void WaitForBrowsersToClose() => WaitForBrowsersToClose(500);
 
+        /// <summary>Disposes registered objects and waits for tracked browsers to close.</summary>
+        /// <param name="timeoutInMiliseconds">The timeout for the browser-close wait, in milliseconds.</param>
+        /// <remarks>Enable browser lifetime tracking before initialization. A short cleanup interval follows the wait.</remarks>
         public static void WaitForBrowsersToClose(int timeoutInMiliseconds)
         {
             PreShutdown();
@@ -165,6 +217,7 @@ namespace CefSharp.Core
             Thread.Sleep(50);
         }
 
+        /// <summary>Disposes objects currently registered for shutdown.</summary>
         public static void PreShutdown()
         {
             IDisposable[] items;
@@ -176,6 +229,7 @@ namespace CefSharp.Core
             foreach (var item in items) { item.Dispose(); }
         }
 
+        /// <summary>Closes the browser session and shuts down CEF. Call on the thread that initialized CEF.</summary>
         public static void Shutdown()
         {
             if (session == null || IsShutdown || stopping) { return; }
@@ -203,6 +257,7 @@ namespace CefSharp.Core
             finally { stopping = false; }
         }
 
+        /// <summary>Shuts down CEF through the same path as <see cref="Shutdown"/>.</summary>
         public static void ShutdownWithoutChecks() => Shutdown();
 
         internal static void Observe(Task task) => _ = task.ContinueWith(

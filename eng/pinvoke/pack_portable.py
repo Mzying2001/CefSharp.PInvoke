@@ -129,6 +129,10 @@ def pack(run, rid, configuration):
         shutil.copy2(source / name, runtime)
     for name in BACKEND:
         shutil.copy2(main / name, runtime)
+    facade_docs = main / Path(FACADE).with_suffix(".xml")
+    shutil.copy2(facade_docs, ref)
+    shutil.copy2(facade_docs, runtime)
+    shutil.copy2(main / "Backend.Cef.xml", runtime)
     shutil.copy2(contract / "LICENSE", stage)
     shutil.copy2(contract / "LICENSE", licenses / "CefSharp-LICENSE.txt")
     shutil.copy2(native / "LICENSE.txt", licenses / "CEF-LICENSE.txt")

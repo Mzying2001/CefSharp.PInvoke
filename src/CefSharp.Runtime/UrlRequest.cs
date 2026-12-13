@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 
 namespace CefSharp.Core
 {
+    /// <summary>Starts and tracks a standalone CEF URL request without a browser.</summary>
     public sealed unsafe class UrlRequest : IUrlRequest
     {
         private readonly CefReference native;
@@ -18,8 +19,17 @@ namespace CefSharp.Core
             internal UrlRequest Owner { get; } = owner;
         }
 
+        /// <summary>Starts a URL request in the global request context.</summary>
+        /// <param name="request">The P/Invoke request to send.</param>
+        /// <param name="client">The recipient of request callbacks.</param>
         public UrlRequest(IRequest request, IUrlRequestClient client) : this(request, client, null) { }
 
+        /// <summary>Starts a URL request in the specified context.</summary>
+        /// <param name="request">The P/Invoke request to send.</param>
+        /// <param name="client">The recipient of progress, data, authentication and completion callbacks.</param>
+        /// <param name="context">The request context, or <see langword="null"/> to use the global context.</param>
+        /// <remarks>Access the URL request on the thread that created it.</remarks>
+        /// <exception cref="InvalidOperationException">CEF rejected the request.</exception>
         public UrlRequest(IRequest request, IUrlRequestClient client, IRequestContext? context)
         {
             this.client = client ?? throw new ArgumentNullException(nameof(client));
@@ -47,8 +57,13 @@ namespace CefSharp.Core
             });
         }
 
+        /// <summary>Gets whether CEF served the response from its cache.</summary>
         public bool ResponseWasCached => native.Use(p => ((cef_urlrequest_t*)p)->response_was_cached_fn(p) != 0);
+
+        /// <summary>Gets the current status of the URL request.</summary>
         public UrlRequestStatus RequestStatus => native.Use(p => (UrlRequestStatus)((cef_urlrequest_t*)p)->get_request_status_fn(p));
+
+        /// <summary>Gets the response when available. Disposing the URL request also disposes its current response wrapper.</summary>
         public IResponse? Response => native.Use(p =>
         {
             if (responseView != null && !responseView.IsDisposed) { return responseView; }
@@ -57,6 +72,8 @@ namespace CefSharp.Core
             try { return responseView = new RuntimeResponse(response); }
             finally { CefReference.Release(response); }
         });
+
+        /// <summary>Releases the response wrapper and this instance's native URL request reference.</summary>
         public void Dispose()
         {
             responseView?.Dispose();

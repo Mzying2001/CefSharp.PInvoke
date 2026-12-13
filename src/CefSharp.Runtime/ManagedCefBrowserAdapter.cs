@@ -12,17 +12,33 @@ using System.Threading;
 
 namespace CefSharp.Core
 {
+    /// <summary>Connects a Windows CefSharp control to a CEF browser and its JavaScript bindings.</summary>
+    /// <param name="control">The CefSharp control that receives browser callbacks.</param>
+    /// <param name="offScreen">Whether the adapter can create a windowless browser.</param>
     public sealed class ManagedCefBrowserAdapter(IWebBrowserInternal control, bool offScreen) : IBrowserAdapter
     {
         private RuntimeBrowser? browser;
         private readonly CefSharpBinding binding = new();
         private int disposed;
 
+        /// <summary>Gets whether disposal of the adapter has started.</summary>
         public bool IsDisposed => Volatile.Read(ref disposed) != 0;
+
+        /// <summary>Gets the repository that holds objects exposed to JavaScript.</summary>
         public IJavascriptObjectRepositoryInternal JavascriptObjectRepository => binding.Repository;
+
+        /// <summary>Gets the factory that resolves JavaScript callback handles.</summary>
         public IJavascriptCallbackFactory JavascriptCallbackFactory => binding;
+
+        /// <summary>Gets the queue that dispatches JavaScript calls to registered .NET objects.</summary>
         public IMethodRunnerQueue MethodRunnerQueue => binding.MethodRunner;
 
+        /// <summary>Starts creating a browser for the control.</summary>
+        /// <param name="windowInfo">The native window or windowless configuration.</param>
+        /// <param name="browserSettings">The settings applied to the new browser.</param>
+        /// <param name="requestContext">The request context, or <see langword="null"/> to use the global context.</param>
+        /// <param name="address">The initial address to navigate to.</param>
+        /// <exception cref="NotSupportedException">The window configuration requests shared textures or external begin frames.</exception>
         public void CreateBrowser(IWindowInfo windowInfo, IBrowserSettings browserSettings, IRequestContext? requestContext, string address)
         {
             if (IsDisposed) { throw new ObjectDisposedException(nameof(ManagedCefBrowserAdapter)); }
@@ -122,6 +138,9 @@ namespace CefSharp.Core
             return false;
         }
 
+        /// <summary>Resizes the child window or asks CEF to query the windowless viewport again.</summary>
+        /// <param name="width">The child window width in pixels.</param>
+        /// <param name="height">The child window height in pixels.</param>
         public void Resize(int width, int height)
         {
             var target = Volatile.Read(ref browser);
@@ -153,18 +172,24 @@ namespace CefSharp.Core
             ref bool disable) => RuntimeResourceRequest.Select(control, control.RequestHandler, control.ResourceRequestHandlerFactory,
                 FindBrowser, native, frame, request, navigation, download, initiator, ref disable);
 
+        /// <summary>Looks up the browser currently attached to this adapter.</summary>
+        /// <param name="browserId">The CEF browser identifier to match.</param>
+        /// <returns>The matching browser, or <see langword="null"/> if the adapter has no matching browser.</returns>
         public IBrowser? GetBrowser(int browserId)
         {
             var target = Volatile.Read(ref browser);
             return target?.Identifier == browserId ? target : null;
         }
 
+        /// <summary>Notifies the control and its lifespan handler that the browser is ready.</summary>
+        /// <param name="created">The browser that CEF created.</param>
         public void OnAfterBrowserCreated(IBrowser created)
         {
             control.OnAfterBrowserCreated(created);
             control.LifeSpanHandler?.OnAfterCreated(control, created);
         }
 
+        /// <summary>Releases the JavaScript bindings and requests disposal of the attached browser.</summary>
         public void Dispose()
         {
             if (Interlocked.Exchange(ref disposed, 1) == 0)

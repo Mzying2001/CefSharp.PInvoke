@@ -22,6 +22,8 @@ pwsh ./eng/pinvoke/build.ps1 -Rid $rid -Configuration Release
 
 Windows and Linux builds publish the subprocess apphost. Windows also builds the replacement Runtime and [verifies its strong name](runtime-binding.md#runtime-build). macOS assembles the host and helper app bundles.
 
+Projects under `src/` generate XML documentation and treat missing comments on externally visible APIs as compiler error `CS1591`. Write the comments in English and document platform limits and lifetime requirements where they affect callers.
+
 ### Visual Studio
 
 On Windows x64, run `open-vs.bat` or `pwsh ./open-vs.ps1` to open the solution in Visual Studio 2022 17.14 or later. The launcher prepares missing CEF bindings and locked CefSharp inputs, then configures the IDE to build the .NET 8 backend and signed .NET Framework 4.6.2 Runtime together. Use `build.ps1` to also publish the subprocess apphost and verify the signature.
@@ -45,6 +47,8 @@ The browser checks the default renderer helper and the locked ICU data before CE
 Linux Release packages use `objcopy --strip-debug` on a copy of the verified `libcef.so` to stay within the [NuGet.org upload limit](https://learn.microsoft.com/en-us/nuget/nuget-org/publish-a-package#package-size-limits). Debug packages retain the original file. Packaging compares the ELF dynamic symbols and notes, including the build ID, and records both file hashes in the publish manifest.
 
 Both packers inspect the finished NuGet archives before reporting success. The contract check validates the dependency versions, managed asset paths, original assembly hashes, public signatures and renderer protocol. Compare `package-contract.json` with the versioned contract when reviewing changes. The baseline covers the replacement API subset. New members can extend it after verification.
+
+NuGet packages include XML documentation alongside the public assemblies built by this repository. The Portable package also includes the facade documentation beside the compile-time assembly, where IDEs can use it for IntelliSense.
 
 Full CI records runner metadata and available diagnostic paths in each `environment-*` artifact. The scheduled run and the manual candidate option check all three package matrices against the host reports and archive `release-verification.json` in `shared-comparison`. This check does not publish packages.
 
