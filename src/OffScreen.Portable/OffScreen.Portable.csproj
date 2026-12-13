@@ -1,12 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <DefineConstants>$(DefineConstants);PORTABLE_OFFSCREEN</DefineConstants>
     <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>CefSharp.OffScreen.Portable</AssemblyName>
     <DefineConstants Condition="'$(CefNativeChild)' == 'true'">$(DefineConstants);CEF_NATIVE_CHILD</DefineConstants>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../artifacts/runtime/inputs'))</CefSharpRuntimeInputs>
+    <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../artifacts/runtime/netcore'))</CefSharpRuntimeInputs>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../CefSharp.Runtime/CefSharpBinding.cs" Link="CefSharpBinding.cs" />

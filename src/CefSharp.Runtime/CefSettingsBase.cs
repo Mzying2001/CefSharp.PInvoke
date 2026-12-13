@@ -22,12 +22,20 @@ namespace CefSharp.Core
 
         /// <summary>Gets the directory from which the Runtime loads CEF.</summary>
         /// <remarks>Direct builds stage CEF beside the Runtime assembly. NuGet deployments share the helper's installation.</remarks>
+#if CEF_WINDOWS
         internal static string InstallationDirectory => File.Exists(Path.Combine(RuntimeDirectory, "libcef.dll"))
             ? RuntimeDirectory : HelperDirectory;
 
         /// <summary>Gets or sets the browser subprocess path. A sandboxed package requires the current executable as the subprocess entry point.</summary>
         public string BrowserSubprocessPath { get; set; } = Backend.Platform.WindowsSandbox.GetInfo() == 0
             ? Path.Combine(HelperDirectory, "Backend.Subprocess.exe") : System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName;
+
+#else
+        internal static string InstallationDirectory => Backend.Platform.CefProcess.InstallationRoot;
+
+        /// <summary>Gets or sets the browser subprocess path for a windowless host.</summary>
+        public string BrowserSubprocessPath { get; set; } = Path.Combine(HelperDirectory, "Backend.Subprocess");
+#endif
 
         /// <summary>Gets or sets the cache directory for the global request context. An empty path keeps browser profile data in memory.</summary>
         public string CachePath { get; set; } = string.Empty;

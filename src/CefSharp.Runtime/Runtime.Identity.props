@@ -1,11 +1,10 @@
 <Project>
   <PropertyGroup>
-    <TargetFramework>net462</TargetFramework>
-    <PlatformTarget>x64</PlatformTarget>
+    <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>CefSharp.Core.Runtime</AssemblyName>
     <AssemblyVersion>158.0.70.0</AssemblyVersion>
     <SignAssembly>true</SignAssembly>
-    <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../artifacts/runtime/inputs'))</CefSharpRuntimeInputs>
+    <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../artifacts/runtime/netcore'))</CefSharpRuntimeInputs>
     <AssemblyOriginatorKeyFile>$(CefSharpRuntimeInputs)/CefSharp.snk</AssemblyOriginatorKeyFile>
   </PropertyGroup>
   <ItemGroup>

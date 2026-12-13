@@ -6,7 +6,7 @@ using System.Collections.Generic;
 namespace CefSharp.Core
 {
     /// <summary>Wraps the native CEF collection of elements in an HTTP request body.</summary>
-    public sealed unsafe class PostData : IPostData
+    public unsafe class PostData : IPostData
     {
         private readonly CefReference native;
 
@@ -64,7 +64,7 @@ namespace CefSharp.Core
     }
 
     /// <summary>Represents an empty, file-backed or byte-backed element of a CEF request body.</summary>
-    public sealed unsafe class PostDataElement : IPostDataElement
+    public unsafe class PostDataElement : IPostDataElement
     {
         private readonly CefReference native;
 

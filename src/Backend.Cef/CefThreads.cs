@@ -110,7 +110,6 @@ namespace Backend.Cef
             return 0;
         }, 0);
 
-#if NET8_0_OR_GREATER
 #if CEF_WINDOWS
         private static nint ExecuteAddress => (nint)(delegate* unmanaged[Stdcall]<nint, void>)&ExecuteEntry;
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvStdcall) })]
@@ -119,12 +118,6 @@ namespace Backend.Cef
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 #endif
         private static void ExecuteEntry(nint self) => Execute(self);
-#else
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void ExecuteCallback(nint self);
-        private static readonly ExecuteCallback ExecuteEntry = Execute;
-        private static readonly nint ExecuteAddress = Marshal.GetFunctionPointerForDelegate(ExecuteEntry);
-#endif
 
         [DllImport("kernel32.dll", ExactSpelling = true)]
         private static extern uint GetCurrentThreadId();

@@ -2,7 +2,7 @@ namespace CefSharp.Core
 {
     /// <summary>Holds CefSharp-compatible settings for an individual browser.</summary>
     /// <remarks>The Windows P/Invoke adapter applies <see cref="BackgroundColor"/>, <see cref="WindowlessFrameRate"/>, <see cref="Javascript"/> and <see cref="WebGl"/> to CEF. Other rendering preferences are retained for API compatibility.</remarks>
-    public sealed class BrowserSettings : IBrowserSettings
+    public class BrowserSettings : IBrowserSettings
     {
         /// <summary>Creates browser settings with automatic disposal disabled.</summary>
         public BrowserSettings() : this(false) { }

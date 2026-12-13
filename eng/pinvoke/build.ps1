@@ -12,11 +12,10 @@ $python = if ($IsWindows) { 'python' } else { 'python3' }
 if ($Rid -eq 'osx-arm64') {
     & $python "$PSScriptRoot/verify_macos_integration.py" --build-only --configuration $Configuration
     if ($LASTEXITCODE -ne 0) { throw "macOS app bundle build failed (exit code $LASTEXITCODE)." }
-    return
 }
-& $python "$PSScriptRoot/../../tools/AbiProbe/verify.py" $Rid --configuration $Configuration --build-only
-if ($LASTEXITCODE -ne 0) {
-    throw "Backend build failed for $Rid (exit code $LASTEXITCODE)."
+else {
+    & $python "$PSScriptRoot/../../tools/AbiProbe/verify.py" $Rid --configuration $Configuration --build-only
+    if ($LASTEXITCODE -ne 0) { throw "Backend build failed for $Rid (exit code $LASTEXITCODE)." }
 }
 
 if ($Rid -in 'win-x64', 'linux-x64') {
@@ -29,12 +28,14 @@ if ($Rid -in 'win-x64', 'linux-x64') {
     }
 }
 
-if ($Rid -ne 'win-x64') { return }
-
 . "$PSScriptRoot/runtime-inputs.ps1"
 
+if ($Rid -eq 'osx-arm64') {
+    & $python "$repoRoot/tools/AbiProbe/verify.py" $Rid --generate-only
+    if ($LASTEXITCODE) { throw "Failed to generate $Rid bindings." }
+}
 Initialize-RuntimeInputs
 $runtimeOutput = Join-Path $runtimeArtifacts "$Rid/$Configuration/runtime"
-$properties = Get-RuntimeBuildProperties (Join-Path $runtimeOutput 'build')
+$properties = Get-RuntimeBuildProperties (Join-Path $runtimeOutput 'build') $Rid
 Invoke-Dotnet build $runtimeProject -c $Configuration -o $runtimeOutput @properties
 Assert-RuntimeIdentity (Join-Path $runtimeOutput $runtimeName)

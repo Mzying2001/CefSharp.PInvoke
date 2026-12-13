@@ -9,14 +9,14 @@ using System.Threading.Tasks;
 
 namespace Backend.Platform
 {
-    internal sealed class WindowsBrowserSession
+    internal sealed class RuntimeBrowserSession
     {
         private readonly CefSession session;
         private readonly string helperPath;
         private readonly ScriptRequests scripts = new ScriptRequests();
         private long nextRequest;
 
-        private WindowsBrowserSession(CefSession session, Task<ulong> ready, string helperPath)
+        private RuntimeBrowserSession(CefSession session, Task<ulong> ready, string helperPath)
         {
             this.session = session;
             this.helperPath = helperPath;
@@ -26,7 +26,7 @@ namespace Backend.Platform
         internal Task<ulong> Ready { get; }
         internal CefContextReferences ContextReferences => session.ContextReferences;
 
-        internal static unsafe WindowsBrowserSession? TryInitialize(string root, ref cef_settings_t settings, Action<Action> dispatch,
+        internal static unsafe RuntimeBrowserSession? TryInitialize(string root, ref cef_settings_t settings, Action<Action> dispatch,
             IReadOnlyDictionary<string, string?> switches, nint sandbox, Func<IReadOnlyDictionary<string, string>, string, bool>? relaunch)
         {
             CefLibrary.Load(root);
@@ -43,7 +43,7 @@ namespace Backend.Platform
             if (session == null) { return null; }
             fixed (cef_settings_t* native = &settings)
             {
-                return new WindowsBrowserSession(session, ready.Task, sandbox == 0 ? CefStrings.Read(&native->browser_subprocess_path) : System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName);
+                return new RuntimeBrowserSession(session, ready.Task, sandbox == 0 ? CefStrings.Read(&native->browser_subprocess_path) : System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName);
             }
         }
 

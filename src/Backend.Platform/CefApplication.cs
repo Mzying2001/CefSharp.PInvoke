@@ -1,8 +1,6 @@
 using Backend.Cef;
 using Backend.Cef.Interop;
-#if NET8_0_OR_GREATER
 using Backend.Renderer;
-#endif
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -54,9 +52,7 @@ namespace Backend.Platform
                     Marshal.GetFunctionPointerForDelegate(ChildLaunchCallback);
             }
             ((cef_browser_process_handler_t*)handler)->on_context_initialized =
-#if !NET8_0_OR_GREATER
-                Marshal.GetFunctionPointerForDelegate(ContextInitializedCallback);
-#elif CEF_WINDOWS
+#if CEF_WINDOWS
                 (nint)(delegate* unmanaged[Stdcall]<nint, void>)&OnContextInitialized;
 #else
                 (nint)(delegate* unmanaged[Cdecl]<nint, void>)&OnContextInitialized;
@@ -64,9 +60,7 @@ namespace Backend.Platform
             if (schedule != null)
             {
                 ((cef_browser_process_handler_t*)handler)->on_schedule_message_pump_work =
-#if !NET8_0_OR_GREATER
-                    Marshal.GetFunctionPointerForDelegate(ScheduleMessagePumpCallback);
-#elif CEF_WINDOWS
+#if CEF_WINDOWS
                     (nint)(delegate* unmanaged[Stdcall]<nint, long, void>)&OnScheduleMessagePumpWork;
 #else
                     (nint)(delegate* unmanaged[Cdecl]<nint, long, void>)&OnScheduleMessagePumpWork;
@@ -75,13 +69,11 @@ namespace Backend.Platform
             return Create(CefReference.Take(handler), renderer: false, switches, registered);
         }
 
-#if NET8_0_OR_GREATER
         internal static CefReference CreateForChild(bool renderer, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes)
         {
             var registered = CefCustomSchemes.Snapshot(schemes);
             return Create(renderer ? CefRenderer.CreateHandler() : null, renderer, null, registered);
         }
-#endif
 
         private static CefReference Create(CefReference? handler, bool renderer,
             IReadOnlyDictionary<string, string?>? switches, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes)
@@ -94,9 +86,7 @@ namespace Backend.Platform
                 {
                     app->on_register_custom_schemes = Marshal.GetFunctionPointerForDelegate(RegisterSchemesCallback);
                 }
-#if !NET8_0_OR_GREATER
-                nint getHandler = Marshal.GetFunctionPointerForDelegate(GetHandlerCallback);
-#elif CEF_WINDOWS
+#if CEF_WINDOWS
                 nint getHandler = (nint)(delegate* unmanaged[Stdcall]<nint, nint>)&GetHandler;
 #else
                 nint getHandler = (nint)(delegate* unmanaged[Cdecl]<nint, nint>)&GetHandler;
@@ -110,9 +100,7 @@ namespace Backend.Platform
                     app->get_browser_process_handler = getHandler;
                     if (switches != null)
                     {
-#if !NET8_0_OR_GREATER
-                        app->on_before_command_line_processing = Marshal.GetFunctionPointerForDelegate(CommandLineCallback);
-#elif CEF_WINDOWS
+#if CEF_WINDOWS
                         app->on_before_command_line_processing = (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, void>)&BeforeCommandLine;
 #else
                         app->on_before_command_line_processing = (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, void>)&BeforeCommandLine;
@@ -128,23 +116,7 @@ namespace Backend.Platform
             }
         }
 
-#if !NET8_0_OR_GREATER
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate nint HandlerGetter(nint self);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void CommandLineHandler(nint self, nint processType, nint commandLine);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void ContextInitializedHandler(nint self);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void ScheduleMessagePumpHandler(nint self, long delay);
-
-        private static readonly HandlerGetter GetHandlerCallback = GetHandler;
-        private static readonly CommandLineHandler CommandLineCallback = BeforeCommandLine;
-        private static readonly ContextInitializedHandler ContextInitializedCallback = OnContextInitialized;
-        private static readonly ScheduleMessagePumpHandler ScheduleMessagePumpCallback = OnScheduleMessagePumpWork;
-#else
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
-#endif
         private static nint GetHandler(nint self) => CefCallbackObject.Invoke<ProcessHandlers, nint>(self, "get_process_handler", 0,
             handlers => handlers.Handler!.Use(pointer =>
             {
@@ -152,9 +124,7 @@ namespace Backend.Platform
                 return pointer;
             }), 0);
 
-#if NET8_0_OR_GREATER
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
-#endif
         private static void BeforeCommandLine(nint self, nint processType, nint commandLine)
         {
             try
@@ -193,9 +163,7 @@ namespace Backend.Platform
             }
         }
 
-#if NET8_0_OR_GREATER
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
-#endif
         private static void OnContextInitialized(nint self) => CefCallbackObject.Invoke<BrowserCallbacks, bool>(
             self, "on_context_initialized", 0, callbacks =>
             {
@@ -203,9 +171,7 @@ namespace Backend.Platform
                 return callbacks.Ready.TrySetResult(CefThreads.ThreadId);
             }, false);
 
-#if NET8_0_OR_GREATER
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
-#endif
         private static void OnScheduleMessagePumpWork(nint self, long delay) => CefCallbackObject.Invoke<BrowserCallbacks, int>(
             self, "on_schedule_message_pump_work", 0, callbacks =>
             {

@@ -51,7 +51,6 @@ $startInfo.WorkingDirectory = $repo
 $startInfo.ArgumentList.Add((Join-Path $repo 'CefSharp.PInvoke.slnx'))
 $startInfo.Environment['CefRid'] = 'win-x64'
 $startInfo.Environment['CefBindings'] = $bindings
-$startInfo.Environment['CefBuildWindowsSolution'] = 'true'
 $startInfo.Environment['CefSharpRuntimeInputs'] = $inputRoot
 $process = [System.Diagnostics.Process]::Start($startInfo)
 $process.Dispose()

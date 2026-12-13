@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 namespace CefSharp.Core
 {
     /// <summary>Starts and tracks a standalone CEF URL request without a browser.</summary>
-    public sealed unsafe class UrlRequest : IUrlRequest
+    public unsafe class UrlRequest : IUrlRequest
     {
         private readonly CefReference native;
         private readonly IUrlRequestClient client;

@@ -10,17 +10,17 @@ using System.Threading.Tasks;
 namespace CefSharp.Core
 {
     /// <summary>Manages a CEF request context for browser storage, cookies and scheme handlers.</summary>
-#if NETFRAMEWORK
+#if !PORTABLE_OFFSCREEN
     public
 #else
     internal
 #endif
-    sealed unsafe partial class RequestContext : IRequestContext
+    unsafe partial class RequestContext : IRequestContext
     {
         private readonly CefContextReferences references;
         private readonly CefReference native;
 
-#if NETFRAMEWORK
+#if !PORTABLE_OFFSCREEN
         /// <summary>Creates a request context with default settings.</summary>
         public RequestContext() : this(new RequestContextSettings(), null) { }
 

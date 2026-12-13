@@ -6,15 +6,15 @@ using System.Collections.Specialized;
 namespace CefSharp.Core
 {
     /// <summary>Wraps the CEF request used for navigation, resource callbacks and standalone URL requests.</summary>
-#if NETFRAMEWORK
+#if !PORTABLE_OFFSCREEN
     public
 #else
     internal
 #endif
-    sealed unsafe class Request : IRequest
+    unsafe class Request : IRequest
     {
         private readonly CefReference native;
-#if NETFRAMEWORK
+#if !PORTABLE_OFFSCREEN
         private PostData? post;
 
         /// <summary>Creates a writable CEF request.</summary>
@@ -92,7 +92,7 @@ namespace CefSharp.Core
         public void SetReferrer(string url, ReferrerPolicy policy) => Write((request, self) =>
             MessageHeaders.WithString(url, text => request->set_referrer_fn(self, text, (cef_referrer_policy_t)policy)));
 
-#if NETFRAMEWORK
+#if !PORTABLE_OFFSCREEN
         /// <summary>Gets or sets the request body.</summary>
         /// <remarks>The request wrapper disposes its cached body wrapper when the body changes or the request is disposed.</remarks>
         public IPostData? PostData

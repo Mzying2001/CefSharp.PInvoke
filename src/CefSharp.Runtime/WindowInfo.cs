@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 namespace CefSharp.Core
 {
     /// <summary>Describes the Windows child window or windowless configuration used to create a CEF browser.</summary>
-    public sealed class WindowInfo : IWindowInfo
+    public class WindowInfo : IWindowInfo
     {
         /// <summary>Gets or sets the left coordinate of the browser bounds in pixels.</summary>
         public int X { get; set; }
@@ -52,8 +52,12 @@ namespace CefSharp.Core
         /// <exception cref="Win32Exception">The parent window's client area could not be read.</exception>
         public void SetAsChild(IntPtr parentHandle)
         {
+#if CEF_WINDOWS
             if (!GetClientRect(parentHandle, out var rect)) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
             SetAsChild(parentHandle, rect.Left, rect.Top, rect.Right, rect.Bottom);
+#else
+            throw new PlatformNotSupportedException();
+#endif
         }
 
         /// <summary>Configures a child browser with the given bounds.</summary>
@@ -70,6 +74,7 @@ namespace CefSharp.Core
         /// <param name="bottom">The bottom edge in parent client pixels.</param>
         public void SetAsChild(IntPtr parentHandle, int left, int top, int right, int bottom)
         {
+            if (!OperatingSystem.IsWindows()) { throw new PlatformNotSupportedException(); }
             const uint childVisibleClipped = 0x56000000;
             ParentWindowHandle = parentHandle;
             Style = childVisibleClipped;
@@ -102,6 +107,7 @@ namespace CefSharp.Core
         /// <summary>Implements the CefSharp disposal contract. This configuration owns no native window.</summary>
         public void Dispose() { }
 
+#if CEF_WINDOWS
         [StructLayout(LayoutKind.Sequential)]
         private struct WinRect
         {
@@ -114,5 +120,6 @@ namespace CefSharp.Core
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetClientRect(IntPtr window, out WinRect rectangle);
+#endif
     }
 }

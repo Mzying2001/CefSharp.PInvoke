@@ -56,7 +56,7 @@ function Get-OfficialPackage([string] $Id, [string] $ArchiveRoot) {
         Save-LockedDownload $package.url $archive $package.sha256
         return $archive
     }
-    $globalPackages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget/packages' }
+    $globalPackages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME '.nuget/packages' }
     $cached = Join-Path $globalPackages "$lowerId/$($package.version)/$fileName"
     if (Test-Path -LiteralPath $cached -PathType Leaf) {
         Assert-FileHash $cached $package.sha256
@@ -142,9 +142,9 @@ function Initialize-RuntimeInputs {
     finally { $zip.Dispose() }
 }
 
-function Get-RuntimeBuildProperties([string] $BuildRoot) {
-    $bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
-    return @('--artifacts-path', $BuildRoot, '-p:CefRuntimeBuild=true', '-p:CefRid=win-x64',
+function Get-RuntimeBuildProperties([string] $BuildRoot, [string] $TargetRid = 'win-x64') {
+    $bindings = Join-Path $repoRoot "artifacts/$TargetRid/generated"
+    return @('--artifacts-path', $BuildRoot, '-p:CefSignBackend=true', "-p:CefRid=$TargetRid",
         "-p:CefBindings=$bindings", "-p:CefSharpRuntimeInputs=$inputRoot")
 }
 
@@ -160,18 +160,40 @@ function Assert-RuntimeIdentity([string] $Path) {
         [Convert]::ToHexString($actual.GetPublicKey()) -cne [Convert]::ToHexString($official.GetPublicKey())) {
         throw "Runtime identity mismatch. Expected $($official.FullName), got $($actual.FullName) at $Path."
     }
-    $sdkBin = Join-Path ${env:ProgramFiles(x86)} 'Microsoft SDKs/Windows/v10.0A/bin'
-    $sdkTools = Get-ChildItem -LiteralPath $sdkBin -Directory -ErrorAction SilentlyContinue |
-        Where-Object Name -Match '^NETFX \d+\.\d+(\.\d+)? Tools$' |
-        Sort-Object { [version]($_.Name -replace '^NETFX (.+) Tools$', '$1') } -Descending
-    $sn = $sdkTools | ForEach-Object { Join-Path $_.FullName 'x64/sn.exe' } |
-        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-    if (-not $sn) {
-        throw "Strong Name tool sn.exe not found in the installed Windows SDK .NET Framework tools under $sdkBin."
+    # Strong names hash the PE headers and raw sections, excluding the signature itself.
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $reader = [Reflection.PortableExecutable.PEReader]::new([IO.MemoryStream]::new($bytes))
+    $hash = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA1)
+    $rsa = [Security.Cryptography.RSA]::Create()
+    try {
+        $headers = $reader.PEHeaders
+        $pe = $headers.PEHeaderStartOffset
+        $signature = $headers.CorHeader.StrongNameSignatureDirectory
+        $offset = 0
+        if (!($headers.CorHeader.Flags -band [Reflection.PortableExecutable.CorFlags]::StrongNameSigned) -or
+            !$headers.TryGetDirectoryOffset($signature, [ref]$offset)) { throw "Unsigned assembly $Path." }
+        [Array]::Clear($bytes, $pe + 64, 4)
+        $directories = if ($headers.PEHeader.Magic -eq 'PE32Plus') { 112 } else { 96 }
+        [Array]::Clear($bytes, $pe + $directories + 32, 8)
+        $hash.AppendData($bytes, 0, ($pe + $headers.CoffHeader.SizeOfOptionalHeader + 40 * $headers.SectionHeaders.Length))
+        foreach ($section in $headers.SectionHeaders) {
+            $start = $section.PointerToRawData
+            $end = $start + $section.SizeOfRawData
+            if ($offset -ge $start -and $offset -lt $end) {
+                $hash.AppendData($bytes, $start, ($offset - $start))
+                $start = $offset + $signature.Size
+            }
+            $hash.AppendData($bytes, $start, ($end - $start))
+        }
+        $key = $official.GetPublicKey()
+        $parameters = [Security.Cryptography.RSAParameters]::new()
+        $parameters.Modulus = [byte[]]$key[($key.Length - 1)..32]
+        $parameters.Exponent = [byte[]]$key[31..28]
+        $rsa.ImportParameters($parameters)
+        $signed = [byte[]]$bytes[($offset + $signature.Size - 1)..$offset]
+        if (!$rsa.VerifyHash($hash.GetHashAndReset(), $signed, [Security.Cryptography.HashAlgorithmName]::SHA1,
+            [Security.Cryptography.RSASignaturePadding]::Pkcs1)) { throw "Invalid strong name for $Path." }
     }
-    & $sn -q -vf $Path
-    if ($LASTEXITCODE -ne 0) {
-        throw "Strong-name signature verification failed for $Path."
-    }
+    finally { $rsa.Dispose(); $hash.Dispose(); $reader.Dispose() }
     Write-Host $actual.FullName
 }

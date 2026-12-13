@@ -16,15 +16,6 @@ namespace CefSharp.PInvoke
 {
     internal sealed class CefSharpBinding : ScriptBinding, IJavascriptCallbackFactory, IDisposable
     {
-        private sealed class AsyncRepository : JavascriptObjectRepository, IJavascriptObjectRepository
-        {
-            void IJavascriptObjectRepository.Register(string name, object value, bool isAsync, BindingOptions? options)
-            {
-                if (!isAsync) { throw new NotSupportedException("Synchronous WCF JavaScript binding is not supported."); }
-                Register(name, value, true, options);
-            }
-        }
-
         private sealed class Invocation(int browserId, string frame)
         {
             internal int BrowserId { get; } = browserId;
@@ -38,7 +29,7 @@ namespace CefSharp.PInvoke
         private long nextId;
         private long nextCallbackId;
         private int disposed;
-        internal IJavascriptObjectRepositoryInternal Repository { get; } = new AsyncRepository();
+        internal IJavascriptObjectRepositoryInternal Repository { get; } = new JavascriptObjectRepository();
         internal IMethodRunnerQueue MethodRunner { get; }
 
         internal CefSharpBinding()
@@ -61,7 +52,6 @@ namespace CefSharp.PInvoke
         internal override object?[] Resolve(string url, List<string> names) => Describe(Repository.GetObjects(url, names));
 
         private static object?[] Describe(List<JavascriptObject> objects) => objects
-            .Where(item => item.IsAsync)
             .Select(item => (object?)new object?[]
             {
                 item.JavascriptName, item.Id.ToString(CultureInfo.InvariantCulture),

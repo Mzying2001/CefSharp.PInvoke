@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net8.0</TargetFrameworks>
-    <TargetFrameworks Condition="'$(CefRid)' == 'win-x64'">net8.0;net462</TargetFrameworks>
+    <TargetFramework>net8.0</TargetFramework>
     <DefineConstants Condition="'$(CefRid)' == 'win-x64'">$(DefineConstants);CEF_WINDOWS</DefineConstants>
     <DefineConstants Condition="'$(CefRid)' == 'linux-x64'">$(DefineConstants);CEF_LINUX</DefineConstants>
     <LangVersion>12.0</LangVersion>
@@ -12,16 +11,22 @@
     <Description>Standalone CEF P/Invoke core for $(CefRid).</Description>
     <PackageReadmeFile>cef-abi.md</PackageReadmeFile>
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);IncludeInteropInPackage</TargetsForTfmSpecificBuildOutput>
-    <WindowsRuntimeFriends>Backend.Platform;Backend.Ipc;CefSharp.Core.Runtime</WindowsRuntimeFriends>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Backend.Cef.Interop/Backend.Cef.Interop.csproj" PrivateAssets="all" />
     <None Include="../../docs/cef-abi.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="Abi" />
+    <InternalsVisibleTo Include="Backend.Ipc" />
+    <InternalsVisibleTo Include="Backend.Platform" />
+    <InternalsVisibleTo Include="Backend.Renderer" />
+    <InternalsVisibleTo Include="BrowserLifecycle" />
+    <InternalsVisibleTo Include="CefSharp.OffScreen.Portable" />
+    <InternalsVisibleTo Include="CefSharp.Core.Runtime" />
   </ItemGroup>
   <Target Name="IncludeInteropInPackage" DependsOnTargets="BuildOnlySettings;ResolveReferences">
     <ItemGroup>
       <BuildOutputInPackage Include="$(TargetDir)Backend.Cef.Interop.dll" />
     </ItemGroup>
   </Target>
-  <Import Project="../WindowsRuntimeSigning.props" Condition="'$(CefRuntimeBuild)' == 'true' Or '$(CefBuildWindowsSolution)' == 'true'" />
+  <Import Project="../WindowsRuntimeSigning.props" />
 </Project>

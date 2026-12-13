@@ -28,7 +28,7 @@ namespace CefSharp.Core
         public void LoadUrl(string url)
         {
             if (url == null) { throw new ArgumentNullException(nameof(url)); }
-#if NETFRAMEWORK
+#if !PORTABLE_OFFSCREEN
             if (browser is RuntimeBrowser runtime)
             {
                 LoadUrl(runtime, url);
@@ -39,7 +39,7 @@ namespace CefSharp.Core
             frame.Load(url);
         }
 
-#if NETFRAMEWORK
+#if !PORTABLE_OFFSCREEN
         private void LoadUrl(RuntimeBrowser runtime, string url)
         {
             var source = reference ?? throw new ObjectDisposedException(nameof(RuntimeFrame));
@@ -78,7 +78,7 @@ namespace CefSharp.Core
         public Task<JavascriptResponse> EvaluateScriptAsync(string script, string scriptUrl, int startLine,
             TimeSpan? timeout, bool useImmediatelyInvokedFuncExpression)
         {
-#if NETFRAMEWORK
+#if !PORTABLE_OFFSCREEN
             if (browser is not RuntimeBrowser runtime) { throw new NotSupportedException(); }
             var source = reference ?? throw new ObjectDisposedException(nameof(RuntimeFrame));
             var frame = source.Use(pointer =>

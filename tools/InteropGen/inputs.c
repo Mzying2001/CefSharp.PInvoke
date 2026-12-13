@@ -13,10 +13,8 @@
 #include "include/capi/cef_life_span_handler_capi.h"
 #include "include/capi/cef_load_handler_capi.h"
 #include "include/capi/cef_parser_capi.h"
-#if defined(_WIN32)
 #include "include/capi/cef_navigation_entry_capi.h"
 #include "include/capi/cef_urlrequest_capi.h"
-#endif
 #include "include/capi/cef_process_message_capi.h"
 #include "include/capi/cef_render_handler_capi.h"
 #include "include/capi/cef_render_process_handler_capi.h"

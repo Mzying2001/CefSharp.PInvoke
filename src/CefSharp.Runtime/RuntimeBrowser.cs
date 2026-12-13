@@ -10,12 +10,12 @@ namespace CefSharp.Core
 {
     internal sealed unsafe class RuntimeBrowser : IBrowser
     {
-        private readonly WindowsBrowserSession session;
+        private readonly RuntimeBrowserSession session;
         private readonly CefBrowser native;
         private readonly RuntimeBrowserHost host;
         private int closed;
 
-        internal RuntimeBrowser(WindowsBrowserSession session, int identifier)
+        internal RuntimeBrowser(RuntimeBrowserSession session, int identifier)
         {
             this.session = session;
             Identifier = identifier;
