@@ -23,6 +23,8 @@ namespace CefSharp.PInvoke.WindowsControls
         {
             var resized = await ResizeWpfAsync(browser, 256, 192);
             var restored = await ResizeWpfAsync(browser, 320, 240);
+            await VerifyPopupIsolationAsync(browser, url, () => ResizeWpfAsync(browser, 256, 192));
+            await ResizeWpfAsync(browser, 320, 240);
             var scale = PresentationSource.FromVisual(window).CompositionTarget.TransformToDevice.M11;
             var renderer = await browser.EvaluateScriptAsync(@"(() => {
                 const gl = document.createElement('canvas').getContext('webgl');
@@ -69,6 +71,11 @@ namespace CefSharp.PInvoke.WindowsControls
             host.SendKeyEvent(0x101, 'W', unchecked((int)0xc0110001));
             await WaitForValueAsync(forms, "w");
             await forms.EvaluateScriptAsync("editor.remove()");
+            await VerifyPopupIsolationAsync(forms, url, async () =>
+            {
+                form.ClientSize = new Size(400, 300);
+                await WaitForSizeAsync(child, form.ClientSize);
+            });
             var formsReview = interactive
                 ? await ReviewAsync(forms, form.Handle, step => form.Text = Prompt("WinForms", form.Handle) + step)
                 : null;
@@ -78,7 +85,7 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(!IsWindow(child), "WinForms child destroyed");
             return new
             {
-                checks = new { resized, restored, winForms = new { size.Width, size.Height, input = "w", closed = true } },
+                checks = new { resized, restored, winForms = new { size.Width, size.Height, input = "w", closed = true }, browserPopups = true },
                 dpi = 96 * scale, rendering = "WPF CPU OSR and WinForms HWND", webgl = renderer.Result,
                 wpfReview, formsReview
             };
