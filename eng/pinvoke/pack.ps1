@@ -109,10 +109,28 @@ $cefRoot = Join-Path $repoRoot "artifacts/cef-cache/$($distribution.sha256)/$($d
 $bootstrap = Join-Path $OutputRoot 'bootstrap'
 & pwsh -NoProfile -File "$repoRoot/packaging/Windows/build-bootstrap.ps1" $bootstrap $cefRoot
 if ($LASTEXITCODE) { throw 'CEF sandbox build failed.' }
-foreach ($file in 'bootstrap.exe','bootstrapc.exe') {
+# The .NET Framework CLR cannot reliably unwind exceptions under a CET-compatible entry.
+# Keep the locked upstream distribution intact. Only unsigned net462 launchers are adapted.
+$launchers = foreach ($file in 'bootstrap.exe','bootstrapc.exe') {
     Assert-FileHash "$cefRoot/Release/$file" $distribution.bootstrapSha256[$file]
-    Copy-Item -LiteralPath "$cefRoot/Release/$file" -Destination $bootstrap
+    $image = [IO.File]::ReadAllBytes("$cefRoot/Release/$file")
+    $reader = [System.Reflection.PortableExecutable.PEReader]::new([IO.MemoryStream]::new($image, $false))
+    try {
+        $flags = @($reader.ReadDebugDirectory() | Where-Object { [int]$_.Type -eq 20 })
+        if ($reader.PEHeaders.PEHeader.CertificateTableDirectory.Size -ne 0 -or
+            $flags.Count -ne 1 -or $flags[0].DataSize -ne 4 -or
+            [BitConverter]::ToUInt32($image, $flags[0].DataPointer) -ne 1) {
+            throw "Expected the locked unsigned launcher with only IMAGE_DLLCHARACTERISTICS_EX_CET_COMPAT: $file"
+        }
+        $offset = $flags[0].DataPointer
+        $image[$offset] = 0
+        [IO.File]::WriteAllBytes("$bootstrap/$file", $image)
+        @{ file = $file; original = $distribution.bootstrapSha256[$file]; offset = $offset
+           operation = 'net462 CET compatibility'; sha256 = (Get-FileHash "$bootstrap/$file").Hash }
+    }
+    finally { $reader.Dispose() }
 }
+$launchers | ConvertTo-Json | Set-Content "$OutputRoot/launcher-origin.json" -Encoding utf8
 
 $guard = Join-Path $OutputRoot 'guard'
 Invoke-Dotnet publish (Join-Path $repoRoot 'packaging/PackageGuard') -c $Configuration -o $guard --artifacts-path "$OutputRoot/guard-build" '-p:DebugType=embedded'
