@@ -16,7 +16,7 @@ $rid = 'win-x64' # Use 'linux-x64' or 'osx-arm64' on the corresponding host.
 
 ## Build
 
-Check `dotnet --version` and `dotnet --list-runtimes` before building. Windows desktop runs require Microsoft.WindowsDesktop.App 8.0.34. For an isolated SDK, set `DOTNET_ROOT` to its installation directory and prepend that directory to `PATH` for the entire session. Build individual project files from the command line and open the solution in Visual Studio.
+Check `dotnet --version` and `dotnet --list-runtimes` before building. Windows desktop runs require Microsoft.WindowsDesktop.App 8.0.34. For an isolated SDK, prepend its installation directory to `PATH` and set `DOTNET_ROOT` for the CLI session. Keep project-specific runtime overrides out of Visual Studio so ServiceHub can use its private runtime. Build individual project files from the command line and open the solution in Visual Studio.
 
 ```powershell
 pwsh ./eng/pinvoke/build.ps1 -Rid $rid -Configuration Release

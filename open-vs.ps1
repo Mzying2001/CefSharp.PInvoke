@@ -42,6 +42,10 @@ Export-OfficialFiles 'CefSharp.OffScreen.NETCore' @{ 'ref/net6.0-windows7.0/CefS
 & "$repo/eng/pinvoke/prepare-demo-packages.ps1" -Refresh:$RefreshDemoPackages
 
 $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+# Keep the project SDK on PATH while ServiceHub selects Visual Studio's private runtime.
+foreach ($key in 'DOTNET_ROOT', 'DOTNET_ROOT_X64', 'DOTNET_ROOT_X86', 'DOTNET_ROOT(x86)') {
+    $null = $startInfo.Environment.Remove($key)
+}
 $startInfo.FileName = $devenv
 $startInfo.WorkingDirectory = $repo
 $startInfo.ArgumentList.Add((Join-Path $repo 'CefSharp.PInvoke.slnx'))
