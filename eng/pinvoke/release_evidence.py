@@ -46,6 +46,19 @@ def check_files(files, windows):
                 f"Missing hash or origin for {entry['path']}")
 
 
+def macos_processes(rows, manifests):
+    require(len(rows) == len(manifests) and {row["mode"]: row["manifest"] for row in rows} == manifests,
+            "Mismatched macOS process reports and deployment manifests")
+    for row in rows:
+        process = row["process"]
+        renderers = [child for child in process["children"] if child["role"] == "renderer"]
+        require(process["outcome"] == "Passed" and process["browserExitCode"] == process["remainingHelpers"] == 0
+                and process["forcedCleanup"] is False and process["sandboxEnabled"] is True
+                and "--use-mock-keychain" in process["switches"] and renderers
+                and all(child["seatbeltClient"] is True for child in renderers),
+                f'Invalid macOS preview process evidence for {row["mode"]}')
+
+
 def deployment(root, rid, version, digests):
     windows = rid == "win-x64"
     reports = list(root.rglob("publish-manifest.json"))
@@ -58,9 +71,12 @@ def deployment(root, rid, version, digests):
             f"Package contract mismatch for {rid}")
     expected = ({"CefSharp.PInvoke." + n for n in ("Wpf", "WinForms", "OffScreen")} if windows else
                 {"framework", "framework-single", "self-contained", "self-contained-single"})
+    manifests = {}
     for path in reports:
         data = read(path)
-        expected.remove(data["directPackage"] if windows else data["mode"])
+        mode = data["directPackage"] if windows else data["mode"]
+        expected.remove(mode)
+        manifests[mode] = path.relative_to(contract.parent).as_posix()
         actual = data["packageVersion"] if windows else data["directPackage"].split("/")[1]
         require(data["status"] == "passed" and actual == version and data["rid"] == rid and
                 data["upstreamCommit"] == LOCK["upstreamCommit"] and data["officialVersion"] == LOCK["officialVersion"],
@@ -68,7 +84,10 @@ def deployment(root, rid, version, digests):
         check_files(data["publishedFiles"], windows)
     require(not expected, f"Missing deployments {expected}")
     folder = contract.parent
-    require(len(read(folder / "deployment-report.json")) == len(reports), f"Missing process evidence for {rid}")
+    processes = read(folder / "deployment-report.json")
+    require(len(processes) == len(reports), f"Missing process evidence for {rid}")
+    if rid == "osx-arm64":
+        macos_processes(processes, manifests)
     failures = read(folder / "failure-report.json")
     cases = {"missing-library", "missing-helper", "corrupt-resource", "wrong-api", "wrong-helper"}
     if rid == "osx-arm64":
@@ -118,6 +137,7 @@ def summarize(root, sha, run):
               for p in root.rglob("*.json") if p.name != "release-verification.json"}
     return dict(commit=sha, run=run, packageVersion=version, packaging=results, sha256=hashes,
                 packagedControls=gui_path.relative_to(root).as_posix(),
+                macOSPreview=dict(signing="ad hoc", keychain="mock", sandbox="Seatbelt"),
                 deferred=["macOS distribution signing", "macOS Keychain upgrade"], publish=False)
 
 
