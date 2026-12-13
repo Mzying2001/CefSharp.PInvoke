@@ -51,6 +51,27 @@ def inspect_package(archive, component, version, rid, directory):
         assets = [p for p in contents.namelist() if p.startswith(("lib/", "runtimes/", "ref/")) and p.lower().endswith(".dll")]
         if sorted(assets) != sorted(required):
             raise ValueError(f"{archive} expected {required}, found {assets}")
+
+        if not windows:
+            documentation = [f"lib/{tfm}/CefSharp.OffScreen.Portable.xml",
+                             f"{runtime}CefSharp.OffScreen.Portable.xml", f"{runtime}Backend.Cef.xml"]
+        elif component == "Runtime":
+            documentation = [f"{runtime}CefSharp.Core.Runtime.xml", f"{runtime}Backend.Cef.xml"]
+        else:
+            documentation = []
+        xml_assets = [p for p in contents.namelist()
+                      if p.startswith(("lib/", "runtimes/", "ref/")) and p.lower().endswith(".xml")]
+        if sorted(xml_assets) != sorted(documentation):
+            raise ValueError(f"{archive} expected documentation {documentation}, found {xml_assets}")
+        for path in xml_assets:
+            data = contents.read(path)
+            doc = ET.fromstring(data)
+            assembly = Path(path).stem
+            if doc.tag != "doc" or doc.findtext("assembly/name") != assembly or not doc.findall("members/member"):
+                raise ValueError(f"{archive} has invalid assembly documentation at {path}")
+        if not windows and contents.read(documentation[0]) != contents.read(documentation[1]):
+            raise ValueError(f"{archive} has different compile and runtime documentation for CefSharp.OffScreen.Portable")
+
         for path in assets:
             data = contents.read(path)
             dest = directory / Path(path).name

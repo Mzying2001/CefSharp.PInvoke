@@ -49,6 +49,9 @@ $runtimePayload = @{ $runtimeAsset = $runtimeHash }
 foreach ($backend in 'Backend.Cef.dll', 'Backend.Cef.Interop.dll', 'Backend.Ipc.dll', 'Backend.Platform.dll') {
     $runtimePayload["runtimes/$Rid/lib/net462/$backend"] = (Get-FileHash -LiteralPath "$run/runtime/$backend").Hash
 }
+foreach ($doc in 'CefSharp.Core.Runtime.xml', 'Backend.Cef.xml') {
+    $runtimePayload["runtimes/$Rid/lib/net462/$doc"] = (Get-FileHash -LiteralPath "$run/runtime/$doc").Hash
+}
 $runtimePayload['lib/net462/_._'] = (Get-FileHash -LiteralPath "$repoRoot/packaging/Windows/_._").Hash
 foreach ($file in 'PackageGuard.targets', 'CefSharp.PInvoke.PackageGuard.dll',
     'CefSharp.PInvoke.PackageGuard.deps.json', 'CefSharp.PInvoke.PackageGuard.runtimeconfig.json') {
@@ -136,7 +139,7 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
         $selected = @($target[$entryKey][$kind].Keys) + @($target[$commonKey][$kind].Keys)
         if (Compare-Object $managed $selected -CaseSensitive) { throw "Unexpected $kind assets for $entryId" }
     }
-    $runtimeDlls = @($runtimePayload.Keys | Where-Object { $_.StartsWith('runtimes/') })
+    $runtimeDlls = @($runtimePayload.Keys | Where-Object { $_.StartsWith('runtimes/') -and $_.EndsWith('.dll') })
     if ((Compare-Object $runtimeDlls @($target[$runtimeKey].runtime.Keys) -CaseSensitive) -or
         (Compare-Object @('lib/net462/_._') @($target[$runtimeKey].compile.Keys) -CaseSensitive)) {
         throw "Unexpected Runtime assets for $entryId."
@@ -150,8 +153,9 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
         throw 'Expected a single Runtime beside the published executable.'
     }
     Assert-FileHash $publishedRuntime[0].FullName $runtimeHash
+    # NuGet keeps the XML documentation in the package cache for the IDE.
     foreach ($asset in $runtimePayload.Keys) {
-        if ($asset.StartsWith('runtimes/')) {
+        if ($asset -in $runtimeDlls) {
             Assert-FileHash (Join-Path $publish ([IO.Path]::GetFileName($asset))) $runtimePayload[$asset]
         }
         elseif ($asset.StartsWith("tools/$Rid/subprocess/")) {
