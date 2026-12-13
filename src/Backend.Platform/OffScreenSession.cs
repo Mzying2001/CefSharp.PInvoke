@@ -138,6 +138,7 @@ namespace Backend.Platform
                 }
                 catch (InvalidOperationException error)
                 {
+                    scripts.RejectRenderer(CefBrowser.Identifier(browser), error);
                     onRendererError(new InvalidOperationException(
                         $"CEF renderer at '{helperPath ?? root}' ({NativeMethods.Rid}): {error.Message}", error));
                 }

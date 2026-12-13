@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tarfile
 import urllib.request
 import uuid
@@ -47,13 +48,22 @@ def contract_files(run, versions):
     return output
 
 
+def linux_renderer(native, output, generated):
+    source = REPO / "src/Backend.Renderer/Native"
+    generated.mkdir(parents=True, exist_ok=True)
+    subprocess.run([sys.executable, "-B", source / "embed.py", generated / "Scripts.h"], check=True)
+    subprocess.run(["clang++", "-std=c++17", "-O2", "-fPIE", "-pie", "-Wl,-z,relro,-z,now",
+                    "-I", native, "-I", generated, source / "Renderer.cpp", "-L", native / "Release",
+                    "-lcef", "-Wl,-rpath,$ORIGIN", "-o", output], check=True)
+
+
 def linux_payload(native, helper, runtime, tools, configuration):
     # The renderer cannot depend on DLLs embedded in the consumer or a machine-wide runtime.
     build = next((helper.parent / "build/bin/Backend.Subprocess").glob("*/Backend.Subprocess.dll")).parent
     for name in BACKEND:
         if sha256(runtime / name) != sha256(build / name):
             raise ValueError(f"Inconsistent helper and browser build: {name}")
-    shutil.copy2(helper / "Backend.Subprocess", tools)
+    linux_renderer(native, tools / "Backend.Subprocess", helper.parent / "generated")
     # The locked Linux build includes DWARF data larger than the NuGet.org upload limit.
     original, packaged = native / "Release/libcef.so", tools / "libcef.so"
     if configuration == "Release":
@@ -103,6 +113,8 @@ def pack(run, rid, configuration):
     main, helper = run / "host", run / "helper"
     for project, output in (("OffScreen.Portable", main), ("Backend.Subprocess", helper)):
         options = ["--self-contained", "true", "-p:PublishSingleFile=true"] if output == helper else []
+        if rid == "linux-x64" and output == main:
+            options.append("-p:CefNativeChild=true")
         subprocess.run(["dotnet", "publish", REPO / "src" / project, "-c", configuration, "-o", output,
                         "--artifacts-path", run / "build", f"-p:CefRid={rid}", f"-p:CefBindings={generated}",
                         f"-p:CefSharpRuntimeInputs={contract}", "-p:DebugType=embedded", *options], check=True)

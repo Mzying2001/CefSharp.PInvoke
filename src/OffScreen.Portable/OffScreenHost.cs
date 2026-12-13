@@ -52,9 +52,14 @@ namespace CefSharp.OffScreen
                 error => Trace.TraceError("{0}", error),
                 switches: macLoop == null ? new Dictionary<string, string?>
                 {
+#if !CEF_NATIVE_CHILD
                     ["no-zygote"] = null,
+#endif
                     ["ozone-platform"] = headless ? "headless" : "x11"
                 } : null,
+#if CEF_NATIVE_CHILD
+                noSandbox: false,
+#endif
                 macLoop: macLoop);
         }
 
