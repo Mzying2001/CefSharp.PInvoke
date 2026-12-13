@@ -1,4 +1,4 @@
-function Get-ApiCoverage([string] $ProfileDirectory) {
+﻿function Get-ApiCoverage([string] $ProfileDirectory) {
     $inventory = Get-Content -Raw -LiteralPath (Join-Path $ProfileDirectory 'api-inventory.json') | ConvertFrom-Json -AsHashtable
     $scope = Get-Content -Raw -LiteralPath (Join-Path $ProfileDirectory 'verified-members.json') | ConvertFrom-Json -AsHashtable
     $keys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -17,9 +17,9 @@ function Get-ApiCoverage([string] $ProfileDirectory) {
     }
 
     $assets = @{
-        interface = 'CefSharp.Common/lib/net462/CefSharp.dll'
-        facade = 'CefSharp.Common/lib/net462/CefSharp.Core.dll'
-        wpf = 'CefSharp.Wpf/lib/net462/CefSharp.Wpf.dll'
+        interface = 'CefSharp.Common.NETCore/ref/net6.0/CefSharp.dll'
+        facade = 'CefSharp.Common.NETCore/ref/net6.0/CefSharp.Core.dll'
+        wpf = 'CefSharp.Wpf.NETCore/ref/net6.0-windows7.0/CefSharp.Wpf.dll'
     }
     $checked = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $windows = foreach ($group in $scope.windows) {
@@ -47,7 +47,7 @@ function Get-ApiCoverage([string] $ProfileDirectory) {
     [ordered]@{
         inventoryCategories = $categories
         inventoryCount = $inventory.entries.Count
-        windows = @{ rid = 'win-x64'; tfm = 'net462'; host = 'WPF'; members = @($windows) }
+        windows = @{ rid = 'win-x64'; tfm = 'net8.0-windows'; host = 'WPF'; members = @($windows) }
         portable = @{ rids = @('linux-x64', 'osx-arm64'); tfm = 'net8.0'; host = 'OffScreen'; members = @($portable) }
     }
 }
