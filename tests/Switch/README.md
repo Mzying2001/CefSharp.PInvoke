@@ -4,6 +4,10 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch` with the [Windows
 
 The official and restored stages use the original project and locked graph. Only the replacement copy changes the entry references and matching central versions before resolving a new lock file. Each stage launches the published executable with a fresh browser profile, checks the default helper and renderer, and waits for a clean exit. The WPF consumer references both Common and Wpf. Each other consumer directly references its control package.
 
+### Business application
+
+After packing Windows Release, run `python -B tests/Switch/verify_business.py ../MonkeySharp <pack-output>/feed <fresh-output>` on a Windows desktop. The script exports the pinned Git commit to three isolated directories, changes only the replacement project references and runs the complete Demo smoke case with a fresh profile in each. It checks Runtime hashes, source digests, every reported assertion, process exit and the restored dependency graph. Keep `business.json` and the three smoke reports.
+
 ### Reading the report
 
 The runner writes `switch-report.json` even if a phase fails. A successful report includes exact project and central-version diffs, frozen input hashes, the restore graph, the package member and SHA256 of each deployed DLL, loaded assemblies and modules, browser observations and helper PIDs. The WPF case checks compiled BAML and the XAML type lookup inside the running application. Screenshots compare decoded dimensions and the center pixel. Encoded PNG hashes and timings are diagnostic.
