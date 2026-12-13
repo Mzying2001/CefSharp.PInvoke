@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from host_verification import verify_performance
-from performance import BASELINE, COLD, LOOP, PROFILE, WARMUP, compare, cycle_metrics, machine, statistics, summarize
+from performance import BASELINE, COLD, LOOP, PROFILE, WARMUP, compare, cycle_metrics, machine, statistics, summarize, wpf_series
 from verify_report import VERSIONS
 
 
@@ -53,6 +53,63 @@ class PerformanceTests(unittest.TestCase):
         self.samples[0]["OpenBrowsersAfterClose"] = 1
         with self.assertRaises(ValueError):
             statistics(self.cold, self.samples, wpf=True)
+
+
+class RepeatabilityTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        switch = self.root / "switch"
+        switch.mkdir()
+        expected = dict(cef={}, plugin="plugin", assemblies=[], javascript={}, dpi=BASELINE["dpi"], helperPath="helper")
+        phases = ("official", "replacement")
+        versions = dict(official=VERSIONS["officialVersion"], replacement="preview")
+        report = dict(commit="abc", status="passed", officialVersion=versions["official"], packageVersion="preview",
+                      apiHash=VERSIONS["cef"]["distributions"]["win-x64"]["apiHash"],
+                      hosts={"Wpf": {phase: dict(browser=expected) for phase in phases}})
+        (switch / "switch-report.json").write_text(json.dumps(report))
+        for index in range(1, 4):
+            for pos, phase in enumerate(phases):
+                folder = self.root / f"pair-{index}" / phase
+                folder.mkdir(parents=True)
+                environment = dict(BASELINE["environment"], commit="abc", packageVersion=versions[phase],
+                                   capturedUtc=f"2026-01-01T00:00:0{2*index+pos}Z")
+                (folder / "environment.json").write_text(json.dumps(environment))
+                for name in COLD + ["loop"]:
+                    path = folder / name
+                    path.mkdir()
+                    samples = BASELINE["loop"] if name == "loop" else BASELINE["cold"][:1]
+                    browser = dict(expected, shutdown=True, exitCode=0, samples=samples)
+                    process = dict(pid=1, exitCode=0, forcedCleanup=False, remainingHelpers=[],
+                                   observedHelpers=[dict(role="renderer", path="helper", parentPid=1)])
+                    (path / "browser.json").write_text(json.dumps(browser))
+                    (path / "processes.json").write_text(json.dumps(process))
+
+    def test_middle_failure_keeps_all_results(self):
+        self.assertTrue(wpf_series(self.root, "abc")["passed"])
+        path = self.root / "pair-2/replacement/loop/browser.json"
+        data = json.loads(path.read_text())
+        for row in data["samples"]:
+            row["rssBytes"] = row["iteration"] * (PROFILE["limits"]["warmRssSlopeBytesPerIteration"] + 1)
+        path.write_text(json.dumps(data))
+        result = wpf_series(self.root, "abc")
+        self.assertFalse(result["passed"])
+        self.assertEqual([p["passed"] for p in result["pairs"]], [True, False, True])
+
+    def test_reject_mixed_or_reused_evidence(self):
+        path = self.root / "pair-3/replacement/environment.json"
+        env = json.loads(path.read_text())
+        for change in (dict(commit="other"), dict(packageVersion="other"), dict(capturedUtc="2026-01-01T00:00:03Z")):
+            path.write_text(json.dumps(env | change))
+            with self.assertRaises(ValueError):
+                wpf_series(self.root, "abc")
+
+    def test_diagnostic_desktop_cannot_pass(self):
+        for phase in ("official", "replacement"):
+            path = self.root / f"pair-1/{phase}/environment.json"
+            path.write_text(json.dumps(dict(json.loads(path.read_text()), build="other")))
+        self.assertFalse(wpf_series(self.root, "abc")["passed"])
 
 
 class StressTests(unittest.TestCase):
