@@ -93,7 +93,7 @@ On Windows, `Gui` and `WindowsControls` run the same automated checks. Choose `G
 
 ### Performance
 
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Stability -Performance` on an otherwise idle host. Windows also needs a signed-in desktop and about 12 GiB per run for the isolated WPF deployments and caches. Use a short checkout path if MSBuild reports MSB3030 for a restored RuntimeInformation DLL near the Windows path limit. Linux can use `python3 -B eng/pinvoke/verify_linux_integration.py --stability-only --performance`. The standard Stability and Integration commands retain their existing workloads.
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Stability -Performance` on an otherwise idle host. Windows also needs a signed-in desktop and about 12 GiB per run for the isolated WPF deployments and caches. Use a short checkout path if MSBuild reports MSB3030 for a restored RuntimeInformation DLL near the Windows path limit. Linux can use `python3 -B eng/pinvoke/verify_linux_integration.py --stability-only --performance`. For the extra sandbox checks in the standalone Stability suite, omit `-Performance`.
 
 Inspect `artifacts/<rid>/integration/<run>/performance.json` and the [lifecycle journals](offscreen-verification.md#lifecycle-measurements). Each host reports cold and warm first paint, CPU, allocation and working set trends. Compare warm RSS with managed heap samples after forced collections, callback roots, CEF logs and native diagnostics before attributing a rise to a leak. The [Windows comparison](../tests/Switch/README.md#official-baselines) applies the frozen limits to matching WPF runs only. All hosts require complete journals, successful shutdown and clean helper exit.
 

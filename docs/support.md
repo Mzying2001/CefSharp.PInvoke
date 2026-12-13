@@ -1,20 +1,18 @@
 # Verified CefSharp API scope
 
-The verification profile pairs CefSharp 156.0.300 with the CEF distribution and API hashes in the [version lock](../eng/pinvoke/versions.lock.json). The Windows comparison uses the official WPF facade on x64 with net462. Portable OffScreen is exercised on Linux x64 and macOS arm64 with .NET 8, including a separately published signed macOS app.
-
 ## Preview packages
 
-The `156.0.300-preview.5` local feed uses the `CefSharp.PInvoke.` prefix. The former `Team.` prefix appears in earlier evidence. Use matching versions across all direct references. The [Packaging suite](build-and-test.md#pack) checks consumption separately from source-based integration.
+The [156.0.300-preview.6 release notes](release-notes.md) cover a local feed built against CefSharp **156.0.300** at `a6ceb21f1de2dc306ec5aac387cc06094b1999a6`. Every row uses CEF `156.0.30+g6028375+chromium-156.0.8078.96`, the distribution header default API `999999` (experimental) and renderer protocol `3`. The [version lock](../eng/pinvoke/versions.lock.json) pins the archives, platform API hashes and upstream sources.
 
-| TFM and RID | Package suffix | Deployment |
-| --- | --- | --- |
-| net462 / win-x64 | Wpf, WinForms or OffScreen | Common and Runtime are transitive. The helper uses .NET 8 x64. |
-| net8.0 / linux-x64 | OffScreen.Portable.linux-x64 | Framework-dependent or self-contained, with or without single-file publishing. Keep the separate helper and adjacent CEF resources. |
-| net8.0 / osx-arm64 | OffScreen.Portable.osx-arm64 | Framework-dependent or self-contained, with or without single-file publishing. Deploy the complete signed `.app`. |
+| TFM / RID | Host and direct package suffix | Platform API hash | Verified deployment |
+| --- | --- | --- | --- |
+| [net462 / win-x64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49076873354/artifacts/16660910603) | WPF (`Wpf`), WinForms (`WinForms`), OffScreen (`OffScreen`) | `675a366a0df2e2fc012e078c9abbd7c37423b80e` | Three SDK-style Release executables with restricted renderers |
+| [net8.0 / linux-x64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49076873354/artifacts/16659864002) | Portable OffScreen (`OffScreen.Portable.linux-x64`) | `c90d62adf436038d9633b3bd18225126357b35ac` | Four Ubuntu 24.04 deployments with PID namespaces, seccomp and no-new-privileges |
+| [net8.0 / osx-arm64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49076873354/artifacts/16660288979) | Portable OffScreen (`OffScreen.Portable.osx-arm64`) | `57391896545d34a4c090c5e2ee5c7a7d902e61a6` | Four macOS 15 app bundles with ad hoc signatures, Seatbelt and a mock Keychain |
 
-The [native package checks](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49003955269) at `4bda1b1` passed all 11 deployments on Windows x64, Ubuntu 24.04 x64 and macOS arm64. Each `packaging-<rid>` artifact contains deployment, failure and dependency conflict reports. OffScreen rejected missing libraries and helpers, invalid ICU data, a mismatched CEF API hash and an incompatible renderer handshake. macOS also detected a modified signed resource.
+Prefix each suffix with `CefSharp.PInvoke.` and use the same version for all direct references. On Windows, Common and Runtime are transitive dependencies of each control. The portable rows cover framework-dependent and self-contained deployments, each with single-file publishing on and off. Keep the whole publish directory or macOS app bundle. The [Packaging suite](build-and-test.md#pack) runs each entry independently with automatic helper discovery. No factory registration, runtime environment overrides or manual helper copies are required.
 
-Windows and Linux used the unsandboxed test configuration. macOS used ad hoc signing and a [mock Keychain for automated checks](macos-offscreen.md#verification). Production sandboxing, distribution signing and real Keychain access across upgrades still require verification.
+[Windows Release](windows-offscreen.md) uses the application executable for both browser and child roles. Debug keeps the separate .NET 8 x64 helper without the production sandbox. [Linux](linux-offscreen.md) requires a non-root account, permitted user namespaces and seccomp. [macOS](macos-offscreen.md#verification) still requires distribution signing and real Keychain verification across upgrades.
 
 ### Dependency compatibility
 
@@ -24,7 +22,7 @@ The transitive build targets use .NET 8 to check the selected TFM and RID in `pr
 
 ## Windows package switching
 
-The [Switch suite](../tests/Switch/README.md) exercises CefSharp 156.0.300 and `156.0.300-preview.5` on Windows x64 with net462 and CEF 156.0.30 (API 999999). All three consumers are rebuilt for the official, replacement and restored stages. Each loads the unchanged frozen plugin and invokes its `IWebBrowser` initialization check. The helper requires .NET 8 x64.
+The [Switch suite](../tests/Switch/README.md) exercises CefSharp 156.0.300 and `156.0.300-preview.6` on Windows x64 with net462 and CEF 156.0.30 (API 999999). All three consumers are rebuilt for the official, replacement and restored stages. Each loads the unchanged frozen plugin and invokes its `IWebBrowser` initialization check.
 
 | Host | Direct packages replaced | Verified behavior |
 | --- | --- | --- |
@@ -40,7 +38,7 @@ All three check local navigation, JavaScript values and errors, browser disposal
 
 WindowsControls runs the official and replacement hosts separately. The portable integration runners use the same loopback page. After clean shutdown each runner saves `shared-offscreen.json` with the scenario and page hashes. Compare the four reports with `python -B eng/pinvoke/shared_offscreen.py compare <directory>`. The [allowed differences](../tests/Integration/SharedOffScreen/platform-differences.json) cover the runner, backend and PNG encoding. Script results, decoded colors, geometry and exit status must match.
 
-The [native verification run](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/48944665249) passed the three Windows package round trips, both Windows control backends, the four-way OffScreen comparison and the signed macOS app. Use the automated drag result in the manual or scheduled workflow's `host-verification.json` to check desktop movement separately.
+See the [release verification results](release-notes.md#verification) for the Windows package round trips, control comparisons, shared scenario and macOS app. The automated drag result is in `host-verification.json`.
 
 ## API comparisons
 
