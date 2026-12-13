@@ -1,7 +1,8 @@
 ﻿[CmdletBinding()]
 param(
     [ValidateSet('Wpf', 'WinForms', 'OffScreen')]
-    [string] $Control
+    [string] $Control,
+    [string] $OutputRoot
 )
 
 . "$PSScriptRoot/runtime-inputs.ps1"
@@ -17,7 +18,11 @@ $hostsLock = Get-Content -LiteralPath "$fixtures/hosts.lock.json" -Raw | Convert
 $inputs = $baseline.files + $hostsLock.files
 $projects = [ordered]@{ Wpf = 'OfficialFixture'; WinForms = 'WinFormsFixture'; OffScreen = 'OffScreenFixture' }
 $version = Invoke-Dotnet msbuild $runtimeProject -nologo '-getProperty:Version'
-$run = Join-Path $repoRoot "artifacts/win-x64/switch/$([guid]::NewGuid().ToString('N').Substring(0, 12))"
+$run = if ($OutputRoot) {
+    [IO.Path]::GetFullPath($OutputRoot)
+} else {
+    Join-Path $repoRoot "artifacts/win-x64/switch/$([guid]::NewGuid().ToString('N').Substring(0, 12))"
+}
 $report = [ordered]@{
     status = 'failed'
     commit = (git -C $repoRoot rev-parse HEAD)
