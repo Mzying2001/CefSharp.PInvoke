@@ -1,6 +1,8 @@
 """Negative checks for the Switch evidence gates. No browsers or live files are changed."""
 
 import copy
+import json
+import official
 import shutil
 import tempfile
 import unittest
@@ -50,6 +52,25 @@ class SwitchChecks(unittest.TestCase):
                 restored["publishedFiles"][name] = {"source": "local", "sha256": "wrong"}
                 with self.assertRaisesRegex(ValueError, "publishedFiles"):
                     checks.check_round_trip({}, {}, {}, phases)
+
+    def test_official_observations(self):
+        evidence = checks.FIXTURES / "evidence/win-x64"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for control in checks.PROJECTS:
+                smoke = root / "smoke"
+                shutil.copyfile(evidence / f"{control}-deployment.json", root / "deployment.json")
+                shutil.copytree(evidence / "smoke-1" / control, smoke)
+                first = official.smoke(root, control)
+                shutil.copytree(evidence / "smoke-2" / control, smoke, dirs_exist_ok=True)
+                self.assertEqual(first, official.smoke(root, control))
+                browser = checks.read(smoke / "browser.json")
+                for change in ({"modules": browser["modules"] + ["other/libcef.dll"]},
+                               {"javascript": {}}, {"runtime": "8.0.31"}, {"helperPath": "different.exe"}):
+                    (smoke / "browser.json").write_text(json.dumps(browser | change))
+                    with self.assertRaises(ValueError):
+                        official.smoke(root, control)
+                shutil.rmtree(smoke)
 
     def test_rejects_behavior_changes(self):
         baseline = {"events": ["initialized", "disposed"], "javascript": {"exception": "fixture-js-error"}}

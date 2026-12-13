@@ -11,7 +11,6 @@ PROJECTS = {"Wpf": "OfficialFixture", "WinForms": "WinFormsFixture", "OffScreen"
 PHASES = ("official", "replacement", "restored")
 RUNTIME = "CefSharp.Core.Runtime.dll"
 NATIVE = "chromiumembeddedframework.runtime.win-x64"
-INFO = "System.Runtime.InteropServices.RuntimeInformation"
 REPLACEMENT = "CefSharp.PInvoke."
 PLUGIN = "plugins/FrozenPlugin.dll"
 
@@ -92,15 +91,16 @@ def check_graph(stage, control, version):
     target, = (value for key, value in assets["targets"].items() if key.endswith("/win-x64"))
     replacement = stage.name == "replacement"
     prefix = REPLACEMENT if replacement else "CefSharp."
-    direct = {prefix + control}
+    suffix = "" if replacement else ".NETCore"
+    direct = {prefix + control + suffix}
     if control == "Wpf":
-        direct.add(prefix + "Common")
-    require(set(assets["project"]["frameworks"]["net462"]["dependencies"]) == direct, "Unexpected direct references")
-    expected = {INFO, prefix + control, prefix + "Common"}
+        direct.add(prefix + "Common" + suffix)
+    require(set(assets["project"]["frameworks"]["net8.0-windows7.0"]["dependencies"]) == direct, "Unexpected direct references")
+    expected = {prefix + control + suffix, prefix + "Common" + suffix}
     if replacement:
         expected.add(REPLACEMENT + "Runtime")
     else:
-        expected.update(name for name in LOCKED if name.startswith("chromiumembeddedframework.runtime."))
+        expected.update(("chromiumembeddedframework.runtime", NATIVE))
     packages = {name: version if name.startswith(REPLACEMENT) else LOCKED[name]["version"] for name in expected}
     keys = {f"{name}/{number}" for name, number in packages.items()}
     require(set(assets["libraries"]) == keys == set(target), f"Unexpected restore graph for {stage}")
@@ -122,7 +122,7 @@ def deployment(stage, control, version):
     project = PROJECTS[control]
     replacement = stage.name == "replacement"
     prefix = REPLACEMENT if replacement else "CefSharp."
-    folder = "CefSharp/" if control == "Wpf" else ""
+    folder = ""
     native = folder + ("subprocess/" if replacement else "")
     helper = project + ".exe" if replacement else native + "CefSharp.BrowserSubprocess.exe"
     publish = stage / "publish"
@@ -141,12 +141,15 @@ def deployment(stage, control, version):
         record(name, f"{package}/{number}/{member}", digest)
 
     for component in ("Common", control):
-        for member, digest in LOCKED["CefSharp." + component]["winX64Assets"].items():
-            if member.startswith("lib/net462/"):
-                asset(Path(member).name, prefix + component, member, digest)
-            elif not replacement:
-                asset(folder + Path(member).name, "CefSharp.Common", member, digest)
-    asset(INFO + ".dll", INFO, f"runtimes/win/lib/net45/{INFO}.dll")
+        key = f"CefSharp.{component}.NETCore"
+        for member, digest in LOCKED[key]["winX64Assets"].items():
+            if member.startswith("ref/") or member.endswith(".xml"):
+                continue
+            name = Path(member).name
+            if not replacement:
+                asset(name, key, member, digest)
+            elif name in ("CefSharp.dll", "CefSharp.Core.dll", f"CefSharp.{control}.dll"):
+                asset(name, prefix + component, member, digest)
     if replacement:
         for dll in (RUNTIME, "Backend.Cef.dll", "Backend.Cef.Interop.dll", "Backend.Ipc.dll", "Backend.Platform.dll"):
             asset(folder + dll, REPLACEMENT + "Runtime", "runtimes/win-x64/lib/net462/" + dll, sha(pack / "runtime" / dll))
@@ -155,8 +158,6 @@ def deployment(stage, control, version):
                          "Backend.Subprocess.runtimeconfig.json", "Backend.Subprocess.deps.json", "CEF-LICENSE.txt",
                          "CEF-CREDITS.html", "CefSharp-LICENSE.txt"):
             asset(native + filename, REPLACEMENT + "Runtime", "tools/win-x64/subprocess/" + filename, sha(pack / "subprocess" / filename))
-    elif folder:
-        asset(folder + "CefSharp.dll", "CefSharp.Common", "lib/net462/CefSharp.dll", files["CefSharp.dll"]["sha256"])
 
     for member, digest in LOCKED[NATIVE]["winX64Assets"].items():
         filename = member.removeprefix("runtimes/win-x64/native/").removeprefix("CEF/win-x64/")
@@ -164,9 +165,6 @@ def deployment(stage, control, version):
             asset(native + filename, REPLACEMENT + "Runtime", "tools/win-x64/subprocess/" + filename, digest)
         else:
             asset(native + filename, NATIVE, member, digest)
-            # SDK publish can also flatten RID-native assets beside the WPF executable.
-            if folder and member.startswith("runtimes/") and (publish / filename).exists():
-                asset(filename, NATIVE, member, digest)
 
     for name in (PLUGIN, "Fixture.html"):
         record(name, "OfficialFixture/" + name, INPUTS["OfficialFixture/" + name])
@@ -179,7 +177,7 @@ def deployment(stage, control, version):
         sidecar = publish / (project + ".exe.cef")
         require(sidecar.read_text(encoding="utf-8-sig").strip().replace("\\", "/") == folder + "subprocess",
                 "Wrong sandbox deployment directory")
-    for suffix in ((".managed.exe", ".exe.cef", ".exe.config") if replacement else (".exe", ".exe.config")):
+    for suffix in ((".managed.exe", ".exe.cef", ".exe.config") if replacement else (".exe", ".dll", ".runtimeconfig.json", ".deps.json")):
         name = project + suffix
         record(name, project + ".csproj", sha(publish / name))
     installed = {p.relative_to(publish).as_posix() for p in publish.rglob("*")
@@ -205,8 +203,6 @@ def check_run(stage, control, result, version):
             {m for m in modules if Path(m).name == "libcef.dll"} == {library.lower()}, "Wrong loaded module")
     expected = {item["FullName"].replace("CefSharp.Wpf,", f"CefSharp.{control},"):
                 item["path"].replace("CefSharp.Wpf.dll", f"CefSharp.{control}.dll") for item in BASELINE["assemblies"]}
-    if control != "Wpf":
-        expected = {key: path.removeprefix("CefSharp/") for key, path in expected.items()}
     require({a["FullName"]: a["path"] for a in browser["assemblies"]} == expected, "Wrong loaded assembly identity or location")
     sample, = browser["samples"]
     require(sample["OpenBrowsersAfterClose"] == 0, "Browser leak")

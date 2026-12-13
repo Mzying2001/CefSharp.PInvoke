@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import sys
 
-from verify_report import BASELINE, INPUTS, LOCKED, PROJECTS, VERSIONS, check_hash, read, require, sha
+from verify_report import BASELINE, FIXTURES, INPUTS, LOCKED, PROJECTS, VERSIONS, check_hash, read, require, sha
 
 
 def deployment(root, control):
@@ -48,8 +48,9 @@ def deployment(root, control):
             files[name] = dict(package=key, version=package["version"], source=member, sha256=digest)
     check_hash(publish / "plugins/FrozenPlugin.dll", INPUTS["OfficialFixture/plugins/FrozenPlugin.dll"])
     check_hash(publish / "Fixture.html", INPUTS["OfficialFixture/Fixture.html"])
-    require({p.name for p in publish.rglob("*.dll")} == {n for n in files if n.endswith(".dll")} |
-            {project + ".dll", "FrozenPlugin.dll"}, "Unexpected assembly set")
+    installed = {p.relative_to(publish).as_posix() for p in publish.rglob("*") if p.is_file() and p.suffix != ".pdb"}
+    app = {project + suffix for suffix in (".dll", ".exe", ".deps.json", ".runtimeconfig.json")}
+    require(installed == files.keys() | app | {"Fixture.html", "plugins/FrozenPlugin.dll"}, "Unexpected deployment files")
     result = dict(control=control, sourceSha256=INPUTS, restoreGraph=target, files=files,
                   depsSha256=sha(publish / (project + ".deps.json")))
     if control == "Wpf":
@@ -64,12 +65,25 @@ def smoke(root, control):
     expected = {"Wpf": ["initialized", "navigation", "firstPaintObserved"],
                 "WinForms": ["childResized", "navigation"], "OffScreen": ["bitmap", "navigation"]}
     events = expected[control] + ["javascript", "screenshot", "disposed", "browsersClosed"]
-    require(result["samples"][0]["Events"] == events, "Unexpected browser events")
+    sample, = result["samples"]
+    require(sample["Events"] == events and sample["OpenBrowsersAfterClose"] == 0, "Unexpected browser events")
+    require(result["helperPath"] == BASELINE["helperPath"] and any(
+        h["role"] == "renderer" and h["parentPid"] == processes["pid"] and h["path"] == result["helperPath"]
+        for h in processes["observedHelpers"]), "Wrong helper or no renderer")
+    manifest = read(root / "deployment.json")
+    require(manifest["control"] == control and manifest["sourceSha256"] == INPUTS, "Changed fixture")
+    modules = {name.lower() for name in result["modules"]}
+    allowed = {name.lower() for name in manifest["files"]} | {"plugins/frozenplugin.dll"}
+    allowed.update(PROJECTS[control].lower() + suffix for suffix in (".dll", ".exe"))
+    require(modules <= allowed and {"libcef.dll", "cefsharp.core.runtime.dll", "ijwhost.dll",
+                                  "plugins/frozenplugin.dll"} <= modules, "Unexpected loaded module")
+    baseline = read(FIXTURES.parents[1] / "contracts" / VERSIONS["contractProfile"] / "official-win-x64.json")
+    for key in ("cef", "javascript", "plugin", "runtime"):
+        require(result[key] == baseline[key], f"Unexpected {key}")
     require(result["runtime"] == BASELINE["runtime"] and result["shutdown"] and
             result["exitCode"] == processes["exitCode"] == 0 and not processes["remainingHelpers"] and
             not processes["forcedCleanup"], "Wrong runtime or shutdown")
-    require(result["screenshot"]["rgb"] == "2d71b5" and
-            result["cef"]["CefSharpVersion"] == VERSIONS["officialVersion"] + ".0", "Wrong pixel or version")
+    require(result["screenshot"]["rgb"] == "2d71b5", "Wrong screenshot pixel")
     return {k: result[k] for k in ("cef", "plugin", "javascript", "screenshot", "helperPath", "defaults",
                                   "runtime", "assemblies", "modules")} | {"events": events}
 
@@ -78,6 +92,8 @@ def compare(first, second):
     for control in PROJECTS:
         left, right = first / control, second / control
         require(left.resolve() != right.resolve(), "Expected separate runs")
+        require(read(left / "environment.json")["commit"] == read(right / "environment.json")["commit"],
+                "Mixed commits")
         require(read(left / "deployment.json") == read(right / "deployment.json"), f"{control} deployment drift")
         require(smoke(left, control) == smoke(right, control), f"{control} behavior drift")
     print("Verified all three independent official deployments and browser results.")

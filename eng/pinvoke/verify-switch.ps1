@@ -30,7 +30,7 @@ $report = [ordered]@{
     officialVersion = $versions.officialVersion
     packageVersion = $version
     rid = 'win-x64'
-    tfm = 'net462'
+    tfm = $baseline.tfm
     cefVersion = $versions.cef.version
     os = [Environment]::OSVersion.VersionString
     apiVersion = $versions.cef.apiVersion
@@ -61,12 +61,12 @@ function Set-ReplacementReferences([string] $Project, [string] $Component) {
         $names = if ($Component -eq 'Wpf') { 'Common', 'Wpf' } else { $Component }
         foreach ($name in $names) {
             $element = if ($file.EndsWith('.props')) { 'PackageVersion' } else { 'PackageReference' }
-            $original = "<$element Include=""CefSharp.$name"""
+            $original = "<$element Include=""CefSharp.$name.NETCore"""
             if ($Component -ne 'OffScreen' -or $element -eq 'PackageVersion') {
                 $original += " Version=""[$($versions.officialVersion)]"""
             }
             if (!$text.Contains($original)) { throw "Missing $original in $file." }
-            $updated = $original.Replace('CefSharp.', 'CefSharp.PInvoke.').Replace($versions.officialVersion, $version)
+            $updated = $original.Replace('CefSharp.', 'CefSharp.PInvoke.').Replace('.NETCore', '').Replace($versions.officialVersion, $version)
             $text = $text.Replace($original, $updated)
         }
         [IO.File]::WriteAllText($file, $text)
@@ -83,8 +83,7 @@ function Invoke-SwitchPhase([string] $Component, [string] $ProjectName, [string]
     Write-Host "Checking $Component $Phase in $directory"
     Copy-FixtureInputs $source $ProjectName
 
-    $prefix = if ($Component -eq 'Wpf') { 'CefSharp/' } else { '' }
-    $helper = $prefix + 'CefSharp.BrowserSubprocess.exe'
+    $helper = $baseline.helperPath
     $restore = @('--locked-mode', '--source', "$run/official-feed")
     if ($Phase -eq 'replacement') {
         Set-ReplacementReferences $project $Component
