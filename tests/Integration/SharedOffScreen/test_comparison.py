@@ -44,7 +44,7 @@ class ComparisonTests(unittest.TestCase):
             checks.compare(self.rows)
 
     def test_wrong_pixels_and_geometry(self):
-        png = checks.REPO / "tests/Switch/evidence/win-x64/smoke-1/screenshot.png"
+        png = checks.REPO / "tests/Switch/evidence/win-x64/smoke-1/OffScreen/screenshot.png"
         with self.assertRaisesRegex(ValueError, "color differs"):
             checks.check_png(png, 320, 240, [(80, 120, bytes.fromhex("db3412"))])
         with self.assertRaisesRegex(ValueError, "layout"):

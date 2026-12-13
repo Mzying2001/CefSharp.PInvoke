@@ -232,7 +232,12 @@ try {
     } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$results/gui.json" -Encoding utf8
     Write-Host "GUI evidence in '$results/gui.json'."
     if (!$PackageFeed -and !$Interactive) {
-        & "$PSScriptRoot/run-official.ps1" -Mode Smoke -OutputRoot "$run/hosts" -ReplacementDirectory $app
+        $archives = Join-Path $repoRoot 'artifacts/official-inputs'
+        New-Item -ItemType Directory -Force -Path $archives | Out-Null
+        foreach ($package in $versions.packages) {
+            $null = Get-OfficialPackage $package.id $archives
+        }
+        & "$PSScriptRoot/run-official.ps1" -Mode Smoke -OutputRoot "$run/hosts" -ReplacementDirectory $app -NuGetSource $archives
     }
     Write-Host 'Windows controls and official JavaScript, network, download and DevTools comparisons passed.'
 }

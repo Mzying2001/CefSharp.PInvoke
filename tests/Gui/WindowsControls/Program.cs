@@ -102,10 +102,11 @@ namespace CefSharp.PInvoke.WindowsControls
                 Require(Cef.Initialize(settings, true, handler), "Cef.Initialize");
                 if (!officialJavascript)
                 {
-                    bool rejected = false;
-                    try { Cef.Initialize(settings); }
-                    catch (InvalidOperationException) { rejected = true; }
-                    Require(rejected && Cef.IsInitialized == true, "Reject repeated initialization without losing the session");
+                    bool duplicateRejected = false;
+                    using var secondSettings = new CefSettings();
+                    try { Cef.Initialize(secondSettings); }
+                    catch (InvalidOperationException) { duplicateRejected = true; }
+                    Require(duplicateRejected && Cef.IsInitialized == true, "Reject repeated initialization without losing the session");
                 }
                 Require(Cef.GetExitCode() == CefSharp.Enums.ResultCode.NormalExit, "Successful initialization exit code");
             }

@@ -183,6 +183,20 @@ Assert-RuntimeIdentity $productionRuntime
 $productionReport = Invoke-BindingProbe $production $probe 'resolve'
 if ($productionReport.exitCode -ne 0 -or $productionReport.getter -ne "$($versions.officialVersion).0") { throw "Production Runtime reference probe failed. See $production/resolve.json." }
 Assert-ProbeAssembly $productionReport $productionRuntime (Get-FileHash -LiteralPath $productionRuntime).Hash
+# Exercise the same consumer without the desktop shared framework or any controls.
+$console = Join-Path $run 'console'
+New-Item -ItemType Directory -Path $console | Out-Null
+foreach ($file in $probeFiles + @('CefSharp.dll', 'CefSharp.Core.dll', $runtimeName)) {
+    Copy-Item -LiteralPath (Join-Path $production $file) -Destination $console
+}
+Copy-Item "$production/Backend.*.dll" -Destination $console
+@{ runtimeOptions = @{ tfm = 'net8.0'; framework = @{ name = 'Microsoft.NETCore.App'; version = '8.0.0' } } } |
+    ConvertTo-Json -Depth 4 | Set-Content "$console/BindingProbe.runtimeconfig.json" -Encoding utf8
+$consoleReport = Invoke-BindingProbe $console $probe 'getter'
+if ($consoleReport.exitCode -ne 0 -or $consoleReport.getter -cne $productionReport.getter) {
+    throw "Console Runtime load failed. See $console/getter.json."
+}
+Assert-ProbeAssembly $consoleReport (Join-Path $console $runtimeName) (Get-FileHash $productionRuntime).Hash
 $productionReferences = @($productionReport.references | ForEach-Object { $_.references })
 if ($productionReferences.Count -ne $all.Count) { throw 'The production probe did not resolve the expected reference set.' }
 $profileRoot = Join-Path $repoRoot "contracts/$($versions.contractProfile)"
@@ -214,6 +228,7 @@ $report = [ordered]@{
     unresolvedReferences = $all.Count - $resolved
     productionResolvedReferences = $productionResolved
     productionUnresolvedReferences = $productionReferences.Count - $productionResolved
+    console = $consoleReport
     production = $productionReport
     dispatch = $positive
     missingRuntime = $negative
