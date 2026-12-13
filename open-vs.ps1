@@ -37,9 +37,15 @@ if ($missingRuntimeInputs) {
     Initialize-RuntimeInputs
 }
 
-Export-OfficialFiles 'CefSharp.OffScreen.NETCore' @{ 'ref/net6.0-windows7.0/CefSharp.OffScreen.dll' = Join-Path $inputRoot 'CefSharp.OffScreen.dll' }
+foreach ($control in 'Wpf', 'WinForms', 'OffScreen') {
+    Export-OfficialFiles "CefSharp.$control.NETCore" @{
+        "ref/net6.0-windows7.0/CefSharp.$control.dll" = Join-Path $inputRoot "CefSharp.$control.dll"
+    }
+}
 
-& "$repo/eng/pinvoke/prepare-demo-packages.ps1" -Refresh:$RefreshDemoPackages
+if ($RefreshDemoPackages) {
+    & "$repo/eng/pinvoke/prepare-demo-packages.ps1" -Refresh
+}
 
 $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
 # Keep the project SDK on PATH while ServiceHub selects Visual Studio's private runtime.
