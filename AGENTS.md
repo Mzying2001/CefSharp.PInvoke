@@ -12,6 +12,7 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
 
 ## Project Structure
 
+- **.agents/skills/** — Repository-specific skills for maintaining CefSharp.PInvoke.
 - **contracts/** — Versioned CefSharp API contracts, assembly metadata, and behavior baselines.
 - **demos/** — WinForms and WPF browsers that consume the Windows P/Invoke packages.
 - **docs/** — Project documentation.
