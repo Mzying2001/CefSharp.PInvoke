@@ -12,6 +12,8 @@ The Windows GUI job covers the managed subprocess. The WPF Switch job also runs 
 
 Check solid interiors and the split at half width against exact RGB `db3412` and `2468bc`. Compare popup dimensions to the view coordinates multiplied by the scale. Exclude text glyphs and their antialiased edges from color comparison. During visual review allow smoothing differences within the same text bounds, and reject clipped or displaced text. A WebGL renderer string and a GPU process are diagnostics. WPF uses CPU OSR.
 
+The Windows fixture starts a second process with the same `RootCachePath` for synchronous and asynchronous initialization. The `relaunch` entry in each `browser.json` records the checks for early exit, callback arguments, working directory and CEF UI thread delivery.
+
 After Windows browser shutdown the harness allows remaining child processes up to five seconds to exit. If it observes any, it records their identities in `shutdown-children.json`. Surviving children fail the check.
 
 ## Automated macOS drag
@@ -25,6 +27,8 @@ Keep `gui.json`, `drag.verified.json` and the `automated-drag/` directory togeth
 ## Interactive review
 
 For the [Windows browser demos](../../docs/build-and-test.md#run-the-browser-demos), run both configurations of each demo. Follow the link on the start page, then check Back, Forward, Reload, and the address bar against the displayed page. Navigate with Enter and confirm that Stop is enabled during a slow load. Resize the window, type into a web page, and close both demos. Check that their CEF child processes exit.
+
+Minimize each demo and launch it again from the same build and from the other configuration. Verify that the original window returns to the foreground with its page intact, the new process exits successfully and no error dialog or extra Chromium window appears. Check that both demos can run together and that each starts again after closing.
 
 On Windows select a Chinese IME and run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Gui -Interactive` at 100%, then start a fresh run at 150%. Each run prompts for official WPF, official WinForms, replacement WPF and replacement WinForms in order. Wait for the title to identify the backend and scale. Drag the window, hover over the editor to check for an I-beam, click once, compose `测试` with the IME, commit the candidate and press Enter. Each prompt waits up to two minutes. Check candidate placement at the caret on first focus before switching away from the window. Check geometry, clipping, repaint during movement, compositor and graphics behavior. Keep both runs on the selected display. If another display is available, review cross-monitor movement separately.
 

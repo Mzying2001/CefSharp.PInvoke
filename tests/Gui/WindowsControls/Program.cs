@@ -30,6 +30,7 @@ namespace CefSharp.PInvoke.WindowsControls
         [STAThread]
         private static int Main(string[] args)
         {
+            if (args[0] == "relaunch") { return RunSecondInstance(args); }
             string url = args[0];
             string output = args[1];
             int exit = 1;
@@ -39,12 +40,13 @@ namespace CefSharp.PInvoke.WindowsControls
             Trace.AutoFlush = true;
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var report = new Dictionary<string, object> { ["ownerThread"] = GetCurrentThreadId() };
+            var handler = new RelaunchHandler();
             var window = new Window { Width = 530, Height = 300, Title = "CefSharp Windows controls" };
             window.Loaded += async (_, _) =>
             {
                 try
                 {
-                    await VerifyAsync(window, url, output, report, args.Length > 2 && args[2] == "official-javascript", interactive);
+                    await VerifyAsync(window, url, output, report, args.Length > 2 && args[2] == "official-javascript", interactive, handler);
                     exit = 0;
                 }
                 catch (Exception error)
@@ -63,6 +65,7 @@ namespace CefSharp.PInvoke.WindowsControls
                             Cef.WaitForBrowsersToClose(10000);
                             Trace.TraceInformation("Starting CEF shutdown.");
                             Cef.Shutdown();
+                            Require(handler.IsDisposed, "Release the browser process handler at shutdown");
                             report["shutdownThread"] = GetCurrentThreadId();
                             report["isShutdown"] = Cef.IsShutdown;
                         }
@@ -80,7 +83,8 @@ namespace CefSharp.PInvoke.WindowsControls
             return app.Run(window);
         }
 
-        private static async Task VerifyAsync(Window window, string url, string output, IDictionary<string, object> report, bool officialJavascript, bool interactive)
+        private static async Task VerifyAsync(Window window, string url, string output, IDictionary<string, object> report,
+            bool officialJavascript, bool interactive, RelaunchHandler handler)
         {
             CefSharpSettings.WcfEnabled = false;
             CefSharpSettings.ConcurrentTaskExecution = true;
@@ -96,7 +100,8 @@ namespace CefSharp.PInvoke.WindowsControls
                 {
                     settings.BrowserSubprocessPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CefSharp.BrowserSubprocess.exe");
                 }
-                Require(Cef.Initialize(settings), "Cef.Initialize");
+                Require(Cef.Initialize(settings, true, handler), "Cef.Initialize");
+                Require(Cef.GetExitCode() == CefSharp.Enums.ResultCode.NormalExit, "Successful initialization exit code");
             }
 
             var painted = new TaskCompletionSource<uint>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -141,6 +146,7 @@ namespace CefSharp.PInvoke.WindowsControls
             await Within(Task.WhenAll(painted.Task, loaded.Task), "official WPF navigation and OnPaint");
             Require(await loaded.Task == 200 && browser.IsBrowserInitialized, "navigation status and browser initialization");
             report["cefUiThread"] = await painted.Task;
+            report["relaunch"] = await handler.VerifyAsync(output, officialJavascript, await painted.Task);
             Require((uint)report["cefUiThread"] != (uint)report["ownerThread"], "CEF UI thread must differ from the WPF STA");
             report["browserId"] = browser.GetBrowser().Identifier;
             report["url"] = url;
