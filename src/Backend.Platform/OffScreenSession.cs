@@ -33,6 +33,16 @@ namespace Backend.Platform
         {
             bool mac = OperatingSystem.IsMacOS();
             string root = CefProcess.InstallationRoot;
+            nint sandbox = 0;
+#if CEF_WINDOWS
+            sandbox = WindowsSandbox.GetInfo();
+            if (sandbox != 0)
+            {
+                if (noSandbox == true) { throw new InvalidOperationException("The bootstrap requires sandboxed children."); }
+                helperPath = null;
+                noSandbox = false;
+            }
+#endif
             if (helperPath != null)
             {
                 helperPath = Path.GetFullPath(helperPath);
@@ -96,7 +106,7 @@ namespace Backend.Platform
                     scripts.OnRendererTerminated(browser, status, code, error);
                     terminated?.Invoke(browser, status, code, error);
                 };
-                var session = CefSession.Initialize(root, ref args, ref settings, host, app, message: OnProcessMessage,
+                var session = CefSession.Initialize(root, ref args, ref settings, host, app, sandbox, message: OnProcessMessage,
                     afterShutdown: () =>
                     {
                         macLoop?.Pause();
