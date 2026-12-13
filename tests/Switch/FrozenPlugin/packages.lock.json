@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net8.0-windows7.0": {
+      "CefSharp.Common.NETCore": {
+        "type": "Direct",
+        "requested": "[158.0.70, 158.0.70]",
+        "resolved": "158.0.70",
+        "contentHash": "46MBYrASasNyzdICqbp9XnM7aYtMOSG7ECrrVBgVlAf0n79pDp+vgoYYJLw7qIg66XWFu8da+qTQ/lU6cYFaWQ==",
+        "dependencies": {
+          "chromiumembeddedframework.runtime": "[158.0.7]"
+        }
+      },
+      "chromiumembeddedframework.runtime": {
+        "type": "Transitive",
+        "resolved": "158.0.7",
+        "contentHash": "hNmamYax3Q7AhfPAoSbipAPmeSNAOingrFUO57kWIBPB/88L2HUTEq/ORbBxCybcs10E94mAySjbdMXKzWKpPA=="
+      }
+    }
+  }
+}

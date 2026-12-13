@@ -8,7 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
-using System.Web.Script.Serialization;
+using System.Text.Json;
 
 namespace CefSharp.PInvoke.Switch
 {
@@ -30,7 +30,7 @@ namespace CefSharp.PInvoke.Switch
             var code = 1;
             try
             {
-                CefSharpSettings.WcfEnabled = false;
+                Report["runtime"] = Environment.Version.ToString();
                 CefSharpSettings.ShutdownOnExit = false;
                 Cef.EnableWaitForBrowsersToClose();
                 using (var settings = CreateSettings())
@@ -63,7 +63,7 @@ namespace CefSharp.PInvoke.Switch
                     catch (Exception error) { Report["shutdownError"] = error.ToString(); code = 1; }
                 }
                 Report["exitCode"] = code;
-                File.WriteAllText(Path.Combine(output, "browser.json"), new JavaScriptSerializer().Serialize(Report));
+                File.WriteAllText(Path.Combine(output, "browser.json"), JsonSerializer.Serialize(Report));
             }
             return code;
         }

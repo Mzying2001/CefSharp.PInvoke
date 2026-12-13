@@ -7,7 +7,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Web.Script.Serialization;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -20,7 +20,6 @@ namespace CefSharp.PInvoke.OfficialFixture
     public partial class BrowserWindow : Window
     {
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
-        private static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
         private readonly Dictionary<string, object> result = new Dictionary<string, object>();
         private readonly List<object> samples = new List<object>();
         private readonly string output;
@@ -65,9 +64,8 @@ namespace CefSharp.PInvoke.OfficialFixture
             try
             {
                 Check((Type)BrowserContainer.Tag == typeof(ChromiumWebBrowser), "WPF XAML type lookup");
-                AppDomain.MonitoringIsEnabled = true;
-                CefSharpSettings.WcfEnabled = false;
                 CefSharpSettings.ConcurrentTaskExecution = true;
+                result["runtime"] = Environment.Version.ToString();
                 CefSharpSettings.ShutdownOnExit = false;
                 Cef.EnableWaitForBrowsersToClose();
                 using (var settings = new CefSettings
@@ -121,7 +119,7 @@ namespace CefSharp.PInvoke.OfficialFixture
                             elapsedMs = clock.Elapsed.TotalMilliseconds,
                             rssBytes = process.WorkingSet64,
                             cpuMs = process.TotalProcessorTime.TotalMilliseconds,
-                            allocatedBytes = AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize,
+                            allocatedBytes = GC.GetTotalAllocatedBytes(precise: true),
                             liveBrowserWrappers = roots.Count(root => root.IsAlive)
                         });
                     }
@@ -151,7 +149,7 @@ namespace CefSharp.PInvoke.OfficialFixture
                 }
 
                 result["exitCode"] = exitCode;
-                File.WriteAllText(Path.Combine(output, "browser.json"), Json.Serialize(result));
+                File.WriteAllText(Path.Combine(output, "browser.json"), JsonSerializer.Serialize(result));
             }
 
             return exitCode;

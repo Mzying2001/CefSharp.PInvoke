@@ -1,10 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net462</TargetFramework>
+    <TargetFramework>net8.0-windows</TargetFramework>
     <CefSharpBuildAction>NoAction</CefSharpBuildAction>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CefSharp.Common" Version="[158.0.70]" />
+    <PackageReference Include="CefSharp.Common.NETCore" Version="[158.0.70]" />
   </ItemGroup>
 </Project>
