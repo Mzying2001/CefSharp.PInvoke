@@ -2,6 +2,7 @@
 
 import argparse
 import ctypes
+import hashlib
 from functools import partial
 from http.server import ThreadingHTTPServer
 import json
@@ -44,7 +45,16 @@ def publish(run, versions, cache, configuration, portable):
     probes = [] if portable else [REPO / "tests/Gui/MacAppKit/TrackingProbe.mm"]
     subprocess.run(["xcrun", "clang++", "-std=c++20", "-fobjc-arc", "-dynamiclib", "-framework", "AppKit",
                     "-I", native, REPO / "src/Backend.Platform/MacAppKit.mm", *probes, "-o", bridge], check=True)
-    return assemble_bundle(apps, native, main, helper, host_project.name, portable, bridge)
+    app = assemble_bundle(apps, native, main, helper, host_project.name, portable, bridge)
+    # Core probes for native assets relative to its own assembly location.
+    core = app.parent / "CefSharp.Core.dll"
+    expected = app.parents[1] / "Resources" / core.name
+    if core.resolve() != expected.resolve() or core.read_bytes() != (contract / core.name).read_bytes():
+        raise ValueError("The signed app must expose the locked Core assembly beside the apphost.")
+    (run / "core-asset.json").write_text(json.dumps({
+        "path": str(core.relative_to(app.parents[2])), "sha256": hashlib.sha256(core.read_bytes()).hexdigest()
+    }) + "\n", encoding="utf-8")
+    return app
 
 
 def executable(pid):

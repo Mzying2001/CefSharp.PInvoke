@@ -236,6 +236,7 @@ jobs:
           if-no-files-found: error
           path: |
             artifacts/${{ matrix.rid }}/integration/*/integration.trx
+            artifacts/${{ matrix.rid }}/integration/*/core-asset.json
             artifacts/${{ matrix.rid }}/integration/*/processes.json
             artifacts/${{ matrix.rid }}/integration/*/http*.log
             artifacts/${{ matrix.rid }}/integration/*/xvfb.log
