@@ -106,6 +106,27 @@ function Export-OfficialFiles([string] $Id, [hashtable] $Files) {
     }
 }
 
+function Get-OfficialImplementations([string] $Component) {
+    $package = Get-LockedPackage "CefSharp.$Component.NETCore"
+    $prefix = if ($Component -eq 'Common') { 'runtimes/win-x64/lib/net6.0' } else { 'lib/net6.0-windows7.0' }
+    $names = if ($Component -eq 'Common') { 'CefSharp.dll', 'CefSharp.Core.dll' } else { "CefSharp.$Component.dll" }
+    foreach ($name in $names) {
+        $path = "$prefix/$name"
+        if (!$package.winX64Assets.Contains($path)) { throw "Missing official implementation $path" }
+        [pscustomobject]@{ Package = $package.id; Path = $path; Name = $name; Hash = $package.winX64Assets[$path] }
+    }
+}
+
+function Export-OfficialImplementations([string] $Directory, [string[]] $Components) {
+    foreach ($component in $Components) {
+        $files = @{}
+        foreach ($asset in Get-OfficialImplementations $component) {
+            $files[$asset.Path] = Join-Path $Directory $asset.Name
+        }
+        Export-OfficialFiles "CefSharp.$component.NETCore" $files
+    }
+}
+
 function Initialize-RuntimeInputs {
     New-Item -ItemType Directory -Path $inputRoot -Force | Out-Null
     Export-OfficialFiles 'CefSharp.Common.NETCore' @{

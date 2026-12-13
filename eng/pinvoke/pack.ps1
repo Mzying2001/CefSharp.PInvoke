@@ -56,7 +56,6 @@ $nugetConfig = Join-Path $OutputRoot 'NuGet.Config'
   <packageSourceMapping>
     <packageSource key="local-feed">
       <package pattern="CefSharp.PInvoke.*" />
-      <package pattern="System.Runtime.InteropServices.RuntimeInformation" />
     </packageSource>
     <packageSource key="nuget.org">
       <package pattern="*" />
@@ -69,20 +68,20 @@ $nugetConfig = Join-Path $OutputRoot 'NuGet.Config'
 '@ | Set-Content -LiteralPath $nugetConfig -Encoding utf8
 
 Initialize-RuntimeInputs
-Copy-Item -LiteralPath (Get-OfficialPackage 'System.Runtime.InteropServices.RuntimeInformation') -Destination $feed -Force
 Initialize-WindowsBindings
-Export-OfficialFiles 'CefSharp.Common' @{ 'LICENSE' = Join-Path $inputRoot 'LICENSE' }
+$facadeRoot = Join-Path $inputRoot 'implementations'
+New-Item -ItemType Directory -Force -Path $facadeRoot | Out-Null
+Export-OfficialImplementations $facadeRoot @('Common', 'Wpf', 'WinForms', 'OffScreen')
+Export-OfficialFiles 'CefSharp.Common.NETCore' @{ 'LICENSE' = Join-Path $facadeRoot 'LICENSE' }
 foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
-    $dll = "CefSharp.$component.dll"
-    Export-OfficialFiles "CefSharp.$component" @{
-        "lib/net462/$dll" = Join-Path $inputRoot $dll
-        'LICENSE' = Join-Path $inputRoot "$component.LICENSE"
+    Export-OfficialFiles "CefSharp.$component.NETCore" @{
+        'LICENSE' = Join-Path $facadeRoot "$component.LICENSE"
     }
-    Assert-FileHash (Join-Path $inputRoot "$component.LICENSE") (Get-FileHash -LiteralPath "$inputRoot/LICENSE").Hash
+    Assert-FileHash (Join-Path $facadeRoot "$component.LICENSE") (Get-FileHash -LiteralPath "$facadeRoot/LICENSE").Hash
 }
 
 foreach ($name in 'CefSharp', 'CefSharp.Core', 'CefSharp.Wpf', 'CefSharp.WinForms', 'CefSharp.OffScreen') {
-    $identity = [Reflection.AssemblyName]::GetAssemblyName("$inputRoot/$name.dll").FullName
+    $identity = [Reflection.AssemblyName]::GetAssemblyName("$facadeRoot/$name.dll").FullName
     $expected = "$name, Version=$($versions.officialVersion).0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138"
     if ($identity -cne $expected) { throw "Expected $expected, got $identity." }
 }
@@ -100,7 +99,7 @@ foreach ($asset in $cef.winX64Assets.Keys) {
     New-Item -ItemType Directory -Path (Split-Path $files[$asset]) -Force | Out-Null
 }
 Export-OfficialFiles $cef.id $files
-Copy-Item -LiteralPath "$inputRoot/LICENSE" -Destination "$payload/CefSharp-LICENSE.txt"
+Copy-Item -LiteralPath "$facadeRoot/LICENSE" -Destination "$payload/CefSharp-LICENSE.txt"
 & python -B "$PSScriptRoot/package_inputs.py" $payload
 if ($LASTEXITCODE -ne 0) { throw 'CEF distribution or notice validation failed.' }
 
@@ -146,7 +145,7 @@ Assert-RuntimeIdentity $builtRuntime
 $version = Invoke-Dotnet msbuild $runtimeProject -nologo '-getProperty:Version'
 $entry = Join-Path $repoRoot 'packaging/Windows/Facade.Package.csproj'
 foreach ($component in 'Common', 'Wpf', 'WinForms', 'OffScreen') {
-    $properties = @("-p:CefSharpPInvokePackageVersion=$version", "-p:CefSharpRuntimeInputs=$inputRoot",
+    $properties = @("-p:CefSharpPInvokePackageVersion=$version", "-p:CefSharpRuntimeInputs=$facadeRoot",
         "-p:CefSharpComponent=$component", "-p:BaseIntermediateOutputPath=$OutputRoot/$component-obj/")
     Invoke-Dotnet restore $entry --packages "$OutputRoot/pack-cache" --configfile $nugetConfig @properties
     Invoke-Dotnet pack $entry --no-build -c $Configuration -o $feed @properties
