@@ -1,0 +1,72 @@
+"""Compare a committed upstream combination with the current checkout."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def snapshot(ref=None):
+    def read(path):
+        if ref:
+            return subprocess.check_output(["git", "show", f"{ref}:{path}"], cwd=ROOT)
+        return (ROOT / path).read_bytes()
+
+    def prop(path, name):
+        return ET.fromstring(read(path)).findtext(".//" + name)
+
+    lock = json.loads(read("eng/pinvoke/versions.lock.json"))
+    cef = lock["cef"]
+    profile = "contracts/" + lock["contractProfile"]
+    packages = lock["packages"] + lock["fixturePackages"]
+    assets = [a["asset"] for a in json.loads(read(profile + "/assembly-refs.json"))["assemblies"]]
+    surface = set()
+    for assembly in json.loads(read(profile + "/api.json"))["assemblies"]:
+        path = assembly["asset"]["path"]
+        for t in assembly["types"]:
+            if not t["visible"]:
+                continue
+            owner = path + " " + t["name"]
+            surface.add(owner + " " + t["flags"])
+            for kind in ("methods", "fields", "properties", "events"):
+                for member in t[kind]:
+                    if member["visible"]:
+                        sig = member.get("signature", {}).get("display", "")
+                        surface.add(f'{owner}::{member["name"]} {kind} {member["flags"]} {sig} '
+                                    + json.dumps(member.get("defaultValue"), sort_keys=True))
+    manifest = dict(consumerCommit=lock["consumer"]["commit"], officialVersion=lock["officialVersion"],
+                    upstreamCommit=lock["upstreamCommit"],
+                    officialPackages=[dict(officialPackageId=p["id"], officialPackageVersion=p["version"], sha256=p["sha256"],
+                                           assets=p["winX64Assets"]) for p in packages if p["id"].startswith("CefSharp.")],
+                    officialAssemblyFullName={a["path"]: a["assemblyFullName"] for a in assets},
+                    officialAssetSha256={a["path"]: a["sha256"] for a in assets},
+                    nativePackage=next(p for p in packages if p["id"] == "chromiumembeddedframework.runtime.win-x64"),
+                    contractProfile=lock["contractProfile"], helperProtocolVersion=lock["helperProtocolVersion"],
+                    backendVersion=prop("src/Backend.Cef/Backend.Cef.csproj", "Version"),
+                    packageVersion=prop("packaging/Windows/PackageVersion.props", "CefSharpPInvokePackageVersion"),
+                    cefVersion=cef["version"], apiVersion=cef["apiVersion"],
+                    distributions=cef["distributions"], bindings=json.loads(read("tools/InteropGen/bindings.sha256.json")),
+                    behavior=json.loads(read(profile + "/behavior.json")),
+                    lockSha256=hashlib.sha256(json.dumps(lock, sort_keys=True).encode()).hexdigest())
+    return manifest, surface
+
+
+def compare(before, after):
+    old, previous = before
+    new, current = after
+    return dict(before=old, after=new, added=sorted(current - previous), removed=sorted(previous - current),
+                behaviorChanged=old["behavior"] != new["behavior"])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("baseline")
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    result = compare(snapshot(args.baseline), snapshot())
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    print(f'{len(result["added"])} additions, {len(result["removed"])} removals')
