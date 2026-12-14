@@ -83,8 +83,10 @@ namespace OffScreenHost
             {
                 if (args.Frame.IsMain && args.Url == url) { reloaded.TrySetResult(args.HttpStatusCode); }
             };
-            browser.GetBrowser().Reload(false);
-            if (await reloaded.Task.WaitAsync(Timeout) != 200) { throw new InvalidOperationException("Reload failed."); }
+            // Require a fresh HTTP response rather than a conditional cache revalidation.
+            browser.GetBrowser().Reload(true);
+            int status = await reloaded.Task.WaitAsync(Timeout);
+            if (status != 200) { throw new InvalidOperationException($"Reload returned HTTP {status}."); }
             for (int i = 0; i < 3; i++)
             {
                 var pending = new ChromiumWebBrowser(url, automaticallyCreateBrowser: false);
