@@ -119,6 +119,9 @@ if ($Suite -eq 'WindowsControls') {
 }
 
 Initialize-RuntimeInputs
+$python = if ($IsWindows) { 'python' } else { 'python3' }
+& $python -B (Join-Path $repoRoot 'tests/Contracts/test_offscreen_sources.py')
+if ($LASTEXITCODE) { throw 'OffScreen source checks failed.' }
 $coverage = Get-ApiCoverage (Join-Path $repoRoot "contracts/$($versions.contractProfile)")
 
 $run = Join-Path $runtimeArtifacts "$Rid/contracts/$([guid]::NewGuid().ToString('N'))"
