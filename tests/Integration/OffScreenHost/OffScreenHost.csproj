@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <CefCommonDir Condition="'$(CefCommonDir)' == ''">$(MSBuildThisFileDirectory)../../../artifacts/runtime/netcore/implementations</CefCommonDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/CefSharp.OffScreen/CefSharp.OffScreen.csproj" />
+    <Reference Include="CefSharp" HintPath="$(CefCommonDir)/CefSharp.dll" />
+    <Reference Include="CefSharp.Core" HintPath="$(CefCommonDir)/CefSharp.Core.dll" />
+  </ItemGroup>
+</Project>
