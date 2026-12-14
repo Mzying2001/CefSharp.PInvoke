@@ -14,7 +14,7 @@ using System.Threading;
 
 namespace CefSharp.Core
 {
-    /// <summary>Connects a Windows CefSharp control to a CEF browser and its JavaScript bindings.</summary>
+    /// <summary>Connects a CefSharp control to a CEF browser and its JavaScript bindings.</summary>
     /// <param name="control">The CefSharp control that receives browser callbacks.</param>
     /// <param name="offScreen">Whether the adapter can create a windowless browser.</param>
     public sealed class ManagedCefBrowserAdapter(IWebBrowserInternal control, bool offScreen) : IBrowserAdapter

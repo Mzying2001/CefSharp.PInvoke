@@ -3,7 +3,7 @@ using System.IO;
 
 namespace CefSharp.Core
 {
-    /// <summary>Contains the process-wide settings applied when the Windows CEF runtime starts.</summary>
+    /// <summary>Contains the process-wide settings applied when CEF starts.</summary>
     public sealed class CefSettingsBase
     {
         /// <summary>Gets the custom command-line switches passed to CEF.</summary>
@@ -12,13 +12,13 @@ namespace CefSharp.Core
         /// <summary>Gets or sets whether CEF ignores command-line arguments supplied to the application.</summary>
         public bool CommandLineArgsDisabled { get; set; }
 
-        /// <summary>Gets or sets the request to use an external message pump. The Windows Runtime requires this setting to be disabled.</summary>
-        public bool ExternalMessagePump { get; set; }
+        /// <summary>Gets or sets the request to use an external message pump. Enabled for the macOS AppKit loop.</summary>
+        public bool ExternalMessagePump { get; set; } = System.OperatingSystem.IsMacOS();
 
-        /// <summary>Gets or sets whether CEF runs its message loop on a dedicated thread. The Windows Runtime requires this setting and enables it by default.</summary>
-        public bool MultiThreadedMessageLoop { get; set; } = true;
-        private static readonly string RuntimeDirectory = Path.GetDirectoryName(typeof(CefSettingsBase).Assembly.Location)!;
+        /// <summary>Gets or sets whether CEF runs its message loop on a dedicated thread. Enabled on Windows and Linux.</summary>
+        public bool MultiThreadedMessageLoop { get; set; } = !System.OperatingSystem.IsMacOS();
 #if CEF_WINDOWS
+        private static readonly string RuntimeDirectory = Path.GetDirectoryName(typeof(CefSettingsBase).Assembly.Location)!;
         private static string HelperDirectory
         {
             get
@@ -35,8 +35,7 @@ namespace CefSharp.Core
                 return Path.Combine(root, directory);
             }
         }
-#else
-        private static readonly string HelperDirectory = Path.Combine(RuntimeDirectory, "subprocess");
+
 #endif
 
         /// <summary>Gets the directory from which the Runtime loads CEF.</summary>
@@ -53,7 +52,8 @@ namespace CefSharp.Core
         internal static string InstallationDirectory => Backend.Platform.CefProcess.InstallationRoot;
 
         /// <summary>Gets or sets the browser subprocess path for a windowless host.</summary>
-        public string BrowserSubprocessPath { get; set; } = Path.Combine(HelperDirectory, "Backend.Subprocess");
+        public string BrowserSubprocessPath { get; set; } = System.OperatingSystem.IsMacOS()
+            ? string.Empty : Path.Combine(System.AppContext.BaseDirectory, "Backend.Subprocess");
 #endif
 
         /// <summary>Gets or sets the cache directory for the global request context. An empty path keeps browser profile data in memory.</summary>

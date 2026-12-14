@@ -69,6 +69,12 @@ namespace Backend.Platform
             Action<int>? register = null)
         {
             using var context = requestContext;
+#if !CEF_WINDOWS
+            if (window.windowless_rendering_enabled == 0)
+            {
+                throw new PlatformNotSupportedException("Only windowless browsers are supported on " + NativeMethods.Rid + ".");
+            }
+#endif
             await Ready.ConfigureAwait(false);
             int id = 0;
             await Post(() =>

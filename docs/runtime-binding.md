@@ -16,6 +16,8 @@ The [Runtime surface](../contracts/158.0.70/CefSharp.Core.Runtime.txt) must matc
 
 The Runtime and the standalone browser fixtures share one browser session per process. Each browser has its own native client and callbacks. Closing a browser cancels its pending scripts while scripts in other browsers can still complete. Shutdown drains the CEF UI queue after the last close callback and releases the request contexts on the initialization thread.
 
+Windows and Linux use the multithreaded CEF message loop. The Linux helper path defaults to `Backend.Subprocess` beside the application. macOS uses an external message pump on the AppKit main thread and resolves the framework and role helpers inside the app bundle. Only Windows accepts child windows.
+
 Register JavaScript objects with `Register(name, value, options)`. Calls are asynchronous. Browser and document lifetime determine when the renderer can still invoke a callback. The Windows controls fixture compares returned values, rejected promises and navigation behavior in separate processes.
 
 ### Relaunching a Windows application

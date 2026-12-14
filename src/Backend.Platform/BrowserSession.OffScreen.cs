@@ -40,9 +40,7 @@ namespace Backend.Platform
             }
             else if (mac)
             {
-                string role = Path.GetFileName(Environment.ProcessPath) + " Helper (Renderer)";
-                CefDeployment.Check(Path.Combine(root, "Chromium Embedded Framework.framework", "Resources"),
-                    Path.Combine(root, role + ".app", "Contents", "MacOS", role));
+                CefDeployment.CheckMacBundle(root);
             }
 
             CefLibrary.Load(root);
@@ -55,20 +53,7 @@ namespace Backend.Platform
             };
             try
             {
-                if (helperPath != null)
-                {
-                    CefStrings.CopyTo(helperPath, &settings.browser_subprocess_path);
-                }
-                if (mac)
-                {
-                    CefStrings.CopyTo(Path.GetFullPath(Path.Combine(root, "../..")), &settings.main_bundle_path);
-                    CefStrings.CopyTo(Path.Combine(root, "Chromium Embedded Framework.framework"), &settings.framework_dir_path);
-                }
-                else
-                {
-                    CefStrings.CopyTo(root, &settings.resources_dir_path);
-                    CefStrings.CopyTo(Path.Combine(root, "locales"), &settings.locales_dir_path);
-                }
+                CefDeployment.ConfigurePaths(&settings, root, helperPath);
                 CefStrings.CopyTo(Path.GetFullPath(profilePath), &settings.root_cache_path);
                 CefStrings.CopyTo(Path.GetFullPath(logPath), &settings.log_file);
 

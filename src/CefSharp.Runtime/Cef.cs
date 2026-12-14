@@ -13,12 +13,13 @@ using System.Collections.Concurrent;
 
 namespace CefSharp.Core
 {
-    /// <summary>Manages the Windows CEF runtime, its thread dispatch and its process-wide browser resources.</summary>
+    /// <summary>Manages the CEF runtime, its thread dispatch and its process-wide browser resources.</summary>
     public static class Cef
     {
         // Pump only shutdown callbacks while the desktop message loop is blocked.
         private sealed class OwnerThread
         {
+            private readonly MacMessageLoop? appKit = MacMessageLoop.Current;
             private readonly Thread thread = Thread.CurrentThread;
             private readonly SynchronizationContext? context = SynchronizationContext.Current;
             private readonly BlockingCollection<Action> queue = new();
@@ -30,6 +31,11 @@ namespace CefSharp.Core
 
             internal void Post(Action action)
             {
+                if (appKit != null)
+                {
+                    appKit.Dispatch(action);
+                    return;
+                }
                 queue.Add(action);
                 context?.Post(_ =>
                 {
@@ -39,6 +45,12 @@ namespace CefSharp.Core
 
             internal void Wait(Task stop)
             {
+                if (appKit != null)
+                {
+                    while (!stop.IsCompleted) { appKit.RunNestedLoop(TimeSpan.FromMilliseconds(10)); }
+                    stop.GetAwaiter().GetResult();
+                    return;
+                }
                 _ = stop.ContinueWith(_ => queue.Add(static () => { }), CancellationToken.None,
                     TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 while (!stop.IsCompleted) { queue.Take()(); }
@@ -77,7 +89,7 @@ namespace CefSharp.Core
         /// <summary>Gets a task factory that schedules work on the CEF UI thread.</summary>
         public static TaskFactory UIThreadTaskFactory { get; } = new(new CefTaskScheduler());
 
-        /// <summary>Gets the Windows browser session created during CEF initialization.</summary>
+        /// <summary>Gets the browser session created during CEF initialization.</summary>
         /// <exception cref="InvalidOperationException">The session has yet to be created or has been cleared during shutdown.</exception>
         internal static BrowserSession Session => session ?? throw new InvalidOperationException("CEF is not initialized.");
 
@@ -109,31 +121,33 @@ namespace CefSharp.Core
         /// <remarks>Call from the thread that will call <see cref="Shutdown"/>.</remarks>
         public static bool Initialize(CefSettingsBase settings) => Initialize(settings, true);
 
-        /// <summary>Initializes the Windows CEF runtime on the calling thread.</summary>
+        /// <summary>Initializes the CEF runtime on the calling thread.</summary>
         /// <param name="settings">The settings to apply during CEF initialization.</param>
         /// <param name="performDependencyCheck">Whether to validate the helper and CEF installation before loading. Sandboxed hosts always perform this check.</param>
         /// <returns><see langword="true"/> when initialization succeeds.</returns>
         /// <remarks>Call once from the thread that owns the host dispatcher, and use that same thread for <see cref="Shutdown"/>.</remarks>
         /// <exception cref="ArgumentNullException">The settings are null.</exception>
-        /// <exception cref="NotSupportedException">The settings disable the multithreaded message loop or enable an external message pump.</exception>
+        /// <exception cref="NotSupportedException">The message pump settings do not match the host platform.</exception>
         public static bool Initialize(CefSettingsBase settings, bool performDependencyCheck) =>
             Initialize(settings, performDependencyCheck, null);
 
         /// <summary>Initializes CEF with an optional handler for browser process callbacks on the CEF UI thread.</summary>
-        /// <param name="settings">The Windows CEF settings.</param>
+        /// <param name="settings">The CEF settings.</param>
         /// <param name="performDependencyCheck">Whether to validate the installation before loading CEF.</param>
         /// <param name="browserProcessHandler">The handler to dispose when initialization fails or CEF shuts down.</param>
         /// <returns>False if CEF requests early exit or fails to initialize. Check <see cref="GetExitCode"/> for the reason.</returns>
         public static unsafe bool Initialize(CefSettingsBase settings, bool performDependencyCheck, IBrowserProcessHandler? browserProcessHandler)
         {
             if (settings == null) { throw new ArgumentNullException(nameof(settings)); }
-            if (!OperatingSystem.IsWindows())
+            bool mac = OperatingSystem.IsMacOS();
+            if (mac && MacMessageLoop.Current == null)
             {
-                throw new PlatformNotSupportedException("Desktop initialization requires Windows.");
+                throw new PlatformNotSupportedException("macOS initialization requires the AppKit main loop.");
             }
-            if (!settings.MultiThreadedMessageLoop || settings.ExternalMessagePump)
+            if (settings.MultiThreadedMessageLoop == mac || settings.ExternalMessagePump != mac)
             {
-                throw new NotSupportedException("The Windows Runtime requires CEF's multithreaded message loop.");
+                throw new NotSupportedException(mac ? "AppKit requires the external message pump." :
+                    "Windows and Linux require CEF's multithreaded message loop.");
             }
             lock (Gate)
             {
@@ -145,11 +159,14 @@ namespace CefSharp.Core
 #else
                 nint sandbox = 0;
 #endif
-                if (sandbox != 0 && settings.CefCommandLineArgs.ContainsKey("no-sandbox"))
+                bool noSandbox = OperatingSystem.IsWindows() ? sandbox == 0 :
+                    OperatingSystem.IsLinux() && settings.CefCommandLineArgs.ContainsKey("no-sandbox");
+                if (!noSandbox && settings.CefCommandLineArgs.ContainsKey("no-sandbox"))
                 {
                     throw new InvalidOperationException("The production host requires the CEF sandbox.");
                 }
-                string helper = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, settings.BrowserSubprocessPath));
+                string helper = mac ? string.Empty : Path.GetFullPath(settings.BrowserSubprocessPath, AppContext.BaseDirectory);
+#if CEF_WINDOWS
                 if (sandbox != 0)
                 {
                     string executable = System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName;
@@ -159,14 +176,18 @@ namespace CefSharp.Core
                     }
                     helper = executable + ".cef";
                 }
-                if (performDependencyCheck || sandbox != 0)
+#endif
+                if (performDependencyCheck || !noSandbox)
                 {
-                    CefDeployment.Check(installation, helper);
+                    if (mac) { CefDeployment.CheckMacBundle(installation); }
+                    else { CefDeployment.Check(installation, helper); }
                 }
                 owner = dispatcher;
                 var native = new cef_settings_t
                 {
-                    no_sandbox = sandbox == 0 ? 1 : 0, multi_threaded_message_loop = 1,
+                    no_sandbox = noSandbox ? 1 : 0,
+                    multi_threaded_message_loop = mac ? 0 : 1,
+                    external_message_pump = mac ? 1 : 0,
                     windowless_rendering_enabled = settings.WindowlessRenderingEnabled ? 1 : 0,
                     command_line_args_disabled = settings.CommandLineArgsDisabled ? 1 : 0,
                     persist_session_cookies = settings.PersistSessionCookies ? 1 : 0,
@@ -178,17 +199,16 @@ namespace CefSharp.Core
                 try
                 {
                     CefLibrary.Load(installation);
-                    if (sandbox == 0) { Copy(helper, &native.browser_subprocess_path); }
+                    CefDeployment.ConfigurePaths(&native, installation, sandbox == 0 ? helper : null,
+                        settings.ResourcesDirPath, settings.LocalesDirPath);
                     Copy(settings.RootCachePath, &native.root_cache_path);
                     Copy(settings.CachePath, &native.cache_path);
                     Copy(settings.LogFile, &native.log_file);
                     Copy(settings.Locale, &native.locale);
-                    Copy(ResolveDirectory(installation, settings.ResourcesDirPath), &native.resources_dir_path);
-                    Copy(ResolveDirectory(installation, settings.LocalesDirPath, "locales"), &native.locales_dir_path);
                     session = BrowserSession.TryInitialize(installation, ref native,
                         new CefHostCallbacks(dispatcher.Post, () => Array.Empty<int>(), 0, 0, null),
                         new Dictionary<string, string?>(settings.CefCommandLineArgs), sandbox,
-                        browserProcessHandler == null ? null : browserProcessHandler.OnAlreadyRunningAppRelaunch);
+                        browserProcessHandler == null ? null : browserProcessHandler.OnAlreadyRunningAppRelaunch, MacMessageLoop.Current);
                     if (session == null)
                     {
                         IsInitialized = false;
@@ -208,6 +228,8 @@ namespace CefSharp.Core
                 }
                 finally
                 {
+                    Clear(&native.main_bundle_path);
+                    Clear(&native.framework_dir_path);
                     Clear(&native.browser_subprocess_path);
                     Clear(&native.root_cache_path);
                     Clear(&native.cache_path);
@@ -333,9 +355,6 @@ namespace CefSharp.Core
                 processHandler?.OnContextInitialized();
             }).ConfigureAwait(false);
         }
-
-        private static string ResolveDirectory(string root, string value, string fallback = "") =>
-            Path.GetFullPath(Path.Combine(root, string.IsNullOrWhiteSpace(value) ? fallback : value));
 
         private static unsafe void Copy(string value, cef_string_utf16_t* output)
         {
