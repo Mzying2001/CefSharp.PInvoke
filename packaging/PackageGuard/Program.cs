@@ -16,7 +16,7 @@ namespace CefSharp.PInvoke.PackageGuard
         };
         private static readonly HashSet<string> Reserved = new HashSet<string>(Names)
         {
-            "CefSharp.dll", "CefSharp.Core.dll", "CefSharp.Core.Runtime.dll", "CefSharp.OffScreen.Portable.dll",
+            "CefSharp.dll", "CefSharp.Core.dll", "CefSharp.Core.Runtime.dll", "CefSharp.PInvoke.Hosting.dll", "CefSharp.OffScreen.Portable.dll",
             "CefSharp.Wpf.dll", "CefSharp.WinForms.dll", "CefSharp.OffScreen.dll", "ijwhost.dll",
             "CefSharp.BrowserSubprocess.exe", "CefSharp.BrowserSubprocess.Core.dll", "CefSharp.BrowserSubprocess.dll",
             "CefSharp.Common.props", "CefSharp.Common.targets", "CefSharp.Native.props", "CefSharp.AfterBuild.targets", "libcef.dll", "libcef.so", "Chromium Embedded Framework",
@@ -81,13 +81,11 @@ namespace CefSharp.PInvoke.PackageGuard
                 foreach (var id in Keys(node.Value, "dependencies")) { queue.Enqueue((id, path)); }
             }
 
-            var owners = rid is "win-x64" or ""
-                ? new HashSet<string>(Names)
-                {
-                    "CefSharp.PInvoke.Common", "CefSharp.PInvoke.Runtime", "CefSharp.PInvoke.Wpf",
-                    "CefSharp.PInvoke.WinForms", "CefSharp.PInvoke.OffScreen", "CefSharp.PInvoke.Native.win-x64"
-                }
-                : new HashSet<string>(Names) { $"CefSharp.PInvoke.OffScreen.Portable.{rid}" };
+            var owners = new HashSet<string>(Names)
+            {
+                "CefSharp.PInvoke.Common", "CefSharp.PInvoke.Runtime", "CefSharp.PInvoke.Wpf",
+                "CefSharp.PInvoke.WinForms", "CefSharp.PInvoke.OffScreen", $"CefSharp.PInvoke.Native.{rid}"
+            };
             var errors = 0;
             if (outputType is "Exe" or "WinExe" && packages.TryGetValue("CefSharp.PInvoke.Common", out var common))
             {

@@ -1,6 +1,3 @@
 <Project>
-  <PropertyGroup>
-    <_CefSharpPackageRid>win-x64</_CefSharpPackageRid>
-  </PropertyGroup>
   <Import Project="$(MSBuildThisFileDirectory)../../tools/guard/PackageGuard.targets" />
 </Project>
