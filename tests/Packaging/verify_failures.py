@@ -17,7 +17,7 @@ import threading
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools/AbiProbe"))
 from verify import get_distribution, sha256
-sys.path.insert(0, str(REPO / "packaging/Portable"))
+sys.path.insert(0, str(REPO / "packaging/Native/osx-arm64"))
 from bundle import set_apphost_uuid, sign_bundle
 
 APP = "PortableOffScreenSmoke"

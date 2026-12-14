@@ -227,6 +227,20 @@ jobs:
         with:
           name: business
           path: artifacts/shared
+      - name: Stage native package and Runtime inputs
+        if: ${{ !inputs.runtimeOnly || inputs.candidate }}
+        shell: pwsh
+        run: |
+          $version = (Get-Content eng/pinvoke/versions.lock.json -Raw | ConvertFrom-Json).officialVersion
+          ./eng/pinvoke/pack.ps1 -Rid ${{ matrix.rid }} -OutputRoot artifacts/staging -CandidateVersion "$version-candidate.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.runtimeOnly || inputs.candidate }}
+        with:
+          name: inputs-${{ matrix.rid }}
+          path: artifacts/staging/${{ matrix.rid }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
       - name: Check the net8 OffScreen host
         run: python -B eng/pinvoke/verify_offscreen_host.py
       - uses: actions/upload-artifact@v4

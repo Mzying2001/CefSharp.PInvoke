@@ -21,7 +21,7 @@ sys.dont_write_bytecode = True
 from shared_offscreen import check_png, check_capture
 from verify_linux_integration import REPO, PROJECT, generate, get_distribution, host_rid, official_contract, verify_performance, write_trx
 
-sys.path.insert(0, str(REPO / "packaging/Portable"))
+sys.path.insert(0, str(REPO / "packaging/Native/osx-arm64"))
 from bundle import assemble_bundle
 
 RID = "osx-arm64"

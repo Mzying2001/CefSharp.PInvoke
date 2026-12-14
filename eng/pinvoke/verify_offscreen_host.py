@@ -28,7 +28,7 @@ def deploy(rid, run, common, native, runtime, business):
     subprocess.run(["dotnet", "publish", project, "-o", main, *options, f"-p:CefCommonDir={common}",
                     f"-p:CefRuntimeDir={runtime}", f"-p:CefSharedOffScreen={business}"], check=True)
     if rid == "osx-arm64":
-        sys.path.insert(0, str(REPO / "packaging/Portable"))
+        sys.path.insert(0, str(REPO / "packaging/Native/osx-arm64"))
         from bundle import assemble_bundle
 
         subprocess.run(["dotnet", "publish", REPO / "src/Backend.Subprocess", "-o", helper, *options,
