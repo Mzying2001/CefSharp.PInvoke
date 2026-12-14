@@ -24,7 +24,9 @@ Pass an `IBrowserProcessHandler` to `Cef.Initialize` to handle the notification 
 
 ## Windows packages
 
-The direct desktop tests stage the .NET 8 Runtime and signed backend beside the original managed controls, using a separate subprocess directory for the helper and CEF. They do not verify NuGet deployment or package switching.
+Target `net8.0-windows` and `win-x64`. Use the version in [the generated package manifest](build-and-test.md#pack). Each desktop entry brings in Common and Native.win-x64. Common supplies the original CefSharp and Core assemblies, depends on the signed Runtime and checks for competing package providers at build and publish time. Multiple controls can share one version.
+
+Debug starts the .NET 8 apphost with `subprocess/Backend.Subprocess.exe`. Release uses the original CEF launcher as `App.exe` with the native `App.dll`. The bootstrap loads `managed/App.dll` through hostfxr. Its dependency manifest, runtime configuration and managed dependencies stay in `managed/`. Application content and plugins remain relative to the executable. Keep the executable, DLLs, `App.exe.cef` and `subprocess/` together. Launch the executable after a framework-dependent multi-file publish. Single-file, self-contained, trimmed and Native AOT deployment are unsupported.
 
 ## Acceptance
 

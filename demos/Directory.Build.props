@@ -1,14 +1,12 @@
 <Project>
-  <Import Project="../packaging/Windows/PackageVersion.props" />
   <Import Project="../artifacts/demos/Packages.props" Condition="Exists('../artifacts/demos/Packages.props')" />
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net462</TargetFramework>
+    <TargetFramework>net8.0-windows</TargetFramework>
     <PlatformTarget>x64</PlatformTarget>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <LangVersion>latest</LangVersion>
     <DemoPackageRoot>$(MSBuildThisFileDirectory)../artifacts/demos/$(DemoPackageGeneration)</DemoPackageRoot>
     <RestorePackagesPath>$(DemoPackageRoot)/packages</RestorePackagesPath>

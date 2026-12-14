@@ -28,11 +28,11 @@ Projects under `src/` generate XML documentation and treat missing comments on e
 
 ### Visual Studio
 
-On Windows x64, run `open-vs.bat` or `pwsh ./open-vs.ps1` to prepare the bindings and the three control reference assemblies and open the solution in Visual Studio 2022 17.14 or later. Build individual projects for the selected RID. The launcher leaves demo package preparation disabled by default.
+On Windows x64, run `open-vs.bat` or `pwsh ./open-vs.ps1` to prepare the bindings and the three control reference assemblies and open the solution in Visual Studio 2022 17.14 or later. Build individual projects for the selected RID. The launcher prepares or reuses the verified local demo packages. Use `-RefreshDemoPackages` after changing the Runtime or deployment targets.
 
 ### Run the browser demos
 
-The demo projects depend on Windows package deployment. Use the WindowsControls suite for the verified .NET 8 desktop hosts.
+Run `pwsh ./eng/pinvoke/prepare-demo-packages.ps1 -Refresh` once, then `dotnet build demos/WinForms -p:Platform=x64` and `dotnet build demos/Wpf -p:Platform=x64`. In Visual Studio select WinFormsDemo or WpfDemo as the startup project and press F5 in Debug. Select the second local page and try Back and Forward. Each demo has its own profile. Launching it again activates the first window.
 
 ## Pack
 
@@ -46,7 +46,20 @@ pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release -Core
 pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release
 ```
 
-The script prints the local feed path. Use a fresh `-OutputRoot` to choose its parent. Windows [Runtime package deployment](runtime-binding.md#windows-packages) is outside the verified direct-build scope. On Linux and macOS use `CefSharp.PInvoke.OffScreen.Portable.<rid>` with the matching .NET 8 executable RID. The packages supply the [verified portable subset](support.md#shared-offscreen-scenario). Linux deploys files beside the executable. macOS runs the bundled Python script after publish to create and ad hoc sign `<AssemblyName>.app` inside the publish directory. Use Python 3.12 and the Xcode command-line tools on the publishing Mac.
+The script prints the local feed path. Use a fresh `-OutputRoot` to choose its parent. On Windows the script creates six packages with a unique prerelease version. Use the same [Windows deployment](runtime-binding.md#windows-packages) for each check.
+
+```powershell
+$root = Join-Path $PWD "artifacts/desktop/$([guid]::NewGuid())"
+pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -OutputRoot $root
+if ($LASTEXITCODE) { throw 'Windows pack failed' }
+$source = @{ PackageFeed = "$root/feed"; PackageManifest = "$root/package-contract.json" }
+foreach ($suite in 'Packaging', 'Switch', 'WindowsControls') {
+    & ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite $suite @source
+}
+& ./eng/pinvoke/prepare-demo-packages.ps1 @source
+```
+
+On Linux and macOS use `CefSharp.PInvoke.OffScreen.Portable.<rid>` with the matching .NET 8 executable RID. The packages supply the [verified portable subset](support.md#shared-offscreen-scenario). Linux deploys files beside the executable. macOS runs the bundled Python script after publish to create and ad hoc sign `<AssemblyName>.app` inside the publish directory. Use Python 3.12 and the Xcode command-line tools on the publishing Mac.
 
 The browser checks the default renderer helper and the locked ICU data before CEF initialization. A missing helper or corrupt `icudtl.dat` reports the RID and path. Restore the matching package payload if the reported SHA256 differs.
 
@@ -58,13 +71,13 @@ NuGet packages include XML documentation alongside the public assemblies built b
 
 Full CI records runner metadata and available diagnostic paths in each `environment-*` artifact. The scheduled run and the manual candidate option check all three package matrices against the host reports and archive `release-verification.json` in `shared-comparison`. The report records the tested macOS configuration under `macOSPreview` and unverified distribution scenarios under `deferred`. This check does not publish packages.
 
-CI runs Packaging on a fresh runner for each RID, separately from the source-based integration jobs. Both matrices must pass before the cross-host comparison. The Packaging suite builds a new feed under `artifacts/runtime/<rid>/packaging/<run>/`, restores each entry with an isolated cache, publishes and runs the consumer. Its `publish-manifest.json` records origins, hashes, loaded modules and platform file attributes or modes. Windows writes one manifest per control. Each SDK consumer runs from a separate working directory, navigates a page, evaluates JavaScript and verifies the renderer handshake PID against the published helper. The suite checks helper exit after shutdown.
+CI runs Packaging on a fresh runner for each RID, separately from the source-based integration jobs. Both matrices must pass before the cross-host comparison. The Packaging suite builds a new feed under `artifacts/runtime/<rid>/packaging/<run>/`, restores each entry with an isolated cache, publishes and runs the consumer. Its `publish-manifest.json` records origins, hashes, loaded modules and platform file attributes or modes. Windows writes a manifest for each control in Debug and Release. Each SDK consumer runs from a separate working directory, navigates a page, evaluates JavaScript and verifies the renderer handshake PID against the published helper. The suite checks helper exit after shutdown.
 
 The portable suite tests framework-dependent and self-contained consumers with `PublishSingleFile` both off and on. The single-file setting bundles managed code. Keep the published helper, native libraries, resources and macOS bundle layout intact. See `deployment-report.json` for mode-specific manifests and process reports. The portable consumers also run the shared browser scenario and record renderer and shutdown evidence.
 
 The full suite also runs isolated copies of the OffScreen deployment with a missing native library, missing helper, corrupt ICU data, wrong CEF API hash or incompatible renderer handshake. macOS checks a broken bundle signature separately. See `failure-report.json` and `failures/<case>/diagnostic.log`. A crash, timeout or surviving helper fails the test. On Windows the consumer waits for the main frame V8 context before evaluating JavaScript. The failure runner checks for surviving child processes before removing the copy. macOS process reports record the application path alongside the system process lookup.
 
-`conflict-report.json` covers direct and transitive conflicts, a corrected dependency, and a wrong RID. Windows also tests the locked official Common package as a transitive dependency. See [dependency compatibility](support.md#dependency-compatibility).
+`conflict-report.json` covers direct and transitive conflicts, a corrected dependency, and a wrong RID. Windows also checks direct and transitive official Common dependencies, missing or conflicting Native packages, version mismatches, shared controls and a library without a RID. See [dependency compatibility](support.md#dependency-compatibility).
 
 ## Test
 

@@ -10,7 +10,7 @@ The independent core packages contain Backend.Cef and Backend.Cef.Interop withou
 
 ## Windows package switching
 
-Direct [Windows comparisons](runtime-binding.md#acceptance) verify the application DLL, compiled WPF BAML, the WinForms child HWND and OffScreen rendering. NuGet switching and deployment are outside this scope.
+Direct [Windows comparisons](runtime-binding.md#acceptance) verify the application DLL, compiled WPF BAML, the WinForms child HWND and OffScreen rendering. The [package checks](build-and-test.md#pack) cover Debug and framework-dependent multi-file Release on win-x64. The [frozen hosts](../tests/Switch/README.md) verify switching back to the same official version after rebuilding the application with unchanged source and plugin bytes.
 
 ## Shared OffScreen scenario
 

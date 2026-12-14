@@ -43,9 +43,7 @@ foreach ($control in 'Wpf', 'WinForms', 'OffScreen') {
     }
 }
 
-if ($RefreshDemoPackages) {
-    & "$repo/eng/pinvoke/prepare-demo-packages.ps1" -Refresh
-}
+& "$repo/eng/pinvoke/prepare-demo-packages.ps1" -Refresh:$RefreshDemoPackages
 
 $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
 # Keep the project SDK on PATH while ServiceHub selects Visual Studio's private runtime.
