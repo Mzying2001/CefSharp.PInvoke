@@ -9,7 +9,7 @@
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
   </PropertyGroup>
-  <ItemGroup>
+  <ItemGroup Condition="'$(PackageStage)' != ''">
     <None Include="$(PackageStage)/**/*" Pack="true" PackagePath="/" />
     <None Include="$(CefRid)/Deploy.targets" Pack="true" PackagePath="buildTransitive/net8.0/$(PackageId).targets" />
     <None Include="../Windows/_._" Pack="true" PackagePath="lib/net8.0/" />

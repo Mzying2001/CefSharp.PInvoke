@@ -6,6 +6,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
 
 from pack_portable import BACKEND, CONTRACT, REPO, contract_files, host_rid, mac_payload, sha256, stage_linux
 from verify import get_distribution
@@ -99,8 +102,142 @@ def stage(rid, version, configuration, run):
     print(f"Staged {rid}: {output}")
 
 
+def read_inputs(root, version, configuration):
+    expected = identity(version, configuration)
+    inputs = {}
+    if not version.startswith(VERSIONS["officialVersion"] + "-candidate."):
+        raise ValueError("A candidate prerelease version is required")
+    for path in root.rglob("manifest.json"):
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        rid = manifest["rid"]
+        if rid not in RIDS or rid in inputs:
+            raise ValueError(f"Duplicate or unexpected RID: {rid}")
+        if any(manifest[key] != value for key, value in expected.items()):
+            raise ValueError(f"Mixed candidate inputs: {path}")
+        if manifest["files"] != files(path.parent):
+            raise ValueError(f"Payload hash mismatch: {path}")
+        inputs[rid] = path.parent
+    if set(inputs) != set(RIDS):
+        raise ValueError(f"Missing inputs: {set(RIDS) - inputs.keys()}")
+    return inputs
+
+
+def verify_surfaces(inputs, work):
+    profile = REPO / "contracts" / VERSIONS["contractProfile"]
+    expected = (profile / "CefSharp.Core.Runtime.txt").read_text().splitlines()
+    for name, source in [*inputs.items(), ("ref", inputs["win-x64"] / "ref")]:
+        folder = work / name
+        folder.mkdir()
+        shutil.copy2(source / RUNTIME, folder)
+        if name != "ref":
+            shutil.copy2(source / "Backend.Ipc.dll", folder)
+        subprocess.run(["dotnet", "run", "--project", REPO / "tools/ContractExtractor", "-c", "Release",
+                        "--", "--surface", folder], check=True)
+        if (folder / "CefSharp.Core.Runtime.txt").read_text().splitlines() != expected:
+            raise ValueError(f"Runtime surface mismatch: {name}")
+        if name != "ref" and f"protocol {VERSIONS['helperProtocolVersion']}" not in (
+                folder / "Backend.Ipc.txt").read_text().splitlines():
+            raise ValueError(f"IPC protocol mismatch: {name}")
+
+
+def emit(feed, work, component, version, payload, dependencies, frameworks=None):
+    package = PREFIX + component
+    spec = ET.Element("package")
+    metadata = ET.SubElement(spec, "metadata")
+    for key, value in {"id": package, "version": version, "authors": "CefSharp.PInvoke",
+                       "description": f"{component} for CefSharp P/Invoke on .NET 8."}.items():
+        ET.SubElement(metadata, key).text = value
+    ET.SubElement(metadata, "license", type="file").text = "LICENSE"
+    deps = ET.SubElement(metadata, "dependencies")
+    for tfm, required in dependencies.items():
+        group = ET.SubElement(deps, "group", targetFramework=tfm)
+        for target in required:
+            ET.SubElement(group, "dependency", id=PREFIX + target, version=f"[{version}]")
+    if frameworks:
+        refs = ET.SubElement(metadata, "frameworkReferences")
+        for tfm, framework in frameworks.items():
+            group = ET.SubElement(refs, "group", targetFramework=tfm)
+            ET.SubElement(group, "frameworkReference", name=framework)
+    assets = ET.SubElement(spec, "files")
+    for target, source in payload.items():
+        ET.SubElement(assets, "file", src=str(source.resolve(strict=True)), target=target)
+    nuspec = work / f"{package}.nuspec"
+    ET.ElementTree(spec).write(nuspec, encoding="utf-8", xml_declaration=True)
+    subprocess.run(["dotnet", "pack", REPO / "packaging/Native/Native.Package.csproj", "-c", "Release",
+                    "-o", feed, f"-p:NuspecFile={nuspec}", f"-p:PackageVersion={version}",
+                    f"-p:BaseIntermediateOutputPath={work / 'obj'}/"], check=True)
+    with ZipFile(feed / f"{package}.{version}.nupkg") as archive:
+        actual = {name for name in archive.namelist() if not name.startswith(("_rels/", "package/services/"))
+                  and name not in ("[Content_Types].xml", f"{package}.nuspec")}
+        if actual != set(payload):
+            raise ValueError(f"Incorrect {component} assets: {actual ^ payload.keys()}")
+        for name, source in payload.items():
+            if hashlib.sha256(archive.read(name)).hexdigest() != sha256(source):
+                raise ValueError(f"Incorrect {component} asset: {name}")
+
+
+def assemble(root, output, version, configuration):
+    inputs = read_inputs(root, version, configuration)
+    feed = output / "feed"
+    feed.mkdir(parents=True)
+    with tempfile.TemporaryDirectory() as temporary:
+        work = Path(temporary)
+        verify_surfaces(inputs, work)
+        ref = inputs["win-x64"] / "ref"
+        desktop, console = "net8.0-windows7.0", "net8.0"
+        windows = REPO / "packaging/Windows"
+        common = {"LICENSE": ref / "lib-LICENSE", "lib/net8.0/_._": windows / "_._",
+                  f"buildTransitive/net8.0/{PREFIX}Common.targets": windows / "Common.targets"}
+        for path in (ref / "guard").iterdir():
+            common["tools/guard/" + path.name] = path
+        for name in CONTRACT:
+            common["ref/net8.0/" + name] = ref / ("desktop-" + name)
+        runtime = {"LICENSE": ref / "lib-LICENSE", "lib/net8.0/_._": windows / "_._",
+                   "ref/net8.0/" + RUNTIME: ref / RUNTIME}
+        for rid, source in inputs.items():
+            native = f"{PREFIX}Native.{rid}.{version}.nupkg"
+            with ZipFile(source / native) as archive:
+                meta = ET.fromstring(archive.read(f"{PREFIX}Native.{rid}.nuspec")).find("{*}metadata")
+                if (meta.findtext("{*}id") != PREFIX + "Native." + rid or meta.findtext("{*}version") != version or
+                        f"buildTransitive/net8.0/{PREFIX}Native.{rid}.targets" not in archive.namelist()):
+                    raise ValueError(f"Native package identity mismatch: {rid}")
+            shutil.copy2(source / native, feed)
+            folder = f"runtimes/{rid}/lib/net8.0/"
+            for name in CONTRACT:
+                common[folder + name] = source / name
+            for name in (RUNTIME, *BACKEND, "CefSharp.Core.Runtime.xml", "Backend.Cef.xml"):
+                runtime[folder + name] = source / name
+        emit(feed, work, "Runtime", version, runtime, {console: []})
+        emit(feed, work, "Common", version, common, {console: ["Runtime"]})
+        for component in ("Wpf", "WinForms", "OffScreen"):
+            name = f"CefSharp.{component}.dll"
+            payload = {"LICENSE": ref / "lib-LICENSE", f"ref/{desktop}/{name}": ref / ("desktop-" + name),
+                       f"lib/{desktop}/{name}": ref / ("lib-" + name)}
+            deps = {desktop: ["Common", "Native.win-x64"]}
+            frameworks = {desktop: "Microsoft.WindowsDesktop.App." + ("WPF" if component == "Wpf" else "WindowsForms")}
+            if component == "OffScreen":
+                deps[console] = ["Common"]
+                for group in ("ref", "lib"):
+                    payload[f"{group}/{console}/{CONTROL}"] = ref / CONTROL
+                    payload[f"{group}/{console}/CefSharp.OffScreen.xml"] = ref / "CefSharp.OffScreen.xml"
+                    for tfm in (desktop, console):
+                        payload[f"{group}/{tfm}/{HOSTING}"] = ref / HOSTING
+                payload["CefSharp.OffScreen.LICENSE"] = ref / "CefSharp.OffScreen.LICENSE"
+                payload["NOTICE.md"] = ref / "NOTICE.md"
+            emit(feed, work, component, version, payload, deps, frameworks)
+    report = dict(**identity(version, configuration), status="passed", packageVersion=version, rid="win-x64",
+                  rids=list(RIDS), profile=VERSIONS["contractProfile"], packages=files(feed),
+                  helperProtocolVersion=VERSIONS["helperProtocolVersion"],
+                  assemblies={path.name: sha256(path) for path in inputs["win-x64"].glob("*.dll")})
+    if len(report["packages"]) != 8:
+        raise ValueError("Expected eight compatibility packages")
+    (output / "package-contract.json").write_text(json.dumps(report, indent=2) + "\n")
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "stage":
         stage(*sys.argv[2:5], Path(sys.argv[5]))
+    elif sys.argv[1] == "assemble":
+        assemble(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], sys.argv[5])
     else:
-        raise SystemExit("Expected stage <rid> <version> <configuration> <output>")
+        raise SystemExit("Expected stage or assemble")
