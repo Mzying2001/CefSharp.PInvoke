@@ -88,6 +88,36 @@ jobs:
       - name: Compare Common implementations on all hosts
         run: python3 -B tests/Contracts/check_common.py "$GITHUB_SHA" reports/common-*/common.json
 
+  assemble:
+    needs: native
+    if: ${{ !inputs.runtimeOnly || inputs.candidate }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: inputs-*
+          path: inputs
+      - name: Validate runner inputs and assemble the candidate feed
+        shell: pwsh
+        run: |
+          python -B tests/Packaging/test_candidate.py
+          if ($LASTEXITCODE) { throw 'Candidate manifest tests failed.' }
+          $version = (Get-Content eng/pinvoke/versions.lock.json -Raw | ConvertFrom-Json).officialVersion
+          python -B eng/pinvoke/candidate.py assemble inputs candidate "$version-candidate.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT" Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-feed
+          path: candidate
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
   packaging:
     if: ${{ !inputs.officialOnly && !inputs.runtimeOnly }}
     strategy:
