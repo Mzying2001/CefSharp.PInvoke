@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import threading
 import uuid
 
@@ -46,19 +47,25 @@ def deploy(rid, run, common, native, runtime, business):
 
 def main():
     rid = host_rid()
+    root = REPO / "artifacts/runtime" / rid / "offscreen-host"
+    root.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=root) as stage:
+        verify(rid, root / uuid.uuid4().hex, Path(stage))
+
+
+def verify(rid, run, stage):
     versions = json.loads((REPO / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8"))
     runtime = REPO / "artifacts/runtime" / rid / "Release/runtime"
-    run = runtime.parents[1] / "offscreen-host" / uuid.uuid4().hex
     run.mkdir(parents=True)
-    common = official_contract(run, versions)
+    common = official_contract(stage, versions)
     native = get_distribution(rid, versions["cef"], REPO / "artifacts/cef-cache")
     if "CefSharedOffScreen" in os.environ:
         business = Path(os.environ["CefSharedOffScreen"]).resolve(strict=True)
     else:
-        business = run / "shared" / "SharedOffScreen.dll"
+        business = stage / "shared" / "SharedOffScreen.dll"
         subprocess.run(["dotnet", "build", REPO / "tests/Integration/SharedOffScreen", "-c", "Release",
-                        "-o", business.parent, "--artifacts-path", run / "shared-build"], check=True)
-    app = deploy(rid, run, common, native, runtime, business)
+                        "-o", business.parent, "--artifacts-path", stage / "shared-build"], check=True)
+    app = deploy(rid, stage, common, native, runtime, business)
     expected = {name: sha256(directory / (name + ".dll")) for name, directory in (
         ("CefSharp", common), ("CefSharp.Core", common), ("CefSharp.Core.Runtime", runtime),
         ("CefSharp.PInvoke.Hosting", runtime), ("CefSharp.OffScreen", runtime.parent / "offscreen"))}
