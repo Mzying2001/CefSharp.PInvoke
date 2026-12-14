@@ -44,7 +44,7 @@ def incompatible_helper(work, rid, bindings, dist):
         if rid == "win-x64":
             script = work / "packaging/Windows"
             script.mkdir(parents=True)
-            for name in ("build-bootstrap.ps1", "Bootstrap.cpp", "Entry.cs"):
+            for name in ("build-bootstrap.ps1", "Bootstrap.cpp"):
                 shutil.copy2(REPO / "packaging/Windows" / name, script)
             subprocess.run(["pwsh", "-File", script / "build-bootstrap.ps1", output, dist], check=True)
         else:

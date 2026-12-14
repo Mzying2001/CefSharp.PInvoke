@@ -117,7 +117,7 @@ function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int
     $process = $null
     $started = Get-Date
     $checksRenderer = $Mode -in 'dedicated-helper', 'same-entry', 'custom-scheme', 'script-lifecycle'
-    $executable = if ($StabilityOnly) { 'SandboxHost.exe' } else { 'BrowserLifecycle.exe' }
+    $executable = 'BrowserLifecycle.exe'
     $report = [ordered]@{
         name = $Name; mode = $Mode; outcome = 'Failed'; directory = $directory; duration = $null; error = $null
         browserPid = $null; browserExitCode = $null; children = @(); readiness = $null; shutdown = $null
@@ -250,7 +250,8 @@ function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int
 Invoke-Checked python @("$repoRoot/tools/AbiProbe/verify.py", 'win-x64', '--generate-only')
 $properties = @('--artifacts-path', (Join-Path $run 'build'), '-p:CefRid=win-x64', "-p:CefBindings=$output/generated")
 Invoke-Checked dotnet (@('publish', "$repoRoot/src/Backend.Subprocess", '-c', 'Release', '-o', $install) + $properties)
-Invoke-Checked dotnet (@('publish', $project, '-c', 'Release', '-o', $install) + $properties)
+$managed = if ($StabilityOnly) { Join-Path $install 'managed' } else { $install }
+Invoke-Checked dotnet (@('publish', $project, '-c', 'Release', '-o', $managed) + $properties)
 
 $versions = Get-Content -LiteralPath "$PSScriptRoot/versions.lock.json" -Raw | ConvertFrom-Json -AsHashtable
 $entry = $versions.cef.distributions.'win-x64'
@@ -261,10 +262,10 @@ Copy-Item -Path "$distribution/Resources/*" -Destination $install -Recurse
 
 if ($StabilityOnly) {
     Invoke-Checked pwsh @('-NoProfile', '-File', "$repoRoot/packaging/Windows/build-bootstrap.ps1",
-        "$run/bootstrap", $distribution, 'BrowserLifecycle.dll')
-    Copy-Item "$run/bootstrap/Bootstrap.dll" "$install/SandboxHost.dll"
-    Copy-Item "$distribution/Release/bootstrapc.exe" "$install/SandboxHost.exe"
-    Set-Content "$install/SandboxHost.exe.cef" '.' -Encoding utf8
+        "$run/bootstrap", $distribution)
+    Copy-Item "$run/bootstrap/Bootstrap.dll" "$install/BrowserLifecycle.dll"
+    Copy-Item "$distribution/Release/bootstrapc.exe" "$install/BrowserLifecycle.exe"
+    Set-Content "$install/BrowserLifecycle.exe.cef" '.' -Encoding utf8
 }
 
 $serverLog = Join-Path $run 'http.log'
