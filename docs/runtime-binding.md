@@ -16,6 +16,8 @@ The [Runtime surface](../contracts/158.0.70/CefSharp.Core.Runtime.txt) must matc
 
 Contracts also compares the signed .NET 8 OffScreen control with the Windows implementation. The comparison includes assembly identity, implemented interfaces, constructors, events, methods, property accessors and public fields. Only the desktop bitmap helpers and their popup blending enum are excluded. The control report in `control/api.json` records both file hashes.
 
+The shared OffScreen scenario is compiled once against the .NET 8 control. CI passes the same `SharedOffScreen.dll` to the two Windows desktop processes and three console hosts. Each process records the SHA256 of the business assembly, control and Runtime in `images.json`.
+
 The Runtime and the standalone browser fixtures share one browser session per process. Each browser has its own native client and callbacks. Closing a browser cancels its pending scripts while scripts in other browsers can still complete. Shutdown drains the CEF UI queue after the last close callback and releases the request contexts on the initialization thread.
 
 Windows and Linux use the multithreaded CEF message loop. The Linux helper path defaults to `Backend.Subprocess` beside the application. macOS uses an external message pump on the AppKit main thread and resolves the framework and role helpers inside the app bundle. Only Windows accepts child windows.

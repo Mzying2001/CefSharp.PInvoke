@@ -1,18 +1,21 @@
 """Run the net8 control and locked Common assemblies on the current RID."""
 
+from functools import partial
+from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import threading
 import uuid
 
 from verify_linux_integration import REPO, get_distribution, host_rid, official_contract, sha256
 from shared_offscreen import check_png
 
 
-def deploy(rid, run, common, native, runtime):
+def deploy(rid, run, common, native, runtime, business):
     project = REPO / "tests/Integration/OffScreenHost"
     main = run / "app"
     helper = run / "helper" if rid == "osx-arm64" else main / "subprocess"
@@ -20,7 +23,7 @@ def deploy(rid, run, common, native, runtime):
     if rid == "osx-arm64":
         options += ["--self-contained", "true", "-p:PublishSingleFile=true", "-p:DebugType=embedded"]
     subprocess.run(["dotnet", "publish", project, "-o", main, *options, f"-p:CefCommonDir={common}",
-                    f"-p:CefRuntimeDir={runtime}"], check=True)
+                    f"-p:CefRuntimeDir={runtime}", f"-p:CefSharedOffScreen={business}"], check=True)
     if rid == "osx-arm64":
         sys.path.insert(0, str(REPO / "packaging/Portable"))
         from bundle import assemble_bundle
@@ -49,7 +52,13 @@ def main():
     run.mkdir(parents=True)
     common = official_contract(run, versions)
     native = get_distribution(rid, versions["cef"], REPO / "artifacts/cef-cache")
-    app = deploy(rid, run, common, native, runtime)
+    if "CefSharedOffScreen" in os.environ:
+        business = Path(os.environ["CefSharedOffScreen"]).resolve(strict=True)
+    else:
+        business = run / "shared" / "SharedOffScreen.dll"
+        subprocess.run(["dotnet", "build", REPO / "tests/Integration/SharedOffScreen", "-c", "Release",
+                        "-o", business.parent, "--artifacts-path", run / "shared-build"], check=True)
+    app = deploy(rid, run, common, native, runtime, business)
     expected = {name: sha256(directory / (name + ".dll")) for name, directory in (
         ("CefSharp", common), ("CefSharp.Core", common), ("CefSharp.Core.Runtime", runtime),
         ("CefSharp.PInvoke.Hosting", runtime), ("CefSharp.OffScreen", runtime.parent / "offscreen"))}
@@ -58,9 +67,28 @@ def main():
     if rid == "linux-x64":
         environment.pop("DISPLAY", None)
         options.append("--managed")
+    fixture = REPO / "tests/Integration/BrowserLifecycle"
+    sys.path.insert(0, str(fixture))
+    from fixture_server import FixtureHandler
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(FixtureHandler, directory=fixture / "fixture")) as server:
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            exercise(app, run, expected, options, environment, f"http://127.0.0.1:{server.server_port}/index.html")
+        finally:
+            server.shutdown()
+            worker.join()
+    images = json.loads((run / "browser/images.json").read_text(encoding="utf-8"))
+    if images != dict(business=sha256(business), control=expected["CefSharp.OffScreen"],
+                      runtime=expected["CefSharp.Core.Runtime"]):
+        raise ValueError("The business assembly or its dependencies did not match the staged inputs")
+    print(f"OffScreen host passed on {rid}: {run}")
+
+
+def exercise(app, run, expected, options, environment, url):
     for case in ("throw", "browser"):
         output = run / case
-        command = [app, output, *options]
+        command = [app, output, url, *options]
         if case == "throw":
             command.append("--throw")
         subprocess.run(command, cwd=run, check=True, timeout=90, env=environment)
@@ -70,9 +98,8 @@ def main():
         log = (output / "runtime.log").read_text(encoding="utf-8")
         if "callback roots: 0" not in log or (case == "browser" and "CEF renderer " not in log):
             raise ValueError(f"Missing shutdown or renderer evidence: {log[-1000:]}")
-    for name, width, height in (("view", 320, 240), ("clip", 64, 40)):
+    for name, width, height in (("view", 320, 240), ("red-clip", 64, 40)):
         check_png(run / "browser" / f"{name}.png", width, height, [(15, 15, bytes([255, 0, 0]))])
-    print(f"OffScreen host passed on {rid}: {run}")
 
 
 if __name__ == "__main__":

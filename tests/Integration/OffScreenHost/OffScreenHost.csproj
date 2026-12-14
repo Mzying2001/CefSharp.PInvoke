@@ -9,6 +9,7 @@
     <CefCommonDir Condition="'$(CefCommonDir)' == ''">$(MSBuildThisFileDirectory)../../../artifacts/runtime/netcore/implementations</CefCommonDir>
   </PropertyGroup>
   <ItemGroup>
+    <Reference ExcludeFromSingleFile="true" Include="SharedOffScreen" HintPath="$(CefSharedOffScreen)" />
     <Reference ExcludeFromSingleFile="true" Include="CefSharp.OffScreen" HintPath="$(CefRuntimeDir)/../offscreen/CefSharp.OffScreen.dll" />
     <Reference ExcludeFromSingleFile="true" Include="CefSharp" HintPath="$(CefCommonDir)/CefSharp.dll" />
     <Reference ExcludeFromSingleFile="true" Include="CefSharp.PInvoke.Hosting" HintPath="$(CefRuntimeDir)/CefSharp.PInvoke.Hosting.dll" />

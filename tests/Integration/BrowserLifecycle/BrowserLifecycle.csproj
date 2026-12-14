@@ -18,7 +18,7 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(CefRid)' == 'osx-arm64'">
     <ProjectReference Include="../../../src/OffScreen.Portable/OffScreen.Portable.csproj" />
-    <ProjectReference Include="../SharedOffScreen/SharedOffScreen.csproj" />
+    <Compile Include="../SharedOffScreen/BrowserScenario.cs" Link="BrowserScenario.cs" />
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" />
     <!-- The official Core initializer resolves native dependencies relative to Assembly.Location. -->
     <Reference ExcludeFromSingleFile="true" Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" />

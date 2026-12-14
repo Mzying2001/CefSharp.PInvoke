@@ -46,7 +46,13 @@ if ($PackageFeed) {
 else {
     $runtimeProperties = Get-RuntimeBuildProperties (Join-Path $run 'runtime-build')
     $bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
-    Invoke-Dotnet build $runtimeProject -c Release -o $app @runtimeProperties
+    if ($env:CefControlRuntime) {
+        Copy-Item -LiteralPath (Join-Path $env:CefControlRuntime $runtimeName) -Destination $app
+        Copy-Item -Path "$env:CefControlRuntime/Backend.*.dll" -Destination $app
+    }
+    else {
+        Invoke-Dotnet build $runtimeProject -c Release -o $app @runtimeProperties
+    }
     Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c Release -o $helper --artifacts-path (Join-Path $run 'subprocess-build') '-p:CefRid=win-x64' "-p:CefBindings=$bindings"
     $targets += $app, $helper
     $expected = Join-Path $helper 'Backend.Subprocess.exe'

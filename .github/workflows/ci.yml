@@ -166,7 +166,32 @@ jobs:
             artifacts/runtime/${{ matrix.rid }}/packaging/*/conflicts/*/obj/project.assets.json
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/cef.log
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/obj/project.assets.json
+  shared-business:
+    if: ${{ !inputs.officialOnly }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile the shared net8 business assembly once
+        shell: pwsh
+        run: |
+          . ./eng/pinvoke/runtime-inputs.ps1
+          Initialize-RuntimeInputs
+          Invoke-Dotnet build tests/Integration/SharedOffScreen -c Release -o artifacts/shared
+      - uses: actions/upload-artifact@v4
+        with:
+          name: business
+          path: artifacts/shared/SharedOffScreen.dll
+          if-no-files-found: error
   native:
+    needs: shared-business
+    env:
+      CefSharedOffScreen: ${{ github.workspace }}/artifacts/shared/SharedOffScreen.dll
     if: ${{ !inputs.officialOnly }}
     strategy:
       fail-fast: false
@@ -198,6 +223,10 @@ jobs:
         with:
           name: bindings-${{ matrix.rid }}
           path: artifacts/${{ matrix.rid }}/generated
+      - uses: actions/download-artifact@v4
+        with:
+          name: business
+          path: artifacts/shared
       - name: Check the net8 OffScreen host
         run: python -B eng/pinvoke/verify_offscreen_host.py
       - uses: actions/upload-artifact@v4
@@ -205,7 +234,7 @@ jobs:
         with:
           name: offscreen-host-${{ matrix.rid }}
           path: |
-            artifacts/runtime/${{ matrix.rid }}/offscreen-host/*/*/loaded.json
+            artifacts/runtime/${{ matrix.rid }}/offscreen-host/*/*/*.json
             artifacts/runtime/${{ matrix.rid }}/offscreen-host/*/*/runtime.log
             artifacts/runtime/${{ matrix.rid }}/offscreen-host/*/*/*.png
       - name: Compare native and managed ABIs
@@ -215,7 +244,9 @@ jobs:
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Contracts
       - name: Compare Windows controls
-        if: runner.os == 'Windows' && inputs.runtimeOnly
+        if: runner.os == 'Windows'
+        env:
+          CefControlRuntime: ${{ github.workspace }}/artifacts/runtime/win-x64/Release/runtime
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls
       - name: Verify basic browser lifecycle

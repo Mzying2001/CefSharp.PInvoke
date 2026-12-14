@@ -65,6 +65,7 @@ try
             await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
             if (child.ExitCode != 24) { throw new InvalidOperationException($"Relaunch returned {child.ExitCode}."); }
         }
+        await SharedOffScreen.BrowserScenario.RunAsync(args[1], output);
         using var browser = new ChromiumWebBrowser("data:text/html,<title>Ready</title><body style='background:red'>", automaticallyCreateBrowser: false);
         browser.Size = new Size(320, 240);
         var handler = (DefaultRenderHandler)browser.RenderHandler;
@@ -78,7 +79,7 @@ try
         byte[] png = await browser.CaptureScreenshotAsync().WaitAsync(TimeSpan.FromSeconds(15));
         File.WriteAllBytes(Path.Combine(output, "view.png"), png);
         var clip = new CefSharp.DevTools.Page.Viewport { X = 12, Y = 8, Width = 64, Height = 40, Scale = 1 };
-        File.WriteAllBytes(Path.Combine(output, "clip.png"), await browser.CaptureScreenshotAsync(viewport: clip));
+        File.WriteAllBytes(Path.Combine(output, "red-clip.png"), await browser.CaptureScreenshotAsync(viewport: clip));
         await browser.ResizeAsync(320, 240, 2).WaitAsync(TimeSpan.FromSeconds(10));
         await CheckView(2);
         Console.WriteLine($"Script {response.Result}, PNG {png.Length} bytes.");

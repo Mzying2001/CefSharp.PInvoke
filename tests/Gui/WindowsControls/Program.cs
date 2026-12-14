@@ -488,22 +488,8 @@ namespace CefSharp.PInvoke.WindowsControls
             throw new InvalidOperationException("The WPF image source did not display the expected pixels.");
         }
 
-        private static async Task VerifySharedOffScreenAsync(string url, string output)
-        {
-            using var browser = new OffScreenBrowser(url, automaticallyCreateBrowser: false)
-            {
-                Size = new System.Drawing.Size(320, 240)
-            };
-            var initial = browser.WaitForInitialLoadAsync();
-            browser.CreateBrowser();
-            await Within(initial, "shared OffScreen navigation");
-            Require((await initial).Success, "shared OffScreen page loaded");
-            var observations = await SharedOffScreen.BrowserScenario.RunAsync(browser, async () =>
-            {
-                Require((await browser.LoadUrlAsync(url + "?reload=1")).Success, "shared OffScreen reload");
-            }, output);
-            File.WriteAllText(Path.Combine(output, "observations.json"), JsonSerializer.Serialize(observations));
-        }
+        private static Task VerifySharedOffScreenAsync(string url, string output) =>
+            SharedOffScreen.BrowserScenario.RunAsync(url, output);
 
         private static async Task VerifyOffScreenAsync(string url, string output, IDictionary<string, object> report)
         {
