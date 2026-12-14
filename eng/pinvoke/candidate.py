@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tarfile
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
@@ -176,6 +177,81 @@ def emit(feed, work, component, version, payload, dependencies, frameworks=None)
                 raise ValueError(f"Incorrect {component} asset: {name}")
 
 
+def check_dependencies(metadata, component, version):
+    desktop = "net8.0-windows7.0"
+    expected = {}
+    if component in ("OffScreen", "WinForms", "Wpf"):
+        expected[desktop] = ["Common", "Native.win-x64"]
+    if component in ("Runtime", "Common", "OffScreen"):
+        expected["net8.0"] = {"Runtime": [], "Common": ["Runtime"], "OffScreen": ["Common"]}[component]
+    groups = metadata.findall("{*}dependencies/{*}group")
+    actual = {group.get("targetFramework"): sorted((item.get("id"), item.get("version")) for item in group)
+              for group in groups}
+    if (len(groups) != len(expected) or metadata.findall("{*}dependencies/{*}dependency") or
+            actual != {tfm: [(PREFIX + name, f"[{version}]") for name in names] for tfm, names in expected.items()}):
+        raise ValueError(f"Unexpected dependencies for {component}: {actual}")
+    frameworks = [(group.get("targetFramework"), item.get("name"))
+                  for group in metadata.findall("{*}frameworkReferences/{*}group") for item in group]
+    required = "Microsoft.WindowsDesktop.App." + ("WPF" if component == "Wpf" else "WindowsForms")
+    if frameworks != ([(desktop, required)] if desktop in expected else []):
+        raise ValueError(f"Unexpected framework references for {component}: {frameworks}")
+
+
+def check_archive(path, component, version):
+    with ZipFile(path) as archive:
+        metadata = ET.fromstring(archive.read(f"{PREFIX}{component}.nuspec")).find("{*}metadata")
+        if (metadata.findtext("{*}id") != PREFIX + component or metadata.findtext("{*}version") != version
+                or metadata.findtext("{*}license") != "LICENSE" or not archive.read("LICENSE")):
+            raise ValueError(f"Invalid package identity or license: {path}")
+        check_dependencies(metadata, component, version)
+        names = archive.namelist()
+        if len(names) != len(set(name.casefold() for name in names)):
+            raise ValueError(f"Duplicate archive entry in {path}")
+        if component.startswith("Native."):
+            rid = component.removeprefix("Native.")
+            if any(name.endswith(".dll") and name.startswith(("lib/", "ref/", "runtimes/")) for name in names):
+                raise ValueError(f"Native package shadows managed assets: {path}")
+            if f"buildTransitive/net8.0/{PREFIX}{component}.targets" not in names:
+                raise ValueError(f"Missing deployment target for {rid}")
+            if rid == "osx-arm64":
+                with archive.open("tools/osx-arm64/bundle.tar") as stream, tarfile.open(fileobj=stream, mode="r|") as tar:
+                    names = [entry.name for entry in tar]
+            for notice in ("CEF-CREDITS.html", "CEF-LICENSE.txt", "CefSharp-LICENSE.txt"):
+                if not any(name.endswith("/" + notice) for name in names):
+                    raise ValueError(f"Missing {notice} in {path}")
+        else:
+            locked = {key: value for package in VERSIONS["packages"] for key, value in package.get("winX64Assets", {}).items()}
+            for name in names:
+                if not name.endswith(".dll") or not name.startswith(("lib/", "ref/", "runtimes/")):
+                    continue
+                file = Path(name).name
+                original = name.replace("net8.0", "net6.0")
+                if component == "Common":
+                    for rid in RIDS:
+                        original = original.replace(f"runtimes/{rid}/", "runtimes/win-x64/")
+                elif component == "Runtime":
+                    if file == RUNTIME and hashlib.sha256(archive.read(name)).hexdigest() in locked.values():
+                        raise ValueError(f"Official Runtime found in {path}")
+                    continue
+                elif file == HOSTING or (component == "OffScreen" and "/net8.0/" in name):
+                    continue
+                if hashlib.sha256(archive.read(name)).hexdigest() != locked[original]:
+                    raise ValueError(f"Unexpected upstream hash in {path}: {name}")
+
+
+def validate_feed(feed, manifest):
+    contract = json.loads(manifest.read_text(encoding="utf-8-sig"))
+    version = contract["packageVersion"]
+    required = {f"{PREFIX}{name}.{version}.nupkg" for name in
+                ("Common", "Runtime", "OffScreen", "WinForms", "Wpf", *("Native." + rid for rid in RIDS))}
+    if (contract["status"] != "passed" or contract["profile"] != VERSIONS["contractProfile"]
+            or contract["helperProtocolVersion"] != VERSIONS["helperProtocolVersion"]
+            or set(contract["rids"]) != set(RIDS) or set(contract["packages"]) != required
+            or {p.name: sha256(p) for p in feed.glob("*.nupkg")} != contract["packages"]):
+        raise ValueError("Candidate package set or SHA256 mismatch")
+    return version
+
+
 def assemble(root, output, version, configuration):
     inputs = read_inputs(root, version, configuration)
     feed = output / "feed"
@@ -196,11 +272,6 @@ def assemble(root, output, version, configuration):
                    "ref/net8.0/" + RUNTIME: ref / RUNTIME}
         for rid, source in inputs.items():
             native = f"{PREFIX}Native.{rid}.{version}.nupkg"
-            with ZipFile(source / native) as archive:
-                meta = ET.fromstring(archive.read(f"{PREFIX}Native.{rid}.nuspec")).find("{*}metadata")
-                if (meta.findtext("{*}id") != PREFIX + "Native." + rid or meta.findtext("{*}version") != version or
-                        f"buildTransitive/net8.0/{PREFIX}Native.{rid}.targets" not in archive.namelist()):
-                    raise ValueError(f"Native package identity mismatch: {rid}")
             shutil.copy2(source / native, feed)
             folder = f"runtimes/{rid}/lib/net8.0/"
             for name in CONTRACT:
@@ -225,13 +296,18 @@ def assemble(root, output, version, configuration):
                 payload["CefSharp.OffScreen.LICENSE"] = ref / "CefSharp.OffScreen.LICENSE"
                 payload["NOTICE.md"] = ref / "NOTICE.md"
             emit(feed, work, component, version, payload, deps, frameworks)
+    for archive in feed.glob("*.nupkg"):
+        component = archive.name.removeprefix(PREFIX).removesuffix(f".{version}.nupkg")
+        check_archive(archive, component, version)
     report = dict(**identity(version, configuration), status="passed", packageVersion=version, rid="win-x64",
                   rids=list(RIDS), profile=VERSIONS["contractProfile"], packages=files(feed),
                   helperProtocolVersion=VERSIONS["helperProtocolVersion"],
                   assemblies={path.name: sha256(path) for path in inputs["win-x64"].glob("*.dll")})
     if len(report["packages"]) != 8:
         raise ValueError("Expected eight compatibility packages")
-    (output / "package-contract.json").write_text(json.dumps(report, indent=2) + "\n")
+    manifest = output / "package-contract.json"
+    manifest.write_text(json.dumps(report, indent=2) + "\n")
+    validate_feed(feed, manifest)
 
 
 if __name__ == "__main__":

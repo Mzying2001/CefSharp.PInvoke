@@ -5,6 +5,15 @@
         $contract.profile -ne $versions.contractProfile -or $contract.helperProtocolVersion -ne $versions.helperProtocolVersion) {
         throw "Unexpected package contract $Manifest."
     }
+    if ($contract.ContainsKey('rids')) {
+        $rids = @('win-x64', 'linux-x64', 'osx-arm64')
+        $components = @('Runtime', 'Common', 'Wpf', 'WinForms', 'OffScreen') + @($rids | ForEach-Object { "Native.$_" })
+        $expected = @($components | ForEach-Object { "CefSharp.PInvoke.$_.$($contract.packageVersion).nupkg" })
+        if ((Compare-Object $rids $contract.rids -CaseSensitive) -or
+            (Compare-Object $expected @($contract.packages.Keys) -CaseSensitive)) {
+            throw "Unexpected candidate package identities in $Manifest."
+        }
+    }
     $files = @(Get-ChildItem -LiteralPath $Feed -Filter '*.nupkg' -File)
     if (!$files.Count -or (Compare-Object @($contract.packages.Keys) $files.Name -CaseSensitive)) {
         throw "Unexpected package set in $Feed."
