@@ -84,12 +84,14 @@ namespace OffScreenHost
             browser.CreateBrowser();
             var result = await initial.WaitAsync(Timeout);
             if (!result.Success) { throw new InvalidOperationException($"Initial navigation failed: {result.ErrorCode}."); }
+            await SharedOffScreen.BrowserScenario.WaitForScriptContextAsync(browser);
         }
 
         private static async Task NavigateAsync(ChromiumWebBrowser browser, string url)
         {
             var result = await browser.LoadUrlAsync(url).WaitAsync(Timeout);
             if (!result.Success) { throw new InvalidOperationException($"Navigation failed: {result.ErrorCode}."); }
+            await SharedOffScreen.BrowserScenario.WaitForScriptContextAsync(browser);
         }
     }
 }

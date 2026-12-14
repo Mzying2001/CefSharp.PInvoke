@@ -78,14 +78,15 @@ try
         await SharedOffScreen.BrowserScenario.RunAsync(args[1], output);
         await ControlChecks.NavigationAsync(args[1]);
         await ControlChecks.BehaviorAsync(args[1], output);
-        using var browser = new ChromiumWebBrowser("data:text/html,<title>Ready</title><body style='background:red'>", automaticallyCreateBrowser: false);
+        using var browser = new ChromiumWebBrowser("data:text/html,<title>Ready</title><script>window.answer=6*7</script><body style='background:red'>", automaticallyCreateBrowser: false);
         browser.Size = new Size(320, 240);
         var handler = (DefaultRenderHandler)browser.RenderHandler;
         var load = browser.WaitForInitialLoadAsync();
         browser.CreateBrowser();
         var result = await load.WaitAsync(TimeSpan.FromSeconds(30));
         if (!result.Success) { throw new InvalidOperationException(result.ErrorCode.ToString()); }
-        var response = await browser.EvaluateScriptAsync("6 * 7", TimeSpan.FromSeconds(5));
+        await SharedOffScreen.BrowserScenario.WaitForScriptContextAsync(browser);
+        var response = await browser.EvaluateScriptAsync("window.answer", TimeSpan.FromSeconds(5));
         if (!response.Success || response.Result is not 42) { throw new InvalidOperationException(response.Message); }
         await CheckView(1);
         byte[] png = await browser.CaptureScreenshotAsync().WaitAsync(TimeSpan.FromSeconds(15));
