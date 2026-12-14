@@ -20,7 +20,7 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
 - **packaging/** — NuGet packaging.
   - **PackageGuard/** — Build and publish checks for conflicting NuGet providers.
   - **Portable/** — Linux and macOS OffScreen packages and app bundle deployment.
-  - **Windows/** — Windows package definitions, CEF bootstrap and Runtime deployment targets.
+  - **Windows/** — Windows facade and Native package definitions, CEF bootstrap and deployment targets.
 - **src/** — Backend and CefSharp compatibility layer.
   - **Backend.Cef/** — CEF object lifetime, threading, and browser operations.
   - **Backend.Cef.Interop/** — CEF C ABI bindings and native library loading.

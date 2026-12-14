@@ -63,6 +63,7 @@ function Get-OfficialPackage([string] $Id, [string] $ArchiveRoot) {
         return $cached
     }
 
+    New-Item -ItemType Directory -Force -Path $inputRoot | Out-Null
     $archive = Join-Path $inputRoot $fileName
     Save-LockedDownload $package.url $archive $package.sha256
     return $archive
