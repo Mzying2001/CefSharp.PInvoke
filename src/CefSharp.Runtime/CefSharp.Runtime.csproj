@@ -16,16 +16,10 @@
   <ItemGroup>
     <ProjectReference Include="../Backend.Platform/Backend.Platform.csproj" PrivateAssets="all" />
   </ItemGroup>
-  <ItemGroup Condition="'$(WindowsCefPayload)' != ''">
-    <None Condition="'$(CefPackageGuard)' != ''" Include="$(CefPackageGuard)/*" Pack="true" PackagePath="tools/guard/" />
+  <ItemGroup>
     <None Include="../../packaging/Windows/_._" Pack="true" PackagePath="lib/net8.0/" />
-    <None Include="../../packaging/Windows/CefSharp.PInvoke.Runtime.targets" Pack="true" PackagePath="buildTransitive/net8.0/" />
-    <None Include="$(WindowsCefPayload)/../bootstrap/*.exe;$(WindowsCefPayload)/../bootstrap/*.dll" Pack="true" PackagePath="tools/win-x64/bootstrap/" />
-    <None Include="$(WindowsCefPayload)/**/*" Exclude="$(WindowsCefPayload)/**/*.pdb" Pack="true" PackagePath="tools/win-x64/subprocess/" />
+    <None Include="$(CefRuntimeReference)/CefSharp.Core.Runtime.dll" Pack="true" PackagePath="ref/net8.0/" />
   </ItemGroup>
-  <Target Name="RequireWindowsPayload" BeforeTargets="GenerateNuspec">
-    <Error Condition="!Exists('$(CefPackageGuard)/PackageGuard.targets') Or !Exists('$(WindowsCefPayload)/Backend.Subprocess.exe') Or !Exists('$(WindowsCefPayload)/libcef.dll')" Text="Use eng/pinvoke/pack.ps1 to assemble the Windows helper and CEF files." />
-  </Target>
   <Target Name="IncludeBackendInPackage" DependsOnTargets="BuildOnlySettings;ResolveReferences">
     <ItemGroup>
       <BuildOutputInPackage Include="$(TargetDir)Backend.Cef.dll;$(TargetDir)Backend.Cef.Interop.dll;$(TargetDir)Backend.Ipc.dll;$(TargetDir)Backend.Renderer.dll;$(TargetDir)Backend.Platform.dll" />

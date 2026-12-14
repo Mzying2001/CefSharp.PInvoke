@@ -1,24 +1,45 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net462</TargetFramework>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <TargetFramework>net8.0-windows7.0</TargetFramework>
+    <TargetFramework Condition="'$(CefSharpComponent)' == 'Common' or '$(CefSharpComponent)' == 'Native.win-x64'">net8.0</TargetFramework>
     <PackageId>CefSharp.PInvoke.$(CefSharpComponent)</PackageId>
     <Version>$(CefSharpPInvokePackageVersion)</Version>
-    <Description>CefSharp $(CefSharpComponent) with the replacement Runtime for Windows x64.</Description>
-    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Description>CefSharp $(CefSharpComponent) for Windows x64.</Description>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <SuppressDependenciesWhenPacking Condition="'$(CefSharpComponent)' == 'Native.win-x64'">true</SuppressDependenciesWhenPacking>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <UseWindowsForms Condition="'$(CefSharpComponent)' == 'WinForms' or '$(CefSharpComponent)' == 'OffScreen'">true</UseWindowsForms>
+    <UseWPF Condition="'$(CefSharpComponent)' == 'Wpf'">true</UseWPF>
   </PropertyGroup>
-  <ItemGroup Condition="'$(CefSharpComponent)' == 'Common'">
-    <PackageReference Include="CefSharp.PInvoke.Runtime" Version="[$(CefSharpPInvokePackageVersion)]" />
-    <PackageReference Include="System.Runtime.InteropServices.RuntimeInformation" Version="[4.3.0]" />
-    <None Include="$(CefSharpRuntimeInputs)/CefSharp.dll;$(CefSharpRuntimeInputs)/CefSharp.Core.dll" Pack="true" PackagePath="lib/net462/" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(CefSharpComponent)' != 'Common'">
-    <PackageReference Include="CefSharp.PInvoke.Common" Version="[$(CefSharpPInvokePackageVersion)]" />
-    <None Include="$(CefSharpRuntimeInputs)/CefSharp.$(CefSharpComponent).dll" Pack="true" PackagePath="lib/net462/" />
-  </ItemGroup>
   <ItemGroup>
-    <None Include="$(CefSharpRuntimeInputs)/LICENSE" Pack="true" PackagePath="" />
+    <None Include="$(CefSharpRuntimeInputs)/implementations/LICENSE" Pack="true" PackagePath="" />
   </ItemGroup>
+  <Choose>
+    <When Condition="'$(CefSharpComponent)' == 'Common'">
+      <ItemGroup>
+        <PackageReference Include="CefSharp.PInvoke.Runtime" Version="[$(Version)]" />
+        <None Include="$(CefSharpRuntimeInputs)/CefSharp.dll;$(CefSharpRuntimeInputs)/CefSharp.Core.dll" Pack="true" PackagePath="ref/net8.0/" />
+        <None Include="$(CefSharpRuntimeInputs)/implementations/CefSharp.dll;$(CefSharpRuntimeInputs)/implementations/CefSharp.Core.dll" Pack="true" PackagePath="runtimes/win-x64/lib/net8.0/" />
+        <None Include="_._" Pack="true" PackagePath="lib/net8.0/" />
+        <None Include="$(CefPackageRoot)/guard/*" Pack="true" PackagePath="tools/guard/" />
+        <None Include="Common.targets" Pack="true" PackagePath="buildTransitive/net8.0/$(PackageId).targets" />
+      </ItemGroup>
+    </When>
+    <When Condition="'$(CefSharpComponent)' == 'Native.win-x64'">
+      <ItemGroup>
+        <None Include="CefSharp.PInvoke.Runtime.targets" Pack="true" PackagePath="buildTransitive/net8.0/$(PackageId).targets" />
+        <None Include="$(CefPackageRoot)/bootstrap/*.exe;$(CefPackageRoot)/bootstrap/*.dll" Pack="true" PackagePath="tools/win-x64/bootstrap/" />
+        <None Include="$(CefPackageRoot)/subprocess/**/*" Exclude="$(CefPackageRoot)/subprocess/**/*.pdb" Pack="true" PackagePath="tools/win-x64/subprocess/" />
+      </ItemGroup>
+    </When>
+    <Otherwise>
+      <ItemGroup>
+        <PackageReference Include="CefSharp.PInvoke.Common" Version="[$(Version)]" />
+        <PackageReference Include="CefSharp.PInvoke.Native.win-x64" Version="[$(Version)]" />
+        <None Include="$(CefSharpRuntimeInputs)/CefSharp.$(CefSharpComponent).dll" Pack="true" PackagePath="ref/net8.0-windows7.0/" />
+        <None Include="$(CefSharpRuntimeInputs)/implementations/CefSharp.$(CefSharpComponent).dll" Pack="true" PackagePath="lib/net8.0-windows7.0/" />
+      </ItemGroup>
+    </Otherwise>
+  </Choose>
 </Project>
