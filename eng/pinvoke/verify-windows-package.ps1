@@ -17,6 +17,9 @@ if (!$PackageFeed -and !$PackageManifest) {
     & "$PSScriptRoot/pack.ps1" -Rid $Rid -OutputRoot $run
     $PackageFeed = "$run/feed"
     $PackageManifest = "$run/package-contract.json"
+} else {
+    if (!$PackageFeed -or !$PackageManifest) { throw 'Specify both -PackageFeed and -PackageManifest.' }
+    Copy-Item -LiteralPath $PackageManifest -Destination "$run/package-contract.json"
 }
 $contract = Read-WindowsFeed $PackageFeed $PackageManifest
 $version = $contract.packageVersion
@@ -85,8 +88,14 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
         if (!$sources.Contains($path)) { throw "Unexpected asset $path in $Folder." }
         $hash = (Get-FileHash $_.FullName).Hash
         if ($sources[$path] -ne 'application') { Assert-FileHash "$Cache/$($sources[$path])" $hash }
-        @{ path = $path; source = $sources[$path]; sha256 = $hash }
+        @{ path = $path; source = $sources[$path]; sha256 = $hash; attributes = $_.Attributes.ToString() }
     })
+    foreach ($path in @("$managed$Name.dll", "$Name.exe", "$Name.dll") | Select-Object -Unique) {
+        $pe = [System.Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead("$Folder/$path"))
+        try {
+            if ($pe.HasMetadata -ne ($path -eq "$managed$Name.dll")) { throw "Unexpected PE type for $path." }
+        } finally { $pe.Dispose() }
+    }
     if (Compare-Object @($sources.Keys) $files.path) { throw "Missing assets in $Folder." }
     $helper = Get-Content "$Folder/subprocess/Backend.Subprocess.deps.json" -Raw | ConvertFrom-Json -AsHashtable
     $names = @($helper.targets[$helper.runtimeTarget.name].Values | ForEach-Object { $_.runtime.Keys } |
@@ -102,6 +111,11 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
 }
 
 $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
+    if ($component -eq 'WinForms') {
+        $renamed = Join-Path $workspace 'Renamed Desktop.csproj'
+        Move-Item -LiteralPath $project -Destination $renamed
+        $project = $renamed
+    }
     $consumer = Join-Path $run $component
     $cache = "$consumer/cache"
     $properties = @("-p:CefSharpPInvokePackageVersion=$version", "-p:CefSharpComponent=$component",

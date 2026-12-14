@@ -89,7 +89,7 @@ if ($Suite -in 'Integration', 'Stability') {
     if (-not $IsWindows -or $Rid -ne 'win-x64') {
         throw 'The browser lifecycle integration suite requires a matching Windows x64, Linux x64 or macOS arm64 host.'
     }
-    & "$PSScriptRoot/verify-integration.ps1" -Stability:$Stability -StabilityOnly:($Suite -eq 'Stability') -Performance:$Performance
+    & "$PSScriptRoot/verify-integration.ps1" -Stability:$Stability -StabilityOnly:($Suite -eq 'Stability') -Performance:$Performance -PackageFeed $PackageFeed -PackageManifest $PackageManifest
     return
 }
 

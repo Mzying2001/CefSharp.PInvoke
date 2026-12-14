@@ -83,7 +83,8 @@ def verify(run, rid, version, upstream):
                     raise ValueError(f"{name} {command}: missing diagnostic {expected}: {output[-2500:]}")
             elif result.returncode or messages:
                 raise ValueError(f"Recomposed dependency failed {command}: {output[-2500:]}")
-            reports.append(dict(scenario=name, command=command, exitCode=result.returncode, diagnostics=messages[:4]))
+            scenario = "repaired" if windows and name == "transitive" and number == "2.0.0" else name
+            reports.append(dict(scenario=scenario, command=command, exitCode=result.returncode, diagnostics=messages[:4]))
 
     check("direct", "Example.BrowserAssets", "1.0.0", ["Consumer -> Example.BrowserAssets/1.0.0", asset])
     check("transitive", "Example.Plugin", "1.0.0", ["Example.Plugin/1.0.0 -> Example.BrowserAssets/1.0.0", asset])

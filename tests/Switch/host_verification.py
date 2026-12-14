@@ -62,6 +62,8 @@ def summarize(root, commit, require_drag=False, require_stability=False, require
                 report["tfm"] == "net8.0-windows", f"Unverified Switch report for {host}")
         require(result.setdefault("packageVersion", report["packageVersion"]) == report["packageVersion"],
                 "Mixed replacement versions")
+        require(result.setdefault("windowsPackages", report["packages"]) == report["packages"],
+                "Mixed Windows package contents")
         phases = report["hosts"][host]
         require(tuple(phases) == PHASES, f"Incomplete round trip for {host}")
         for stage in phases.values():

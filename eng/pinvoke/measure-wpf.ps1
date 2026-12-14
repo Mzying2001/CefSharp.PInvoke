@@ -2,6 +2,8 @@
 param(
     [Parameter(Mandatory)]
     [string] $OutputRoot,
+    [string] $PackageFeed,
+    [string] $PackageManifest,
     [switch] $Repeatability
 )
 
@@ -15,7 +17,7 @@ $versions = Get-Content "$PSScriptRoot/versions.lock.json" -Raw | ConvertFrom-Js
 $profile = Get-Content "$PSScriptRoot/../../tests/Switch/evidence/win-x64/performance-thresholds.json" -Raw |
     ConvertFrom-Json -AsHashtable
 $counts = $profile.repetitions
-& "$PSScriptRoot/verify-switch.ps1" -Control Wpf -OutputRoot "$root/switch"
+& "$PSScriptRoot/verify-switch.ps1" -Control Wpf -OutputRoot "$root/switch" -PackageFeed $PackageFeed -PackageManifest $PackageManifest
 $verified = Get-Content "$root/switch/switch-report.json" -Raw | ConvertFrom-Json -AsHashtable
 
 function Measure-WpfPair([string] $Directory) {

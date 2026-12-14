@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([switch] $Stability, [switch] $StabilityOnly, [switch] $Performance)
+param([switch] $Stability, [switch] $StabilityOnly, [switch] $Performance, [string] $PackageFeed, [string] $PackageManifest)
 
 Set-StrictMode -Version Latest
 if ($Performance -and !$StabilityOnly) { throw 'Performance requires Stability only.' }
@@ -9,7 +9,7 @@ $repoRoot = (Resolve-Path "$PSScriptRoot/../..").Path
 $commit = git -C $repoRoot rev-parse HEAD
 $output = Join-Path $repoRoot 'artifacts/win-x64'
 $runId = [guid]::NewGuid().ToString('N')
-# The nested WPF restore includes the long net462 RuntimeInformation asset path.
+# Leave room for the nested WPF NuGet cache.
 if ($Performance) { $runId = $runId.Substring(0, 12) }
 $run = Join-Path $output "integration/$runId"
 $install = Join-Path $run '应用 发布'
@@ -327,6 +327,6 @@ if (@($reports.Where({ $_.outcome -eq 'Failed' })).Count -ne 0) {
     throw 'Windows CEF integration failed.'
 }
 if ($Performance) {
-    & "$PSScriptRoot/measure-wpf.ps1" -OutputRoot "$run/wpf"
+    & "$PSScriptRoot/measure-wpf.ps1" -OutputRoot "$run/wpf" -PackageFeed $PackageFeed -PackageManifest $PackageManifest
     Invoke-Checked python @('-B', "$repoRoot/tests/Switch/performance.py", $run, 'win-x64', $commit)
 }

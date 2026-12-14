@@ -3,6 +3,10 @@ name: Stability Tests
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      windows_feed:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,9 +35,19 @@ jobs:
       - name: Permit user namespaces for the CEF fixtures
         if: runner.os == 'Linux'
         run: bash eng/pinvoke/runner-userns.sh
+      - uses: actions/download-artifact@v4
+        if: runner.os == 'Windows' && inputs.windows_feed
+        with:
+          name: windows-packages
+          path: artifacts/windows-packages
       - name: Verify lifecycle, ten-minute stress and host performance
         shell: pwsh
-        run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Stability -Performance
+        run: |
+          $source = @{}
+          if ($IsWindows -and (Test-Path artifacts/windows-packages/package-contract.json)) {
+              $source = @{ PackageFeed = 'artifacts/windows-packages/feed'; PackageManifest = 'artifacts/windows-packages/package-contract.json' }
+          }
+          ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Stability -Performance @source
       - name: Remove the fixture profiles
         if: always() && runner.os == 'Linux'
         run: bash eng/pinvoke/runner-userns.sh remove
