@@ -6,21 +6,15 @@ using System.Collections.Specialized;
 namespace CefSharp.Core
 {
     /// <summary>Wraps the CEF request used for navigation, resource callbacks and standalone URL requests.</summary>
-#if !PORTABLE_OFFSCREEN
     public
-#else
-    internal
-#endif
     unsafe class Request : IRequest
     {
         private readonly CefReference native;
-#if !PORTABLE_OFFSCREEN
         private PostData? post;
 
         /// <summary>Creates a writable CEF request.</summary>
         public Request() => native = CefReference.Take(NativeMethods.cef_request_create());
         internal nint Transfer() => native.Use(p => { CefReference.AddRef(p); return p; });
-#endif
         internal Request(nint borrowed) => native = CefReference.Retain(borrowed);
 
         /// <summary>Gets whether this request wrapper has released its native reference.</summary>
@@ -92,7 +86,6 @@ namespace CefSharp.Core
         public virtual void SetReferrer(string url, ReferrerPolicy policy) => Write((request, self) =>
             MessageHeaders.WithString(url, text => request->set_referrer_fn(self, text, (cef_referrer_policy_t)policy)));
 
-#if !PORTABLE_OFFSCREEN
         /// <summary>Gets or sets the request body.</summary>
         /// <remarks>The request wrapper disposes its cached body wrapper when the body changes or the request is disposed.</remarks>
         public virtual IPostData? PostData
@@ -120,20 +113,6 @@ namespace CefSharp.Core
             PostData = data;
         }
 
-#else
-        public virtual IPostData? PostData
-        {
-            get => Read<IPostData?>((value, self) =>
-            {
-                nint data = value->get_post_data_fn(self);
-                if (data == 0) { return null; }
-                CefReference.Release(data);
-                throw new NotSupportedException("Request post data is not supported.");
-            });
-            set => throw new NotSupportedException("Request post data is not supported.");
-        }
-        public virtual void InitializePostData() => throw new NotSupportedException("Request post data is not supported.");
-#endif
         /// <summary>Returns the underlying CEF request wrapper.</summary>
         /// <returns>This instance.</returns>
         public virtual IRequest UnWrap() => this;
@@ -149,9 +128,7 @@ namespace CefSharp.Core
         /// <param name="disposing">Whether disposal was explicitly requested.</param>
         protected virtual void Dispose(bool disposing)
         {
-#if !PORTABLE_OFFSCREEN
             post?.Dispose();
-#endif
             native.Dispose();
         }
 

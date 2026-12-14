@@ -44,12 +44,8 @@ if ($CandidateVersion) {
     }
 }
 
-if ($Rid -in 'linux-x64', 'osx-arm64') {
-    $options = @($Rid, '--configuration', $Configuration)
-    if ($OutputRoot) { $options += @('--output', $OutputRoot) }
-    & python3 -B "$PSScriptRoot/pack_portable.py" @options
-    if ($LASTEXITCODE -ne 0) { throw "Portable packaging failed for $Rid." }
-    return
+if ($Rid -ne 'win-x64') {
+    throw 'Specify -CandidateVersion and -OutputRoot to stage native inputs.'
 }
 
 if (-not $IsWindows) {

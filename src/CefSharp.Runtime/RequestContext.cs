@@ -10,17 +10,12 @@ using System.Threading.Tasks;
 namespace CefSharp.Core
 {
     /// <summary>Manages a CEF request context for browser storage, cookies and scheme handlers.</summary>
-#if !PORTABLE_OFFSCREEN
     public
-#else
-    internal
-#endif
     unsafe partial class RequestContext : IRequestContext
     {
         private readonly CefContextReferences references;
         private readonly CefReference native;
 
-#if !PORTABLE_OFFSCREEN
         /// <summary>Creates a request context with default settings.</summary>
         public RequestContext() : this(new RequestContextSettings(), null) { }
 
@@ -47,7 +42,6 @@ namespace CefSharp.Core
         /// <param name="handler">The optional handler for the new context.</param>
         public RequestContext(IRequestContext other, IRequestContextHandler? handler)
             : this(Cef.Session.ContextReferences, other, handler) { }
-#endif
 
         internal RequestContext(CefContextReferences references, RequestContextSettings settings, IRequestContextHandler? handler)
             : this(references, Create(references, settings, handler)) { }

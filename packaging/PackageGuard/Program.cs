@@ -16,7 +16,7 @@ namespace CefSharp.PInvoke.PackageGuard
         };
         private static readonly HashSet<string> Reserved = new HashSet<string>(Names)
         {
-            "CefSharp.dll", "CefSharp.Core.dll", "CefSharp.Core.Runtime.dll", "CefSharp.PInvoke.Hosting.dll", "CefSharp.OffScreen.Portable.dll",
+            "CefSharp.dll", "CefSharp.Core.dll", "CefSharp.Core.Runtime.dll", "CefSharp.PInvoke.Hosting.dll",
             "CefSharp.Wpf.dll", "CefSharp.WinForms.dll", "CefSharp.OffScreen.dll", "ijwhost.dll",
             "CefSharp.BrowserSubprocess.exe", "CefSharp.BrowserSubprocess.Core.dll", "CefSharp.BrowserSubprocess.dll",
             "CefSharp.Common.props", "CefSharp.Common.targets", "CefSharp.Native.props", "CefSharp.AfterBuild.targets", "libcef.dll", "libcef.so", "Chromium Embedded Framework",

@@ -15,7 +15,6 @@
     <ProjectReference Include="../Backend.Renderer/Backend.Renderer.csproj" />
     <InternalsVisibleTo Include="Backend.Subprocess" />
     <InternalsVisibleTo Include="BrowserLifecycle" />
-    <InternalsVisibleTo Include="CefSharp.OffScreen.Portable" />
     <InternalsVisibleTo Include="CefSharp.Core.Runtime" />
   </ItemGroup>
   <Import Project="../WindowsRuntimeSigning.props" />

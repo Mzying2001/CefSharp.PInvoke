@@ -20,7 +20,6 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
 - **packaging/** — NuGet packaging.
   - **PackageGuard/** — Build and publish checks for conflicting NuGet providers.
   - **Native/** — Linux and macOS CEF payloads, deployment targets and app bundle signing.
-  - **Portable/** — Standalone OffScreen package definitions.
   - **Windows/** — Windows facade and Native package definitions, CEF bootstrap and deployment targets.
 - **src/** — Backend and CefSharp compatibility layer.
   - **Backend.Cef/** — CEF object lifetime, threading, and browser operations.
@@ -32,7 +31,6 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
   - **CefSharp.PInvoke.Hosting/** — Main-thread initialization, application dispatch and shutdown for OffScreen hosts.
   - **CefSharp.Runtime/** — Replacement `CefSharp.Core.Runtime.dll` that maps CefSharp APIs to the backend.
   - **CefSharp.OffScreen/** — Signed .NET 8 OffScreen control built from the locked CefSharp sources.
-  - **OffScreen.Portable/** — Cross-platform subset of the CefSharp OffScreen API.
 - **tests/** — Test suites, fixtures, and verification records.
   - **Abi/** — Managed ABI and object lifetime checks.
   - **Contracts/** — Runtime binding probes and CefSharp API coverage checks.

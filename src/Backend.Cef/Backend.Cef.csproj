@@ -20,7 +20,6 @@
     <InternalsVisibleTo Include="Backend.Platform" />
     <InternalsVisibleTo Include="Backend.Renderer" />
     <InternalsVisibleTo Include="BrowserLifecycle" />
-    <InternalsVisibleTo Include="CefSharp.OffScreen.Portable" />
     <InternalsVisibleTo Include="CefSharp.Core.Runtime" />
   </ItemGroup>
   <Target Name="IncludeInteropInPackage" DependsOnTargets="BuildOnlySettings;ResolveReferences">

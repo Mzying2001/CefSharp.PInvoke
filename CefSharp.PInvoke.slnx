@@ -17,7 +17,6 @@
     <Project Path="src/CefSharp.PInvoke.Hosting/CefSharp.PInvoke.Hosting.csproj" />
     <Project Path="src/CefSharp.Runtime/CefSharp.Runtime.csproj" />
     <Project Path="src/CefSharp.OffScreen/CefSharp.OffScreen.csproj" />
-    <Project Path="src/OffScreen.Portable/OffScreen.Portable.csproj" />
   </Folder>
   <Folder Name="/tests/Contracts/">
     <Project Path="tests/Contracts/BindingProbe/BindingProbe.csproj" />

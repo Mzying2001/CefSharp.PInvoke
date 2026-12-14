@@ -283,7 +283,7 @@ def main():
     versions = json.loads((REPO / "eng" / "pinvoke" / "versions.lock.json").read_text(encoding="utf-8-sig"))
     install = publish(run, versions, REPO / "artifacts" / "cef-cache")
     if args.stability_only:
-        from pack_portable import linux_renderer
+        from native_payload import linux_renderer
         dist = get_distribution(RID, versions["cef"], REPO / "artifacts/cef-cache")
         linux_renderer(dist, install / "Backend.Subprocess", run / "generated")
     sys.path.insert(0, str(PROJECT))

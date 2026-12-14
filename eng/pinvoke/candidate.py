@@ -11,8 +11,8 @@ import tarfile
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
-from pack_portable import BACKEND, CONTRACT, REPO, contract_files, host_rid, mac_payload, sha256, stage_linux
-from verify import get_distribution
+from native_payload import BACKEND, CONTRACT, REPO, contract_files, mac_payload, sha256, stage_linux
+from verify import get_distribution, host_rid
 
 LOCK = REPO / "eng/pinvoke/versions.lock.json"
 VERSIONS = json.loads(LOCK.read_text(encoding="utf-8-sig"))
