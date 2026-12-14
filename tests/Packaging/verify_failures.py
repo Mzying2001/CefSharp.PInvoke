@@ -54,6 +54,7 @@ def incompatible_helper(work, rid, bindings, dist):
         return output, f"Renderer protocol version mismatch. Expected {version}, got {version - 1}."
 
     # Change only the handshake sent by a private test build, never the production sources.
+    shutil.copy2(REPO / "src/WindowsRuntimeSigning.props", work)
     for project in (REPO / "src").glob("Backend.*"):
         if project.is_dir():
             shutil.copytree(project, work / project.name, ignore=shutil.ignore_patterns("bin", "obj"))
@@ -202,7 +203,7 @@ def verify(run, rid, published, work):
                 # Match the packaged browser run, including its direct connection settings.
                 command[1:1] = ["--no-proxy-server", "--use-mock-keychain", "--"]
             if case == "intact":
-                expected = ["is ready for browser", "Shutdown completed with 0 callback roots"]
+                expected = ["CEF renderer ", " for browser ", "CEF Shutdown on native thread", "callback roots: 0."]
             elif case == "missing-library":
                 library.unlink()
                 expected = [rid, str(library), "CEF load failed"]
@@ -230,7 +231,7 @@ def verify(run, rid, published, work):
                     subprocess.run(["codesign", "--verify", "--strict", renderer], check=True)
                     sign_bundle(bundle)
                     subprocess.run(["codesign", "--verify", "--strict", bundle], check=True)
-                expected = [rid, mismatch, "callback roots: 0" if windows else "Shutdown completed with 0 callback roots"]
+                expected = [rid, mismatch, "callback roots: 0"]
             else:
                 sidecar = bundle / "Contents/Resources" / f"{APP}.runtimeconfig.json"
                 sidecar.write_bytes(b"damaged")

@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       runtimeOnly:
-        description: Check the Runtime, native ABI, controls and integration without packaging
+        description: Check the Runtime, ABI, controls and integration. Disable candidate to omit packaging.
         type: boolean
         default: false
       officialOnly:
@@ -90,7 +90,7 @@ jobs:
 
   assemble:
     needs: native
-    if: ${{ !inputs.runtimeOnly || inputs.candidate }}
+    if: ${{ !cancelled() && !inputs.officialOnly && (!inputs.runtimeOnly || inputs.candidate) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
