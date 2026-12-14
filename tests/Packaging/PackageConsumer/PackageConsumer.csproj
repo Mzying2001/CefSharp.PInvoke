@@ -2,6 +2,8 @@
   <PropertyGroup>
     <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
     <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(ConsoleOffScreen)' == 'true'">net8.0</TargetFramework>
+    <DefineConstants Condition="'$(ConsoleOffScreen)' == 'true'">$(DefineConstants);CONSOLE_HOST</DefineConstants>
     <OutputType>Exe</OutputType>
     <UseWindowsForms Condition="'$(CefSharpComponent)' == 'WinForms'">true</UseWindowsForms>
     <UseWPF Condition="'$(CefSharpComponent)' == 'Wpf'">true</UseWPF>
@@ -12,6 +14,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CefSharp.PInvoke.$(CefSharpComponent)" Version="[$(CefSharpPInvokePackageVersion)]" />
+    <PackageReference Condition="'$(ConsoleOffScreen)' == 'true'" Include="CefSharp.PInvoke.Native.win-x64" Version="[$(CefSharpPInvokePackageVersion)]" />
+    <Reference Condition="'$(ConsoleOffScreen)' == 'true'" Include="SharedOffScreen" HintPath="$(CefSharedOffScreen)" />
     <None Update="Content.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="plugins/*.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

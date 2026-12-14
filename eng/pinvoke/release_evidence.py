@@ -64,7 +64,8 @@ def windows_deployment(data):
     process = data["process"]
     paths = {entry["path"] for entry in data["publishedFiles"]}
     prefix = "managed/" if configuration == "Release" else ""
-    require(data["framework"] == "net8.0-windows7.0" and process["exitCode"] == 0 and process["javascript"] == "页面 42"
+    console = data["framework"] == "net8.0" and data["directPackage"] == "CefSharp.PInvoke.OffScreen"
+    require((console or data["framework"] == "net8.0-windows7.0") and process["exitCode"] == 0 and process["javascript"] == "页面 42"
             and {p for p in paths if p.endswith("CefSharp.Core.Runtime.dll")} == {prefix + "CefSharp.Core.Runtime.dll"}
             and "subprocess/libcef.dll" in paths, "Incomplete Windows deployment")
     renderer = process["rendererPath"].replace("\\", "/")
@@ -75,7 +76,7 @@ def windows_deployment(data):
     else:
         require(configuration == "Debug" and renderer.endswith("/subprocess/Backend.Subprocess.exe"),
                 "Wrong Debug helper")
-    return data["directPackage"], configuration
+    return ("CefSharp.PInvoke.Console" if console else data["directPackage"]), configuration
 
 
 def deployment(root, rid, version, digests):
@@ -88,7 +89,7 @@ def deployment(root, rid, version, digests):
     require(check["status"] == "passed" and rid in check["rids"] and check["packageVersion"] == version and
             check["profile"] == LOCK["contractProfile"] and check["helperProtocolVersion"] == LOCK["helperProtocolVersion"],
             f"Package contract mismatch for {rid}")
-    expected = ({("CefSharp.PInvoke." + n, c) for n in ("Wpf", "WinForms", "OffScreen") for c in ("Debug", "Release")} if windows else
+    expected = ({("CefSharp.PInvoke." + n, c) for n in ("Wpf", "WinForms", "OffScreen", "Console") for c in ("Debug", "Release")} if windows else
                 {"framework", "framework-single", "self-contained", "self-contained-single"})
     manifests = {}
     for path in reports:

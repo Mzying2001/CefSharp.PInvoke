@@ -158,6 +158,8 @@ if __name__ == "__main__":
         rows = [record_shared(official, "win-x64", "official", hashes(original)),
                 record_shared(replacement, "win-x64", "replacement", hashes(managed))]
         compare(rows, DESKTOP)
+    elif sys.argv[1] == "console":
+        record_shared(Path(sys.argv[2]), "win-x64", "console", hashes(Path(sys.argv[3])))
     elif sys.argv[1] == "compare":
         root = Path(sys.argv[2])
         result = compare([json.loads(path.read_text()) for path in sorted(root.rglob("shared-offscreen.json"))])

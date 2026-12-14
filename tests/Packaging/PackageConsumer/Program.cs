@@ -63,7 +63,7 @@ namespace CefSharp.PInvoke.PackageConsumer
 
         private static void Run()
         {
-            string library;
+            string library = null;
             CefSharpSettings.ShutdownOnExit = false;
             Cef.EnableWaitForBrowsersToClose();
             using (var settings = new CefSettings())
@@ -71,6 +71,17 @@ namespace CefSharp.PInvoke.PackageConsumer
                 var output = Environment.GetEnvironmentVariable("CONSUMER_WORK") ?? Environment.CurrentDirectory;
                 settings.RootCachePath = Path.Combine(output, "profile");
                 settings.LogFile = Path.Combine(output, "cef.log");
+#if CONSOLE_HOST
+                var code = Hosting.OffScreenHost.Run(settings, async () =>
+                {
+                    RunBrowser();
+                    await SharedOffScreen.BrowserScenario.RunAsync(Environment.GetEnvironmentVariable("CONSUMER_URL"), output);
+                    library = Process.GetCurrentProcess().Modules.Cast<ProcessModule>()
+                        .Single(module => string.Equals(module.ModuleName, "libcef.dll", StringComparison.OrdinalIgnoreCase)).FileName;
+                });
+                if (code != 0 || !Cef.IsShutdown) { throw new InvalidOperationException($"OffScreen host returned {code}."); }
+            }
+#else
                 if (!Cef.Initialize(settings)) { throw new InvalidOperationException("CEF initialization failed."); }
             }
             try
@@ -84,6 +95,7 @@ namespace CefSharp.PInvoke.PackageConsumer
             {
                 Cef.Shutdown();
             }
+#endif
             var report = new
             {
                 library,

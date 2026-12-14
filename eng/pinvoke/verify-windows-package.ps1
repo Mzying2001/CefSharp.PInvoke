@@ -32,7 +32,13 @@ $project = Join-Path $workspace 'PackageConsumer.csproj'
 Get-ChildItem "$repoRoot/tests/Packaging/PackageConsumer" -File | Copy-Item -Destination $workspace
 Copy-Item "$repoRoot/tests/Switch/OfficialFixture/plugins" -Destination $workspace -Recurse
 $baseline = Get-Content "$repoRoot/contracts/$($versions.contractProfile)/official-win-x64.json" -Raw | ConvertFrom-Json
-$tfm = 'net8.0-windows7.0'
+$entries = @('Wpf', 'WinForms', 'OffScreen')
+if ($contract.ContainsKey('rids')) {
+    if (!$env:CefSharedOffScreen) { throw 'Set CefSharedOffScreen to the shared business DLL.' }
+    & python -B "$repoRoot/tests/Packaging/check_selection.py" $feed $version "$run/selection.json"
+    if ($LASTEXITCODE) { throw 'Cross-framework asset selection failed.' }
+    $entries += 'Console'
+}
 
 function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
     $entry = "CefSharp.PInvoke.$Component"
@@ -41,11 +47,18 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
     $direct = $Assets.project.frameworks[$tfm].dependencies
     $keys = @($entry, 'CefSharp.PInvoke.Common', 'CefSharp.PInvoke.Runtime', 'CefSharp.PInvoke.Native.win-x64') |
         ForEach-Object { "$_/$version" }
-    if ($direct.Count -ne 1 -or !$direct.Contains($entry) -or (Compare-Object $keys @($Assets.libraries.Keys)) -or
+    $directCount = if ($consoleHost) { 2 } else { 1 }
+    if ($consoleHost -and !$direct.Contains('CefSharp.PInvoke.Native.win-x64')) { throw 'Missing explicit Native package.' }
+    if ($direct.Count -ne $directCount -or !$direct.Contains($entry) -or (Compare-Object $keys @($Assets.libraries.Keys)) -or
         (Compare-Object $keys @($target.Keys))) { throw "Unexpected $entry graph." }
     $deps = Get-Content "$Folder/$managed$Name.deps.json" -Raw | ConvertFrom-Json -AsHashtable
     $graph = $deps.targets[$deps.runtimeTarget.name]
-    if (Compare-Object $keys @($graph.Keys | Where-Object { $_ -notlike "$Name/*" })) { throw 'Unexpected application dependencies.' }
+    $runtimeKeys = @($keys)
+    if ($consoleHost) {
+        $runtimeKeys += 'SharedOffScreen/1.0.0.0'
+        if (($deps | ConvertTo-Json -Depth 80) -match 'Microsoft.WindowsDesktop.App') { throw 'Console requires WindowsDesktop.' }
+    }
+    if (Compare-Object $runtimeKeys @($graph.Keys | Where-Object { $_ -notlike "$Name/*" })) { throw 'Unexpected application dependencies.' }
     $native = "CefSharp.PInvoke.Native.win-x64/$version/tools/$Rid"
     $sources = @{}
     foreach ($key in $keys) {
@@ -68,6 +81,10 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
     $expectedCount = if ($Component -eq 'OffScreen' -and $contract.ContainsKey('rids')) { 10 } else { 9 }
     if ($sources.Count -ne $expectedCount -or $sources["$managed$runtimeName"] -ne "CefSharp.PInvoke.Runtime/$version/runtimes/$Rid/lib/net8.0/$runtimeName") {
         throw 'Unexpected managed closure.'
+    }
+    if ($consoleHost) {
+        Assert-FileHash "$Folder/$($managed)SharedOffScreen.dll" (Get-FileHash $env:CefSharedOffScreen).Hash
+        $sources["$($managed)SharedOffScreen.dll"] = 'application'
     }
     $tools = [IO.Path]::GetFullPath("$Cache/$native")
     foreach ($file in Get-ChildItem "$tools/subprocess" -File -Recurse) {
@@ -113,16 +130,21 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
     return $files
 }
 
-$reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
+$reports = foreach ($entryName in $entries) {
+    $consoleHost = $entryName -eq 'Console'
+    $component = if ($consoleHost) { 'OffScreen' } else { $entryName }
+    $tfm = if ($consoleHost) { 'net8.0' } else { 'net8.0-windows7.0' }
+    $outputTfm = if ($consoleHost) { 'net8.0' } else { 'net8.0-windows' }
     if ($component -eq 'WinForms') {
         $renamed = Join-Path $workspace 'Renamed Desktop.csproj'
         Move-Item -LiteralPath $project -Destination $renamed
         $project = $renamed
     }
-    $consumer = Join-Path $run $component
+    $consumer = Join-Path $run $entryName
     $cache = "$consumer/cache"
     $properties = @("-p:CefSharpPInvokePackageVersion=$version", "-p:CefSharpComponent=$component",
         "-p:BaseIntermediateOutputPath=$consumer/obj/", "-p:BaseOutputPath=$consumer/bin/")
+    if ($consoleHost) { $properties += "-p:ConsoleOffScreen=true" }
     Invoke-Dotnet restore $project --packages $cache --configfile $config --source $feed @properties | Out-Host
     $assets = Get-Content "$consumer/obj/project.assets.json" -Raw | ConvertFrom-Json -AsHashtable
     if ($component -eq 'OffScreen') {
@@ -135,8 +157,8 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
     foreach ($configuration in 'Debug', 'Release') {
         $release = $configuration -eq 'Release'
         $name = if ($component -eq 'OffScreen') { 'PackageConsumer' } else { "Test.$component" }
-        $publish = Join-Path $workspace "$component/浏览器 发布"
-        $folder = if ($release) { $publish } else { Join-Path $consumer "bin/Debug/net8.0-windows/$Rid" }
+        $publish = Join-Path $workspace "$entryName/浏览器 发布"
+        $folder = if ($release) { $publish } else { Join-Path $consumer "bin/Debug/$outputTfm/$Rid" }
         $work = (New-Item -ItemType Directory -Path "$consumer/$configuration 工作").FullName
         $options = $properties + @("-p:AssemblyName=$name", '--no-restore', '-c', $configuration)
         if ($release) {
@@ -146,8 +168,21 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
         $manifest = @(Assert-Layout $folder $name $release $component $cache $assets)
         $stdout = "$work/browser.json"
         $stderr = "$work/browser.log"
+        $environment = @{ CONSUMER_WORK = $work }
+        if ($consoleHost) {
+            $pages = Join-Path $repoRoot 'tests/Integration/BrowserLifecycle'
+            $server = Start-Process python -WindowStyle Hidden -PassThru -ArgumentList @('-u',"`"$pages/fixture_server.py`"","`"$pages/fixture`"") `
+                -RedirectStandardOutput "$work/http.log" -RedirectStandardError "$work/http-errors.log"
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            do {
+                $port = [regex]::Match((Get-Content "$work/http.log" -Raw) ?? '', 'port (\d+)').Groups[1].Value
+                if ($server.HasExited -or $timer.Elapsed.TotalSeconds -ge 10) { throw 'The loopback server did not start.' }
+                if (!$port) { Start-Sleep -Milliseconds 100 }
+            } until ($port)
+            $environment.CONSUMER_URL = "http://127.0.0.1:$port/index.html"
+        }
         $browser = Start-Process -FilePath "$folder/$name.exe" -WorkingDirectory $work -PassThru -WindowStyle Hidden `
-            -Environment @{ CONSUMER_WORK = $work } -ArgumentList '"中文 空格" "" -- x' -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            -Environment $environment -ArgumentList '"中文 空格" "" -- x' -RedirectStandardOutput $stdout -RedirectStandardError $stderr
         try {
             if (!$browser.WaitForExit(45000)) {
                 Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $browser.Id } |
@@ -164,7 +199,13 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
                 (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($helper)) -ErrorAction SilentlyContinue | Where-Object Path -eq $process.rendererPath)) {
                 throw "Incorrect renderer or failed shutdown. See $stdout."
             }
-        } finally { $browser.Dispose() }
+        } finally {
+            $browser.Dispose()
+            if ($consoleHost) {
+                if (!$server.HasExited) { $server.Kill() }
+                $server.Dispose()
+            }
+        }
         if (!$process.is64BitProcess -or $process.getter -cne $baseline.cef.CefSharpVersion -or
             $process.library -ne [IO.Path]::GetFullPath("$folder/subprocess/libcef.dll") -or
             $process.baseDirectory.TrimEnd('\') -ne $folder -or ($process.arguments -join '|') -cne '中文 空格||--|x') {
@@ -172,7 +213,18 @@ $reports = foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
         }
         $managed = if ($release) { Join-Path $folder 'managed' } else { $folder }
         Assert-ProbeAssembly $process (Join-Path $managed $runtimeName) $contract.assemblies[$runtimeName]
-        foreach ($part in 'Common', $component) {
+        $parts = if ($consoleHost) { @('Common') } else { @('Common', $component) }
+        if ($consoleHost) {
+            foreach ($dll in 'CefSharp.OffScreen.dll', 'CefSharp.PInvoke.Hosting.dll') {
+                $expected = "$cache/CefSharp.PInvoke.OffScreen/$version/lib/net8.0/$dll"
+                Assert-ProbeAssembly $process (Join-Path $managed $dll) (Get-FileHash $expected).Hash
+            }
+            if ($release) {
+                & python -B "$PSScriptRoot/shared_offscreen.py" console $work $managed | Out-Host
+                if ($LASTEXITCODE) { throw 'Packaged Windows console comparison failed.' }
+            }
+        }
+        foreach ($part in $parts) {
             foreach ($asset in Get-OfficialImplementations $part) {
                 Assert-ProbeAssembly $process (Join-Path $managed $asset.Name) $asset.Hash
             }
