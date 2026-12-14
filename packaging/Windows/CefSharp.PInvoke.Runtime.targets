@@ -18,7 +18,7 @@
     <RunCommand>$(_CefRoot)$(AssemblyName).exe</RunCommand>
     <RunArguments>$(StartArguments)</RunArguments>
   </PropertyGroup>
-  <Target Name="ValidateCefWindowsDeployment" BeforeTargets="PrepareForBuild;PrepareForPublish;ComputeFilesToPublish"
+  <Target Name="ValidateCefWindowsDeployment" BeforeTargets="_CheckForUnsupportedAppHostUsage;PrepareForBuild;PrepareForPublish;ComputeFilesToPublish"
           Condition="'$(_CefApplication)' == 'true'">
     <Error Code="CSPINVOKE003" Condition="'$(SelfContained)' == 'true' or '$(PublishSingleFile)' == 'true' or '$(PublishTrimmed)' == 'true' or '$(PublishAot)' == 'true'"
            Text="CefSharp.PInvoke Windows requires framework-dependent multi-file deployment. Disable SelfContained, PublishSingleFile, PublishTrimmed and PublishAot." />
