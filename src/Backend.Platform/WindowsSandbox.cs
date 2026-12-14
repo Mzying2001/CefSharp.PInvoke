@@ -24,7 +24,7 @@ namespace Backend.Platform
                 if (info != 0) { return info; }
                 throw new InvalidOperationException($"Missing CEF sandbox information for '{executable}'.");
             }
-            if (File.Exists(executable + ".cef") || executable.EndsWith(".managed.exe", StringComparison.OrdinalIgnoreCase))
+            if (File.Exists(executable + ".cef"))
             {
                 throw new InvalidOperationException($"Launch the CEF bootstrap for '{executable}'.");
             }
