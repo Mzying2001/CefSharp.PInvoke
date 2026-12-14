@@ -6,7 +6,9 @@ CefSharp.PInvoke is a standalone backend that calls the Chromium Embedded Framew
 
 ## .NET 8 verification
 
-See [Build and test](docs/build-and-test.md) for the independent core, Runtime contracts and Windows desktop comparisons. For Windows x64, [build a local feed](docs/build-and-test.md#pack) and reference one of `CefSharp.PInvoke.Wpf`, `CefSharp.PInvoke.WinForms` or `CefSharp.PInvoke.OffScreen` from a `net8.0-windows` application. [Run the demos](docs/build-and-test.md#run-the-browser-demos) to exercise the desktop packages. The [verified scope](docs/support.md) distinguishes direct Runtime calls from the separate portable browser tests.
+Use the [candidate feed](docs/build-and-test.md#pack) for Windows x64, Linux x64 and macOS arm64. A `net8.0` console application references `CefSharp.PInvoke.OffScreen` and `CefSharp.PInvoke.Native.<rid>` at the same version. Set the RID before restore and initialize CEF with [OffScreenHost.Run](docs/runtime-binding.md#windowless-console-host).
+
+Windows desktop applications target `net8.0-windows` and reference `CefSharp.PInvoke.Wpf`, `CefSharp.PInvoke.WinForms` or `CefSharp.PInvoke.OffScreen`. See the [desktop demos](docs/build-and-test.md#run-the-browser-demos) and [verified API scope](docs/support.md).
 
 ## Contributing
 

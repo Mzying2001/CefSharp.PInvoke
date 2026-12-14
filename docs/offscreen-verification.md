@@ -1,16 +1,14 @@
 # OffScreen verification
 
-The native workflow passed on commit `5ee026da6325c1d5cfa7450f9e74dd6d8100bd0f`. Each platform passed ABI comparison and the browser lifecycle suite. The Windows runner also passed Contracts and Packaging. [GitHub Actions run 48746281054](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/48746281054)
+[GitHub Actions run 49287077137](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137) checked commit `6f01075` with CefSharp 158.0.70. All three platforms passed ABI comparison, independent core package consumption, Runtime contracts and basic browser integration. The package jobs restored the same eight packages on clean runners.
 
-| Host | Integration cases passed | Cold starts | Same-process browser cycles | Lifecycle report |
-| --- | ---: | ---: | ---: | --- |
-| Windows x64 | 26 | 20 | 100 | [Windows results](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/48746281054/artifacts/16500623618) |
-| Ubuntu 24.04 x64 | 31 | 20 | 100 | [Linux results](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/48746281054/artifacts/16501376422) |
-| macOS 15 arm64 | 30 | 20 | 100 | [macOS results](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/48746281054/artifacts/16499869926) |
+| Host | Basic integration | Package deployment | Failure scenarios | Dependency checks |
+| --- | ---: | --- | ---: | ---: |
+| Windows x64 | [7/7](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151644896569) | [Debug and Release for three desktop controls and the console host](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151655538594) | 5 | 26 |
+| Ubuntu 24.04 x64 | [8/8](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151644896602) | [Four publish modes with the native sandboxed helper](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151655538503) | 6 | 8 |
+| macOS 15 arm64 | [6/6](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151644896605) | [Four ad hoc signed application bundles with Seatbelt](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151655538556) | 7 | 8 |
 
-All three suites observed a real renderer handshake, navigation to the secure custom scheme, CPU BGRA pixels, and DevTools PNG capture. Repeated runs covered screenshot cancellation during browser close, shutdown timeout and retry, and compacting GC. Callback roots returned to zero and all child processes exited without forced cleanup.
-
-Inside `OffScreenHost.Run`, create isolated or shared `RequestContext` instances and pass them to the browser constructor. The shared fixtures check outgoing Cookie headers, request interception, custom resource reads and JavaScript binding against the loopback origin. The [three-platform package checks](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49230943720) verified the same business assembly, including an ad hoc signed macOS app with a Seatbelt renderer helper. The fixtures require zero callback roots on shutdown.
+Inside `OffScreenHost.Run`, create isolated or shared `RequestContext` instances and pass them to the browser constructor. The shared fixtures check outgoing Cookie headers, request interception, custom resource reads and JavaScript binding against the loopback origin. The [shared scenario](support.md#shared-offscreen-scenario) passed in five processes with the same business DLL in both the [source comparison](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151655050306) and the [package comparison](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151660084423). The official Windows control and Runtime provide the baseline. The fixtures require zero callback roots on shutdown.
 
 The local Windows desktop run verified the original WPF and OffScreen assemblies against the signed replacement Runtime. It checked two WPF instances, the Bitmap and PNG capture paths, and native child HWND resizing and destruction. `OnBeforeClose` ran on the CEF UI thread and Shutdown returned to the initialization STA with zero callback roots. [Windows control verification](runtime-binding.md#acceptance)
 
