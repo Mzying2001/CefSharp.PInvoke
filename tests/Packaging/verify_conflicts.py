@@ -27,7 +27,7 @@ def verify(run, rid, version, upstream):
     project.mkdir(exist_ok=True)
     control = "CefSharp.PInvoke." + ("Wpf" if windows else f"OffScreen.Portable.{rid}")
     compatible = "CefSharp.PInvoke.Common" if windows else control
-    tfm = "net462" if windows else "net8.0"
+    tfm = "net8.0-windows" if windows else "net8.0"
     native = {"win-x64": "libcef.dll", "linux-x64": "libcef.so", "osx-arm64": "Backend.Subprocess"}[rid]
     asset = f"runtimes/{rid}/native/{native}"
     fixture(project, "Example.BrowserAssets", "1.0.0", asset=asset)
@@ -35,29 +35,37 @@ def verify(run, rid, version, upstream):
     fixture(project, "Example.Plugin", "2.0.0", (compatible, version))
     if windows:
         lock = json.loads((Path(__file__).resolve().parents[2] / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))
-        fixture(project, "Example.OfficialPlugin", "1.0.0", ("CefSharp.Common", lock["officialVersion"]))
+        fixture(project, "Example.OfficialPlugin", "1.0.0", ("CefSharp.Common.NETCore", lock["officialVersion"]))
     config = project / "NuGet.Config"
     config.write_text("<configuration><packageSources><clear /></packageSources>"
                       "<fallbackPackageFolders><clear /></fallbackPackageFolders></configuration>")
-    sources = [run / "feed", project, *sorted({Path(path).parent for path in upstream})]
+    feed = run / "feed"
+    if upstream[:1] == ["--feed"]:
+        feed, upstream = Path(upstream[1]).resolve(), upstream[2:]
+    sources = [feed, project, *sorted({Path(path).resolve().parent for path in upstream})]
     cache = run / ("Wpf/cache" if windows else "consumer-cache")
     reports = []
 
-    def check(name, plugin, number, expected):
+    def check(name, plugin, number, expected, primary=control, library=False):
         folder = project / name
         folder.mkdir(exist_ok=True)
         consumer = folder / "Consumer.csproj"
+        application = windows and not library
+        if application:
+            (folder / "Program.cs").write_text("return 0;")
+        extra = f'<PackageReference Include="{plugin}" Version="[{number}]" />' if plugin else ""
         consumer.write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>{tfm}</TargetFramework>
-    <RuntimeIdentifier>{rid}</RuntimeIdentifier>
+    <OutputType>{"Exe" if application else "Library"}</OutputType>
+    <RuntimeIdentifier>{"" if library else rid}</RuntimeIdentifier>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <CreateHardLinksForAdditionalFilesIfPossible>true</CreateHardLinksForAdditionalFilesIfPossible>
     <CreateHardLinksForPublishFilesIfPossible>true</CreateHardLinksForPublishFilesIfPossible>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="{control}" Version="[{version}]" />
-    <PackageReference Include="{plugin}" Version="[{number}]" />
+    <PackageReference Include="{primary}" Version="[{version}]" />
+    {extra}
   </ItemGroup>
 </Project>""")
         subprocess.run(["dotnet", "restore", consumer, "--configfile", config, "--packages", cache,
@@ -81,8 +89,20 @@ def verify(run, rid, version, upstream):
     check("transitive", "Example.Plugin", "1.0.0", ["Example.Plugin/1.0.0 -> Example.BrowserAssets/1.0.0", asset])
     if windows:
         check("official", "Example.OfficialPlugin", "1.0.0",
-              ["Example.OfficialPlugin/1.0.0 -> CefSharp.Common/", "CefSharp/x64/CefSharp.Core.Runtime.dll",
-               "CefSharp.Common.targets"])
+              ["Example.OfficialPlugin/1.0.0 -> CefSharp.Common.NETCore/", "CefSharp.Core.Runtime.dll"])
+        check("official-direct", "CefSharp.Common.NETCore", lock["officialVersion"],
+              ["Consumer -> CefSharp.Common.NETCore/", "CefSharp.Core.Runtime.dll"])
+        native_error = [f"requires exactly one CefSharp.PInvoke.Native.{rid}/{version}"]
+        other = "CefSharp.PInvoke.Native.linux-x64"
+        fixture(project, other, version)
+        fixture(project, "CefSharp.PInvoke.Native.win-x64", "1.0.0")
+        check("missing-native", "", version, native_error, compatible)
+        check("other-native", other, version, native_error, compatible)
+        check("multiple-native", other, version, native_error)
+        check("wrong-version", "CefSharp.PInvoke.Native.win-x64", "1.0.0", native_error, compatible)
+        check("library", "", version, [], compatible, library=True)
+        check("multi-control", "CefSharp.PInvoke.WinForms", version, [])
+        check("transitive", "Example.Plugin", "2.0.0", [])
     check("recomposed", "Example.Plugin", "2.0.0", [])
     wrong = {"win-x64": "win-arm64", "linux-x64": "linux-arm64", "osx-arm64": "osx-x64"}[rid]
     for command in ("build", "publish"):
