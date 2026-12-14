@@ -127,7 +127,8 @@ namespace CefSharp.Core
             string url = string.IsNullOrWhiteSpace(address) ? "about:blank" : address;
             binding.Initialize(url);
             Cef.Observe(session.CreateAsync(window, settings, url,
-                windowInfo.WindowName, callbacks, (id, pid) => Trace.TraceInformation("CEF renderer {0} for browser {1}.", pid, id),
+                windowInfo.WindowName, callbacks, ready => Trace.TraceInformation("CEF renderer {0} for browser {1}.", ready.ProcessId, ready.BrowserId),
+                error => Trace.TraceError(error.Message),
                 (id, frameId, available) =>
                 {
                     if (!IsDisposed && MainBrowser(id) != null) { control.SetCanExecuteJavascriptOnMainFrame(frameId, available); }
@@ -222,7 +223,7 @@ namespace CefSharp.Core
             }
         }
 
-        private void Open(RuntimeBrowserSession session, int identifier)
+        private void Open(BrowserSession session, int identifier)
         {
             var created = new RuntimeBrowser(session, identifier);
             BrowserRefCounter.Instance.Increment(control.GetType());

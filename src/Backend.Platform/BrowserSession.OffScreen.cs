@@ -11,22 +11,12 @@ namespace Backend.Platform
 {
     internal readonly record struct RendererReady(int BrowserId, string FrameId, int ProcessId);
 
-    internal sealed class OffScreenSession
+    internal sealed partial class BrowserSession
     {
-        private readonly CefSession session;
-        private readonly ScriptRequests scripts;
-        private long nextRequest;
+        private Action<RendererReady>? onRendererReady;
+        private Action<Exception>? onRendererError;
 
-        private OffScreenSession(CefSession session, Task<ulong> ready, ScriptRequests scripts)
-        {
-            this.session = session;
-            this.scripts = scripts;
-            UiReady = ready;
-        }
-
-        internal Task<ulong> UiReady { get; }
-
-        internal static unsafe OffScreenSession Initialize(CefHostCallbacks host, string profilePath,
+        internal static unsafe BrowserSession InitializeOffScreen(CefHostCallbacks host, string profilePath,
             string logPath, string? helperPath, Action<RendererReady> onRendererReady, Action<Exception> onRendererError,
             IReadOnlyDictionary<string, string?>? switches = null, bool? noSandbox = null, MacMessageLoop? macLoop = null,
             IReadOnlyDictionary<string, cef_scheme_options_t>? schemes = null)
@@ -56,11 +46,6 @@ namespace Backend.Platform
             }
 
             CefLibrary.Load(root);
-            var scripts = new ScriptRequests();
-            var ready = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var app = CefApplication.CreateForBrowser(ready, switches, macLoop == null ? null : macLoop.Schedule, schemes);
-            var startup = new CefMainArgs();
-            var args = startup.Arguments;
             var settings = new cef_settings_t
             {
                 no_sandbox = (noSandbox ?? !mac) ? 1 : 0,
@@ -87,38 +72,11 @@ namespace Backend.Platform
                 CefStrings.CopyTo(Path.GetFullPath(profilePath), &settings.root_cache_path);
                 CefStrings.CopyTo(Path.GetFullPath(logPath), &settings.log_file);
 
-                var opened = host.BrowserOpened;
-                host.BrowserOpened = id =>
-                {
-                    scripts.OpenBrowser(id);
-                    opened?.Invoke(id);
-                };
-                var closed = host.BrowserClosed;
-                host.BrowserClosed = id =>
-                {
-                    scripts.CloseBrowser(id);
-                    closed?.Invoke(id);
-                };
-                host.FrameConnection = (browser, frame, attached) => scripts.OnFrameConnection(browser, frame, attached);
-                var terminated = host.RendererTerminated;
-                host.RendererTerminated = (browser, status, code, error) =>
-                {
-                    scripts.OnRendererTerminated(browser, status, code, error);
-                    terminated?.Invoke(browser, status, code, error);
-                };
-                var session = CefSession.TryInitialize(root, ref args, ref settings, host, app, sandbox, message: OnProcessMessage,
-                    afterShutdown: () =>
-                    {
-                        macLoop?.Pause();
-                        startup.Dispose();
-                    }) ?? throw new InvalidOperationException($"CEF initialization returned false. Exit code {NativeMethods.cef_get_exit_code()}.");
-                macLoop?.Start();
-                return new OffScreenSession(session, ready.Task, scripts);
-            }
-            catch
-            {
-                startup.Dispose();
-                throw;
+                var result = TryInitialize(root, ref settings, host, switches, sandbox, null, macLoop, schemes)
+                    ?? throw new InvalidOperationException($"CEF initialization returned false. Exit code {NativeMethods.cef_get_exit_code()}.");
+                result.onRendererReady = onRendererReady;
+                result.onRendererError = onRendererError;
+                return result;
             }
             finally
             {
@@ -130,61 +88,24 @@ namespace Backend.Platform
                 NativeMethods.cef_string_utf16_clear((nint)(&settings.main_bundle_path));
                 NativeMethods.cef_string_utf16_clear((nint)(&settings.framework_dir_path));
             }
-
-            bool OnProcessMessage(nint browser, nint frame, cef_process_id_t source, nint message)
-            {
-                try
-                {
-                    if (!RendererReadyMessage.TryReadFromRenderer(browser, frame, source, message, out int processId))
-                    {
-                        return scripts.OnMessage(browser, frame, source, message);
-                    }
-                    if (processId == Environment.ProcessId)
-                    {
-                        throw new InvalidOperationException("The CEF renderer handshake has an invalid frame or renderer process.");
-                    }
-                    onRendererReady(new RendererReady(CefBrowser.Identifier(browser),
-                        RendererReadyMessage.FrameIdentifier(frame)!, processId));
-                }
-                catch (InvalidOperationException error)
-                {
-                    scripts.RejectRenderer(CefBrowser.Identifier(browser), error);
-                    onRendererError(new InvalidOperationException(
-                        $"CEF renderer at '{helperPath ?? root}' ({NativeMethods.Rid}): {error.Message}", error));
-                }
-                return true;
-            }
         }
 
-        internal CefContextReferences ContextReferences => session.ContextReferences;
-
-        internal async Task<int> CreateOffScreenBrowserAsync(string url, Action<int>? register = null, ScriptBinding? binding = null,
+        internal Task<int> CreateOffScreenBrowserAsync(string url, Action<int>? register = null, ScriptBinding? binding = null,
             CefReference? requestContext = null, CefGetResourceRequestHandler? resources = null,
             CefBeforeBrowse? beforeBrowse = null, CefDownloadCallbacks? download = null)
         {
-            using var context = requestContext;
-            await UiReady.ConfigureAwait(false);
-            int browserId = 0;
-            await session.Post(Interlocked.Increment(ref nextRequest), cef_thread_id_t.TID_UI, () =>
+            var callbacks = new CefBrowserCallbacks(host.Width, host.Height)
             {
-                var window = new cef_window_info_t { windowless_rendering_enabled = 1 };
-                var settings = new cef_browser_settings_t { background_color = 0xffffffff };
-                using var extraInfo = binding?.Settings.CreateExtraInfo();
-                browserId = session.CreateBrowser(ref window, ref settings, url, extraInfo: extraInfo, requestContext: context,
-                    resourceRequestHandler: resources, beforeBrowse: beforeBrowse, download: download);
-                if (binding != null)
-                {
-                    int id = browserId;
-                    scripts.AttachBinding(id, binding, Post, frame => session.GetBrowser(id).GetFrame(frame));
-                }
-                register?.Invoke(browserId);
-            }).ConfigureAwait(false);
-            return browserId;
+                Paint = host.Paint, ScaleFactor = host.ScaleFactor, Navigation = host.Navigation,
+                Opened = host.BrowserOpened, Closed = host.BrowserClosed, Popup = host.Popup,
+                FrameConnection = host.FrameConnection, RendererTerminated = host.RendererTerminated,
+                ResourceRequestHandler = resources, BeforeBrowse = beforeBrowse, Download = download
+            };
+            var window = new cef_window_info_t { windowless_rendering_enabled = 1 };
+            var settings = new cef_browser_settings_t { background_color = 0xffffffff };
+            return CreateAsync(window, settings, url, string.Empty, callbacks, onRendererReady!, onRendererError!,
+                null, null, binding, requestContext, register);
         }
-
-        internal Task StopAsync(TimeSpan timeout) => session.StopAsync(timeout);
-
-        internal Task CloseBrowserAsync(int browserId) => session.CloseBrowserAsync(browserId);
 
         internal Task StartDownloadAsync(int browserId, string url) => Post(() => session.GetBrowser(browserId).UseHost(host =>
         {
@@ -268,7 +189,5 @@ namespace Backend.Platform
                 throw;
             }
         }
-
-        internal Task Post(Action action) => session.Post(Interlocked.Increment(ref nextRequest), cef_thread_id_t.TID_UI, action);
     }
 }

@@ -14,6 +14,8 @@ Run the Contracts suite on the target RID. It runs a signed test substitute, a m
 
 The [Runtime surface](../contracts/158.0.70/CefSharp.Core.Runtime.txt) must match on each RID. [Unresolved references](../contracts/158.0.70/runtime-gaps.json) identify the caller, token, signature, affected RIDs and feature. The probe rejects new or stale gaps. The reports under `artifacts/runtime/<rid>/contracts/<run>/` record the assemblies actually loaded, hashes, resolutions and coverage. The Common probe on Linux and macOS does not initialize a browser through the replacement Runtime.
 
+The Runtime and the standalone browser fixtures share one browser session per process. Each browser has its own native client and callbacks. Closing a browser cancels its pending scripts while scripts in other browsers can still complete. Shutdown drains the CEF UI queue after the last close callback and releases the request contexts on the initialization thread.
+
 Register JavaScript objects with `Register(name, value, options)`. Calls are asynchronous. Browser and document lifetime determine when the renderer can still invoke a callback. The Windows controls fixture compares returned values, rejected promises and navigation behavior in separate processes.
 
 ### Relaunching a Windows application

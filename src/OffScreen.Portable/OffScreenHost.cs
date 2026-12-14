@@ -23,7 +23,7 @@ namespace CefSharp.OffScreen
             throw new InvalidOperationException("Run the browser inside OffScreenHost.Run.");
 
         private readonly ConcurrentDictionary<int, ChromiumWebBrowser> browsers = new();
-        private readonly OffScreenSession session;
+        private readonly BrowserSession session;
 
         private OffScreenHost(Action<Action> dispatch, string profilePath, string logPath, bool headless, int width, int height,
             MacMessageLoop? macLoop = null)
@@ -46,7 +46,7 @@ namespace CefSharp.OffScreen
                 BrowserClosed = id => browsers.TryRemove(id, out _)
             };
             string? helper = macLoop == null ? Path.Combine(AppContext.BaseDirectory, "Backend.Subprocess") : null;
-            session = OffScreenSession.Initialize(callbacks, profilePath, logPath, helper,
+            session = BrowserSession.InitializeOffScreen(callbacks, profilePath, logPath, helper,
                 ready =>
                 {
                     helperPids.TryAdd(ready.ProcessId, 0);
@@ -159,7 +159,7 @@ namespace CefSharp.OffScreen
                     {
                         await appKitReady.WaitAsync(Timeout).ConfigureAwait(false);
                     }
-                    await owner.session.UiReady.WaitAsync(Timeout).ConfigureAwait(false);
+                    await owner.session.Ready.WaitAsync(Timeout).ConfigureAwait(false);
                     await application().ConfigureAwait(false);
                 }
                 finally

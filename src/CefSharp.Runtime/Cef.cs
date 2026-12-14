@@ -49,7 +49,7 @@ namespace CefSharp.Core
         private static readonly object Gate = new();
         private static readonly HashSet<IDisposable> Disposables = new();
         private static OwnerThread? owner;
-        private static RuntimeBrowserSession? session;
+        private static BrowserSession? session;
         private static IBrowserProcessHandler? processHandler;
         private static bool stopping;
 
@@ -79,7 +79,7 @@ namespace CefSharp.Core
 
         /// <summary>Gets the Windows browser session created during CEF initialization.</summary>
         /// <exception cref="InvalidOperationException">The session has yet to be created or has been cleared during shutdown.</exception>
-        internal static RuntimeBrowserSession Session => session ?? throw new InvalidOperationException("CEF is not initialized.");
+        internal static BrowserSession Session => session ?? throw new InvalidOperationException("CEF is not initialized.");
 
         /// <summary>Gets a disposable reference to the process-wide request context.</summary>
         /// <returns>The global context, or <see langword="null"/> if it is unavailable.</returns>
@@ -185,8 +185,9 @@ namespace CefSharp.Core
                     Copy(settings.Locale, &native.locale);
                     Copy(ResolveDirectory(installation, settings.ResourcesDirPath), &native.resources_dir_path);
                     Copy(ResolveDirectory(installation, settings.LocalesDirPath, "locales"), &native.locales_dir_path);
-                    session = RuntimeBrowserSession.TryInitialize(installation, ref native,
-                        dispatcher.Post, new Dictionary<string, string?>(settings.CefCommandLineArgs), sandbox,
+                    session = BrowserSession.TryInitialize(installation, ref native,
+                        new CefHostCallbacks(dispatcher.Post, () => Array.Empty<int>(), 0, 0, null),
+                        new Dictionary<string, string?>(settings.CefCommandLineArgs), sandbox,
                         browserProcessHandler == null ? null : browserProcessHandler.OnAlreadyRunningAppRelaunch);
                     if (session == null)
                     {
@@ -323,7 +324,7 @@ namespace CefSharp.Core
             completed => Trace.TraceError("CEF operation failed: {0}", completed.Exception),
             CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 
-        private static async Task NotifyContextInitializedAsync(RuntimeBrowserSession started)
+        private static async Task NotifyContextInitializedAsync(BrowserSession started)
         {
             await started.Ready.ConfigureAwait(false);
             await started.Post(() =>
