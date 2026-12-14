@@ -15,6 +15,16 @@ RenderChecks.Run();
 if (args is ["--render"]) { return 0; }
 var output = Path.GetFullPath(args[0]);
 Directory.CreateDirectory(output);
+if (args.Contains("--implicit"))
+{
+    using (var implicitBrowser = new ChromiumWebBrowser(args[1]))
+    {
+        var load = implicitBrowser.WaitForInitialLoadAsync().WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
+        if (!load.Success || Cef.IsInitialized != true) { throw new InvalidOperationException("Implicit initialization failed."); }
+    }
+    Cef.Shutdown();
+    return Cef.IsShutdown ? 0 : 1;
+}
 using var settings = new CefSettings
 {
     RootCachePath = Path.Combine(output, "profile"),
@@ -66,6 +76,7 @@ try
             if (child.ExitCode != 24) { throw new InvalidOperationException($"Relaunch returned {child.ExitCode}."); }
         }
         await SharedOffScreen.BrowserScenario.RunAsync(args[1], output);
+        await ControlChecks.NavigationAsync(args[1]);
         using var browser = new ChromiumWebBrowser("data:text/html,<title>Ready</title><body style='background:red'>", automaticallyCreateBrowser: false);
         browser.Size = new Size(320, 240);
         var handler = (DefaultRenderHandler)browser.RenderHandler;

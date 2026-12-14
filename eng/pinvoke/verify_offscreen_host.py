@@ -86,6 +86,11 @@ def main():
 
 
 def exercise(app, run, expected, options, environment, url):
+    if host_rid() == "win-x64":
+        profile = run / "implicit" / "profile"
+        profile.mkdir(parents=True)
+        subprocess.run([app, run / "implicit", url, "--implicit", f"--user-data-dir={profile}"],
+                       cwd=run, check=True, timeout=40, env=environment)
     for case in ("throw", "browser"):
         output = run / case
         command = [app, output, url, *options]
