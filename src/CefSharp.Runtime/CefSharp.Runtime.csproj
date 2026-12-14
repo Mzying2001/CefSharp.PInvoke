@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="Runtime.Identity.props" />
+  <Import Project="../WindowsRuntimeSigning.props" />
   <Import Project="../../packaging/Windows/PackageVersion.props" />
   <PropertyGroup>
     <DefineConstants Condition="'$(CefRid)' == 'win-x64'">$(DefineConstants);CEF_WINDOWS</DefineConstants>
@@ -14,6 +15,7 @@
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);IncludeBackendInPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="CefSharp.PInvoke.Hosting" Key="$(CefSharpPublicKey)" />
     <ProjectReference Include="../Backend.Platform/Backend.Platform.csproj" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>

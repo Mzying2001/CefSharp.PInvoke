@@ -28,6 +28,7 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
   - **Backend.Platform/** — Platform startup, browser sessions, and message loops.
   - **Backend.Renderer/** — Renderer callbacks, V8 execution, JavaScript bindings and sandboxed native child support.
   - **Backend.Subprocess/** — CEF helper executable.
+  - **CefSharp.PInvoke.Hosting/** — Main-thread initialization, application dispatch and shutdown for OffScreen hosts.
   - **CefSharp.Runtime/** — Replacement `CefSharp.Core.Runtime.dll` that maps CefSharp APIs to the backend.
   - **CefSharp.OffScreen/** — Signed .NET 8 OffScreen control built from the locked CefSharp sources.
   - **OffScreen.Portable/** — Cross-platform subset of the CefSharp OffScreen API.

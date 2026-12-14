@@ -22,6 +22,10 @@ Windows and Linux use the multithreaded CEF message loop. The Linux helper path 
 
 Register JavaScript objects with `Register(name, value, options)`. Calls are asynchronous. Browser and document lifetime determine when the renderer can still invoke a callback. The Windows controls fixture compares returned values, rejected promises and navigation behavior in separate processes.
 
+### Windowless console host
+
+Call `CefSharp.PInvoke.Hosting.OffScreenHost.Run(settings, application)` once on the process main thread. Pass a `CefSharp.OffScreen.CefSettings` instance and an asynchronous delegate. The host initializes CEF, dispatches the delegate on a worker after context initialization and coordinates shutdown on the original thread. Dispose browsers inside the delegate. Application exceptions propagate after shutdown. An early CEF exit returns its original code without invoking the delegate.
+
 ### Relaunching a Windows application
 
 CEF allows one browser process per `RootCachePath`. When a second process notifies the first, `Cef.Initialize` returns `false` and `Cef.GetExitCode()` returns `ResultCode.NormalExitProcessNotified` (24). The same early exit completes `Cef.InitializeAsync` with `false`. Exit without creating a browser or calling `Cef.Shutdown`. Check other exit codes separately.

@@ -64,6 +64,66 @@ namespace CefSharp.Core
         private static BrowserSession? session;
         private static IBrowserProcessHandler? processHandler;
         private static bool stopping;
+        private static int hostStarted;
+        private static Task? contextNotification;
+
+        internal static int RunHost(Func<bool> initialize, Func<Task> application, Action shutdown)
+        {
+            if (Thread.CurrentThread.IsThreadPoolThread ||
+                (OperatingSystem.IsLinux() && CefThreads.ThreadId != (ulong)Environment.ProcessId))
+            {
+                throw new InvalidOperationException("Start the OffScreen host on the process main thread.");
+            }
+            if (Interlocked.Exchange(ref hostStarted, 1) != 0 || owner != null)
+            {
+                throw new InvalidOperationException("The OffScreen host can only run once per process.");
+            }
+
+            int exitCode = 0;
+            if (OperatingSystem.IsMacOS())
+            {
+                MacMessageLoop.Run(loop =>
+                {
+                    if (!Start()) { return Task.CompletedTask; }
+                    var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    loop.Dispatch(() => FinishOnOwner(RunApplication(), loop, finished));
+                    return finished.Task;
+                });
+            }
+            else if (Start())
+            {
+                try { owner!.Wait(RunApplication()); }
+                finally { shutdown(); }
+            }
+            return exitCode;
+
+            bool Start()
+            {
+                if (initialize()) { return true; }
+                exitCode = (int)GetExitCode();
+                return false;
+            }
+
+            Task RunApplication() => Task.Run(async () =>
+            {
+                await contextNotification!.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+                await application().ConfigureAwait(false);
+            });
+
+            void FinishOnOwner(Task running, MacMessageLoop loop, TaskCompletionSource finished)
+            {
+                _ = running.ContinueWith(task => loop.Dispatch(() =>
+                {
+                    try
+                    {
+                        try { task.GetAwaiter().GetResult(); }
+                        finally { shutdown(); }
+                        finished.TrySetResult();
+                    }
+                    catch (Exception error) { finished.TrySetException(error); }
+                }), TaskScheduler.Default);
+            }
+        }
 
         /// <summary>Gets the compatibility Runtime assembly version.</summary>
         public static string CefSharpVersion => typeof(Cef).Assembly.GetName().Version!.ToString();
@@ -218,7 +278,8 @@ namespace CefSharp.Core
                     processHandler = browserProcessHandler;
                     IsInitialized = true;
                     CefThread.Initialize(UIThreadTaskFactory, () => CurrentlyOnThread(CefThreadIds.TID_UI));
-                    Observe(NotifyContextInitializedAsync(session));
+                    contextNotification = NotifyContextInitializedAsync(session);
+                    Observe(contextNotification);
                     return true;
                 }
                 catch
@@ -331,6 +392,7 @@ namespace CefSharp.Core
                 Trace.TraceInformation("Stopping CefSharp task dispatch.");
                 CefThread.Shutdown();
                 session = null;
+                contextNotification = null;
                 var handler = processHandler;
                 processHandler = null;
                 handler?.Dispose();
