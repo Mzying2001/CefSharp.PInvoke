@@ -436,9 +436,10 @@ namespace BrowserLifecycle
             var navigating = cef.EvaluateAsync(browserId, "new Promise(() => {});", null, false);
             await LoadAsync(browserId, "?navigation=new-document");
             await RequireCanceledAsync(navigating, "Pending Promise across navigation");
-            var differentDocument = await cef.EvaluateAsync(browserId, "typeof window.lateResult", Timeout, false);
+            var differentDocument = await cef.EvaluateWhenReadyAsync(browserId, "typeof window.lateResult",
+                Timeout, false, Timeout, CancellationToken.None);
             Require(differentDocument.Success && differentDocument.Result is "undefined",
-                "Cross-document navigation retained state from the previous V8 context.");
+                $"Unexpected script state after cross-document navigation: {differentDocument.Result}. {differentDocument.Message}");
 
             string otherUrl = url + "?instance=second";
             var otherNavigation = RegisterNavigation(otherUrl);
@@ -489,7 +490,8 @@ namespace BrowserLifecycle
 
             await LoadAsync(browserId, "?renderer=restarted");
             RendererReady replacement = await GetRendererAsync(browserId, ready.ProcessId);
-            var evaluated = await cef.EvaluateAsync(browserId, "window.fixtureResult.count", Timeout, false);
+            var evaluated = await cef.EvaluateWhenReadyAsync(browserId, "window.fixtureResult.count",
+                Timeout, false, Timeout, CancellationToken.None);
             Require(evaluated.Success && evaluated.Result is 42, "The replacement renderer did not evaluate JavaScript.");
             using var rebound = await BindCallbackAsync(browserId, binding);
             retiredCallback.Dispose();
