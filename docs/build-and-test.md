@@ -61,7 +61,9 @@ foreach ($suite in 'Packaging', 'Switch', 'WindowsControls') {
 & ./eng/pinvoke/prepare-demo-packages.ps1 @source
 ```
 
-On Linux and macOS use `CefSharp.PInvoke.OffScreen.Portable.<rid>` with the matching .NET 8 executable RID. The packages supply the [verified portable subset](support.md#shared-offscreen-scenario). Linux deploys files beside the executable. macOS runs the bundled Python script after publish to create and ad hoc sign `<AssemblyName>.app` inside the publish directory. Use Python 3.12 and the Xcode command-line tools on the publishing Mac.
+A `net8.0` class library references `CefSharp.PInvoke.OffScreen`. A console application specifies its RID before restore and references both `CefSharp.PInvoke.OffScreen` and `CefSharp.PInvoke.Native.<rid>` at the same exact version. Linux deploys files beside the executable. macOS deploys an application bundle. See [the console host](runtime-binding.md#windowless-console-host).
+
+CI distributes a single `candidate-feed` artifact and a separate `business` artifact. To repeat those checks, set `CefSharedOffScreen` to the absolute path of the downloaded `SharedOffScreen.dll` and pass `-PackageFeed <candidate>/feed -PackageManifest <candidate>/package-contract.json` to the verification script. Each runner verifies the package hashes before restore.
 
 The browser checks the default renderer helper and the locked ICU data before CEF initialization. A missing helper or corrupt `icudtl.dat` reports the RID and path. Restore the matching package payload if the reported SHA256 differs.
 

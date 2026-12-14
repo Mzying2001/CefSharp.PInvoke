@@ -2,7 +2,7 @@
 
 ## Runtime verification
 
-The signed net8.0 Runtime targets win-x64, linux-x64 and osx-arm64. Contracts checks the managed Common facade and the replacement surface on each RID. Windows desktop hosts target net8.0-windows and use the original CefSharp 158.0.70 .NETCore assemblies. The portable tests use the independent OffScreen implementation.
+The signed net8.0 Runtime targets win-x64, linux-x64 and osx-arm64. Contracts checks the managed Common facade and the replacement surface on each RID. Windows desktop hosts target net8.0-windows and use the original CefSharp 158.0.70 .NETCore assemblies. The [console host](runtime-binding.md#windowless-console-host) uses the .NET 8 OffScreen control built from the same release on all three platforms.
 
 ### Dependency compatibility
 
@@ -22,13 +22,13 @@ Compare the five `shared-offscreen.json` reports with `python -B eng/pinvoke/sha
 
 The [verified member list](../contracts/158.0.70/verified-members.json) associates each Windows member with a comparison in `contracts.json`. `Contracts` validates member identities by assembly asset and metadata token and writes `api-coverage.json` alongside the production Runtime binding report. `WindowsControls` compares behavior in separate official and replacement processes and writes the evidence from the desktop session.
 
-| Behavior | Windows WPF | Portable OffScreen |
+| Behavior | Windows WPF | .NET 8 OffScreen |
 | --- | --- | --- |
-| Process relaunch | Synchronous and asynchronous early exit, `Cef.GetExitCode()`, context initialization and relaunch callbacks on the CEF UI thread | No browser process handler API |
+| Process relaunch | Synchronous and asynchronous early exit, `Cef.GetExitCode()`, context initialization and relaunch callbacks on the CEF UI thread | Hosting returns the original CEF exit code on early exit. |
 | Keyboard and IME | WPF text cursor on editor hover, both `SendKeyEvent` overloads, set, commit, cancel and finish composition, and character bounds on a focused editor | No desktop input surface |
-| Script and binding | Scalar and nested results, async Promise and object invocation, callbacks and their lifetimes | The portable script methods use the same renderer protocol. Navigation, timeout and origin checks run in the portable fixture. |
-| Requests | Request context identity, cookie isolation, interception and asynchronous resource reads | Shared request-context and network fixtures use the portable browser. Scoped browser callbacks receive a null control. |
-| Downloads | Handler approval and denial, direct start, deferred save, pause, resume and cancel | `StartDownloadAsync` submits the request and the handler reports its outcome. Portable tests use an explicit path and check cancellation and deferred callback release on close. |
-| DevTools | Typed client, raw messages, JSON and dictionary arguments, errors, events and PNG capture | `ExecuteDevToolsMethodAsync` returns response JSON, and protocol errors fault the Task. `DevToolsEvent` is raised on the CEF UI thread. Tests exercise concurrent commands, event isolation, timeout and close. |
+| Script and binding | Scalar and nested results, async Promise and object invocation, callbacks and their lifetimes | The console host verifies the binding API, pending Promises, callback lifetime, navigation, timeouts and denied origins. |
+| Requests | Request context identity, cookie isolation, interception and asynchronous resource reads | The request selector receives the actual browser control. The network fixture verifies request lifetimes, shared and isolated Cookie storage, interception and close cancellation. |
+| Downloads | Handler approval and denial, direct start, deferred save, pause, resume and cancel | `IBrowserHost.StartDownload` submits the request. The handler reports progress and completion. The console host verifies approval, denial, pause, resume, cancellation, file hashes and deferred callback release on close. |
+| DevTools | Typed client, raw messages, JSON and dictionary arguments, errors, events and PNG capture | The official client handles concurrent commands, protocol errors, event subscriptions and screenshots. A caller can cancel its wait. Closing the browser settles pending commands with a protocol error. |
 
 The native DevTools window, further generated DevTools domain members, and platform dialog behavior remain pending. The full inventory records API classification separately from the verified scope above.
