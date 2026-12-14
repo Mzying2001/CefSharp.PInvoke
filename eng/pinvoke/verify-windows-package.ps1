@@ -13,15 +13,8 @@ param(
 $run = Join-Path $runtimeArtifacts "$Rid/packaging/$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $run | Out-Null
 Write-Host "Windows packaging results in $run"
-if (!$PackageFeed -and !$PackageManifest) {
-    & "$PSScriptRoot/pack.ps1" -Rid $Rid -OutputRoot $run
-    $PackageFeed = "$run/feed"
-    $PackageManifest = "$run/package-contract.json"
-} else {
-    if (!$PackageFeed -or !$PackageManifest) { throw 'Specify both -PackageFeed and -PackageManifest.' }
-    Copy-Item -LiteralPath $PackageManifest -Destination "$run/package-contract.json"
-}
 $contract = Read-WindowsFeed $PackageFeed $PackageManifest
+Copy-Item -LiteralPath $PackageManifest -Destination "$run/package-contract.json"
 $version = $contract.packageVersion
 $feed = (Resolve-Path $PackageFeed).Path
 $config = "$run/consumer.config"

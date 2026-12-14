@@ -44,7 +44,10 @@ jobs:
         shell: pwsh
         run: |
           $source = @{}
-          if ($IsWindows -and (Test-Path artifacts/candidate/package-contract.json)) {
+          if ($IsWindows) {
+              if (-not (Test-Path artifacts/candidate/package-contract.json)) {
+                  ./eng/pinvoke/pack.ps1 -Rid win-x64 -OutputRoot artifacts/candidate
+              }
               $source = @{ PackageFeed = 'artifacts/candidate/feed'; PackageManifest = 'artifacts/candidate/package-contract.json' }
           }
           ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Stability -Performance @source

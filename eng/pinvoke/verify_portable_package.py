@@ -15,7 +15,7 @@ import threading
 import uuid
 import zipfile
 
-from candidate import BACKEND, CONTRACT, CONTROL, HOSTING, PREFIX, REPO, RIDS, RUNTIME, VERSIONS, host_rid, sha256
+from candidate import BACKEND, CONTRACT, CONTROL, HOSTING, PREFIX, REPO, RUNTIME, VERSIONS, host_rid, sha256, validate_feed
 from shared_offscreen import record_shared
 from verify import get_distribution
 from verify_linux_integration import PROJECT, case
@@ -25,19 +25,6 @@ APP = "PortableOffScreenSmoke"
 
 def read(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
-
-
-def validate_feed(feed, manifest):
-    contract = read(manifest)
-    version = contract["packageVersion"]
-    required = {f"{PREFIX}{name}.{version}.nupkg" for name in
-                ("Common", "Runtime", "OffScreen", "WinForms", "Wpf", *("Native." + rid for rid in RIDS))}
-    if (contract["status"] != "passed" or contract["profile"] != VERSIONS["contractProfile"]
-            or contract["helperProtocolVersion"] != VERSIONS["helperProtocolVersion"]
-            or set(contract["rids"]) != set(RIDS) or set(contract["packages"]) != required
-            or {p.name: sha256(p) for p in feed.glob("*.nupkg")} != contract["packages"]):
-        raise ValueError("Candidate package set or SHA256 mismatch")
-    return version
 
 
 def check_linux_library(run, published):

@@ -25,11 +25,6 @@ $run = if ($OutputRoot) {
 } else {
     Join-Path $repoRoot "artifacts/win-x64/switch/$([guid]::NewGuid().ToString('N').Substring(0, 12))"
 }
-if (!$PackageFeed -and !$PackageManifest) {
-    & "$PSScriptRoot/pack.ps1" -Rid win-x64 -OutputRoot "$run/pack"
-    $PackageFeed = "$run/pack/feed"
-    $PackageManifest = "$run/pack/package-contract.json"
-}
 $contract = Read-WindowsFeed $PackageFeed $PackageManifest
 $PackageFeed = (Resolve-Path $PackageFeed).Path
 $version = $contract.packageVersion
