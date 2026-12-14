@@ -2,14 +2,13 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <OutputType>Exe</OutputType>
-    <AssemblyName>PortableOffScreenSmoke</AssemblyName>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CefSharp.PInvoke.OffScreen" Version="[$(CefSharpPInvokePackageVersion)]" />
     <PackageReference Include="CefSharp.PInvoke.Native.$(RuntimeIdentifier)" Version="[$(CefSharpPInvokePackageVersion)]" />
     <Reference Include="SharedOffScreen" HintPath="$(CefSharedOffScreen)" />
-    <Compile Include="../../Integration/PortableOffScreenSmoke/*Fixture.cs" Exclude="../../Integration/PortableOffScreenSmoke/PortableBrowserFixture.cs" />
+    <Compile Include="../../Integration/OffScreenHost/*Fixture.cs" />
     <Compile Include="../../Integration/OffScreenHost/Behavior.cs;../../Integration/OffScreenHost/BrowserOperations.cs;../../Integration/OffScreenHost/ControlChecks.cs" />
   </ItemGroup>
   <Target Name="RecordBundleInputs" BeforeTargets="GenerateSingleFileBundle" Condition="'$(PublishSingleFile)' == 'true'">

@@ -53,10 +53,6 @@ namespace BrowserLifecycle
                 string directory = args[2];
                 switch (mode)
                 {
-#if CEF_MAC
-                    case "portable":
-                        return PortableBrowserFixture.Run(args[1], directory);
-#endif
 #if !WINDOWS
                     case "utf8-argv":
                         CheckLinuxArguments();

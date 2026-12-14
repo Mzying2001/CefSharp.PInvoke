@@ -144,7 +144,6 @@ def summarize(root, sha, run):
     gui_path = packaged_controls(root, sha, version)
     jobs = {(s, r) for s in ("packaging", "native", "gui", "stability") for r in RIDS}
     jobs.update(("switch-" + control, "win-x64") for control in ("Wpf", "WinForms", "OffScreen"))
-    jobs.add(("portable", "osx-arm64"))
     digests = {}
     for path in root.glob("environment-*/environment.json"):
         env = read(path)

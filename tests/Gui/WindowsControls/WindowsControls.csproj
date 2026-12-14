@@ -11,12 +11,12 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../Integration/PortableOffScreenSmoke/JavascriptBindingFixture.cs" Link="JavascriptBindingFixture.cs" />
-    <Compile Include="../../Integration/PortableOffScreenSmoke/CookieFixture.cs" Link="CookieFixture.cs" />
-    <Compile Include="../../Integration/PortableOffScreenSmoke/RequestFixture.cs" Link="RequestFixture.cs" />
-    <Compile Include="../../Integration/PortableOffScreenSmoke/ResourceFixture.cs" Link="ResourceFixture.cs" />
-    <Compile Include="../../Integration/PortableOffScreenSmoke/DownloadFixture.cs" Link="DownloadFixture.cs" />
-    <Compile Include="../../Integration/PortableOffScreenSmoke/DevToolsFixture.cs" Link="DevToolsFixture.cs" />
+    <Compile Include="../../Integration/OffScreenHost/JavascriptBindingFixture.cs" Link="JavascriptBindingFixture.cs" />
+    <Compile Include="../../Integration/OffScreenHost/CookieFixture.cs" Link="CookieFixture.cs" />
+    <Compile Include="../../Integration/OffScreenHost/RequestFixture.cs" Link="RequestFixture.cs" />
+    <Compile Include="../../Integration/OffScreenHost/ResourceFixture.cs" Link="ResourceFixture.cs" />
+    <Compile Include="../../Integration/OffScreenHost/DownloadFixture.cs" Link="DownloadFixture.cs" />
+    <Compile Include="../../Integration/OffScreenHost/DevToolsFixture.cs" Link="DevToolsFixture.cs" />
     <Reference Include="SharedOffScreen" HintPath="$(CefSharedOffScreen)" Condition="'$(CefSharedOffScreen)' != ''" />
     <ProjectReference Include="../../Integration/SharedOffScreen/SharedOffScreen.csproj" Condition="'$(CefSharedOffScreen)' == ''" />
   </ItemGroup>

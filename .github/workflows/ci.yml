@@ -182,10 +182,10 @@ jobs:
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/browser.log
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/*/publish-manifest.json
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/*/*.log
-            artifacts/runtime/${{ matrix.rid }}/packaging/*/*/portable/*.json
-            artifacts/runtime/${{ matrix.rid }}/packaging/*/*/portable/*.log
-            artifacts/runtime/${{ matrix.rid }}/packaging/*/portable/*.log
-            artifacts/runtime/${{ matrix.rid }}/packaging/*/portable/*.json
+            artifacts/runtime/${{ matrix.rid }}/packaging/*/*/offscreen/*.json
+            artifacts/runtime/${{ matrix.rid }}/packaging/*/*/offscreen/*.log
+            artifacts/runtime/${{ matrix.rid }}/packaging/*/offscreen/*.log
+            artifacts/runtime/${{ matrix.rid }}/packaging/*/offscreen/*.json
             artifacts/runtime/win-x64/packaging/*/Console/*/*.json
             artifacts/runtime/${{ matrix.rid }}/packaging/*/failures/*/*.log
             artifacts/runtime/${{ matrix.rid }}/packaging/*/failures/*/failure-tree.json
@@ -293,9 +293,6 @@ jobs:
       - name: Verify basic browser lifecycle
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Integration -ExcludeGui
-      - name: Verify macOS portable browser
-        if: runner.os == 'macOS' && inputs.runtimeOnly
-        run: python3 -B eng/pinvoke/verify_macos_integration.py --portable-app
       - name: Record runner diagnostics
         if: always()
         run: python -B eng/pinvoke/release_evidence.py record native ${{ matrix.rid }} ${{ job.status }}
@@ -355,9 +352,11 @@ jobs:
             artifacts/${{ matrix.rid }}/integration/*/*/downloads.json
             artifacts/${{ matrix.rid }}/integration/*/*/devtools.json
   gui:
+    needs: assemble
     if: ${{ !inputs.officialOnly && !inputs.runtimeOnly }}
     uses: ./.github/workflows/gui.yml
     with:
+      windows_feed: true
       automated_drag: ${{ github.event_name != 'pull_request' }}
   stability:
     needs: packaging
@@ -424,46 +423,6 @@ jobs:
             artifacts/win-x64/switch/*/*/*/evidence/*.png
             artifacts/win-x64/switch/*/*/*/source/*/packages.lock.json
             artifacts/win-x64/switch/*/*/*/source/*/obj/project.assets.json
-  macos-portable:
-    if: ${{ !inputs.officialOnly && !inputs.runtimeOnly }}
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Verify independent macOS app
-        run: python3 ./eng/pinvoke/verify_macos_integration.py --portable-app
-      - name: Record runner diagnostics
-        if: always()
-        run: python -B eng/pinvoke/release_evidence.py record portable osx-arm64 ${{ job.status }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: environment-portable-osx-arm64
-          path: environment.json
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: browser-lifecycle-osx-arm64-portable
-          path: |
-            artifacts/osx-arm64/integration/*/integration.trx
-            artifacts/osx-arm64/integration/*/processes.json
-            artifacts/osx-arm64/integration/*/*/bundle-identities.json
-            artifacts/osx-arm64/integration/*/*/portable-ready.json
-            artifacts/osx-arm64/integration/*/*/binding.json
-            artifacts/osx-arm64/integration/*/*/cookies.json
-            artifacts/osx-arm64/integration/*/*/requests.json
-            artifacts/osx-arm64/integration/*/*/resources.json
-            artifacts/osx-arm64/integration/*/*/downloads.json
-            artifacts/osx-arm64/integration/*/*/devtools.json
-            artifacts/osx-arm64/integration/*/*/*.log
-            artifacts/osx-arm64/integration/*/*/*.png
-            artifacts/osx-arm64/integration/*/*/failure-tree.json
   compare-packages:
     needs: [packaging, switch]
     runs-on: ubuntu-24.04
@@ -506,11 +465,10 @@ jobs:
           path: reports/shared-comparison.json
           if-no-files-found: error
   shared-offscreen:
-    needs: [native, compare-controls, compare-packages, packaging, macos-portable, gui, switch, stability]
+    needs: [native, compare-controls, compare-packages, packaging, gui, switch, stability]
     if: >-
       !cancelled() && !contains(needs.*.result, 'failure') &&
       needs.native.result == 'success' && needs.packaging.result == 'success' &&
-      needs.macos-portable.result == 'success' &&
       needs.gui.result == 'success' && needs.switch.result == 'success' &&
       (needs.stability.result == 'success' || github.event_name == 'pull_request')
     runs-on: ubuntu-24.04

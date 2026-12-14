@@ -27,25 +27,24 @@ from bundle import assemble_bundle
 RID = "osx-arm64"
 
 
-def publish(run, versions, cache, configuration, portable):
+def publish(run, versions, cache, configuration):
     native = get_distribution(RID, versions["cef"], cache)
     generated = run / "generated"
     generate(RID, versions["cef"], native, generated)
     main, helper = run / "host", run / "helper"
     contract = official_contract(run, versions)
-    host_project = PROJECT.parent / "PortableOffScreenSmoke" if portable else PROJECT
-    for project, output in ((host_project, main), (REPO / "src/Backend.Subprocess", helper)):
+    for project, output in ((PROJECT, main), (REPO / "src/Backend.Subprocess", helper)):
         subprocess.run(["dotnet", "publish", project, "-c", configuration, "-o", output,
                         "--artifacts-path", run / "build", f"-p:CefRid={RID}", f"-p:CefBindings={generated}",
                         f"-p:CefSharpRuntimeInputs={contract}", "--self-contained", "true", "-p:PublishSingleFile=true",
                         "-p:IncludeNativeLibrariesForSelfExtract=false", "-p:DebugType=embedded"], check=True)
-    apps = run / ("可移植 发布" if portable else "浏览器 发布")
+    apps = run / "浏览器 发布"
     apps.mkdir()
     bridge = run / "libBackend.AppKit.dylib"
-    probes = [] if portable else [REPO / "tests/Gui/MacAppKit/TrackingProbe.mm"]
+    probes = [REPO / "tests/Gui/MacAppKit/TrackingProbe.mm"]
     subprocess.run(["xcrun", "clang++", "-std=c++20", "-fobjc-arc", "-dynamiclib", "-framework", "AppKit",
                     "-I", native, REPO / "src/Backend.Platform/MacAppKit.mm", *probes, "-o", bridge], check=True)
-    app = assemble_bundle(apps, native, main, helper, host_project.name, portable, bridge)
+    app = assemble_bundle(apps, native, main, helper, PROJECT.name, False, bridge)
     # Core probes for native assets relative to its own assembly location.
     core = app.parent / "CefSharp.Core.dll"
     expected = app.parents[1] / "Resources" / core.name
@@ -133,7 +132,7 @@ def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, e
                 print((directory / "stderr.log").read_text(errors="replace")[-3500:], flush=True)
                 report.update(outcome="Failed", error=str(error))
                 return report
-        fixture_args = [url, directory] if mode == "portable-app" else [mode, url, directory]
+        fixture_args = [url, directory] if mode == "offscreen" else [mode, url, directory]
         args = [app, *report["switches"], "--", *fixture_args]
         env = dict(os.environ, CEF_PINVOKE_TEST_CYCLES=str(cycles))
         browser = subprocess.Popen(args, cwd=working_directory or app.parent, env={**env, **(environment or {})},
@@ -144,17 +143,17 @@ def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, e
         try:
             if mode == "automated-drag":
                 drive_window(browser, directory, stdout, stderr)
-            if mode in ("sandboxed", "unsandboxed", "automated-drag", "scaled", "popup", "nested-loop", "tracking-loop", "desktop-drag", "custom-scheme", "portable-app", "script-lifecycle"):
-                ready = directory / ("portable-ready.json" if mode == "portable-app" else "ready.json")
+            if mode in ("sandboxed", "unsandboxed", "automated-drag", "scaled", "popup", "nested-loop", "tracking-loop", "desktop-drag", "custom-scheme", "offscreen", "script-lifecycle"):
+                ready = directory / "ready.json"
                 while browser.poll() is None and not ready.is_file() and time.monotonic() - started < (120 if mode in ("desktop-drag", "automated-drag") else 45):
                     time.sleep(0.1)
                 if not ready.is_file():
                     raise RuntimeError(f"{mode} did not complete its readiness checks (exit {browser.poll()}).")
                 report["readiness"] = json.loads(ready.read_text())
                 report["children"] = process_tree(browser.pid)
-                if mode == "portable-app":
+                if mode == "offscreen":
                     trace = (directory / "stderr.log").read_text(errors="replace")
-                    renderer_pids = [int(pid) for pid in re.findall(r"CEF renderer (\d+) (?:is ready|for browser)", trace)]
+                    renderer_pids = [int(pid) for pid in re.findall(r"CEF renderer (\d+) for browser", trace)]
                     observed = executable(browser.pid)
                     report["executable"] = observed
                     actual = report["readiness"].get("executablePath")
@@ -176,22 +175,22 @@ def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, e
             timeout = 720 if mode == "stress" else 180 if mode == "repeated" and cycles > 3 else 40
             if browser.wait(timeout=timeout) != 0:
                 raise RuntimeError(f"CEF app exited with code {browser.returncode}.")
-            if mode in ("portable", "portable-app"):
+            if mode == "offscreen":
                 trace = (directory / "stderr.log").read_text(errors="replace")
-                if "CEF Shutdown completed with 0 callback roots." not in trace and "callback roots: 0." not in trace:
-                    raise RuntimeError("The portable host did not report a clean CEF Shutdown.")
+                if "callback roots: 0." not in trace:
+                    raise RuntimeError("The OffScreen host did not report a clean CEF Shutdown.")
                 report["network"] = {name: json.loads((directory / f"{name}.json").read_text())
                                      for name in ("cookies", "requests", "resources")}
             elif "readiness" in report:
                 report["shutdown"] = json.loads((directory / "closed.json").read_text())
-            if "readiness" in report or mode == "portable":
+            if "readiness" in report:
                 scale = 2 if mode in ("scaled", "popup") else 1
                 report["screenshotBytes"] = check_png(directory / "screenshot.png", 320 * scale, 240 * scale,
                                                        [(160 * scale - 1, 120 * scale, b"\xdb\x34\x12"),
                                                         (160 * scale, 120 * scale, b"\x24\x68\xbc"),
                                                         (80 * scale, 120 * scale, b"\xdb\x34\x12"),
                                                         (240 * scale, 120 * scale, b"\x24\x68\xbc")])
-            if mode in ("portable", "portable-app"):
+            if mode == "offscreen":
                 report["clipBytes"] = check_png(directory / "clip.png", 64, 40, [(32, 20, b"\xdb\x34\x12")])
             if mode in ("repeated", "stress"):
                 report["cycles"] = json.loads((directory / "cycles.json").read_text())
@@ -205,7 +204,7 @@ def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, e
                     raise RuntimeError(f"CEF left {len(remaining)} child processes behind.")
                 time.sleep(0.1)
             report["remainingHelpers"] = len(remaining)
-            if mode in ("portable", "portable-app"):
+            if mode == "offscreen":
                 check_capture(directory)
             report["outcome"] = "Passed"
         except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
@@ -241,7 +240,6 @@ def main():
     selection.add_argument("--gui", action="store_true", help="Run geometry and AppKit loop cases only")
     parser.add_argument("--automated-drag", action="store_true", help="Drag the AppKit title bar with system mouse events")
     parser.add_argument("--interactive", action="store_true", help="Require a real title-bar drag")
-    selection.add_argument("--portable-app", action="store_true", help="Publish and verify the independent portable app")
     parser.add_argument("--performance", action="store_true", help="Add ten minutes of browser stress to Stability")
     args = parser.parse_args()
     if args.performance and not args.stability_only:
@@ -249,7 +247,7 @@ def main():
     extended = args.stability or args.stability_only
     if args.interactive and not args.gui:
         parser.error("--interactive requires --gui and --gui requires the lifecycle app")
-    if args.automated_drag and (args.interactive or args.portable_app or args.build_only or
+    if args.automated_drag and (args.interactive or args.build_only or
                                 args.exclude_gui or args.stability_only):
         parser.error("--automated-drag requires a noninteractive lifecycle run")
     if host_rid() != RID:
@@ -259,7 +257,7 @@ def main():
     run.mkdir(parents=True)
     print(f"Integration results in {run}", flush=True)
     versions = json.loads((REPO / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))
-    app = publish(run, versions, REPO / "artifacts/cef-cache", args.configuration, args.portable_app)
+    app = publish(run, versions, REPO / "artifacts/cef-cache", args.configuration)
     if args.build_only:
         return 0
     sys.path.insert(0, str(PROJECT))
@@ -271,9 +269,7 @@ def main():
         try:
             url = f"http://127.0.0.1:{server.server_port}/index.html"
             modes = []
-            if args.portable_app:
-                modes.append("portable-app")
-            elif not args.stability_only:
+            if not args.stability_only:
                 if not args.gui:
                     modes.append("unsandboxed")
                 if not args.exclude_gui:
@@ -282,9 +278,9 @@ def main():
                     print("Drag the probe window by its title bar for at least two seconds.", flush=True)
                     modes.append("desktop-drag")
                 if not args.gui:
-                    modes.extend(["custom-scheme", "script-lifecycle", "missing-helper", "protocol-mismatch", "portable"])
+                    modes.extend(["custom-scheme", "script-lifecycle", "missing-helper", "protocol-mismatch"])
             reports = [run_case(run, app, url, mode) for mode in modes]
-            if not (args.gui or args.portable_app):
+            if not args.gui:
                 reports.append(run_case(run, app, url, "repeated", cycles=100 if extended else 3))
                 if extended and all(report["outcome"] == "Passed" for report in reports):
                     reports.extend(run_case(run, app, url, "sandboxed", name=f"cold-{number:02}") for number in range(1, 21))
@@ -296,10 +292,10 @@ def main():
             server.shutdown()
             worker.join()
     info = dict(rid=RID, commit=commit,
-                os=platform.platform(), display="AppKit", app=str(app), portableApp=args.portable_app, upstreamCommit=versions["upstreamCommit"],
+                os=platform.platform(), display="AppKit", app=str(app), upstreamCommit=versions["upstreamCommit"],
                 cefVersion=versions["cef"]["version"], cefApiHash=versions["cef"]["distributions"][RID]["apiHash"], cases=reports)
     (run / "processes.json").write_text(json.dumps(info, indent=2) + "\n")
-    if not (args.portable_app or args.exclude_gui or args.stability_only):
+    if not (args.exclude_gui or args.stability_only):
         gui = {**info, "interactive": args.interactive, "desktopReview": "pending",
                "cases": [row for row in reports if row["name"] in
                          ("sandboxed", "scaled", "popup", "nested-loop", "tracking-loop", "desktop-drag", "automated-drag")]}

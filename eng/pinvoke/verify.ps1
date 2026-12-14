@@ -57,8 +57,8 @@ if ($Suite -eq 'Packaging' -and $Rid -ne 'win-x64') {
     }
     $options = @('--feed', $PackageFeed, '--manifest', $PackageManifest, '--business', $env:CefSharedOffScreen)
     if ($PackagingSmoke) { $options += '--smoke' }
-    & python3 -B "$PSScriptRoot/verify_portable_package.py" $Rid @options
-    if ($LASTEXITCODE -ne 0) { throw "Portable package verification failed for $Rid." }
+    & python3 -B "$PSScriptRoot/verify_offscreen_package.py" $Rid @options
+    if ($LASTEXITCODE -ne 0) { throw "OffScreen package verification failed for $Rid." }
     return
 }
 

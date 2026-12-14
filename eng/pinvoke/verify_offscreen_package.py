@@ -20,7 +20,7 @@ from shared_offscreen import record_shared
 from verify import get_distribution
 from verify_linux_integration import PROJECT, case
 
-APP = "PortableOffScreenSmoke"
+APP = "OffScreenConsumer"
 
 
 def read(path):
@@ -55,16 +55,16 @@ def exercise(run, app, rid, single, standalone):
         url = f"http://127.0.0.1:{server.server_port}/index.html"
         try:
             if rid == "linux-x64":
-                result = case(run, app.parent, url, "portable", "portable", None, [], require_sandbox=True, **options)
+                result = case(run, app.parent, url, "offscreen", "offscreen", None, [], require_sandbox=True, **options)
             else:
                 from verify_macos_integration import run_case
-                result = run_case(run, app, url, "portable-app", name="portable", **options)
+                result = run_case(run, app, url, "offscreen", name="offscreen", **options)
         finally:
             server.shutdown()
     (run / "processes.json").write_text(json.dumps(result, indent=2) + "\n")
     if result["outcome"] != "Passed" or result["forcedCleanup"]:
         raise ValueError(f"Packaged browser failed: {result.get('error')}")
-    modules = read(run / "portable/modules.json")
+    modules = read(run / "offscreen/modules.json")
     images = {Path(path).resolve() for path in modules["images"]}
     home = app.parent
     expected = {home / "libcef.so"} if rid == "linux-x64" else {
@@ -131,13 +131,12 @@ def verify(run, rid, feed, manifest, business, full=True):
 
 def verify_deployment(run, evidence, workspace, rid, version, key, package, business, config, mode, single, standalone):
     print(f"Checking {rid} {mode}", flush=True)
-    for pattern in ("Packaging/PortableConsumer/*.cs*", "Integration/PortableOffScreenSmoke/*.cs",
-                    "Integration/OffScreenHost/*.cs"):
+    for pattern in ("Packaging/OffScreenConsumer/*.cs*", "Integration/OffScreenHost/*.cs"):
         for source in (REPO / "tests").glob(pattern):
             dest = workspace / source.relative_to(REPO)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, dest)
-    project = workspace / "tests/Packaging/PortableConsumer/PortableConsumer.csproj"
+    project = workspace / "tests/Packaging/OffScreenConsumer/OffScreenConsumer.csproj"
     publish, cache = workspace / "浏览器 发布", workspace / "cache"
     props = [f"-p:CefSharedOffScreen={business}", f"-p:CefSharpPInvokePackageVersion={version}", f"-p:RuntimeIdentifier={rid}",
              f"-p:PublishSingleFile={str(single).lower()}", f"-p:SelfContained={str(standalone).lower()}",
@@ -239,7 +238,7 @@ def verify_deployment(run, evidence, workspace, rid, version, key, package, busi
                           mode=oct(file.stat().st_mode & 0o7777)))
     modules = exercise(evidence, app, rid, single, standalone)
     if mode == "framework":
-        record_shared(evidence / "portable", rid, "console", dict(business=sha256(business),
+        record_shared(evidence / "offscreen", rid, "console", dict(business=sha256(business),
                       control=hashes["lib/net8.0/" + CONTROL], runtime=hashes[runtime_root + RUNTIME]))
     versions = read(REPO / "eng/pinvoke/versions.lock.json")
     report = dict(status="passed", mode=mode, selfContained=standalone, singleFile=single, rid=rid, framework="net8.0", directPackage=key, packageSha256=sha256(package),

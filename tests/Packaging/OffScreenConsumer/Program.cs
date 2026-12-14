@@ -21,7 +21,7 @@ return CefSharp.PInvoke.Hosting.OffScreenHost.Run(settings, async () =>
     await OffScreenHost.ControlChecks.BehaviorAsync(url, directory, async () =>
     {
         LoadedModules.Record(directory);
-        var readyPath = Path.Combine(directory, "portable-ready.json");
+        var readyPath = Path.Combine(directory, "ready.json");
         await File.WriteAllTextAsync(readyPath + ".tmp", JsonSerializer.Serialize(new
         {
             processId = Environment.ProcessId,

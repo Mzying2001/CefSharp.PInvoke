@@ -20,7 +20,7 @@ from verify import generate, get_distribution, sha256
 sys.path.insert(0, str(REPO / "packaging/Native/osx-arm64"))
 from bundle import set_apphost_uuid, sign_bundle
 
-APP = "PortableOffScreenSmoke"
+APP = "OffScreenConsumer"
 
 
 def incompatible_helper(work, rid, bindings, dist):
