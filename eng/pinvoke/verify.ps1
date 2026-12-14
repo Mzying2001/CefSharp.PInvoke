@@ -34,7 +34,7 @@ if ($Interactive -and $Suite -ne 'Gui') { throw '-Interactive requires -Suite Gu
 if ($Suite -eq 'Gui') {
     $ErrorActionPreference = 'Stop'
     if ($IsWindows -and $Rid -eq 'win-x64') {
-        & "$PSScriptRoot/verify-windows-controls.ps1" -Interactive:$Interactive
+        & "$PSScriptRoot/verify-windows-controls.ps1" -Interactive:$Interactive -PackageFeed $PackageFeed -PackageManifest $PackageManifest
         return
     }
     if ($IsMacOS -and $Rid -eq 'osx-arm64') {
@@ -52,7 +52,10 @@ if ($Suite -eq 'Gui') {
 }
 
 if ($Suite -eq 'Packaging' -and $Rid -ne 'win-x64') {
-    $options = @()
+    if (!$PackageFeed -or !$PackageManifest -or !$env:CefSharedOffScreen) {
+        throw 'Specify PackageFeed and PackageManifest and set CefSharedOffScreen to the shared business DLL.'
+    }
+    $options = @('--feed', $PackageFeed, '--manifest', $PackageManifest, '--business', $env:CefSharedOffScreen)
     if ($PackagingSmoke) { $options += '--smoke' }
     & python3 -B "$PSScriptRoot/verify_portable_package.py" $Rid @options
     if ($LASTEXITCODE -ne 0) { throw "Portable package verification failed for $Rid." }

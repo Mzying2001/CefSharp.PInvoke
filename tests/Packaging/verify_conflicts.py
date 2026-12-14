@@ -25,7 +25,7 @@ def verify(run, rid, version, upstream):
     windows = rid == "win-x64"
     project = run / "conflicts"
     project.mkdir(exist_ok=True)
-    control = "CefSharp.PInvoke." + ("Wpf" if windows else f"OffScreen.Portable.{rid}")
+    control = "CefSharp.PInvoke." + ("Wpf" if windows else "OffScreen")
     compatible = "CefSharp.PInvoke.Common" if windows else control
     tfm = "net8.0-windows" if windows else "net8.0"
     native = {"win-x64": "libcef.dll", "linux-x64": "libcef.so", "osx-arm64": "Backend.Subprocess"}[rid]

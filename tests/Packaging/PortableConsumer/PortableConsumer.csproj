@@ -3,12 +3,14 @@
     <TargetFramework>net8.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <AssemblyName>PortableOffScreenSmoke</AssemblyName>
-    <DefineConstants>$(DefineConstants);PACKAGE_CONSUMER</DefineConstants>
+    <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CefSharp.PInvoke.OffScreen.Portable.$(RuntimeIdentifier)" Version="[$(CefSharpPInvokePackageVersion)]" />
-    <Compile Include="../../Integration/PortableOffScreenSmoke/*.cs" />
-    <Compile Include="../../Integration/SharedOffScreen/BrowserScenario.cs" />
+    <PackageReference Include="CefSharp.PInvoke.OffScreen" Version="[$(CefSharpPInvokePackageVersion)]" />
+    <PackageReference Include="CefSharp.PInvoke.Native.$(RuntimeIdentifier)" Version="[$(CefSharpPInvokePackageVersion)]" />
+    <Reference Include="SharedOffScreen" HintPath="$(CefSharedOffScreen)" />
+    <Compile Include="../../Integration/PortableOffScreenSmoke/*Fixture.cs" Exclude="../../Integration/PortableOffScreenSmoke/PortableBrowserFixture.cs" />
+    <Compile Include="../../Integration/OffScreenHost/Behavior.cs;../../Integration/OffScreenHost/BrowserOperations.cs;../../Integration/OffScreenHost/ControlChecks.cs" />
   </ItemGroup>
   <Target Name="RecordBundleInputs" BeforeTargets="GenerateSingleFileBundle" Condition="'$(PublishSingleFile)' == 'true'">
     <WriteLinesToFile File="$(BaseIntermediateOutputPath)bundle-inputs.txt" Lines="@(FilesToBundle->'%(FullPath)')" Overwrite="true" />

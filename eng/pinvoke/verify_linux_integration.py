@@ -165,7 +165,7 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
                 observed.update((row["pid"], row) for row in process_tree(browser.pid))
                 if mode == "portable":
                     trace = (directory / "stderr.log").read_text(errors="replace")
-                    pids = re.findall(r"CEF renderer (\d+) is ready", trace)
+                    pids = re.findall(r"CEF renderer (\d+) (?:is ready|for browser)", trace)
                     if not pids or report["readiness"]["processId"] != browser.pid:
                         raise RuntimeError("Missing portable renderer handshake")
                     report["readiness"]["rendererPid"] = int(pids[-1])
@@ -197,7 +197,7 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
             if mode == "portable":
                 report["clipBytes"] = check_png(directory / "clip.png", 64, 40, [(32, 20, b"\xdb\x34\x12")])
                 trace = (directory / "stderr.log").read_text(errors="replace")
-                if "CEF Shutdown completed with 0 callback roots." not in trace:
+                if "CEF Shutdown completed with 0 callback roots." not in trace and "callback roots: 0." not in trace:
                     raise RuntimeError("The portable host did not report a clean CEF Shutdown.")
                 report["network"] = {name: json.loads((directory / f"{name}.json").read_text())
                                      for name in ("cookies", "requests", "resources")}

@@ -16,7 +16,7 @@ import threading
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools/AbiProbe"))
-from verify import get_distribution, sha256
+from verify import generate, get_distribution, sha256
 sys.path.insert(0, str(REPO / "packaging/Native/osx-arm64"))
 from bundle import set_apphost_uuid, sign_bundle
 
@@ -162,9 +162,9 @@ def deployment_copy(work):
 def verify(run, rid, published, work):
     windows, mac = rid == "win-x64", rid == "osx-arm64"
     cef = json.loads((REPO / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))["cef"]
-    dist = get_distribution(rid, cef, REPO / "artifacts/cef-cache") if windows else (
-        run / cef["distributions"][rid]["fileName"].removesuffix(".tar.bz2"))
-    bindings = REPO / "artifacts/win-x64/generated" if windows else run / "generated"
+    dist = get_distribution(rid, cef, REPO / "artifacts/cef-cache")
+    bindings = REPO / "artifacts" / rid / "generated"
+    generate(rid, cef, dist, bindings)
     bad, mismatch = incompatible_helper(work, rid, bindings, dist)
     invalid = work / ("invalid.dll" if windows else "invalid.dylib" if mac else "invalid.so")
     subprocess.run(["clang", "-dynamiclib" if mac else "-shared", f"-DCEF_API_VERSION={cef['apiVersion']}",

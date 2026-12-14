@@ -154,7 +154,7 @@ def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, e
                 report["children"] = process_tree(browser.pid)
                 if mode == "portable-app":
                     trace = (directory / "stderr.log").read_text(errors="replace")
-                    renderer_pids = [int(pid) for pid in re.findall(r"CEF renderer (\d+) is ready", trace)]
+                    renderer_pids = [int(pid) for pid in re.findall(r"CEF renderer (\d+) (?:is ready|for browser)", trace)]
                     observed = executable(browser.pid)
                     report["executable"] = observed
                     actual = report["readiness"].get("executablePath")
@@ -178,7 +178,7 @@ def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, e
                 raise RuntimeError(f"CEF app exited with code {browser.returncode}.")
             if mode in ("portable", "portable-app"):
                 trace = (directory / "stderr.log").read_text(errors="replace")
-                if "CEF Shutdown completed with 0 callback roots." not in trace:
+                if "CEF Shutdown completed with 0 callback roots." not in trace and "callback roots: 0." not in trace:
                     raise RuntimeError("The portable host did not report a clean CEF Shutdown.")
                 report["network"] = {name: json.loads((directory / f"{name}.json").read_text())
                                      for name in ("cookies", "requests", "resources")}

@@ -38,14 +38,14 @@ jobs:
       - uses: actions/download-artifact@v4
         if: runner.os == 'Windows' && inputs.windows_feed
         with:
-          name: windows-packages
-          path: artifacts/windows-packages
+          name: candidate-feed
+          path: artifacts/candidate
       - name: Verify lifecycle, ten-minute stress and host performance
         shell: pwsh
         run: |
           $source = @{}
-          if ($IsWindows -and (Test-Path artifacts/windows-packages/package-contract.json)) {
-              $source = @{ PackageFeed = 'artifacts/windows-packages/feed'; PackageManifest = 'artifacts/windows-packages/package-contract.json' }
+          if ($IsWindows -and (Test-Path artifacts/candidate/package-contract.json)) {
+              $source = @{ PackageFeed = 'artifacts/candidate/feed'; PackageManifest = 'artifacts/candidate/package-contract.json' }
           }
           ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Stability -Performance @source
       - name: Remove the fixture profiles

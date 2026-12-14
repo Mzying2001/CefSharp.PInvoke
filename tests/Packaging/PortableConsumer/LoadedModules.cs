@@ -1,3 +1,5 @@
+#nullable disable
+using CefSharp;
 using CefSharp.OffScreen;
 using System;
 using System.Diagnostics;
@@ -44,7 +46,7 @@ internal static class LoadedModules
 
         public override void WriteLine(string message)
         {
-            if (message?.Contains("is ready for browser") == true) { Ready.TrySetResult(true); }
+            if (message?.Contains("CEF renderer ") == true && message.Contains(" for browser ")) { Ready.TrySetResult(true); }
             if (message?.Contains("Renderer protocol version mismatch") == true)
             {
                 Ready.TrySetException(new InvalidOperationException(message));
@@ -58,13 +60,14 @@ internal static class LoadedModules
         Trace.Listeners.Add(listener);
         try
         {
-            return OffScreenHost.Run(Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"), async () =>
+            using var settings = Settings(directory);
+            return CefSharp.PInvoke.Hosting.OffScreenHost.Run(settings, async () =>
             {
-                await using var browser = new ChromiumWebBrowser("data:text/html,<title>Probe</title>");
-                await browser.InitialLoad;
+                using var browser = new ChromiumWebBrowser("data:text/html,<title>Probe</title>");
+                await browser.WaitForInitialLoadAsync().WaitAsync(TimeSpan.FromSeconds(10));
                 // CEF can report the navigation before the renderer sends its ready message.
                 await listener.Ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            }, headless: true);
+            });
         }
         catch (Exception error)
         {
@@ -73,6 +76,12 @@ internal static class LoadedModules
         }
         finally { Trace.Listeners.Remove(listener); }
     }
+
+    internal static CefSettings Settings(string directory) => new CefSettings
+    {
+        RootCachePath = Path.Combine(directory, "profile"),
+        LogFile = Path.Combine(directory, "cef.log")
+    };
 
     internal static void Record(string directory)
     {
@@ -83,7 +92,7 @@ internal static class LoadedModules
         var assemblies = AppDomain.CurrentDomain.GetAssemblies()
             .Where(a => !a.IsDynamic && (a.GetName().Name.StartsWith("CefSharp", StringComparison.Ordinal) ||
                 a.GetName().Name.StartsWith("Backend.", StringComparison.Ordinal)))
-            .Select(a => new { identity = a.FullName, path = a.Location });
+            .Select(a => new { identity = a.FullName, path = a.Location, mvid = a.ManifestModule.ModuleVersionId });
         var coreLibrary = typeof(object).Assembly.Location;
 #pragma warning restore IL3000
         File.WriteAllText(Path.Combine(directory, "modules.json"), JsonSerializer.Serialize(new { images, assemblies, coreLibrary }));

@@ -6,7 +6,6 @@ from pathlib import Path
 import platform
 import re
 import sys
-import xml.etree.ElementTree as ET
 
 
 def read(path):
@@ -86,7 +85,7 @@ def deployment(root, rid, version, digests):
     require({p.relative_to(contract.parent).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
              for p in reports} == digests, f"Manifest digest mismatch for {rid}")
     check = read(contract)
-    require(check["status"] == "passed" and check["rid"] == rid and check["packageVersion"] == version and
+    require(check["status"] == "passed" and rid in check["rids"] and check["packageVersion"] == version and
             check["profile"] == LOCK["contractProfile"] and check["helperProtocolVersion"] == LOCK["helperProtocolVersion"],
             f"Package contract mismatch for {rid}")
     expected = ({("CefSharp.PInvoke." + n, c) for n in ("Wpf", "WinForms", "OffScreen") for c in ("Debug", "Release")} if windows else
@@ -158,9 +157,7 @@ def summarize(root, sha, run):
     require(not jobs, f"Missing runner diagnostics {jobs}")
     windows_contract, = (root / "packaging-win-x64").rglob("package-contract.json")
     require(read(windows_contract)["packages"] == host["windowsPackages"], "Windows package hash mismatch")
-    props = Path(__file__).resolve().parents[2] / "packaging/Windows/PackageVersion.props"
-    portable = ET.parse(props).findtext(".//CefSharpPInvokePackageVersion")
-    results = {rid: deployment(root / ("packaging-" + rid), rid, version if rid == "win-x64" else portable, digests[rid])
+    results = {rid: deployment(root / ("packaging-" + rid), rid, version, digests[rid])
                for rid in RIDS}
     hashes = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
               for p in root.rglob("*.json") if p.name != "release-verification.json"}

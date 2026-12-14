@@ -9,7 +9,7 @@ namespace OffScreenHost
 {
     internal static partial class ControlChecks
     {
-        internal static async Task BehaviorAsync(string url, string directory)
+        internal static async Task BehaviorAsync(string url, string directory, Func<Task>? inspect = null)
         {
             CefSharpSettings.ConcurrentTaskExecution = true;
             string origin = new Uri(url).GetLeftPart(UriPartial.Authority);
@@ -68,6 +68,7 @@ namespace OffScreenHost
             {
                 throw new InvalidOperationException($"The OffScreen browser did not resolve the unregistered object again. {registeredAgain.Message}");
             }
+            if (inspect != null) { await inspect(); }
             using var second = new ChromiumWebBrowser(url, requestContext: secondContext, automaticallyCreateBrowser: false);
             second.JavascriptObjectRepository.Settings.JavascriptBindingApiAllowOrigins = new[] { "https://fixture.invalid" };
             await StartAsync(second);

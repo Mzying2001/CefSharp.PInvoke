@@ -52,7 +52,11 @@ namespace SharedOffScreen
             }
         }
 
-        private static string Digest(Type type) =>
-            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(type.Assembly.Location))).ToLowerInvariant();
+        private static string Digest(Type type)
+        {
+            string path = type.Assembly.Location;
+            return path.Length == 0 ? type.Module.ModuleVersionId.ToString() :
+                Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+        }
     }
 }
