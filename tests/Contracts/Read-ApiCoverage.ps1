@@ -48,7 +48,7 @@
         inventoryCategories = $categories
         inventoryCount = $inventory.entries.Count
         windows = @{ rid = 'win-x64'; tfm = 'net8.0-windows'; host = 'WPF'; members = @($windows) }
-        portable = @{ rids = @('linux-x64', 'osx-arm64'); tfm = 'net8.0'; host = 'OffScreen'; members = @($portable) }
+        portable = @{ rids = @('win-x64', 'linux-x64', 'osx-arm64'); tfm = 'net8.0'; host = 'OffScreen'; members = @($portable) }
     }
 }
 

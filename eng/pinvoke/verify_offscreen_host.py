@@ -89,6 +89,11 @@ def verify(rid, run, stage):
             worker.join()
     record_shared(run / "browser", rid, "console", dict(business=sha256(business),
                   control=expected["CefSharp.OffScreen"], runtime=expected["CefSharp.Core.Runtime"]))
+    profile = REPO / "contracts" / versions["contractProfile"] / "verified-members.json"
+    for group in json.loads(profile.read_text(encoding="utf-8"))["portable"]:
+        evidence = run / "browser" / group["evidence"]
+        if not evidence.is_file() or not evidence.stat().st_size:
+            raise ValueError(f"Missing OffScreen evidence for {group['members']}: {evidence}")
     print(f"OffScreen host passed on {rid}: {run}")
 
 

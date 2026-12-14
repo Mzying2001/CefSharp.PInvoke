@@ -207,8 +207,15 @@
       }
     }
   ],
-  "portable": [],
-  "pendingPortable": [
+  "portable": [
+    {
+      "evidence": "loaded.json",
+      "members": [
+        "OffScreenHost.Run",
+        "Cef.Initialize",
+        "Cef.Shutdown"
+      ]
+    },
     {
       "evidence": "screenshot.png",
       "members": [
@@ -216,39 +223,60 @@
       ]
     },
     {
+      "evidence": "observations.json",
+      "members": [
+        "ChromiumWebBrowser.CreateBrowser",
+        "ChromiumWebBrowser.WaitForInitialLoadAsync",
+        "ChromiumWebBrowser.LoadUrlAsync",
+        "WebBrowserExtensions.EvaluateScriptAsync",
+        "WebBrowserExtensions.EvaluateScriptAsPromiseAsync"
+      ]
+    },
+    {
       "evidence": "binding.json",
       "members": [
-        "ChromiumWebBrowser.LoadAsync",
-        "ChromiumWebBrowser.EvaluateScriptAsync",
-        "ChromiumWebBrowser.EvaluateScriptAsPromiseAsync",
-        "ChromiumWebBrowser.JavascriptObjectRepository"
+        "ChromiumWebBrowser.JavascriptObjectRepository",
+        "IJavascriptCallback.ExecuteWithTimeoutAsync"
       ]
     },
     {
       "evidence": "cookies.json",
       "members": [
-        "OffScreenHost.CreateRequestContext",
-        "OffScreenHost.CreateSharedRequestContext"
+        "RequestContext.IsSame",
+        "RequestContext.IsSharingWith",
+        "ICookieManager.SetCookie",
+        "ICookieManager.DeleteCookies"
       ]
     },
     {
       "evidence": "requests.json",
       "members": [
-        "ChromiumWebBrowser.RequestHandler"
+        "ChromiumWebBrowser.RequestHandler",
+        "IResponseFilter.Filter"
+      ]
+    },
+    {
+      "evidence": "resources.json",
+      "members": [
+        "IResourceHandler.Read",
+        "IResourceHandler.Cancel"
       ]
     },
     {
       "evidence": "downloads.json",
       "members": [
         "ChromiumWebBrowser.DownloadHandler",
-        "ChromiumWebBrowser.StartDownloadAsync"
+        "IBrowserHost.StartDownload",
+        "IDownloadItemCallback.Pause",
+        "IDownloadItemCallback.Resume",
+        "IDownloadItemCallback.Cancel"
       ]
     },
     {
       "evidence": "devtools.json",
       "members": [
-        "ChromiumWebBrowser.ExecuteDevToolsMethodAsync",
-        "ChromiumWebBrowser.DevToolsEvent"
+        "DevToolsClient.ExecuteDevToolsMethodAsync",
+        "DevToolsClient.DevToolsEvent"
       ]
     }
   ]
