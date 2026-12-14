@@ -14,7 +14,18 @@ namespace OffScreenHost
             CefSharpSettings.ConcurrentTaskExecution = true;
             string origin = new Uri(url).GetLeftPart(UriPartial.Authority);
             var binding = new JavascriptBindingFixture("portable");
-            using var browser = new ChromiumWebBrowser(url, automaticallyCreateBrowser: false);
+            var contextHandler = new ResourceFixture.ContextHandler();
+            using var firstContext = new RequestContext(contextHandler);
+            using var secondContext = new RequestContext(new RequestContextSettings());
+            using var sharedContext = new RequestContext(firstContext);
+            await CookieFixture.SeedAsync(url, firstContext, "first");
+            await CookieFixture.SeedAsync(url, secondContext, "second");
+            await ResourceFixture.RegisterAsync(url, firstContext, contextHandler);
+            var requests = new RequestFixture(() => Cef.CurrentlyOnThread(CefThreadIds.TID_IO));
+            using var browser = new ChromiumWebBrowser(url, requestContext: firstContext, automaticallyCreateBrowser: false)
+            {
+                RequestHandler = requests
+            };
             binding.Configure(browser.JavascriptObjectRepository, origins: new[] { origin });
             await StartAsync(browser);
             var bindingReport = await binding.VerifyAsync((code, timeout) => browser.EvaluateScriptAsPromiseAsync(code, timeout));
@@ -57,7 +68,7 @@ namespace OffScreenHost
             {
                 throw new InvalidOperationException($"The OffScreen browser did not resolve the unregistered object again. {registeredAgain.Message}");
             }
-            using var second = new ChromiumWebBrowser(url, automaticallyCreateBrowser: false);
+            using var second = new ChromiumWebBrowser(url, requestContext: secondContext, automaticallyCreateBrowser: false);
             second.JavascriptObjectRepository.Settings.JavascriptBindingApiAllowOrigins = new[] { "https://fixture.invalid" };
             await StartAsync(second);
             var denied = await second.EvaluateScriptAsync("typeof cefSharp + ',' + typeof CefSharp", TimeSpan.FromSeconds(5));
@@ -71,6 +82,24 @@ namespace OffScreenHost
             {
                 throw new InvalidOperationException("Concurrent browser responses crossed identities.");
             }
+            // A denied origin has no cefSharp.sendEvalScriptResponse. Return the native Promise directly.
+            Task<JavascriptResponse> EvaluateDeniedAsync(string script) =>
+                second.EvaluateScriptAsync("(async () => {" + script + "})()", Timeout);
+            var cookies = await CookieFixture.VerifyAsync(url, firstContext, secondContext, sharedContext,
+                () => browser.EvaluateScriptAsPromiseAsync(CookieFixture.ReadHeader, Timeout),
+                () => EvaluateDeniedAsync(CookieFixture.ReadHeader));
+            await File.WriteAllTextAsync(Path.Combine(directory, "cookies.json"), JsonSerializer.Serialize(cookies));
+            var requestReport = await requests.VerifyAsync(code => browser.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)));
+            await File.WriteAllTextAsync(Path.Combine(directory, "requests.json"), JsonSerializer.Serialize(requestReport));
+            var resources = await requests.Resources.VerifyAsync(
+                code => browser.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)),
+                () => NavigateAsync(browser, url + "?resource-navigation=1"));
+            second.RequestHandler = requests;
+            await requests.Resources.VerifyCloseAsync(
+                EvaluateDeniedAsync,
+                () => Task.Run(second.Dispose));
+            resources["closeCancelled"] = true;
+            await File.WriteAllTextAsync(Path.Combine(directory, "resources.json"), JsonSerializer.Serialize(resources));
             await File.WriteAllTextAsync(Path.Combine(directory, "binding.json"), JsonSerializer.Serialize(new
             {
                 binding = bindingReport, retained = retained.Result, timedOut = timedOut.IsCanceled,

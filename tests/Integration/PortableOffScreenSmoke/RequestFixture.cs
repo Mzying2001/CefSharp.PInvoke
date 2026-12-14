@@ -18,6 +18,11 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
         IRequest request, bool isNavigation, bool isDownload, string requestInitiator, ref bool disableDefaultHandling)
     {
         string path = Path(request);
+        if (currentThreadIsIo != null && path.StartsWith("/request-", StringComparison.Ordinal))
+        {
+            Require(browserControl != null && browserControl.GetBrowser().Identifier == browser.Identifier,
+                "Request handler did not receive the initiating control and browser.");
+        }
         if (path.StartsWith("/resource-", StringComparison.Ordinal))
         {
             disableDefaultHandling = true;
