@@ -1,3 +1,118 @@
+using CefSharp;
+using CefSharp.OffScreen;
 using OffScreenHost;
+using System;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Host = CefSharp.PInvoke.Hosting.OffScreenHost;
 
 RenderChecks.Run();
+if (args is ["--render"]) { return 0; }
+var output = Path.GetFullPath(args[0]);
+Directory.CreateDirectory(output);
+using var settings = new CefSettings
+{
+    RootCachePath = Path.Combine(output, "profile"),
+    LogFile = Path.Combine(output, "cef.log")
+};
+if (OperatingSystem.IsLinux() && args.Contains("--managed"))
+{
+    settings.CefCommandLineArgs.Add("no-sandbox");
+    settings.CefCommandLineArgs.Add("no-zygote");
+}
+
+if (args.Contains("--relaunch"))
+{
+    return Host.Run(settings, () => throw new InvalidOperationException("Relaunch entered application code."));
+}
+Task.Run(RejectRun).GetAwaiter().GetResult();
+bool fail = args.Contains("--throw");
+bool called = false;
+try
+{
+    int code = Host.Run(settings, async () =>
+    {
+        if (called || Cef.IsInitialized != true || Cef.CurrentlyOnThread(CefThreadIds.TID_UI))
+        {
+            throw new InvalidOperationException("Invalid application dispatch.");
+        }
+        called = true;
+        await Cef.UIThreadTaskFactory.StartNew(() =>
+        {
+            if (!Cef.CurrentlyOnThread(CefThreadIds.TID_UI))
+            {
+                throw new InvalidOperationException("Expected a CEF UI task.");
+            }
+        }).WaitAsync(TimeSpan.FromSeconds(10));
+        if (fail) { throw new ApplicationException("fixture failure"); }
+        if (OperatingSystem.IsWindows())
+        {
+            using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!)
+            {
+                ArgumentList = { output, "--relaunch" },
+                CreateNoWindow = true,
+                UseShellExecute = false
+            })!;
+            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            if (child.ExitCode != 24) { throw new InvalidOperationException($"Relaunch returned {child.ExitCode}."); }
+        }
+        using var browser = new ChromiumWebBrowser("data:text/html,<title>Ready</title><body style='background:red'>", automaticallyCreateBrowser: false);
+        browser.Size = new Size(320, 240);
+        var handler = (DefaultRenderHandler)browser.RenderHandler;
+        var load = browser.WaitForInitialLoadAsync();
+        browser.CreateBrowser();
+        var result = await load.WaitAsync(TimeSpan.FromSeconds(30));
+        if (!result.Success) { throw new InvalidOperationException(result.ErrorCode.ToString()); }
+        var response = await browser.EvaluateScriptAsync("6 * 7", TimeSpan.FromSeconds(5));
+        if (!response.Success || response.Result is not 42) { throw new InvalidOperationException(response.Message); }
+        await CheckView(1);
+        byte[] png = await browser.CaptureScreenshotAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        File.WriteAllBytes(Path.Combine(output, "view.png"), png);
+        var clip = new CefSharp.DevTools.Page.Viewport { X = 12, Y = 8, Width = 64, Height = 40, Scale = 1 };
+        File.WriteAllBytes(Path.Combine(output, "clip.png"), await browser.CaptureScreenshotAsync(viewport: clip));
+        await browser.ResizeAsync(320, 240, 2).WaitAsync(TimeSpan.FromSeconds(10));
+        await CheckView(2);
+        Console.WriteLine($"Script {response.Result}, PNG {png.Length} bytes.");
+
+        async Task CheckView(int scale)
+        {
+            if (!handler.GetScreenPoint(7, 11, out int x, out int y) ||
+                (x, y) != (OperatingSystem.IsMacOS() ? (7, 11) : (7 * scale, 11 * scale)) ||
+                handler.GetViewRect().Width != 320 || handler.GetViewRect().Height != 240 ||
+                handler.GetScreenInfo()?.DeviceScaleFactor != scale)
+            {
+                throw new InvalidOperationException($"Invalid {scale}x view coordinates.");
+            }
+            using var deadline = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (true)
+            {
+                lock (handler.BitmapLock)
+                {
+                    var view = handler.BitmapBuffer;
+                    if (view.Width == 320 * scale && view.Height == 240 * scale &&
+                        view.NumberOfBytes == 4 * view.Width * view.Height &&
+                        view.Buffer.AsSpan(0, 4).SequenceEqual(new byte[] { 0, 0, 255, 255 })) { return; }
+                }
+                await Task.Delay(20, deadline.Token);
+            }
+        }
+    });
+    if (fail || !called || code != 0) { throw new InvalidOperationException($"Unexpected host exit {code}."); }
+}
+catch (ApplicationException error) when (fail && called && error.Message == "fixture failure")
+{
+    Console.WriteLine("Application exception propagated.");
+}
+if (!Cef.IsShutdown) { throw new InvalidOperationException("Missing shutdown."); }
+RejectRun();
+Console.WriteLine("OffScreen host shutdown passed.");
+return 0;
+
+void RejectRun()
+{
+    try { Host.Run(settings, () => Task.CompletedTask); }
+    catch (InvalidOperationException) { return; }
+    throw new InvalidOperationException("Host accepted an invalid invocation.");
+}

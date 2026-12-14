@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
+    <RuntimeIdentifier>$(CefRid)</RuntimeIdentifier>
+    <CefRuntimeDir Condition="'$(CefRuntimeDir)' == ''">$(MSBuildThisFileDirectory)../../../artifacts/runtime/$(CefRid)/$(Configuration)/runtime</CefRuntimeDir>
     <OutputType>Exe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
@@ -9,6 +11,9 @@
   <ItemGroup>
     <ProjectReference Include="../../../src/CefSharp.OffScreen/CefSharp.OffScreen.csproj" />
     <Reference Include="CefSharp" HintPath="$(CefCommonDir)/CefSharp.dll" />
-    <Reference Include="CefSharp.Core" HintPath="$(CefCommonDir)/CefSharp.Core.dll" />
+    <Reference Include="CefSharp.PInvoke.Hosting" HintPath="$(CefRuntimeDir)/CefSharp.PInvoke.Hosting.dll" />
+    <Reference Include="CefSharp.Core.Runtime" HintPath="$(CefRuntimeDir)/CefSharp.Core.Runtime.dll" />
+    <Reference Include="$(CefRuntimeDir)/Backend.*.dll" />
+    <Reference ExcludeFromSingleFile="true" Include="CefSharp.Core" HintPath="$(CefCommonDir)/CefSharp.Core.dll" />
   </ItemGroup>
 </Project>

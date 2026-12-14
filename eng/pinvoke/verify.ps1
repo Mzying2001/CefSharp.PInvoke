@@ -188,7 +188,6 @@ foreach ($file in $probeFiles + @('references.json')) {
     Copy-Item -LiteralPath (Join-Path $test $file) -Destination $production
 }
 Export-OfficialImplementations $production $components
-Invoke-Dotnet run --project "$repoRoot/tests/Integration/OffScreenHost" -c Release "-p:CefCommonDir=$production" -- --render
 $python = if ($IsWindows) { 'python' } else { 'python3' }
 & $python "$repoRoot/tools/AbiProbe/verify.py" $Rid --generate-only
 if ($LASTEXITCODE) { throw "Binding generation failed for $Rid." }
