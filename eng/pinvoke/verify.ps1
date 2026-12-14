@@ -125,6 +125,15 @@ if ($LASTEXITCODE) { throw 'OffScreen source checks failed.' }
 $coverage = Get-ApiCoverage (Join-Path $repoRoot "contracts/$($versions.contractProfile)")
 
 $run = Join-Path $runtimeArtifacts "$Rid/contracts/$([guid]::NewGuid().ToString('N'))"
+$desktopControl = Join-Path $run 'desktop-control'
+$portableControl = Join-Path $run 'control'
+New-Item -ItemType Directory -Path $desktopControl -Force | Out-Null
+Export-OfficialImplementations $desktopControl @('OffScreen')
+Invoke-Dotnet build "$repoRoot/src/CefSharp.OffScreen" -c Release -o $portableControl --artifacts-path "$run/control-build" "-p:CefSharpRuntimeInputs=$inputRoot"
+Invoke-Dotnet run --project "$repoRoot/tools/ContractExtractor" -c Release -- --offscreen $desktopControl $portableControl
+& $python -B "$repoRoot/tests/Contracts/check_offscreen.py" $desktopControl $portableControl
+if ($LASTEXITCODE) { throw "Unexpected OffScreen surface on $Rid. See $run." }
+
 $test = Join-Path $run 'test-runtime'
 $missing = Join-Path $run 'missing-runtime'
 $production = Join-Path $run 'production-runtime'

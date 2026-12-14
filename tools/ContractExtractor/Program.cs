@@ -15,6 +15,13 @@ namespace CefSharp.PInvoke.ContractExtractor
                 return new CommonProbe().Inspect(rid, root, commit, report);
             }
 
+            if (args is ["--offscreen", var official, var portable])
+            {
+                PackageSurface.Extract(official, offScreen: true);
+                PackageSurface.Extract(portable, offScreen: true);
+                return 0;
+            }
+
             if (args is ["--surface", var directory])
             {
                 PackageSurface.Extract(directory);

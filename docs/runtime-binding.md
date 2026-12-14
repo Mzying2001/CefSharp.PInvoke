@@ -14,6 +14,8 @@ Run the Contracts suite on the target RID. It runs a signed test substitute, a m
 
 The [Runtime surface](../contracts/158.0.70/CefSharp.Core.Runtime.txt) must match on each RID. [Unresolved references](../contracts/158.0.70/runtime-gaps.json) identify the caller, token, signature, affected RIDs and feature. The probe rejects new or stale gaps. The reports under `artifacts/runtime/<rid>/contracts/<run>/` record the assemblies actually loaded, hashes, resolutions and coverage. The Common probe on Linux and macOS does not initialize a browser through the replacement Runtime.
 
+Contracts also compares the signed .NET 8 OffScreen control with the Windows implementation. The comparison includes assembly identity, implemented interfaces, constructors, events, methods, property accessors and public fields. Only the desktop bitmap helpers and their popup blending enum are excluded. The control report in `control/api.json` records both file hashes.
+
 The Runtime and the standalone browser fixtures share one browser session per process. Each browser has its own native client and callbacks. Closing a browser cancels its pending scripts while scripts in other browsers can still complete. Shutdown drains the CEF UI queue after the last close callback and releases the request contexts on the initialization thread.
 
 Windows and Linux use the multithreaded CEF message loop. The Linux helper path defaults to `Backend.Subprocess` beside the application. macOS uses an external message pump on the AppKit main thread and resolves the framework and role helpers inside the app bundle. Only Windows accepts child windows.
