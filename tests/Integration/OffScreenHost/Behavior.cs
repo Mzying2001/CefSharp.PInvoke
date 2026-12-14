@@ -94,10 +94,8 @@ namespace OffScreenHost
             var resources = await requests.Resources.VerifyAsync(
                 code => browser.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)),
                 () => NavigateAsync(browser, url + "?resource-navigation=1"));
-            second.RequestHandler = requests;
-            await requests.Resources.VerifyCloseAsync(
-                EvaluateDeniedAsync,
-                () => Task.Run(second.Dispose));
+            await VerifyToolsAsync(browser, second, requests, EvaluateDeniedAsync, url, directory);
+            await VerifyDownloadsAsync(browser, url, directory);
             resources["closeCancelled"] = true;
             await File.WriteAllTextAsync(Path.Combine(directory, "resources.json"), JsonSerializer.Serialize(resources));
             await File.WriteAllTextAsync(Path.Combine(directory, "binding.json"), JsonSerializer.Serialize(new
