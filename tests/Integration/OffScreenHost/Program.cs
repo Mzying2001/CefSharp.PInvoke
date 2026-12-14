@@ -78,6 +78,7 @@ try
         await SharedOffScreen.BrowserScenario.RunAsync(args[1], output);
         await ControlChecks.NavigationAsync(args[1]);
         await ControlChecks.BehaviorAsync(args[1], output);
+        await ControlChecks.CloseAsync(args[1]);
         using var browser = new ChromiumWebBrowser("data:text/html,<title>Ready</title><script>window.answer=6*7</script><body style='background:red'>", automaticallyCreateBrowser: false);
         browser.Size = new Size(320, 240);
         var handler = (DefaultRenderHandler)browser.RenderHandler;

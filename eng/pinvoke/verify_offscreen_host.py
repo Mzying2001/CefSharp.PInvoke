@@ -5,11 +5,13 @@ from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import threading
+import time
 import uuid
 
 from verify_linux_integration import REPO, get_distribution, host_rid, official_contract, sha256
@@ -110,6 +112,21 @@ def exercise(app, run, expected, options, environment, url):
         log = (output / "runtime.log").read_text(encoding="utf-8")
         if "callback roots: 0" not in log or (case == "browser" and "CEF renderer " not in log):
             raise ValueError(f"Missing shutdown or renderer evidence: {log[-1000:]}")
+        if case == "browser":
+            if log.count("fixture close callback failure") != 1:
+                raise ValueError("Expected a single contained lifespan callback failure")
+            renderers = set(re.findall(r"CEF renderer (\d+) for browser", log))
+            deadline = time.monotonic() + 5
+            while renderers:
+                if os.name == "nt":
+                    running = subprocess.check_output(["tasklist", "/FO", "CSV", "/NH"], text=True, errors="replace")
+                    live = set(re.findall(r'^"[^"]+","(\d+)"', running, re.MULTILINE))
+                else:
+                    live = set(subprocess.check_output(["ps", "-A", "-o", "pid="], text=True).split())
+                renderers.intersection_update(live)
+                if renderers and time.monotonic() >= deadline:
+                    raise RuntimeError(f"Renderer processes survived shutdown: {renderers}")
+                time.sleep(0.05)
     for name, width, height in (("view", 320, 240), ("red-clip", 64, 40)):
         check_png(run / "browser" / f"{name}.png", width, height, [(15, 15, bytes([255, 0, 0]))])
 
