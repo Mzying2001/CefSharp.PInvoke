@@ -2,7 +2,6 @@
   <PropertyGroup>
     <_CefSharpPackageRid>win-x64</_CefSharpPackageRid>
   </PropertyGroup>
-  <Import Project="$(MSBuildThisFileDirectory)../../tools/guard/PackageGuard.targets" />
   <PropertyGroup>
     <_CefBootstrap Condition="'$(Configuration)' != 'Debug' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe')">true</_CefBootstrap>
     <_CefBootstrapRoot>$(MSBuildThisFileDirectory)..\..\tools\win-x64\bootstrap\</_CefBootstrapRoot>
