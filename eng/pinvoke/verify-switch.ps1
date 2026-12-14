@@ -2,6 +2,8 @@
 param(
     [ValidateSet('Wpf', 'WinForms', 'OffScreen')]
     [string] $Control,
+    [string] $PackageFeed,
+    [string] $PackageManifest,
     [string] $OutputRoot
 )
 
@@ -17,13 +19,22 @@ $baseline = Get-Content -LiteralPath "$fixtures/fixture.lock.json" -Raw | Conver
 $hostsLock = Get-Content -LiteralPath "$fixtures/hosts.lock.json" -Raw | ConvertFrom-Json -AsHashtable
 $inputs = $baseline.files + $hostsLock.files
 $projects = [ordered]@{ Wpf = 'OfficialFixture'; WinForms = 'WinFormsFixture'; OffScreen = 'OffScreenFixture' }
-$version = Invoke-Dotnet msbuild $runtimeProject -nologo '-getProperty:Version'
+. "$PSScriptRoot/windows-feed.ps1"
 $run = if ($OutputRoot) {
     [IO.Path]::GetFullPath($OutputRoot)
 } else {
     Join-Path $repoRoot "artifacts/win-x64/switch/$([guid]::NewGuid().ToString('N').Substring(0, 12))"
 }
+if (!$PackageFeed -and !$PackageManifest) {
+    & "$PSScriptRoot/pack.ps1" -Rid win-x64 -OutputRoot "$run/pack"
+    $PackageFeed = "$run/pack/feed"
+    $PackageManifest = "$run/pack/package-contract.json"
+}
+$contract = Read-WindowsFeed $PackageFeed $PackageManifest
+$PackageFeed = (Resolve-Path $PackageFeed).Path
+$version = $contract.packageVersion
 $report = [ordered]@{
+    packages = $contract.packages
     status = 'failed'
     commit = (git -C $repoRoot rev-parse HEAD)
     upstreamCommit = $versions.upstreamCommit
@@ -88,7 +99,7 @@ function Invoke-SwitchPhase([string] $Component, [string] $ProjectName, [string]
     if ($Phase -eq 'replacement') {
         Set-ReplacementReferences $project $Component
         $helper = "$ProjectName.exe"
-        $restore = @('--force-evaluate', '--source', "$run/pack/feed")
+        $restore = @('--force-evaluate', '--source', $PackageFeed)
     }
     Invoke-Dotnet restore $project --packages $packages --configfile "$run/NuGet.Config" @restore '-p:Platform=x64' '-p:NuGetAudit=false' | Out-Host
     Invoke-Dotnet publish $project --no-restore -c Release '-p:Platform=x64' -o $publish | Out-Host
@@ -115,7 +126,6 @@ try {
     '<configuration><packageSources><clear /></packageSources><fallbackPackageFolders><clear /></fallbackPackageFolders></configuration>' |
         Set-Content -LiteralPath "$run/NuGet.Config" -Encoding utf8
     foreach ($file in $inputs.GetEnumerator()) { Assert-FileHash (Join-Path $fixtures $file.Key) $file.Value }
-    & "$PSScriptRoot/pack.ps1" -Rid win-x64 -OutputRoot "$run/pack"
     foreach ($package in $versions.packages + $versions.fixturePackages) {
         Copy-Item -LiteralPath (Get-OfficialPackage $package.id) -Destination "$run/official-feed"
     }

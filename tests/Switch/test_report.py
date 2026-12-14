@@ -23,6 +23,19 @@ class SwitchChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside approved"):
             checks.reference_diff(name, original, switched.replace(b"net8.0-windows", b"net9.0-windows"), "WinForms", version)
 
+    def test_rejects_central_version_and_explicit_common_drift(self):
+        official = checks.VERSIONS["officialVersion"]
+        version = official + "-windows.abc"
+        for name, control in (("OffScreenFixture/Directory.Packages.props", "OffScreen"),
+                              ("OfficialFixture/OfficialFixture.csproj", "Wpf")):
+            original = (checks.FIXTURES / name).read_bytes()
+            switched = original.replace(b'CefSharp.Common.NETCore', b'CefSharp.PInvoke.Common').replace(
+                f'CefSharp.{control}.NETCore'.encode(), f'CefSharp.PInvoke.{control}'.encode()).replace(
+                f"[{official}]".encode(), f"[{version}]".encode())
+            checks.reference_diff(name, original, switched, control, version)
+            with self.assertRaisesRegex(ValueError, "missing or duplicate"):
+                checks.reference_diff(name, original, switched.replace(version.encode(), b"1.0.0", 1), control, version)
+
     def test_rejects_source_and_plugin_changes(self):
         with tempfile.TemporaryDirectory() as temp:
             stage = Path(temp) / "official"

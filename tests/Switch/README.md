@@ -1,5 +1,9 @@
 # Windows desktop fixtures
 
+## Package round trips
+
+Run the [Windows feed checks](../../docs/build-and-test.md#pack) or use `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch` to create a fresh feed. Each host restores and publishes the locked official packages, the matching PInvoke entry and then the original locked packages in three isolated directories. Only the entry references, explicit Common and associated version settings may change. The verifier compares application sources, BAML generation, plugin bytes, restore graphs, actual modules, browser behavior and process shutdown. Inspect `artifacts/win-x64/switch/<run>/switch-report.json`. Use `-Control Wpf`, `-Control WinForms` or `-Control OffScreen` to isolate a failure.
+
 ## Official baselines
 
 Run from the repository root on an interactive Windows x64 desktop with the [pinned SDK and desktop runtime](../../docs/build-and-test.md#prerequisites). The official runs use only CefSharp 158.0.70 .NETCore packages and their CEF 158.0.7 dependencies. The WindowsControls suite reuses each published host in an isolated replacement directory with the managed helper. It records browser and process reports and loaded file hashes under the comparison directory. Package switching and rollback require separate verification.
