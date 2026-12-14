@@ -1,37 +1,52 @@
 <Project>
-  <PropertyGroup>
-    <_CefSharpPackageRid>win-x64</_CefSharpPackageRid>
+  <PropertyGroup Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe'">
+    <_CefApplication>true</_CefApplication>
+    <_CefPayload>$(MSBuildThisFileDirectory)../../tools/win-x64/</_CefPayload>
+    <_CefLauncher Condition="'$(OutputType)' == 'WinExe'">bootstrap.exe</_CefLauncher>
+    <_CefLauncher Condition="'$(OutputType)' == 'Exe'">bootstrapc.exe</_CefLauncher>
+    <_CefBootstrap Condition="'$(Configuration)' != 'Debug'">true</_CefBootstrap>
+    <_CefRoot>$(TargetDir)</_CefRoot>
   </PropertyGroup>
-  <PropertyGroup>
-    <_CefBootstrap Condition="'$(Configuration)' != 'Debug' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe')">true</_CefBootstrap>
-    <_CefBootstrapRoot>$(MSBuildThisFileDirectory)..\..\tools\win-x64\bootstrap\</_CefBootstrapRoot>
-    <_CefBootstrapExe Condition="'$(OutputType)' == 'WinExe'">bootstrap.exe</_CefBootstrapExe>
-    <_CefBootstrapExe Condition="'$(OutputType)' == 'Exe'">bootstrapc.exe</_CefBootstrapExe>
-    <_PInvokeTargetDir>$([MSBuild]::EnsureTrailingSlash('$(CefSharpTargetDir)'))</_PInvokeTargetDir>
+  <!-- Leave the SDK's managed output intact. Only the native launcher owns the root DLL. -->
+  <PropertyGroup Condition="'$(_CefBootstrap)' == 'true'">
+    <UseAppHost>false</UseAppHost>
+    <OutDir>$(OutDir)managed/</OutDir>
+    <TargetDir>$(_CefRoot)managed/</TargetDir>
+    <TargetPath>$(TargetDir)$(TargetFileName)</TargetPath>
+    <ProjectDepsFilePath>$(TargetDir)$(AssemblyName).deps.json</ProjectDepsFilePath>
+    <ProjectRuntimeConfigFilePath>$(TargetDir)$(AssemblyName).runtimeconfig.json</ProjectRuntimeConfigFilePath>
+    <RunCommand>$(_CefRoot)$(AssemblyName).exe</RunCommand>
+    <RunArguments>$(StartArguments)</RunArguments>
   </PropertyGroup>
-  <ItemGroup>
-    <None Include="$(MSBuildThisFileDirectory)..\..\tools\win-x64\subprocess\**\*">
-      <Link>$(_PInvokeTargetDir)subprocess\%(RecursiveDir)%(Filename)%(Extension)</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </None>
+  <Target Name="ValidateCefWindowsDeployment" BeforeTargets="PrepareForBuild;PrepareForPublish;ComputeFilesToPublish"
+          Condition="'$(_CefApplication)' == 'true'">
+    <Error Code="CSPINVOKE003" Condition="'$(SelfContained)' == 'true' or '$(PublishSingleFile)' == 'true' or '$(PublishTrimmed)' == 'true' or '$(PublishAot)' == 'true'"
+           Text="CefSharp.PInvoke Windows requires framework-dependent multi-file deployment. Disable SelfContained, PublishSingleFile, PublishTrimmed and PublishAot." />
+  </Target>
+  <ItemGroup Condition="'$(_CefApplication)' == 'true'">
+    <_CefNative Include="$(_CefPayload)subprocess/**/*">
+      <Destination>subprocess/%(RecursiveDir)%(Filename)%(Extension)</Destination>
+    </_CefNative>
+    <_CefNative Include="$(_CefPayload)bootstrap/$(_CefLauncher)" Destination="$(AssemblyName).exe" Condition="'$(_CefBootstrap)' == 'true'" />
+    <_CefNative Include="$(_CefPayload)bootstrap/Bootstrap.dll" Destination="$(AssemblyName).dll" Condition="'$(_CefBootstrap)' == 'true'" />
+    <_CefNative Include="$(_CefPayload)subprocess/chrome_elf.dll" Destination="chrome_elf.dll" Condition="'$(_CefBootstrap)' == 'true'" />
   </ItemGroup>
-  <Target Name="PlaceCefSharpRuntime" BeforeTargets="ResolveLockFileCopyLocalFiles" DependsOnTargets="ResolvePackageAssets" Condition="'$(_PInvokeTargetDir)' != ''">
+  <Target Name="InstallCefBootstrap" AfterTargets="Build" Condition="'$(_CefApplication)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <Copy SourceFiles="@(_CefNative)" DestinationFiles="@(_CefNative->'$(_CefRoot)%(Destination)')" SkipUnchangedFiles="true" />
+    <WriteLinesToFile File="$(_CefRoot)$(AssemblyName).exe.cef" Lines="subprocess" Overwrite="true" WriteOnlyWhenDifferent="true" Condition="'$(_CefBootstrap)' == 'true'" />
     <ItemGroup>
-      <RuntimeCopyLocalItems Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' == 'CefSharp.PInvoke.Runtime'">
-        <DestinationSubDirectory>$(_PInvokeTargetDir)</DestinationSubDirectory>
-        <DestinationSubPath>$(_PInvokeTargetDir)%(Filename)%(Extension)</DestinationSubPath>
-      </RuntimeCopyLocalItems>
+      <_CefContent Include="@(AllItemsFullPathWithTargetPath)" Condition="'%(TargetPath)' != '$(AssemblyName).deps.json' and '%(TargetPath)' != '$(AssemblyName).runtimeconfig.json'" />
     </ItemGroup>
+    <Copy SourceFiles="@(_CefContent)" DestinationFiles="@(_CefContent->'$(_CefRoot)%(TargetPath)')"
+          SkipUnchangedFiles="true" Condition="'$(_CefBootstrap)' == 'true'" />
   </Target>
-  <Target Name="InstallCefBootstrap" AfterTargets="Build" Condition="'$(_CefBootstrap)' == 'true'">
-    <Copy SourceFiles="$(IntermediateOutputPath)$(TargetFileName)" DestinationFiles="$(TargetDir)$(TargetName).managed.exe" />
-    <Copy SourceFiles="$(_CefBootstrapRoot)Bootstrap.dll" DestinationFiles="$(TargetDir)$(TargetName).dll" />
-    <Copy SourceFiles="$(_CefBootstrapRoot)Backend.Entry.dll;$(_CefBootstrapRoot)..\subprocess\chrome_elf.dll" DestinationFolder="$(TargetDir)" />
-    <WriteLinesToFile File="$(TargetPath).cef" Lines="$(_PInvokeTargetDir)subprocess" Overwrite="true" Encoding="UTF-8" />
-    <Copy SourceFiles="$(_CefBootstrapRoot)$(_CefBootstrapExe)" DestinationFiles="$(TargetPath)" />
-  </Target>
-  <Target Name="PublishCefBootstrap" AfterTargets="Publish" Condition="'$(_CefBootstrap)' == 'true'">
-    <Copy SourceFiles="$(TargetPath);$(TargetPath).cef;$(TargetDir)$(TargetName).managed.exe;$(TargetDir)$(TargetName).dll;$(TargetDir)Backend.Entry.dll;$(TargetDir)chrome_elf.dll" DestinationFolder="$(PublishDir)" />
+  <Target Name="PublishCefBootstrap" AfterTargets="ComputeFilesToPublish" Condition="'$(_CefApplication)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Condition="'$(_CefBootstrap)' == 'true' and ('%(Extension)' == '.dll' or '%(RelativePath)' == '$(AssemblyName).deps.json' or '%(RelativePath)' == '$(AssemblyName).runtimeconfig.json' or '%(Extension)' == '.pdb') and ('%(ResolvedFileToPublish.TargetPath)' == '' or '%(Filename)' == '$(AssemblyName).resources')">
+        <RelativePath>managed/%(RelativePath)</RelativePath>
+      </ResolvedFileToPublish>
+      <ResolvedFileToPublish Include="@(_CefNative)" RelativePath="%(_CefNative.Destination)" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="$(_CefRoot)$(AssemblyName).exe.cef" RelativePath="$(AssemblyName).exe.cef" CopyToPublishDirectory="PreserveNewest" Condition="'$(_CefBootstrap)' == 'true'" />
+    </ItemGroup>
   </Target>
 </Project>

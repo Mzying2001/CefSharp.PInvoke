@@ -18,7 +18,26 @@ namespace CefSharp.Core
         /// <summary>Gets or sets whether CEF runs its message loop on a dedicated thread. The Windows Runtime requires this setting and enables it by default.</summary>
         public bool MultiThreadedMessageLoop { get; set; } = true;
         private static readonly string RuntimeDirectory = Path.GetDirectoryName(typeof(CefSettingsBase).Assembly.Location)!;
+#if CEF_WINDOWS
+        private static string HelperDirectory
+        {
+            get
+            {
+                string root = System.AppContext.BaseDirectory;
+                if (Backend.Platform.WindowsSandbox.GetInfo() == 0) { return Path.Combine(root, "subprocess"); }
+                string manifest = System.Environment.ProcessPath + ".cef";
+                if (!File.Exists(manifest))
+                {
+                    throw new FileNotFoundException($"The win-x64 CEF subprocess apphost is missing: '{manifest}'.", manifest);
+                }
+                string directory = File.ReadAllText(manifest).Trim();
+                if (directory != "subprocess") { throw new InvalidDataException($"Unexpected CEF directory in '{manifest}'."); }
+                return Path.Combine(root, directory);
+            }
+        }
+#else
         private static readonly string HelperDirectory = Path.Combine(RuntimeDirectory, "subprocess");
+#endif
 
         /// <summary>Gets the directory from which the Runtime loads CEF.</summary>
         /// <remarks>Direct builds stage CEF beside the Runtime assembly. NuGet deployments share the helper's installation.</remarks>
