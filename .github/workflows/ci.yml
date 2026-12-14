@@ -185,6 +185,8 @@ jobs:
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/portable/*.json
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/portable/*.log
             artifacts/runtime/${{ matrix.rid }}/packaging/*/portable/*.log
+            artifacts/runtime/${{ matrix.rid }}/packaging/*/portable/*.json
+            artifacts/runtime/win-x64/packaging/*/Console/*/*.json
             artifacts/runtime/${{ matrix.rid }}/packaging/*/failures/*/*.log
             artifacts/runtime/${{ matrix.rid }}/packaging/*/failures/*/failure-tree.json
             artifacts/runtime/${{ matrix.rid }}/packaging/*/conflicts/*/*.log
@@ -462,6 +464,28 @@ jobs:
             artifacts/osx-arm64/integration/*/*/*.log
             artifacts/osx-arm64/integration/*/*/*.png
             artifacts/osx-arm64/integration/*/*/failure-tree.json
+  compare-packages:
+    needs: [packaging, switch]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packaging-*
+          path: reports
+      - uses: actions/download-artifact@v4
+        with:
+          name: switch-win-x64-Wpf
+          path: reports/desktop
+      - run: python -B eng/pinvoke/shared_offscreen.py compare reports
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-comparison
+          path: reports/shared-comparison.json
+          if-no-files-found: error
   compare-controls:
     needs: native
     runs-on: ubuntu-24.04
@@ -482,7 +506,7 @@ jobs:
           path: reports/shared-comparison.json
           if-no-files-found: error
   shared-offscreen:
-    needs: [native, compare-controls, packaging, macos-portable, gui, switch, stability]
+    needs: [native, compare-controls, compare-packages, packaging, macos-portable, gui, switch, stability]
     if: >-
       !cancelled() && !contains(needs.*.result, 'failure') &&
       needs.native.result == 'success' && needs.packaging.result == 'success' &&

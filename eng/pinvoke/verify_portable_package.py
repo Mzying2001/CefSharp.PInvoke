@@ -139,7 +139,7 @@ def verify(run, rid, feed, manifest, business, full=True):
             if full and mode == "framework":
                 subprocess.run([sys.executable, "-B", REPO / "tests/Packaging/verify_failures.py",
                                 run, rid, workspace / "浏览器 发布"], check=True)
-    subprocess.run([sys.executable, "-B", REPO / "tests/Packaging/verify_conflicts.py", run, rid, version], check=True)
+    subprocess.run([sys.executable, "-B", REPO / "tests/Packaging/verify_conflicts.py", run, rid, version, "--feed", feed], check=True)
 
 
 def verify_deployment(run, evidence, workspace, rid, version, key, package, business, config, mode, single, standalone):
