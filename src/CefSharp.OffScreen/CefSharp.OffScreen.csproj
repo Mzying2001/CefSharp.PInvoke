@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyVersion>158.0.70.0</AssemblyVersion>
+    <DefineConstants>$(DefineConstants);OFFSCREEN</DefineConstants>
+    <IsPackable>false</IsPackable>
+    <SignAssembly>true</SignAssembly>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../artifacts/runtime/netcore'))</CefSharpRuntimeInputs>
+    <AssemblyOriginatorKeyFile>$(CefSharpRuntimeInputs)/CefSharp.snk</AssemblyOriginatorKeyFile>
+    <Python Condition="'$(OS)' == 'Windows_NT'">python</Python>
+    <Python Condition="'$(Python)' == ''">python3</Python>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" Private="false" />
+    <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" Private="false" />
+    <Reference Include="CefSharp.Core.Runtime" HintPath="$(CefSharpRuntimeInputs)/official-CefSharp.Core.Runtime.dll" Private="false" />
+    <None Update="NOTICE.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="PrepareOffScreen" BeforeTargets="CoreCompile">
+    <Exec Command="$(Python) -B &quot;$(MSBuildThisFileDirectory)../../eng/pinvoke/prepare_offscreen.py&quot; &quot;$(CefSharpRuntimeInputs)&quot; &quot;$(IntermediateOutputPath)upstream&quot;" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)upstream/*.cs" />
+    </ItemGroup>
+    <Copy SourceFiles="$(IntermediateOutputPath)upstream/LICENSE" DestinationFiles="$(TargetDir)CefSharp.OffScreen.LICENSE" />
+  </Target>
+</Project>

@@ -39,3 +39,6 @@ $runtimeOutput = Join-Path $runtimeArtifacts "$Rid/$Configuration/runtime"
 $properties = Get-RuntimeBuildProperties (Join-Path $runtimeOutput 'build') $Rid
 Invoke-Dotnet build $runtimeProject -c $Configuration -o $runtimeOutput @properties
 Assert-RuntimeIdentity (Join-Path $runtimeOutput $runtimeName)
+
+$offScreen = Join-Path $runtimeArtifacts "$Rid/$Configuration/offscreen"
+Invoke-Dotnet build (Join-Path $repoRoot 'src/CefSharp.OffScreen') -c $Configuration -o $offScreen --artifacts-path (Join-Path $offScreen 'build') "-p:CefSharpRuntimeInputs=$inputRoot"
