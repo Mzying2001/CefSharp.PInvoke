@@ -1,5 +1,11 @@
 # Desktop checks
 
+## Demo applications
+
+[Prepare the demo packages](../../docs/build-and-test.md#run-the-browser-demos) and start each project under the Visual Studio debugger. Check that the application reaches the local home page. For Release start both executables concurrently, minimize each in turn and launch the same executable again. Require the original window to return and the second process to exit cleanly. Open About, navigate Back and Forward and verify the address after each action. Close both windows and check for surviving helpers.
+
+## Automated checks
+
 Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host with the [integration prerequisites](../../docs/build-and-test.md#prerequisites). The [CI workflow](../../.github/workflows/ci.yml) calls [GUI Tests](../../.github/workflows/gui.yml) on all three platforms and collects `gui-<rid>` artifacts. Manual and scheduled CI runs also require the automated macOS drag and [Stability Tests](../../.github/workflows/stability.yml). Scheduling applies on the default branch. Interactive checks run separately on a logged-in desktop.
 
 | RID | Automatic checks | Evidence under `artifacts/<rid>/` |
@@ -8,7 +14,7 @@ Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host wit
 | linux-x64 | X11 via Xvfb, 1× and 2× OSR, scaled popup bounds and dismissal | `integration/<run>/gui.json` and per-case PNGs |
 | osx-arm64 | Signed lifecycle app, scaled OSR and popup, AppKit modal and event tracking loops | `integration/<run>/gui.json` and per-case PNGs |
 
-The Windows GUI job covers the managed subprocess. Automatic direct runs also replay the three frozen application hosts with the replacement Runtime and record per-host evidence under the controls run directory. The WPF Switch job also runs the complete comparison on the three Release packages together. Run `pwsh ./eng/pinvoke/verify-windows-controls.ps1 -PackageFeed <feed>` to reproduce it. The packaged renderer must use the application executable. The `switch-win-x64-Wpf` artifact includes both processes' reports and the comparison under `controls/`.
+The Windows GUI job covers the managed subprocess. Automatic direct runs also replay the three frozen application hosts with the replacement Runtime and record per-host evidence under the controls run directory. The WPF Switch job also runs the complete comparison on the three Release packages together. Run `pwsh ./eng/pinvoke/verify-windows-controls.ps1 -PackageFeed <feed> -PackageManifest <package-contract.json>` to reproduce it. The packaged renderer must use the application executable. The `switch-win-x64-Wpf` artifact includes both processes' reports and the comparison under `controls/`.
 
 Check solid interiors and the split at half width against exact RGB `db3412` and `2468bc`. Compare popup dimensions to the view coordinates multiplied by the scale. Exclude text glyphs and their antialiased edges from color comparison. During visual review allow smoothing differences within the same text bounds, and reject clipped or displaced text. A WebGL renderer string and a GPU process are diagnostics. WPF uses CPU OSR.
 

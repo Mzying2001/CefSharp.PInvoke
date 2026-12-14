@@ -38,7 +38,7 @@ if ($PackageFeed) {
     . "$PSScriptRoot/windows-feed.ps1"
     $version = (Read-WindowsFeed $PackageFeed $PackageManifest).packageVersion
     $PackageFeed = (Resolve-Path $PackageFeed).Path
-    Invoke-Dotnet publish $fixture -c Release -r win-x64 -o $app --artifacts-path "$run/consumer" `
+    Invoke-Dotnet publish $fixture '-p:CefRid=win-x64' -c Release -r win-x64 -o $app --artifacts-path "$run/consumer" `
         --source $PackageFeed "-p:RestorePackagesPath=$run/packages" "-p:ControlPackageVersion=$version" `
         "-p:CefSharpRuntimeInputs=$inputRoot" '-p:NuGetAudit=false'
     $expected = Join-Path $app 'WindowsControls.exe'
