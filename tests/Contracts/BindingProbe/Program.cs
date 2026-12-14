@@ -46,6 +46,7 @@ namespace CefSharp.PInvoke.BindingProbe
                         var core = Assembly.Load("CefSharp.Core");
                         report["coreTypes"] = core.GetTypes().Length;
                         report["derivedTypes"] = VerifyDerivedTypes(core);
+                        VerifyHostDefaults();
                         if (OperatingSystem.IsWindows())
                         {
                             report["designDependency"] = VerifyDesignerIsolation();
@@ -98,6 +99,32 @@ namespace CefSharp.PInvoke.BindingProbe
                 handler.Calls,
                 handler.Marker,
             };
+        }
+
+        private static void VerifyHostDefaults()
+        {
+            var runtime = Assembly.Load("CefSharp.Core.Runtime");
+            var type = runtime.GetType("CefSharp.Core.CefSettingsBase", true);
+            var settings = Activator.CreateInstance(type);
+            bool mac = OperatingSystem.IsMacOS();
+            if ((bool)type.GetProperty("ExternalMessagePump").GetValue(settings) != mac ||
+                (bool)type.GetProperty("MultiThreadedMessageLoop").GetValue(settings) == mac)
+            {
+                throw new InvalidOperationException("Unexpected CEF message loop defaults.");
+            }
+            if (OperatingSystem.IsWindows()) { return; }
+
+            string path = (string)type.GetProperty("BrowserSubprocessPath").GetValue(settings);
+            if (path != (mac ? string.Empty : Path.Combine(AppContext.BaseDirectory, "Backend.Subprocess")))
+            {
+                throw new InvalidOperationException($"Unexpected helper path '{path}'.");
+            }
+            using var window = new WindowInfo();
+            window.SetAsWindowless(IntPtr.Zero);
+            if (!window.WindowlessRenderingEnabled) { throw new InvalidOperationException("Windowless mode was ignored."); }
+            try { window.SetAsChild(IntPtr.Zero); }
+            catch (PlatformNotSupportedException) { return; }
+            throw new InvalidOperationException("A non-Windows host accepted a child window.");
         }
 
         private static string[] VerifyDerivedTypes(Assembly core)
