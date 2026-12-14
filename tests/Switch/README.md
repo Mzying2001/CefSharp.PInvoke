@@ -2,7 +2,7 @@
 
 ## Package round trips
 
-Run the [Windows feed checks](../../docs/build-and-test.md#pack) or use `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch` to create a fresh feed. Each host restores and publishes the locked official packages, the matching PInvoke entry and then the original locked packages in three isolated directories. Only the entry references, explicit Common and associated version settings may change. The verifier compares application sources, BAML generation, plugin bytes, restore graphs, actual modules, browser behavior and process shutdown. Inspect `artifacts/win-x64/switch/<run>/switch-report.json`. Use `-Control Wpf`, `-Control WinForms` or `-Control OffScreen` to isolate a failure.
+Follow the [candidate feed instructions](../../docs/build-and-test.md#pack) and run `& ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch @source`. Each host restores and publishes the locked official packages, the matching PInvoke entry and then the original locked packages in three isolated directories. Only the entry references, explicit Common and associated version settings may change. The verifier compares application sources, BAML generation, plugin bytes, restore graphs, actual modules, browser behavior and process shutdown. Inspect `artifacts/win-x64/switch/<run>/switch-report.json`. Use `-Control Wpf`, `-Control WinForms` or `-Control OffScreen` to isolate a failure.
 
 ## Official baselines
 

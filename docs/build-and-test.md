@@ -7,7 +7,7 @@ Run the commands from the repository root in PowerShell 7. Install the SDK pinne
 | RID | Additional requirements |
 | --- | --- |
 | [`win-x64`](windows-offscreen.md) | Windows SDK, Visual C++ x64 build tools, x64 .NET 8 SDK and .NET 8 Desktop runtime. Sign in to a desktop session for GUI, control and package switching tests. |
-| [`linux-x64`](linux-offscreen.md) | Install binutils and the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. Sandboxed runs require [user namespaces and seccomp](linux-offscreen.md#portable-browser). |
+| [`linux-x64`](linux-offscreen.md) | Install binutils and the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. Sandboxed runs require [user namespaces and seccomp](linux-offscreen.md#console-browser). |
 | [`osx-arm64`](macos-offscreen.md) | Install the Xcode command-line tools. See [desktop checks](../tests/Gui/README.md) for mouse permissions and interactive runs. |
 
 ```powershell
@@ -44,26 +44,24 @@ For a cross-platform candidate, run a Release build first on each matching host 
 # Independent core on any supported host
 pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release -Core
 
-# Compatibility packages for the current host
-pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release
+# Windows-only preview for local desktop development
+pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -OutputRoot artifacts/desktop-preview
 ```
 
-The script prints the local feed path. Use a fresh `-OutputRoot` to choose its parent. On Windows the script creates six packages with a unique prerelease version. Use the same [Windows deployment](runtime-binding.md#windows-packages) for each check.
+For acceptance, download the same run's `candidate-feed` into `artifacts/candidate` and `business` into `artifacts/shared`. Each runner validates the package list and SHA256 digests from `package-contract.json` before restoring. Keep the manifest with its feed. The Windows preview contains only six packages and cannot verify the cross-platform control.
 
 ```powershell
-$root = Join-Path $PWD "artifacts/desktop/$([guid]::NewGuid())"
-pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -OutputRoot $root
-if ($LASTEXITCODE) { throw 'Windows pack failed' }
-$source = @{ PackageFeed = "$root/feed"; PackageManifest = "$root/package-contract.json" }
-foreach ($suite in 'Packaging', 'Switch', 'WindowsControls') {
-    & ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite $suite @source
+$env:CefSharedOffScreen = (Resolve-Path artifacts/shared/SharedOffScreen.dll).Path
+$source = @{ PackageFeed = 'artifacts/candidate/feed'; PackageManifest = 'artifacts/candidate/package-contract.json' }
+& ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Packaging @source
+if ($IsWindows) {
+    & ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch @source
+    & ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls @source
+    & ./eng/pinvoke/prepare-demo-packages.ps1 @source
 }
-& ./eng/pinvoke/prepare-demo-packages.ps1 @source
 ```
 
 A `net8.0` class library references `CefSharp.PInvoke.OffScreen`. A console application specifies its RID before restore and references both `CefSharp.PInvoke.OffScreen` and `CefSharp.PInvoke.Native.<rid>` at the same exact version. Linux deploys files beside the executable. macOS deploys an application bundle. See [the console host](runtime-binding.md#windowless-console-host).
-
-CI distributes a single `candidate-feed` artifact and a separate `business` artifact. To repeat those checks, set `CefSharedOffScreen` to the absolute path of the downloaded `SharedOffScreen.dll` and pass `-PackageFeed <candidate>/feed -PackageManifest <candidate>/package-contract.json` to the verification script. Each runner verifies the package hashes before restore.
 
 The browser checks the default renderer helper and the locked ICU data before CEF initialization. A missing helper or corrupt `icudtl.dat` reports the RID and path. Restore the matching package payload if the reported SHA256 differs.
 
@@ -71,13 +69,13 @@ Linux Release packages use `objcopy --strip-debug` on a copy of the verified `li
 
 Both packers inspect the finished NuGet archives before reporting success. The contract check validates the dependency versions, managed asset paths, original assembly hashes, public signatures and renderer protocol. Compare `package-contract.json` with the versioned contract when reviewing changes. The baseline covers the replacement API subset. New members can extend it after verification.
 
-NuGet packages include XML documentation alongside the public assemblies built by this repository. The Portable package also includes the facade documentation beside the compile-time assembly, where IDEs can use it for IntelliSense.
+NuGet packages include XML documentation alongside the public assemblies built by this repository. The OffScreen package also includes the facade documentation beside the compile-time assembly, where IDEs can use it for IntelliSense.
 
 Full CI records runner metadata and available diagnostic paths in each `environment-*` artifact. The scheduled run and the manual candidate option check all three package matrices against the host reports and archive `release-verification.json` in `shared-comparison`. The report records the tested macOS configuration under `macOSPreview` and unverified distribution scenarios under `deferred`. This check does not publish packages.
 
-CI runs Packaging on a fresh runner for each RID, separately from the source-based integration jobs. Both matrices must pass before the cross-host comparison. The Packaging suite builds a new feed under `artifacts/runtime/<rid>/packaging/<run>/`, restores each entry with an isolated cache, publishes and runs the consumer. Its `publish-manifest.json` records origins, hashes, loaded modules and platform file attributes or modes. Windows writes a manifest for each control in Debug and Release. CI distributes the same Windows feed and SHA256 manifest to Switch, packaged controls and WPF measurements. The portable packages retain their separate version. Each SDK consumer runs from a separate working directory, navigates a page, evaluates JavaScript and verifies the renderer handshake PID against the published helper. The suite checks helper exit after shutdown.
+CI runs Packaging on fresh runners. Each entry restores from the same eight packages into an isolated cache and runs from outside the publish directory. Inspect `artifacts/runtime/<rid>/packaging/<run>/` for publish manifests, loaded modules, file attributes and process reports. Windows runs the console and desktop controls in Debug and Release. CI compares five executions of the same business DLL against the official Windows baseline for both source and package builds.
 
-The portable suite tests framework-dependent and self-contained consumers with `PublishSingleFile` both off and on. The single-file setting bundles managed code. Keep the published helper, native libraries, resources and macOS bundle layout intact. See `deployment-report.json` for mode-specific manifests and process reports. The portable consumers also run the shared browser scenario and record renderer and shutdown evidence.
+The Linux and macOS suite tests framework-dependent and self-contained consumers with `PublishSingleFile` both off and on. The single-file setting bundles managed code. Keep the published helper, native libraries, resources and macOS bundle layout intact. See `deployment-report.json` for mode-specific manifests and process reports. These consumers also run the shared browser scenario and record renderer and shutdown evidence.
 
 The full suite also runs isolated copies of the OffScreen deployment with a missing native library, missing helper, corrupt ICU data, wrong CEF API hash or incompatible renderer handshake. macOS checks a broken bundle signature separately. See `failure-report.json` and `failures/<case>/diagnostic.log`. A crash, timeout or surviving helper fails the test. On Windows the consumer waits for the main frame V8 context before evaluating JavaScript. The failure runner checks for surviving child processes before removing the copy. macOS process reports record the application path alongside the system process lookup.
 
@@ -91,7 +89,7 @@ Replace `Abi` in the example below with the suite that covers your changes. Use 
 pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Abi
 ```
 
-To reproduce the Runtime checks in [CI](../.github/workflows/ci.yml), dispatch the workflow with `runtimeOnly` enabled and `officialOnly` disabled. It runs Debug and Release builds, Abi, Contracts and Integration on each RID, WindowsControls on Windows and the independent portable browser on macOS. Use `officialOnly` separately for the official baselines.
+To reproduce the Runtime checks in [CI](../.github/workflows/ci.yml), dispatch the workflow with `runtimeOnly` enabled and `officialOnly` disabled. It runs Debug and Release builds, Abi, Contracts and Integration on each RID, WindowsControls on Windows and the console host on all platforms. Enable `candidate` as well for shared-feed assembly, package verification and Windows switching. Use `officialOnly` separately for the official baselines.
 
 ### Verification suites
 
@@ -126,7 +124,7 @@ Run `pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Stability -Performance` on a
 
 Inspect `artifacts/<rid>/integration/<run>/performance.json` and the [lifecycle journals](offscreen-verification.md#lifecycle-measurements). Each host reports cold and warm first paint, CPU, allocation and working set trends. Compare warm RSS with managed heap samples after forced collections, callback roots, CEF logs and native diagnostics before attributing a rise to a leak. The [Windows comparison](../tests/Switch/README.md#official-baselines) applies the frozen limits to matching WPF runs only. All hosts require complete journals, successful shutdown and clean helper exit.
 
-For the separate WPF repeatability check, use a fresh output directory on the recorded Windows desktop at 100% scaling. Run `pwsh ./eng/pinvoke/measure-wpf.ps1 -Repeatability -OutputRoot artifacts/diagnostics/wpf-series`. All three consecutive pairs must pass the frozen limits on that machine. See [replaying the measurements](../tests/Switch/README.md#official-baselines).
+For the separate WPF repeatability check, use a fresh output directory on the recorded Windows desktop at 100% scaling. Run `& ./eng/pinvoke/measure-wpf.ps1 -Repeatability -OutputRoot artifacts/diagnostics/wpf-series @source`. All three consecutive pairs must pass the frozen limits on that machine. See [replaying the measurements](../tests/Switch/README.md#official-baselines).
 
 ## Upstream upgrade and rollback
 

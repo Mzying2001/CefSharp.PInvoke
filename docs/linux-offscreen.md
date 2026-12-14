@@ -6,7 +6,7 @@ The loopback fixture uses the unsandboxed `--no-zygote` process model. Both dedi
 
 On WSL2 Ubuntu 24.04 x64, the non-root user could create user, PID and network namespaces, and the kernel supported seccomp filters. In the unsandboxed zygote comparison, Chromium started zygote processes but failed to receive the child ping and exited after GPU process launch failures. With the namespace sandbox enabled and the setuid sandbox disabled, the zygote exited during startup. Both runs ended before a managed renderer handshake, leaving the forked CLR and GC path unverified.
 
-## Portable browser
+## Console browser
 
 Use the [console host](runtime-binding.md#windowless-console-host) and `CefSharp.OffScreen.ChromiumWebBrowser`. Hosting selects X11 when `DISPLAY` is available and headless Ozone otherwise. Set `ozone-platform` in `CefCommandLineArgs` before initialization to select the mode explicitly. On Ubuntu 24.04 with restricted user namespaces, install an AppArmor profile permitting `userns` for the application and its helper. The [CI profiles](../eng/pinvoke/runner-userns.sh) apply only to the fixture paths for a single job. The Linux NuGet package starts an independent native CEF subprocess with the Chromium sandbox enabled. It requires a non-root session with user namespaces and seccomp. The Packaging suite checks the renderer namespace PID against the host process tree and verifies seccomp filtering and no-new-privileges. A source build can still use the managed helper for comparison.
 
