@@ -111,7 +111,7 @@ def verify(run, rid, version, upstream):
                                  "-c", "Release", f"-p:RuntimeIdentifier={wrong}"],
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         output = result.stdout.decode("utf-8", errors="replace")
-        message = f"requires RuntimeIdentifier '{rid}' for this package. Got '{wrong}'"
+        message = f"requires a supported RuntimeIdentifier. Got '{wrong}'"
         if not result.returncode or message not in output:
             raise ValueError(f"Missing wrong RID diagnostic on {command}: {output[-1500:]}")
         reports.append(dict(scenario="wrong-rid", command=command, exitCode=result.returncode, diagnostics=[message]))

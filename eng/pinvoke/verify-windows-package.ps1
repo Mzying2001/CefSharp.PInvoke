@@ -51,9 +51,11 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
     foreach ($key in $keys) {
         if ($key.StartsWith('CefSharp.PInvoke.Native.')) { continue }
         $prefix = if ($key.StartsWith("$entry/")) { "ref/$tfm" } else { 'ref/net8.0' }
-        $expected = if ($key.StartsWith("$entry/")) { "CefSharp.$Component" }
-            elseif ($key.StartsWith('CefSharp.PInvoke.Runtime/')) { 'CefSharp.Core.Runtime' }
-            else { 'CefSharp', 'CefSharp.Core' }
+        $expected = if ($key.StartsWith("$entry/")) {
+            "CefSharp.$Component"
+            if ($Component -eq 'OffScreen' -and $contract.ContainsKey('rids')) { 'CefSharp.PInvoke.Hosting' }
+        } elseif ($key.StartsWith('CefSharp.PInvoke.Runtime/')) { 'CefSharp.Core.Runtime' }
+        else { 'CefSharp', 'CefSharp.Core' }
         $refs = @($expected | ForEach-Object { "$prefix/$_.dll" })
         if (Compare-Object $refs @($target[$key].compile.Keys)) { throw "Wrong compile assets for $key." }
         $implementations = @($target[$key].runtime.Keys)
@@ -63,7 +65,8 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
             $sources.Add($path, "$key/$asset")
         }
     }
-    if ($sources.Count -ne 9 -or $sources["$managed$runtimeName"] -ne "CefSharp.PInvoke.Runtime/$version/runtimes/$Rid/lib/net8.0/$runtimeName") {
+    $expectedCount = if ($Component -eq 'OffScreen' -and $contract.ContainsKey('rids')) { 10 } else { 9 }
+    if ($sources.Count -ne $expectedCount -or $sources["$managed$runtimeName"] -ne "CefSharp.PInvoke.Runtime/$version/runtimes/$Rid/lib/net8.0/$runtimeName") {
         throw 'Unexpected managed closure.'
     }
     $tools = [IO.Path]::GetFullPath("$Cache/$native")
