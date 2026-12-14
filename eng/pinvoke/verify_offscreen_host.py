@@ -1,0 +1,79 @@
+"""Run the net8 control and locked Common assemblies on the current RID."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import uuid
+
+from verify_linux_integration import REPO, get_distribution, host_rid, official_contract, sha256
+from shared_offscreen import check_png
+
+
+def deploy(rid, run, common, native, runtime):
+    project = REPO / "tests/Integration/OffScreenHost"
+    main = run / "app"
+    helper = run / "helper" if rid == "osx-arm64" else main / "subprocess"
+    options = ["-c", "Release", f"-p:CefRid={rid}", "--artifacts-path", run / "build"]
+    if rid == "osx-arm64":
+        options += ["--self-contained", "true", "-p:PublishSingleFile=true", "-p:DebugType=embedded"]
+    subprocess.run(["dotnet", "publish", project, "-o", main, *options, f"-p:CefCommonDir={common}",
+                    f"-p:CefRuntimeDir={runtime}"], check=True)
+    if rid == "osx-arm64":
+        sys.path.insert(0, str(REPO / "packaging/Portable"))
+        from bundle import assemble_bundle
+
+        subprocess.run(["dotnet", "publish", REPO / "src/Backend.Subprocess", "-o", helper, *options,
+                        f"-p:CefBindings={REPO / 'artifacts' / rid / 'generated'}"], check=True)
+        bridge = run / "libBackend.AppKit.dylib"
+        subprocess.run(["xcrun", "clang++", "-std=c++20", "-fobjc-arc", "-dynamiclib", "-framework", "AppKit",
+                        "-I", native, REPO / "src/Backend.Platform/MacAppKit.mm", "-o", bridge], check=True)
+        return assemble_bundle(run, native, main, helper, project.name, True, bridge)
+
+    shutil.copytree(runtime.parent / "subprocess", helper)
+    for root in (main, helper):
+        for source in (native / "Release").iterdir():
+            if source.suffix in (".dll", ".bin", ".json") or ".so" in source.name or source.name == "chrome-sandbox":
+                shutil.copy2(source, root / source.name, follow_symlinks=False)
+        shutil.copytree(native / "Resources", root, dirs_exist_ok=True, symlinks=True)
+    return main / (project.name + (".exe" if rid == "win-x64" else ""))
+
+
+def main():
+    rid = host_rid()
+    versions = json.loads((REPO / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8"))
+    runtime = REPO / "artifacts/runtime" / rid / "Release/runtime"
+    run = runtime.parents[1] / "offscreen-host" / uuid.uuid4().hex
+    run.mkdir(parents=True)
+    common = official_contract(run, versions)
+    native = get_distribution(rid, versions["cef"], REPO / "artifacts/cef-cache")
+    app = deploy(rid, run, common, native, runtime)
+    expected = {name: sha256(directory / (name + ".dll")) for name, directory in (
+        ("CefSharp", common), ("CefSharp.Core", common), ("CefSharp.Core.Runtime", runtime),
+        ("CefSharp.PInvoke.Hosting", runtime), ("CefSharp.OffScreen", runtime.parent / "offscreen"))}
+    environment = os.environ.copy()
+    options = []
+    if rid == "linux-x64":
+        environment.pop("DISPLAY", None)
+        options.append("--managed")
+    for case in ("throw", "browser"):
+        output = run / case
+        command = [app, output, *options]
+        if case == "throw":
+            command.append("--throw")
+        subprocess.run(command, cwd=run, check=True, timeout=90, env=environment)
+        loaded = json.loads((output / "loaded.json").read_text(encoding="utf-8"))
+        if {name: item["sha256"] for name, item in loaded.items()} != expected:
+            raise ValueError(f"Unexpected loaded assemblies: {loaded}")
+        log = (output / "runtime.log").read_text(encoding="utf-8")
+        if "callback roots: 0" not in log or (case == "browser" and "CEF renderer " not in log):
+            raise ValueError(f"Missing shutdown or renderer evidence: {log[-1000:]}")
+    for name, width, height in (("view", 320, 240), ("clip", 64, 40)):
+        check_png(run / "browser" / f"{name}.png", width, height, [(15, 15, bytes([255, 0, 0]))])
+    print(f"OffScreen host passed on {rid}: {run}")
+
+
+if __name__ == "__main__":
+    main()

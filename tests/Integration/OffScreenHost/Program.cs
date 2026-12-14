@@ -4,6 +4,9 @@ using OffScreenHost;
 using System;
 using System.Drawing;
 using System.IO;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.Json;
 using System.Linq;
 using System.Threading.Tasks;
 using Host = CefSharp.PInvoke.Hosting.OffScreenHost;
@@ -19,6 +22,7 @@ using var settings = new CefSettings
 };
 if (OperatingSystem.IsLinux() && args.Contains("--managed"))
 {
+    settings.BrowserSubprocessPath = Path.Combine(AppContext.BaseDirectory, "subprocess", "Backend.Subprocess");
     settings.CefCommandLineArgs.Add("no-sandbox");
     settings.CefCommandLineArgs.Add("no-zygote");
 }
@@ -27,6 +31,9 @@ if (args.Contains("--relaunch"))
 {
     return Host.Run(settings, () => throw new InvalidOperationException("Relaunch entered application code."));
 }
+using var trace = new TextWriterTraceListener(Path.Combine(output, "runtime.log"));
+Trace.Listeners.Add(trace);
+Trace.AutoFlush = true;
 Task.Run(RejectRun).GetAwaiter().GetResult();
 bool fail = args.Contains("--throw");
 bool called = false;
@@ -107,6 +114,14 @@ catch (ApplicationException error) when (fail && called && error.Message == "fix
 }
 if (!Cef.IsShutdown) { throw new InvalidOperationException("Missing shutdown."); }
 RejectRun();
+var loaded = AppDomain.CurrentDomain.GetAssemblies()
+    .Where(a => a.GetName().Name?.StartsWith("CefSharp", StringComparison.Ordinal) == true)
+    .ToDictionary(a => a.GetName().Name!, a => new
+    {
+        a.FullName, a.Location, types = a.GetTypes().Length,
+        sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(a.Location))).ToLowerInvariant()
+    });
+File.WriteAllText(Path.Combine(output, "loaded.json"), JsonSerializer.Serialize(loaded));
 Console.WriteLine("OffScreen host shutdown passed.");
 return 0;
 

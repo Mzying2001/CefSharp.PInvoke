@@ -34,10 +34,10 @@ from verify import generate, get_distribution, host_rid, sha256
 def official_contract(run, versions):
     package = next(item for item in versions["packages"] if item["id"] == "CefSharp.Common.NETCore")
     assets = {name: f"runtimes/win-x64/lib/net6.0/{name}" for name in ("CefSharp.Core.dll", "CefSharp.dll")}
-    cached = REPO / "artifacts" / "runtime" / "inputs"
-    if all((cached / name).is_file() and sha256(cached / name) == package["winX64Assets"][asset]
-           for name, asset in assets.items()):
-        return cached
+    for cached in (REPO / "artifacts/runtime/netcore/implementations", REPO / "artifacts/runtime/inputs"):
+        if all((cached / name).is_file() and sha256(cached / name) == package["winX64Assets"][asset]
+               for name, asset in assets.items()):
+            return cached
     output = run / "official-contract"
     output.mkdir()
     archive = output / "CefSharp.Common.nupkg"

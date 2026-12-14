@@ -9,10 +9,10 @@
     <CefCommonDir Condition="'$(CefCommonDir)' == ''">$(MSBuildThisFileDirectory)../../../artifacts/runtime/netcore/implementations</CefCommonDir>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/CefSharp.OffScreen/CefSharp.OffScreen.csproj" />
-    <Reference Include="CefSharp" HintPath="$(CefCommonDir)/CefSharp.dll" />
-    <Reference Include="CefSharp.PInvoke.Hosting" HintPath="$(CefRuntimeDir)/CefSharp.PInvoke.Hosting.dll" />
-    <Reference Include="CefSharp.Core.Runtime" HintPath="$(CefRuntimeDir)/CefSharp.Core.Runtime.dll" />
+    <Reference ExcludeFromSingleFile="true" Include="CefSharp.OffScreen" HintPath="$(CefRuntimeDir)/../offscreen/CefSharp.OffScreen.dll" />
+    <Reference ExcludeFromSingleFile="true" Include="CefSharp" HintPath="$(CefCommonDir)/CefSharp.dll" />
+    <Reference ExcludeFromSingleFile="true" Include="CefSharp.PInvoke.Hosting" HintPath="$(CefRuntimeDir)/CefSharp.PInvoke.Hosting.dll" />
+    <Reference ExcludeFromSingleFile="true" Include="CefSharp.Core.Runtime" HintPath="$(CefRuntimeDir)/CefSharp.Core.Runtime.dll" />
     <Reference Include="$(CefRuntimeDir)/Backend.*.dll" />
     <Reference ExcludeFromSingleFile="true" Include="CefSharp.Core" HintPath="$(CefCommonDir)/CefSharp.Core.dll" />
   </ItemGroup>

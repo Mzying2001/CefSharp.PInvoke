@@ -198,6 +198,16 @@ jobs:
         with:
           name: bindings-${{ matrix.rid }}
           path: artifacts/${{ matrix.rid }}/generated
+      - name: Check the net8 OffScreen host
+        run: python -B eng/pinvoke/verify_offscreen_host.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offscreen-host-${{ matrix.rid }}
+          path: |
+            artifacts/runtime/${{ matrix.rid }}/offscreen-host/*/*/loaded.json
+            artifacts/runtime/${{ matrix.rid }}/offscreen-host/*/*/runtime.log
+            artifacts/runtime/${{ matrix.rid }}/offscreen-host/*/*/*.png
       - name: Compare native and managed ABIs
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Abi
