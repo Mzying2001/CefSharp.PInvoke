@@ -223,7 +223,7 @@ namespace BrowserLifecycle
 
             string helperName = OperatingSystem.IsWindows() ? "Backend.Subprocess.exe" : "Backend.Subprocess";
             string? helper = mode == "same-entry" || macLoop != null ? null : Path.Combine(AppContext.BaseDirectory, helperName);
-            var cef = OffScreenSession.Initialize(host, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
+            var cef = BrowserSession.InitializeOffScreen(host, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
                 helper, info =>
                 {
                     currentRenderers[info.BrowserId] = info;
@@ -237,7 +237,7 @@ namespace BrowserLifecycle
             bool schemeRegistered = false;
             try
             {
-                uiThread = await cef.UiReady.WaitAsync(Timeout);
+                uiThread = await cef.Ready.WaitAsync(Timeout);
                 Require((uiThread == ownerThread) == (macLoop != null), "CEF UI thread differs from the selected host loop.");
                 if (customScheme)
                 {
@@ -365,7 +365,7 @@ namespace BrowserLifecycle
             }
         }
 
-        private static async Task CheckScriptEvaluationAsync(OffScreenSession cef, int browserId, string directory)
+        private static async Task CheckScriptEvaluationAsync(BrowserSession cef, int browserId, string directory)
         {
             var evaluation = await cef.EvaluateAsync(browserId, "JSON.stringify(window.fixtureResult)", Timeout, false);
             Require(evaluation.Success && evaluation.Result is string json &&
@@ -405,7 +405,7 @@ namespace BrowserLifecycle
             });
         }
 
-        private static async Task<RendererReady> CheckScriptLifetimeAsync(OffScreenSession cef, RendererReady ready,
+        private static async Task<RendererReady> CheckScriptLifetimeAsync(BrowserSession cef, RendererReady ready,
             string url, ConcurrentDictionary<int, RendererReady> currentRenderers,
             ConcurrentDictionary<string, TaskCompletionSource<CefNavigation>> laterNavigations,
             Task<int> rendererTerminated, string directory, BindingFixture binding)
@@ -460,9 +460,17 @@ namespace BrowserLifecycle
             using var closeCallback = await BindCallbackAsync(other, otherBinding);
             var closing = closeCallback.ExecuteAsync(null, new object?[] { "wait" });
             Require(cef.PendingScriptCount == 1, "Expected one pending script before closing the second browser.");
+            var survivor = cef.EvaluateAsync(browserId, "new Promise(resolve => window.finishScript = resolve)", Timeout, false);
+            var registered = await cef.EvaluateAsync(browserId, "typeof window.finishScript", Timeout, false);
+            Require(registered.Success && registered.Result is "function" && cef.PendingScriptCount == 2,
+                "Both browsers must have a pending script before close.");
             await cef.CloseBrowserAsync(other).WaitAsync(Timeout);
             await RequireCanceledAsync(closing, "Browser close");
             Require(!closeCallback.CanExecute, "The closed browser left a live JavaScript callback.");
+            Require(!survivor.IsCompleted && cef.PendingScriptCount == 1, "Close canceled another browser's request.");
+            var released = await cef.EvaluateAsync(browserId, "window.finishScript(42); true", Timeout, false);
+            var completed = await survivor.WaitAsync(Timeout);
+            Require(released.Success && completed.Success && completed.Result is 42, "The surviving browser lost its pending script.");
             Require(cef.PendingScriptCount == 0, "Browser close left a script request registered.");
 
             ready = await GetRendererAsync(browserId);
@@ -557,7 +565,7 @@ namespace BrowserLifecycle
             var host = new CefHostCallbacks(_ => { }, () => Array.Empty<int>(), Width, Height, null);
             try
             {
-                OffScreenSession.Initialize(host, directory, Path.Combine(directory, "cef.log"), missing, _ => { }, _ => { });
+                BrowserSession.InitializeOffScreen(host, directory, Path.Combine(directory, "cef.log"), missing, _ => { }, _ => { });
             }
             catch (FileNotFoundException error) when (error.FileName == missing)
             {
