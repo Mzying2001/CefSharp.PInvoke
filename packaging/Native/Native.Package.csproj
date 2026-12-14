@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <PackageId>CefSharp.PInvoke.Native.$(CefRid)</PackageId>
+    <Version>$(CefSharpPInvokePackageVersion)</Version>
+    <Description>CEF runtime, helper and deployment targets for $(CefRid).</Description>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(PackageStage)/**/*" Pack="true" PackagePath="/" />
+    <None Include="$(CefRid)/Deploy.targets" Pack="true" PackagePath="buildTransitive/net8.0/$(PackageId).targets" />
+    <None Include="../Windows/_._" Pack="true" PackagePath="lib/net8.0/" />
+  </ItemGroup>
+</Project>

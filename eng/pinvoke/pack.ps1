@@ -9,6 +9,8 @@ param(
 
     [string] $OutputRoot,
 
+    [string] $CandidateVersion,
+
     [switch] $Core
 )
 
@@ -23,6 +25,23 @@ if ($Core) {
         throw "Core packaging failed for $Rid (exit code $LASTEXITCODE)."
     }
     return
+}
+
+if ($CandidateVersion) {
+    if (!$OutputRoot -or $Rid -ne [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier) {
+        throw 'Candidate packaging requires an explicit output root and matching host.'
+    }
+    . "$PSScriptRoot/runtime-inputs.ps1"
+    $OutputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)
+    if (Test-Path $OutputRoot) { throw "Choose an unused output root: $OutputRoot" }
+    if ($CandidateVersion -notmatch ('^' + [regex]::Escape($versions.officialVersion) + '-candidate\.[a-z0-9.-]+$')) {
+        throw "Expected a unique $($versions.officialVersion)-candidate.* version."
+    }
+    if (!$IsWindows) {
+        & python3 -B "$PSScriptRoot/candidate.py" stage $Rid $CandidateVersion $Configuration $OutputRoot
+        if ($LASTEXITCODE) { throw "$Rid candidate packaging failed." }
+        return
+    }
 }
 
 if ($Rid -in 'linux-x64', 'osx-arm64') {
@@ -108,6 +127,17 @@ if ($LASTEXITCODE) { throw 'CEF sandbox build failed.' }
 foreach ($file in 'bootstrap.exe','bootstrapc.exe') {
     Assert-FileHash "$cefRoot/Release/$file" $distribution.bootstrapSha256[$file]
     Copy-Item "$cefRoot/Release/$file" $bootstrap
+}
+
+if ($CandidateVersion) {
+    $entry = Join-Path $repoRoot 'packaging/Windows/Facade.Package.csproj'
+    $properties = @("-p:CefSharpPInvokePackageVersion=$CandidateVersion", "-p:CefSharpRuntimeInputs=$inputRoot",
+        "-p:CefPackageRoot=$OutputRoot", '-p:CefSharpComponent=Native.win-x64', "-p:BaseIntermediateOutputPath=$OutputRoot/native-obj/")
+    Invoke-Dotnet restore $entry --packages "$OutputRoot/pack-cache" --configfile $nugetConfig @properties
+    Invoke-Dotnet pack $entry --no-build -c $Configuration -o $feed @properties
+    & python -B "$PSScriptRoot/candidate.py" stage $Rid $CandidateVersion $Configuration $OutputRoot
+    if ($LASTEXITCODE) { throw "$Rid candidate packaging failed." }
+    return
 }
 
 $guard = Join-Path $OutputRoot 'guard'

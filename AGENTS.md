@@ -19,7 +19,8 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
   - **pinvoke/** — Dependency locks and scripts for building, packaging, and verification.
 - **packaging/** — NuGet packaging.
   - **PackageGuard/** — Build and publish checks for conflicting NuGet providers.
-  - **Portable/** — Linux and macOS OffScreen packages and app bundle deployment.
+  - **Native/** — Linux and macOS CEF payloads, deployment targets and app bundle signing.
+  - **Portable/** — Standalone OffScreen package definitions.
   - **Windows/** — Windows facade and Native package definitions, CEF bootstrap and deployment targets.
 - **src/** — Backend and CefSharp compatibility layer.
   - **Backend.Cef/** — CEF object lifetime, threading, and browser operations.

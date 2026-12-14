@@ -1,0 +1,6 @@
+<Project>
+  <Target Name="CefSharpMacBundle" AfterTargets="Publish" Condition="'$(OutputType)' == 'Exe'">
+    <Exec Command="python3 -B &quot;$(MSBuildThisFileDirectory)../../tools/osx-arm64/bundle.py&quot; &quot;$(PublishDir)&quot; &quot;$(AssemblyName)&quot;" />
+    <Message Importance="high" Text="CefSharp application: $(PublishDir)$(AssemblyName).app" />
+  </Target>
+</Project>

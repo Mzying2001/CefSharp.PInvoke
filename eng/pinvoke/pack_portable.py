@@ -31,7 +31,7 @@ def contract_files(run, versions):
     cache = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget/packages"))
     archive = cache / "cefsharp.common.netcore" / entry["version"] / filename
     if not archive.is_file():
-        archive = REPO / "artifacts/runtime/inputs" / filename
+        archive = REPO / "artifacts/runtime/netcore" / filename
     if not archive.is_file():
         archive = output / filename
         with urllib.request.urlopen(entry["url"], timeout=120) as response, archive.open("wb") as stream:
@@ -63,7 +63,11 @@ def linux_payload(native, helper, runtime, tools, configuration):
     for name in BACKEND:
         if sha256(runtime / name) != sha256(build / name):
             raise ValueError(f"Inconsistent helper and browser build: {name}")
-    linux_renderer(native, tools / "Backend.Subprocess", helper.parent / "generated")
+    stage_linux(native, tools, configuration, helper.parent / "generated")
+
+
+def stage_linux(native, tools, configuration, generated):
+    linux_renderer(native, tools / "Backend.Subprocess", generated)
     # The locked Linux build includes DWARF data larger than the NuGet.org upload limit.
     original, packaged = native / "Release/libcef.so", tools / "libcef.so"
     if configuration == "Release":
@@ -90,7 +94,7 @@ def mac_payload(run, native, helper, tools):
         archive.add(bridge, bridge.name)
         archive.add(helper, "helper")
         archive.add(run / "licenses", "licenses")
-    shutil.copy2(PORTABLE / "bundle.py", tools)
+    shutil.copy2(REPO / "packaging/Native/osx-arm64/bundle.py", tools)
 
 
 def pack(run, rid, configuration):

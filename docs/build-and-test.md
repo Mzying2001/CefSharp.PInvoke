@@ -38,7 +38,7 @@ Run `pwsh ./eng/pinvoke/prepare-demo-packages.ps1 -Refresh` once, then `dotnet b
 
 ## Pack
 
-Choose the command for the local NuGet feed you need.
+For a cross-platform candidate, run a Release build first on each matching host at the same commit. Pass one unique version to all three runs of `pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -CandidateVersion $version -OutputRoot <new-directory>`, for example `158.0.70-candidate.<run-id>.<attempt>`. The RID subdirectory contains the native package, managed inputs and a SHA256 manifest. Keep these inputs separate from local development feeds.
 
 ```powershell
 # Independent core on any supported host

@@ -1,0 +1,106 @@
+"""Stage and validate native runner outputs for a single NuGet feed."""
+
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+from pack_portable import BACKEND, CONTRACT, REPO, contract_files, host_rid, mac_payload, sha256, stage_linux
+from verify import get_distribution
+
+LOCK = REPO / "eng/pinvoke/versions.lock.json"
+VERSIONS = json.loads(LOCK.read_text(encoding="utf-8-sig"))
+PREFIX = "CefSharp.PInvoke."
+RIDS = ("win-x64", "linux-x64", "osx-arm64")
+RUNTIME = "CefSharp.Core.Runtime.dll"
+HOSTING = "CefSharp.PInvoke.Hosting.dll"
+CONTROL = "CefSharp.OffScreen.dll"
+
+
+def identity(version, configuration):
+    return dict(commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
+                version=version, configuration=configuration, lock=hashlib.sha256(LOCK.read_text(encoding="utf-8").encode()).hexdigest())
+
+
+def files(root):
+    return {path.relative_to(root).as_posix(): sha256(path) for path in sorted(root.rglob("*"))
+            if path.is_file() and path != root / "manifest.json"}
+
+
+def pack_native(run, rid, version, configuration, common):
+    native = get_distribution(rid, VERSIONS["cef"], REPO / "artifacts/cef-cache")
+    stage = run / "stage"
+    tools = stage / "tools" / rid
+    licenses = tools / "licenses" if rid == "linux-x64" else run / "licenses"
+    tools.mkdir(parents=True)
+    licenses.mkdir(parents=True)
+    shutil.copy2(common / "LICENSE", stage)
+    shutil.copy2(common / "LICENSE", licenses / "CefSharp-LICENSE.txt")
+    shutil.copy2(native / "LICENSE.txt", licenses / "CEF-LICENSE.txt")
+    shutil.copy2(native / "CREDITS.html", licenses / "CEF-CREDITS.html")
+    if rid == "linux-x64":
+        stage_linux(native, tools, configuration, run / "generated")
+        original, packaged = native / "Release/libcef.so", tools / "libcef.so"
+        for flag in ("--dyn-syms", "--notes"):
+            before, after = (subprocess.check_output(["readelf", "--wide", flag, path]) for path in (original, packaged))
+            if not before or before != after:
+                raise ValueError(f"libcef.so {flag} changed during packaging")
+        origin = dict(distribution=VERSIONS["cef"]["distributions"][rid]["fileName"],
+                      distributionSha256=VERSIONS["cef"]["distributions"][rid]["sha256"],
+                      member="Release/libcef.so", originalSha256=sha256(original), packagedSha256=sha256(packaged),
+                      operation="objcopy --strip-debug" if configuration == "Release" else "copy")
+        (tools / "native-origin.json").write_text(json.dumps(origin, indent=2) + "\n")
+    else:
+        helper = run / "helper"
+        subprocess.run(["dotnet", "publish", REPO / "src/Backend.Subprocess", "-c", configuration, "-o", helper,
+                        "--artifacts-path", run / "helper-build", f"-p:CefRid={rid}",
+                        f"-p:CefBindings={REPO / 'artifacts' / rid / 'generated'}",
+                        "--self-contained", "true", "-p:PublishSingleFile=true", "-p:DebugType=embedded"], check=True)
+        mac_payload(run, native, helper, tools)
+    subprocess.run(["dotnet", "pack", REPO / "packaging/Native/Native.Package.csproj", "-c", configuration,
+                    "-o", run / "feed", "--artifacts-path", run / "pack-build", f"-p:CefRid={rid}",
+                    f"-p:PackageStage={stage}", f"-p:CefSharpPInvokePackageVersion={version}"], check=True)
+
+
+def stage(rid, version, configuration, run):
+    if rid != host_rid() or rid not in RIDS:
+        raise ValueError(f"Cannot stage {rid} on {host_rid()}")
+    run.mkdir(parents=True, exist_ok=True)
+    common = contract_files(run, VERSIONS)
+    if rid != "win-x64":
+        pack_native(run, rid, version, configuration, common)
+    output = run / rid
+    output.mkdir()
+    release = REPO / "artifacts/runtime" / rid / configuration
+    runtime = release / "runtime"
+    for name in (*BACKEND, RUNTIME, "CefSharp.Core.Runtime.xml", "Backend.Cef.xml"):
+        shutil.copy2(runtime / name, output)
+    for name in CONTRACT:
+        shutil.copy2(common / name, output)
+    if rid == "win-x64":
+        ref = output / "ref"
+        ref.mkdir()
+        shutil.copy2(runtime / "build/obj/CefSharp.Runtime" / configuration.lower() / "ref" / RUNTIME, ref)
+        shutil.copy2(runtime / HOSTING, ref)
+        for name in (CONTROL, "CefSharp.OffScreen.xml", "CefSharp.OffScreen.LICENSE", "NOTICE.md"):
+            shutil.copy2(release / "offscreen" / name, ref)
+        inputs = REPO / "artifacts/runtime/netcore"
+        for name in (*CONTRACT, CONTROL, "CefSharp.Wpf.dll", "CefSharp.WinForms.dll"):
+            shutil.copy2(inputs / name, ref / ("desktop-" + name))
+        for name in (CONTROL, "CefSharp.Wpf.dll", "CefSharp.WinForms.dll", "LICENSE"):
+            shutil.copy2(inputs / "implementations" / name, ref / ("lib-" + name))
+        subprocess.run(["dotnet", "publish", REPO / "packaging/PackageGuard", "-c", configuration,
+                        "-o", ref / "guard", "--artifacts-path", run / "guard-build", "-p:DebugType=embedded"], check=True)
+    shutil.copy2(run / "feed" / f"{PREFIX}Native.{rid}.{version}.nupkg", output)
+    manifest = dict(**identity(version, configuration), rid=rid, files=files(output))
+    (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    print(f"Staged {rid}: {output}")
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "stage":
+        stage(*sys.argv[2:5], Path(sys.argv[5]))
+    else:
+        raise SystemExit("Expected stage <rid> <version> <configuration> <output>")
