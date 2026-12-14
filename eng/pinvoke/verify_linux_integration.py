@@ -27,7 +27,7 @@ RID = "linux-x64"
 PROJECT = REPO / "tests" / "Integration" / "BrowserLifecycle"
 sys.path.insert(0, str(REPO / "tools" / "AbiProbe"))
 sys.dont_write_bytecode = True
-from shared_offscreen import check_png, record_shared
+from shared_offscreen import check_png, check_capture
 from verify import generate, get_distribution, host_rid, sha256
 
 
@@ -214,7 +214,7 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
                 time.sleep(0.05)
             report["remainingHelpers"] = len(remaining)
             if mode == "portable":
-                record_shared(directory, RID, "portable")
+                check_capture(directory)
             report["outcome"] = "Passed"
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
             report["outcome"] = "Failed"

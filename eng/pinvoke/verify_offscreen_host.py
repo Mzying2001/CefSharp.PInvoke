@@ -15,7 +15,7 @@ import time
 import uuid
 
 from verify_linux_integration import REPO, get_distribution, host_rid, official_contract, sha256
-from shared_offscreen import check_png
+from shared_offscreen import check_png, record_shared
 
 
 def deploy(rid, run, common, native, runtime, business):
@@ -87,10 +87,8 @@ def verify(rid, run, stage):
         finally:
             server.shutdown()
             worker.join()
-    images = json.loads((run / "browser/images.json").read_text(encoding="utf-8"))
-    if images != dict(business=sha256(business), control=expected["CefSharp.OffScreen"],
-                      runtime=expected["CefSharp.Core.Runtime"]):
-        raise ValueError("The business assembly or its dependencies did not match the staged inputs")
+    record_shared(run / "browser", rid, "console", dict(business=sha256(business),
+                  control=expected["CefSharp.OffScreen"], runtime=expected["CefSharp.Core.Runtime"]))
     print(f"OffScreen host passed on {rid}: {run}")
 
 

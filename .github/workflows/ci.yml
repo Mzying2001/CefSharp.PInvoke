@@ -265,10 +265,13 @@ jobs:
           path: environment.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: always() && runner.os == 'Linux'
+        if: success()
         with:
-          name: shared-offscreen-linux-x64
-          path: artifacts/linux-x64/integration/*/portable/shared-offscreen.json
+          name: shared-offscreen-${{ matrix.rid }}
+          if-no-files-found: error
+          path: |
+            artifacts/runtime/${{ matrix.rid }}/offscreen-host/*/browser/shared-offscreen.json
+            artifacts/win-x64/controls/*/*results/shared-offscreen.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -405,7 +408,6 @@ jobs:
             artifacts/osx-arm64/integration/*/integration.trx
             artifacts/osx-arm64/integration/*/processes.json
             artifacts/osx-arm64/integration/*/*/bundle-identities.json
-            artifacts/osx-arm64/integration/*/*/shared-offscreen.json
             artifacts/osx-arm64/integration/*/*/portable-ready.json
             artifacts/osx-arm64/integration/*/*/binding.json
             artifacts/osx-arm64/integration/*/*/cookies.json
@@ -416,13 +418,27 @@ jobs:
             artifacts/osx-arm64/integration/*/*/*.log
             artifacts/osx-arm64/integration/*/*/*.png
             artifacts/osx-arm64/integration/*/*/failure-tree.json
-      - uses: actions/upload-artifact@v4
-        if: always()
+  compare-controls:
+    needs: native
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          name: shared-offscreen-osx-arm64
-          path: artifacts/osx-arm64/integration/*/portable-app/shared-offscreen.json
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shared-offscreen-*
+          path: reports
+      - run: python -B tests/Integration/SharedOffScreen/test_comparison.py
+      - run: python -B eng/pinvoke/shared_offscreen.py compare reports
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-comparison
+          path: reports/shared-comparison.json
+          if-no-files-found: error
   shared-offscreen:
-    needs: [native, packaging, macos-portable, gui, switch, stability]
+    needs: [native, compare-controls, packaging, macos-portable, gui, switch, stability]
     if: >-
       !cancelled() && !contains(needs.*.result, 'failure') &&
       needs.native.result == 'success' && needs.packaging.result == 'success' &&
@@ -437,7 +453,7 @@ jobs:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          pattern: shared-offscreen-*
+          name: source-comparison
           path: evidence
       - uses: actions/download-artifact@v4
         with:
@@ -449,8 +465,6 @@ jobs:
       - run: python -B tests/Switch/test_performance.py
       - run: python -B tests/Gui/test_desktop_review.py
       - run: python -B tests/Gui/test_automated_drag.py
-      - run: python -B tests/Integration/SharedOffScreen/test_comparison.py
-      - run: python -B eng/pinvoke/shared_offscreen.py compare evidence
       - uses: actions/download-artifact@v4
         with:
           pattern: switch-win-x64-*

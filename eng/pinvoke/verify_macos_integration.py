@@ -18,7 +18,7 @@ import time
 import uuid
 
 sys.dont_write_bytecode = True
-from shared_offscreen import check_png, record_shared
+from shared_offscreen import check_png, check_capture
 from verify_linux_integration import REPO, PROJECT, generate, get_distribution, host_rid, official_contract, verify_performance, write_trx
 
 sys.path.insert(0, str(REPO / "packaging/Portable"))
@@ -206,7 +206,7 @@ def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, e
                 time.sleep(0.1)
             report["remainingHelpers"] = len(remaining)
             if mode in ("portable", "portable-app"):
-                record_shared(directory, RID, "portable")
+                check_capture(directory)
             report["outcome"] = "Passed"
         except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
             report.update(outcome="Failed", error=str(error))

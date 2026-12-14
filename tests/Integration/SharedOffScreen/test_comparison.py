@@ -13,13 +13,33 @@ class ComparisonTests(unittest.TestCase):
     def setUp(self):
         self.rows = [dict(rid=rid, backend=backend, os="test", commit="same",
                           apiHash=checks.VERSIONS["cef"]["distributions"][rid]["apiHash"],
-                          tfm="net8.0-windows" if rid == "win-x64" else "net8.0",
+                          tfm="net8.0" if backend == "console" else "net8.0-windows",
                           observations={"count": 42}, sources=checks.source_hashes(), pageSha256=checks.text_hash(checks.PAGE),
                           upstreamCommit=checks.VERSIONS["upstreamCommit"], cefVersion=checks.VERSIONS["cef"]["version"],
                           apiVersion=checks.VERSIONS["cef"]["apiVersion"],
                           pixels={"full": [320, 240]}, pngSha256=[rid],
                           exitCode=0, forcedCleanup=False, remainingHelpers=0)
                      for rid, backend in sorted(checks.TARGETS)]
+
+        for row in self.rows:
+            row["images"] = dict(business="1" * 64,
+                                 runtime=checks.OFFICIAL_RUNTIME if row["backend"] == "official" else "2" * 64,
+                                 control="3" * 64 if row["backend"] == "console" else checks.OFFICIAL_CONTROL)
+            row["expected"] = row["images"].copy()
+
+    def test_wrong_assemblies(self):
+        for name in ("runtime", "control", "business"):
+            for row in self.rows:
+                rows = copy.deepcopy(self.rows)
+                rows[self.rows.index(row)]["images"][name] = "4" * 64
+                with self.assertRaises(ValueError):
+                    checks.compare(rows)
+        for name, value in (("control", checks.OFFICIAL_CONTROL), ("runtime", "4" * 64), ("business", "5" * 64)):
+            rows = copy.deepcopy(self.rows)
+            console = next(row for row in rows if row["backend"] == "console" and row["rid"] == "win-x64")
+            console["images"][name] = console["expected"][name] = value
+            with self.assertRaises(ValueError):
+                checks.compare(rows)
 
     def test_platform_differences(self):
         self.assertEqual("passed", checks.compare(self.rows)["status"])

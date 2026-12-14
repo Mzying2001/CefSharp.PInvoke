@@ -14,9 +14,9 @@ Direct [Windows comparisons](runtime-binding.md#acceptance) verify the applicati
 
 ## Shared OffScreen scenario
 
-[SharedOffScreen](../tests/Integration/SharedOffScreen) builds the same C# source against the official OffScreen type on Windows x64 (net8.0-windows) and the portable type on Linux x64 and macOS arm64 (net8.0). Hosts initialize CEF, supply the browser and wait for navigation. The scenario calls the common script and Promise methods, checks an exception and a second document, and captures a 320×240 PNG and a 64×40 clip at scale 1. The portable clip must fit within the view. Windows controls, HWNDs, XAML, System.Drawing Bitmap and desktop input are outside this shared API.
+[SharedOffScreen](../tests/Integration/SharedOffScreen) builds one .NET 8 business assembly. Windows runs it with the original desktop control against each Runtime and with the source-built console control against the replacement Runtime. Linux x64 and macOS arm64 use the same business DLL and console API. Each process loads the loopback page, evaluates scripts and a Promise, checks an exception and a second document, and captures a 320×240 PNG and a 64×40 clip.
 
-WindowsControls runs the official and replacement hosts separately. The portable integration runners use the same loopback page. After clean shutdown each runner saves `shared-offscreen.json` with the scenario and page hashes. Compare the four reports with `python -B eng/pinvoke/shared_offscreen.py compare <directory>`. The [allowed differences](../tests/Integration/SharedOffScreen/platform-differences.json) cover the runner, backend and PNG encoding. Script results, decoded colors, geometry and exit status must match.
+Compare the five `shared-offscreen.json` reports with `python -B eng/pinvoke/shared_offscreen.py compare <directory>`. The checks require matching business DLL and page hashes, the expected control and Runtime in each process, identical script results, decoded colors, geometry and clean shutdown. The [allowed differences](../tests/Integration/SharedOffScreen/platform-differences.json) cover platform details and PNG encoding.
 
 ## API comparisons
 

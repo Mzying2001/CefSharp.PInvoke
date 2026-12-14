@@ -157,7 +157,7 @@ try {
             Where-Object CreationDate -ge $officialStarted).Count -ne 0) {
         throw 'Official Windows controls failed to shut down cleanly.'
     }
-    & python -B "$PSScriptRoot/shared_offscreen.py" windows $officialResults $results
+    & python -B "$PSScriptRoot/shared_offscreen.py" windows $officialResults $results $officialApp $managed
     if ($LASTEXITCODE -ne 0) { throw "Shared OffScreen comparison failed in '$run'." }
     $baseline = "contracts/$($versions.contractProfile)/official-win-x64.json"
     $official = Get-Content -LiteralPath (Join-Path $repoRoot $baseline) -Raw | ConvertFrom-Json -AsHashtable
