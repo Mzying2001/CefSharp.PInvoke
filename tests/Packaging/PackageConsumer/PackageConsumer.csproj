@@ -1,16 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <LangVersion>latest</LangVersion>
-    <TargetFramework>net462</TargetFramework>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <TargetFramework>net8.0-windows</TargetFramework>
     <OutputType>Exe</OutputType>
     <UseWindowsForms Condition="'$(CefSharpComponent)' == 'WinForms'">true</UseWindowsForms>
     <UseWPF Condition="'$(CefSharpComponent)' == 'Wpf'">true</UseWPF>
     <DefineConstants>$(DefineConstants);$(CefSharpComponent)</DefineConstants>
+    <RootNamespace>PackageConsumer</RootNamespace>
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CefSharp.PInvoke.$(CefSharpComponent)" Version="[$(CefSharpPInvokePackageVersion)]" />
-    <Reference Include="System.Web.Extensions" />
+    <None Update="Content.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="plugins/*.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

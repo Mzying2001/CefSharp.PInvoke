@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([switch] $Interactive, [string] $PackageFeed)
+param([switch] $Interactive, [string] $PackageFeed, [string] $PackageManifest)
 
 . "$PSScriptRoot/runtime-inputs.ps1"
 . "$PSScriptRoot/../../tests/Contracts/Read-ApiCoverage.ps1"
@@ -35,7 +35,9 @@ Export-OfficialFiles 'CefSharp.Common.NETCore' @{
 }
 $targets = @($officialApp)
 if ($PackageFeed) {
-    $version = Invoke-Dotnet msbuild $runtimeProject -nologo '-getProperty:Version'
+    . "$PSScriptRoot/windows-feed.ps1"
+    $version = (Read-WindowsFeed $PackageFeed $PackageManifest).packageVersion
+    $PackageFeed = (Resolve-Path $PackageFeed).Path
     Invoke-Dotnet publish $fixture -c Release -r win-x64 -o $app --artifacts-path "$run/consumer" `
         --source $PackageFeed "-p:RestorePackagesPath=$run/packages" "-p:ControlPackageVersion=$version" `
         "-p:CefSharpRuntimeInputs=$inputRoot" '-p:NuGetAudit=false'
@@ -50,10 +52,11 @@ else {
     $expected = Join-Path $helper 'Backend.Subprocess.exe'
 }
 
-Assert-RuntimeIdentity (Join-Path $app $runtimeName)
+$managed = if ($PackageFeed) { Join-Path $app 'managed' } else { $app }
+Assert-RuntimeIdentity (Join-Path $managed $runtimeName)
 foreach ($component in $components) {
     foreach ($asset in Get-OfficialImplementations $component) {
-        Assert-FileHash (Join-Path $app $asset.Name) $asset.Hash
+        Assert-FileHash (Join-Path $managed $asset.Name) $asset.Hash
     }
 }
 $entry = $versions.cef.distributions.'win-x64'
@@ -118,7 +121,7 @@ try {
     $renderer = Get-Process -Id $rendererId
     $null = $renderer.Handle
 
-    if ($ready.runtime.Location -ne (Join-Path $app $runtimeName)) { throw 'An unexpected Runtime was loaded.' }
+    if ($ready.runtime.Location -ne (Join-Path $managed $runtimeName)) { throw 'An unexpected Runtime was loaded.' }
     Assert-FileHash $ready.runtime.Location $ready.runtime.sha256
     New-Item -ItemType File -Path (Join-Path $results 'processes-inspected') | Out-Null
     if (-not $browser.WaitForExit(50000)) { throw 'Windows controls timed out after renderer inspection.' }

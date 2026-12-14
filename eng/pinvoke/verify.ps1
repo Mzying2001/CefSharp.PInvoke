@@ -14,6 +14,8 @@ param(
     [switch] $Interactive,
     [switch] $AutomatedDrag,
     [switch] $ExcludeGui,
+    [string] $PackageFeed,
+    [string] $PackageManifest,
     [switch] $PackagingSmoke,
     [switch] $Stability,
     [switch] $Performance
@@ -100,18 +102,19 @@ if ($Rid -ne [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier -or
 . "$PSScriptRoot/../../tests/Contracts/Read-ApiCoverage.ps1"
 
 if ($Suite -eq 'Switch') {
-    if ($Control) { & "$PSScriptRoot/verify-switch.ps1" -Control $Control }
-    else { & "$PSScriptRoot/verify-switch.ps1" }
+    $options = @{ PackageFeed = $PackageFeed; PackageManifest = $PackageManifest }
+    if ($Control) { $options.Control = $Control }
+    & "$PSScriptRoot/verify-switch.ps1" @options
     return
 }
 
 if ($Suite -eq 'Packaging') {
-    & "$PSScriptRoot/verify-windows-package.ps1" -Rid $Rid -Smoke:$PackagingSmoke
+    & "$PSScriptRoot/verify-windows-package.ps1" -Rid $Rid -Smoke:$PackagingSmoke -PackageFeed $PackageFeed -PackageManifest $PackageManifest
     return
 }
 
 if ($Suite -eq 'WindowsControls') {
-    & "$PSScriptRoot/verify-windows-controls.ps1"
+    & "$PSScriptRoot/verify-windows-controls.ps1" -PackageFeed $PackageFeed -PackageManifest $PackageManifest
     return
 }
 
