@@ -69,9 +69,6 @@ namespace Backend.Cef.Tests
                 ? (nint)(delegate* unmanaged[Stdcall]<Table*, int*, int>)&AddBiasWindows
                 : (nint)(delegate* unmanaged[Cdecl]<Table*, int*, int>)&AddBiasUnix;
             int result = probe_invoke(&managed, 7);
-#if NET462
-            GC.KeepAlive(callback);
-#endif
             if (result != -12)
             {
                 throw new InvalidOperationException("Managed callback did not preserve self, pointer argument and result.");
