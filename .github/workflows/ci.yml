@@ -485,6 +485,11 @@ jobs:
         with:
           pattern: gui-*
           path: evidence
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-comparison
+          path: evidence/package-comparison
+      - run: python -B tests/Switch/test_upgrade.py
       - run: python -B tests/Packaging/test_package_contract.py
       - run: python -B tests/Packaging/test_release_evidence.py
       - run: python -B tests/Switch/test_stability.py
@@ -514,8 +519,17 @@ jobs:
           python -B tests/Switch/host_verification.py evidence "$GITHUB_SHA" "${options[@]}"
       - name: Verify deployment evidence
         if: needs.stability.result == 'success' && (github.event_name == 'schedule' || inputs.candidate)
-        run: python -B eng/pinvoke/release_evidence.py verify evidence "$GITHUB_SHA" "$GITHUB_RUN_ID"
+        run: |
+          python -B eng/pinvoke/release_evidence.py verify evidence "$GITHUB_SHA" "$GITHUB_RUN_ID"
+          python -B eng/pinvoke/verify_upgrade.py evidence --output candidate-verification.json
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidate-verification
+          path: candidate-verification.json
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: shared-comparison
           path: |

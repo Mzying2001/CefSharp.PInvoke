@@ -112,7 +112,11 @@ def deployment(root, rid, version, digests):
     cases = {"missing-library", "missing-helper", "corrupt-resource", "wrong-api", "wrong-helper"}
     if rid == "osx-arm64":
         cases.add("broken-signature")
-    require(cases <= {f["scenario"] for f in failures if f["exitCode"] != 0}, f"Missing failure cases for {rid}")
+    if not windows:
+        cases.add("intact")
+    require(sorted(f["scenario"] for f in failures) == sorted(cases)
+            and all((f["exitCode"] == 0) == (f["scenario"] == "intact") for f in failures),
+            f"Invalid failure cases for {rid}")
     conflicts = read(folder / "conflict-report.json")
     scenarios = {"direct", "transitive", "wrong-rid"}
     valid = {"recomposed"}
@@ -137,6 +141,16 @@ def packaged_controls(root, sha, version):
     return gui_path
 
 
+def verify_feed(contract, sha, run, packages):
+    version = contract["packageVersion"]
+    names = {"Common", "Runtime", "Wpf", "WinForms", "OffScreen"} | {"Native." + rid for rid in RIDS}
+    require(contract["commit"] == sha and contract["configuration"] == "Release"
+            and re.fullmatch(re.escape(LOCK["officialVersion"] + "-candidate." + run) + r"\.[1-9]\d*", version)
+            and contract["packages"] == packages
+            and set(packages) == {f"CefSharp.PInvoke.{name}.{version}.nupkg" for name in names}
+            and all(re.fullmatch("[0-9a-f]{64}", value) for value in packages.values()), "Mixed or incomplete feed")
+
+
 def summarize(root, sha, run):
     host = read(root / "host-verification.json")
     require(host["commit"] == sha, "Mixed host commits")
@@ -147,7 +161,9 @@ def summarize(root, sha, run):
     digests = {}
     for path in root.glob("environment-*/environment.json"):
         env = read(path)
-        jobs.remove((env["suite"], env["rid"]))
+        job = env["suite"], env["rid"]
+        require(job in jobs and path.parent.name == "environment-" + "-".join(job), f"Unexpected job {path}")
+        jobs.remove(job)
         if env["suite"] == "packaging":
             digests[env["rid"]] = env["manifests"]
         dist = LOCK["cef"]["distributions"][env["rid"]]
@@ -155,12 +171,14 @@ def summarize(root, sha, run):
                 env["apiHash"] == dist["apiHash"] and env["distributionSha256"] == dist["sha256"] and
                 env["upstreamCommit"] == LOCK["upstreamCommit"], f"Inconsistent job {path}")
     require(not jobs, f"Missing runner diagnostics {jobs}")
-    windows_contract, = (root / "packaging-win-x64").rglob("package-contract.json")
-    require(read(windows_contract)["packages"] == host["windowsPackages"], "Windows package hash mismatch")
+    for rid in RIDS:
+        path, = (root / f"packaging-{rid}").rglob("package-contract.json")
+        verify_feed(read(path), sha, run, host["windowsPackages"])
     results = {rid: deployment(root / ("packaging-" + rid), rid, version, digests[rid])
                for rid in RIDS}
     hashes = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-              for p in root.rglob("*.json") if p.name != "release-verification.json"}
+              for p in root.rglob("*") if p.is_file() and p.suffix in (".json", ".jsonl", ".log", ".trx")
+              and p.name != "release-verification.json"}
     return dict(commit=sha, run=run, packageVersion=version, packaging=results, sha256=hashes,
                 packagedControls=gui_path.relative_to(root).as_posix(),
                 macOSPreview=dict(signing="ad hoc", keychain="mock", sandbox="Seatbelt"),
