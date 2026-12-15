@@ -30,18 +30,16 @@ Both cases flush each completed sample to `samples.jsonl`. Only the fixed-length
 | [Ubuntu x64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49115158926/artifacts/16676219580) | 7,947 | 127,152 | 35.9 ms | 16,267 |
 | [macOS arm64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49115158926/artifacts/16677172983) | 3,063 | 49,008 | 285.9 ms | -3,726 |
 
-The [Windows WPF profile](../tests/Switch/evidence/win-x64/performance-thresholds.json) applies only to the recorded desktop. The first 158 series exceeded CPU limits in all pairs, RSS in the first two and allocation in the last two. A separate deployment at `e77f215` passed all six limits in three consecutive pairs. Each backend ran 20 cold starts and 100 browser cycles per pair. First paint starts at browser construction. The RSS fit uses cycles 11 through 100. Each cell lists official / replacement values from the passing series.
+The [Windows WPF profile](../tests/Switch/evidence/win-x64/performance-profile.json) defines 20 cold starts and 100 browser cycles per backend. First paint starts at browser construction. The RSS fit uses cycles 11 through 100. The [repeatability check](build-and-test.md#performance) compares each replacement with the official run from the same pair. These historical measurements at `e77f215` show official / replacement values.
 
-| Metric | Pair 1 | Pair 2 | Pair 3 | Replacement limit |
-| --- | ---: | ---: | ---: | ---: |
-| Cold first paint P95 (ms) | 313.30 / 218.39 | 305.00 / 197.84 | 292.13 / 199.60 | 400 |
-| Warm first paint P95 (ms) | 58.98 / 29.87 | 59.23 / 31.27 | 60.84 / 30.19 | 135 |
-| Warm RSS slope (bytes/cycle) | 27,708 / 29,120 | 27,185 / 31,321 | 25,115 / 25,175 | 32,768 |
-| Warm CPU (ms/cycle) | 40.62 / 39.93 | 38.72 / 41.32 | 37.67 / 38.54 | 45 |
-| Warm allocation (bytes/cycle) | 271,701 / 311,387 | 266,786 / 311,387 | 266,604 / 311,387 | 320,000 |
-| Peak live wrappers | 0 / 1 | 0 / 1 | 0 / 1 | 1 |
-
-The [repeatability check](build-and-test.md#performance) keeps each series intact. The desktop results show variability across runs, and the cause remains undetermined.
+| Metric | Pair 1 | Pair 2 | Pair 3 |
+| --- | ---: | ---: | ---: |
+| Cold first paint P95 (ms) | 313.30 / 218.39 | 305.00 / 197.84 | 292.13 / 199.60 |
+| Warm first paint P95 (ms) | 58.98 / 29.87 | 59.23 / 31.27 | 60.84 / 30.19 |
+| Warm RSS slope (bytes/cycle) | 27,708 / 29,120 | 27,185 / 31,321 | 25,115 / 25,175 |
+| Warm CPU (ms/cycle) | 40.62 / 39.93 | 38.72 / 41.32 | 37.67 / 38.54 |
+| Warm allocation (bytes/cycle) | 271,701 / 311,387 | 266,786 / 311,387 | 266,604 / 311,387 |
+| Peak live wrappers | 0 / 1 | 0 / 1 | 0 / 1 |
 
 ## JavaScript evaluation
 

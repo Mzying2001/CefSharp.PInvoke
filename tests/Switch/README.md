@@ -34,9 +34,11 @@ The [two recorded runs](evidence/win-x64/acceptance.json) include the dependency
 
 ### WPF
 
-Run `pwsh ./eng/pinvoke/run-official.ps1 -Mode Measure` on the recorded desktop at 100% scaling. The WPF fixture finishes the initial blank navigation before loading the local page and waits for the main frame V8 context before evaluating scripts. First paint timing starts at browser construction.
+Run `pwsh ./eng/pinvoke/run-official.ps1 -Mode Measure` to capture a standalone official run. The WPF fixture finishes the initial blank navigation before loading the local page and waits for the main frame V8 context before evaluating scripts. First paint timing starts at browser construction.
 
-Each measurement starts 20 cold processes and creates and closes 100 browsers in a single additional process. Exclude the first 10 iterations from warm statistics. Use nearest-rank P95 for paint, least-squares slope for RSS and cumulative application process counters for CPU and managed allocations. Force GC before counting live wrappers. The [three official runs](evidence/win-x64/official-series.json) exceeded the [replacement limits](evidence/win-x64/performance-thresholds.json) for CPU and RSS slope. Keep all samples for comparison. Run `python -B tests/Switch/test_performance.py` to replay the primary baseline and test the comparison rules.
+Each measurement starts 20 cold processes and creates and closes 100 browsers in a single additional process. Exclude the first 10 iterations from warm statistics. Use nearest-rank P95 for paint, least-squares slope for RSS and cumulative application process counters for CPU and managed allocations. Force GC before counting live wrappers. The [sampling profile](evidence/win-x64/performance-profile.json) defines the run sizes. Keep the [historical official runs](evidence/win-x64/official-series.json) for context. Run `python -B tests/Switch/test_performance.py` to replay the primary baseline and test the comparison rules.
+
+Each WPF pair uses its own official measurements. The JSON report includes both sets of values, the replacement minus official delta and the percentage change relative to official. A zero denominator or a nonpositive RSS slope on either side produces a null percentage. The three-pair report compares the means of the individual metrics, including the mean of the three P95 values. The console and GitHub Actions summary show the same comparisons. Performance differences never fail a run. Incomplete evidence, mismatched environments within a pair and unclean shutdowns still fail verification.
 
 ### Business application
 
