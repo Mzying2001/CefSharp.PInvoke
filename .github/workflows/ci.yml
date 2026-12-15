@@ -35,6 +35,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Pin .NET SDK for CI
+        shell: pwsh
+        run: Copy-Item .github/global.json ./global.json
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -94,6 +97,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Pin .NET SDK for CI
+        shell: pwsh
+        run: Copy-Item .github/global.json ./global.json
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -132,6 +138,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Pin .NET SDK for CI
+        shell: pwsh
+        run: Copy-Item .github/global.json ./global.json
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -198,6 +207,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Pin .NET SDK for CI
+        shell: pwsh
+        run: Copy-Item .github/global.json ./global.json
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -230,6 +242,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Pin .NET SDK for CI
+        shell: pwsh
+        run: Copy-Item .github/global.json ./global.json
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -375,6 +390,9 @@ jobs:
         control: [Wpf, WinForms, OffScreen]
     steps:
       - uses: actions/checkout@v4
+      - name: Pin .NET SDK for CI
+        shell: pwsh
+        run: Copy-Item .github/global.json ./global.json
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json

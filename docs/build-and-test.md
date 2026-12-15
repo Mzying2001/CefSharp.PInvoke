@@ -2,11 +2,13 @@
 
 ## Prerequisites
 
-Run the commands from the repository root in PowerShell 7. Install the SDK pinned by [global.json](../global.json) (8.0.428 with runtime 8.0.34), Python 3.12, Clang and the platform SDK for backend development. Set `$rid` to the runtime identifier (RID) matching your host.
+Run the commands from the repository root in PowerShell 7. Install a .NET SDK that supports targeting .NET 8, the .NET 8 runtime, Python 3.12, Clang and the platform SDK for backend development. Set `$rid` to the runtime identifier (RID) matching your host.
+
+Local builds and editors use the default SDK selected by .NET. CI copies [the SDK configuration](../.github/global.json) to the repository root to select SDK 8.0.428 with runtime 8.0.34. To reproduce CI locally, install that SDK, run `Copy-Item .github/global.json ./global.json` in a clean checkout and remove the root copy when finished.
 
 | RID | Additional requirements |
 | --- | --- |
-| [`win-x64`](windows-offscreen.md) | Windows SDK, Visual C++ x64 build tools, x64 .NET 8 SDK and .NET 8 Desktop runtime. Sign in to a desktop session for GUI, control and package switching tests. |
+| [`win-x64`](windows-offscreen.md) | Windows SDK, Visual C++ x64 build tools, an x64 .NET SDK and .NET 8 Desktop runtime. Sign in to a desktop session for GUI, control and package switching tests. |
 | [`linux-x64`](linux-offscreen.md) | Install binutils and the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. Sandboxed runs require [user namespaces and seccomp](linux-offscreen.md#console-browser). |
 | [`osx-arm64`](macos-offscreen.md) | Install the Xcode command-line tools. See [desktop checks](../tests/Gui/README.md) for mouse permissions and interactive runs. |
 
