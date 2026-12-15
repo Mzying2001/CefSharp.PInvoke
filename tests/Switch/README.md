@@ -40,7 +40,7 @@ Each measurement starts 20 cold processes and creates and closes 100 browsers in
 
 ### Business application
 
-Run `python -B tests/Switch/verify_business.py ../MonkeySharp --source-only` to verify the pinned commit and Git tree without modifying the external checkout. The pinned Demo targets .NET Framework. The .NET 8 desktop fixtures supply separate evidence and do not establish Demo compatibility.
+Run `python -B tests/Switch/verify_business.py ../MonkeySharp --source-only` to verify the pinned commit and Git tree without modifying the external checkout. For an end-to-end check on Windows, run `python -B tests/Switch/verify_business.py ../MonkeySharp artifacts/candidate/feed artifacts/business` at the candidate commit. Use a fresh output directory. Pass `--source <directory>` for an offline NuGet source containing official and application dependencies. The verifier exports the pinned Demo, adapts its projects and JavaScript registration to .NET 8, and freezes the resulting business inputs. It runs the full smoke suite with official .NETCore packages, the candidate packages and then the official packages again, each in a separate directory. Keep `business.json` and the three smoke reports alongside the independent desktop fixture results.
 
 ### Combined verification
 

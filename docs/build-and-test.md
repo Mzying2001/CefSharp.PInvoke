@@ -120,30 +120,24 @@ On Windows, `Gui` and `WindowsControls` run the same automated checks. Choose `G
 
 ### Performance
 
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Stability -Performance` on an otherwise idle host. Windows also needs a signed-in desktop and about 12 GiB per run for the isolated WPF deployments and caches. Use a short checkout path if MSBuild reports MSB3030 for a restored RuntimeInformation DLL near the Windows path limit. Linux can use `python3 -B eng/pinvoke/verify_linux_integration.py --stability-only --performance`. For the extra sandbox checks in the standalone Stability suite, omit `-Performance`.
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Stability -Performance` on an otherwise idle host. Windows also needs a signed-in desktop and about 12 GiB per run for the isolated WPF deployments and caches. Linux can use `python3 -B eng/pinvoke/verify_linux_integration.py --stability-only --performance`. For the extra sandbox checks in the standalone Stability suite, omit `-Performance`.
 
 Inspect `artifacts/<rid>/integration/<run>/performance.json` and the [lifecycle journals](offscreen-verification.md#lifecycle-measurements). Each host reports cold and warm first paint, CPU, allocation and working set trends. Compare warm RSS with managed heap samples after forced collections, callback roots, CEF logs and native diagnostics before attributing a rise to a leak. The [Windows comparison](../tests/Switch/README.md#official-baselines) applies the frozen limits to matching WPF runs only. All hosts require complete journals, successful shutdown and clean helper exit.
 
 For the separate WPF repeatability check, use a fresh output directory on the recorded Windows desktop at 100% scaling. Run `& ./eng/pinvoke/measure-wpf.ps1 -Repeatability -OutputRoot artifacts/diagnostics/wpf-series @source`. All three consecutive pairs must pass the frozen limits on that machine. See [replaying the measurements](../tests/Switch/README.md#official-baselines).
 
-## Upstream upgrade and rollback
+## Candidate verification
 
-Keep the previous verified commit available. Lock the exact NuGet versions, upstream commit, official assets, CEF archives, version headers and API hashes before generating bindings on the matching hosts. Review the generated changes and record their SHA256 values in the binding baseline. Extract the official assemblies into a separate contract profile and compare the public signatures and expected behavior with the previous commit.
+Run the CI workflow with `candidate` enabled and both `runtimeOnly` and `officialOnly` disabled. The full workflow compares the source and packaged OffScreen hosts, verifies switching to the same official version, and checks the deployment, desktop and performance reports. Interactive reviews and the three WPF pairs on the reference desktop are separate checks.
+
+Check out the tested commit. Extract each artifact under its own name in `artifacts/evidence` and copy the JSON files from `shared-comparison` to that directory's root. Keep the original directory structure and file bytes. The [business application](../tests/Switch/README.md#business-application) report can be supplied separately.
 
 ```powershell
-python -B eng/pinvoke/compare_versions.py 1546ac1 artifacts/upgrade/diff.json
+python -B eng/pinvoke/verify_upgrade.py artifacts/evidence --business artifacts/business/business.json --output artifacts/verification.json
 python -B tests/Switch/test_upgrade.py
 ```
 
-Use separate worktrees, feeds, package caches, publish directories and browser profiles for the baseline, upgrade, rollback and final rebuild. Restore the whole source tree on rollback, including the lock and helper. Run candidate CI on each tree and repeat the [business check](../tests/Switch/README.md#business-application) against each Windows feed. Retain the original profiles separately if the cache format changed.
-
-Extract each run's artifacts by name under its own directory and copy the three JSON files from `shared-comparison` to that directory's root. Fetch the four commits locally. In the command below, A through D are the run directories in execution order. The optional business arguments point to the four local reports in the same order.
-
-```powershell
-python -B eng/pinvoke/verify_upgrade.py A B C D --business A/business.json B/business.json C/business.json D/business.json --output upgrade.json
-```
-
-The verifier checks source tree equality for both rebuilds, validates archived JSON digests, compares native and managed package identities with each commit and reports observed Windows behavior changes. A changed public signature or behavior requires review before sharing a profile. The report distinguishes frozen plugin reuse from rebuilding a consumer.
+Use `python -B eng/pinvoke/compare_versions.py HEAD artifacts/diff.json` to review local changes against a committed profile. The comparison tracks upstream reference and implementation assets, source edits, Runtime contracts and behavior. Review differences before updating baselines. Regenerate official metadata independently of the replacement assembly.
 
 ## Official inputs and contracts
 
