@@ -48,12 +48,25 @@ def verify_performance(directory, rid, commit, package_version):
     return result
 
 
+def verify_shared(root, commit):
+    expected = [("win-x64", "official"), ("win-x64", "replacement")] + [(rid, "console") for rid in RIDS]
+    hashes = set()
+    for path in (root / "shared-comparison.json", root / "package-comparison/shared-comparison.json"):
+        report = read(path)
+        runs = report["runs"]
+        require(report["status"] == "passed" and report["commit"] == commit
+                and sorted((r["rid"], r["backend"]) for r in runs) == sorted(expected)
+                and all(r["commit"] == commit for r in runs), f"Incomplete shared comparison {path}")
+        hashes.update(r["images"]["business"] for r in runs)
+    require(len(hashes) == 1, "Mixed shared business assemblies")
+    return hashes.pop()
+
+
 def summarize(root, commit, require_drag=False, require_stability=False, require_performance=False):
-    shared = read(root / "shared-comparison.json")
-    require(shared["status"] == "passed" and shared["commit"] == commit, "Unexpected shared comparison")
+    business = verify_shared(root, commit)
     result = dict(commit=commit, upstreamCommit=VERSIONS["upstreamCommit"], officialVersion=VERSIONS["officialVersion"],
                   cefVersion=VERSIONS["cef"]["version"], apiVersion=VERSIONS["cef"]["apiVersion"],
-                  shared="shared-comparison.json", desktopReview="pending", windows=[], gui={})
+                  shared="shared-comparison.json", businessSha256=business, desktopReview="pending", windows=[], gui={})
     for host in PROJECTS:
         path, = (root / f"switch-win-x64-{host}").rglob("switch-report.json")
         report = read(path)
@@ -80,8 +93,6 @@ def summarize(root, commit, require_drag=False, require_stability=False, require
         result["windows"].append(dict(host=host, rid=report["rid"], tfm=report["tfm"], phases=list(phases),
                                       pluginSha256=INPUTS[PLUGIN_SOURCE], withoutRecompilation="out-of-scope",
                                       report=path.relative_to(root).as_posix(), **comparison))
-    # Archived runs stored GUI evidence alongside shared or lifecycle results.
-    split = any(root.glob("gui-*"))
     for rid in RIDS:
         if require_stability or require_performance:
             folder = root / f"stability-{rid}"
@@ -93,15 +104,12 @@ def summarize(root, commit, require_drag=False, require_stability=False, require
                 path, = folder.rglob("processes.json")
                 metrics = verify_stability(read(path), rid, commit)
             result.setdefault("stability", {})[rid] = dict(**metrics, report=path.relative_to(root).as_posix())
-        if split:
-            folder = f"gui-{rid}"
-        else:
-            folder = "shared-offscreen-win-x64" if rid == "win-x64" else f"browser-lifecycle-{rid}"
+        folder = f"gui-{rid}"
         path, = (root / folder).rglob("gui.json")
         report = read(path)
         require(report["rid"] == rid and report["commit"] == commit, f"Mixed GUI evidence for {rid}")
         if rid == "win-x64":
-            require(report["exitCode"] == 0 and not report["forcedCleanup"] and not report["remainingHelpers"]
+            require(report["packageVersion"] == result["packageVersion"] and report["exitCode"] == 0 and not report["forcedCleanup"] and not report["remainingHelpers"]
                     and report["official"]["checks"] == report["replacement"]["checks"], "Windows control difference")
             cases = list(report["replacement"]["checks"])
         else:

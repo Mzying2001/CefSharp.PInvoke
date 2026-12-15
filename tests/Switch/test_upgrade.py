@@ -1,10 +1,9 @@
-"""Negative checks for upgrade manifests and rollback evidence."""
+"""Negative checks for current candidate evidence."""
 import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "eng/pinvoke"))
 import verify_upgrade as upgrade
@@ -30,7 +29,7 @@ class UpgradeTests(unittest.TestCase):
     def test_reject_wrong_profile_protocol_or_assembly(self):
         manifest = dict(packageVersion="2", helperProtocolVersion=3, contractProfile="2",
                         officialPackages=[dict(assets={"runtimes/win-x64/lib/net6.0/CefSharp.dll": "original"})])
-        contract = dict(status="passed", rid="win-x64", packageVersion="2", profile="2",
+        contract = dict(status="passed", rids=["win-x64"], packageVersion="2", profile="2",
                         helperProtocolVersion=3, assemblies={"CefSharp.dll": "original"})
         upgrade.verify_package(manifest, "win-x64", contract)
         for change in (dict(profile="1"), dict(helperProtocolVersion=2), dict(assemblies={"CefSharp.dll": "old"})):
@@ -50,7 +49,7 @@ class UpgradeTests(unittest.TestCase):
     def test_reject_changed_business_source(self):
         version = dict(consumerCommit="demo", packageVersion="2-preview", officialVersion="2")
         row = dict(passed=True, exitCode=0, checks={"smoke": True}, environment={"cefSharpVersion": "2.0"},
-                   sourceSha256={"Demo.cs": "source"}, restoreGraph=["CefSharp.Wpf/2"])
+                   sourceSha256={"Demo.cs": "source"}, restoreGraph=["CefSharp.Wpf.NETCore/2"])
         candidate = row | dict(sourceSha256={"Demo.cs": "modified"}, restoreGraph=["CefSharp.PInvoke.Wpf/2-preview"])
         result = dict(commit="sha", consumerCommit="demo", packageVersion="2-preview",
                       phases=dict(official=row, replacement=candidate, restored=row))
@@ -60,16 +59,36 @@ class UpgradeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Consumer difference"):
                 upgrade.verify_business([path], [version], ["sha"])
 
-    def test_reject_partial_rollback(self):
-        with tempfile.TemporaryDirectory() as temp, patch.object(upgrade, "tree", side_effect=lambda commit: commit):
-            folders = []
-            for number, commit in enumerate(("a", "b", "contaminated", "b")):
-                folder = Path(temp) / str(number)
-                folder.mkdir()
-                (folder / "release-verification.json").write_text(json.dumps(dict(run=number, commit=commit)))
-                folders.append(folder)
-            with self.assertRaisesRegex(ValueError, "restoration"):
-                upgrade.round_trip(folders)
+    def test_reject_unexpected_unresolved_reference(self):
+        member = dict(token="1", signature="Get(Int32)")
+        gaps = [dict(caller="Core", rids=["linux-x64"], members=[member])]
+        ref = member | dict(target=None)
+        caller = dict(assembly="Core", references=[ref])
+        report = dict(status="passed", commit="sha", rid="linux-x64", productionUnresolvedReferences=1,
+                      production=dict(references=[caller]))
+        upgrade.verify_binding(report, "linux-x64", "sha", gaps)
+        ref["signature"] = "Get(String)"
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            upgrade.verify_binding(report, "linux-x64", "sha", gaps)
+        caller["references"].append(member | dict(target=None))
+        report["productionUnresolvedReferences"] = 2
+        with self.assertRaisesRegex(ValueError, "unresolved"):
+            upgrade.verify_binding(report, "linux-x64", "sha", gaps)
+
+    def test_control_signature_and_dependency(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Contracts"))
+        from check_offscreen import check
+        with tempfile.TemporaryDirectory() as temp:
+            desktop, control = Path(temp) / "desktop", Path(temp) / "control"
+            for directory in (desktop, control):
+                directory.mkdir()
+                (directory / "CefSharp.OffScreen.dll").write_bytes(b"control")
+                (directory / "CefSharp.OffScreen.txt").write_text("Get(Int32)")
+            check(desktop, control)
+            for surface in ("Get(String)", "Get(Int32)\ndependency PresentationCore"):
+                (control / "CefSharp.OffScreen.txt").write_text(surface)
+                with self.assertRaises(ValueError):
+                    check(desktop, control)
 
 
 if __name__ == "__main__":

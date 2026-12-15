@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "eng/pinvoke"))
-from release_evidence import macos_processes, packaged_controls, windows_deployment
+from release_evidence import LOCK, RIDS, verify_feed, macos_processes, packaged_controls, windows_deployment
 
 
 class MacDeploymentTests(unittest.TestCase):
@@ -27,6 +27,22 @@ class MacDeploymentTests(unittest.TestCase):
         for invalid in (rows[:-1], rows[:-1] + [rows[0]], rows[:-1] + [dict(rows[-1], manifest="wrong")]):
             with self.assertRaises(ValueError):
                 macos_processes(invalid, manifests)
+
+
+class FeedTests(unittest.TestCase):
+    def test_reject_mixed_or_missing_packages(self):
+        version = LOCK["officialVersion"] + "-candidate.123.1"
+        names = ["Common", "Runtime", "OffScreen", "WinForms", "Wpf"] + ["Native." + rid for rid in RIDS]
+        packages = {f"CefSharp.PInvoke.{name}.{version}.nupkg": "a" * 64 for name in names}
+        contract = dict(commit="sha", configuration="Release", packageVersion=version, packages=packages)
+        verify_feed(contract, "sha", "123", packages)
+        for change in (dict(commit="other"), dict(packageVersion=version + "0"),
+                       dict(packages=packages | {next(iter(packages)): "b" * 64})):
+            with self.assertRaises(ValueError):
+                verify_feed(contract | change, "sha", "123", packages)
+        packages.popitem()
+        with self.assertRaises(ValueError):
+            verify_feed(contract, "sha", "123", packages)
 
 
 class WindowsDeploymentTests(unittest.TestCase):
