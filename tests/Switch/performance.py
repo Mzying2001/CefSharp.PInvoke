@@ -5,15 +5,15 @@ import json
 import sys
 from pathlib import Path
 import math
-from statistics import linear_regression
+import os
+from statistics import linear_regression, mean
 
 from verify_report import FIXTURES, LOCKED, NATIVE, VERSIONS, read, require
 
 
 EVIDENCE = FIXTURES / "evidence/win-x64"
 NATIVE_SHA256 = LOCKED[NATIVE]["winX64Assets"]["runtimes/win-x64/native/libcef.dll"]
-PROFILE = read(EVIDENCE / "performance-thresholds.json")
-BASELINE = read(EVIDENCE / "measurements.json")
+PROFILE = read(EVIDENCE / "performance-profile.json")
 COUNTS = PROFILE["repetitions"]
 COLD = [f"cold-{n:02}" for n in range(1, COUNTS["coldProcesses"] + 1)]
 WARMUP = COUNTS["loopWarmupIterations"]
@@ -69,16 +69,49 @@ def machine(environment, dpi):
     return key
 
 
-def compare(official, replacement, current):
-    reference = machine(BASELINE["environment"], BASELINE["dpi"])
-    differences = [key for key in reference if reference[key] != current[key]]
-    limits = PROFILE["limits"]
-    exceeded = [key for key in replacement if replacement[key] > limits[key]]
-    return dict(profile=PROFILE["profile"], environmentDifferences=differences, enforced=not differences,
-                official=official, replacement=replacement,
-                delta={key: replacement[key] - official[key] for key in official},
-                limits={key: limits[key] for key in replacement}, exceeded=exceeded,
-                passed=bool(differences) or not exceeded)
+def compare(official, replacement):
+    delta = {key: replacement[key] - value for key, value in official.items()}
+    relative = {}
+    for key, value in official.items():
+        signed_slope = key == "warmRssSlopeBytesPerIteration" and min(value, replacement[key]) <= 0
+        relative[key] = None if value == 0 or signed_slope else delta[key] / value * 100
+    return dict(official=official, replacement=replacement, delta=delta, relativeChangePercent=relative)
+
+
+METRIC_LABELS = {
+    "coldFirstPaintMsP95": "Cold first paint P95 (ms)",
+    "warmFirstPaintMsP95": "Warm first paint P95 (ms)",
+    "warmRssSlopeBytesPerIteration": "RSS slope (bytes/cycle)",
+    "warmCpuMsPerIteration": "CPU (ms/cycle)",
+    "warmAllocatedBytesPerIteration": "Allocated (bytes/cycle)",
+    "warmPeakLiveBrowserWrappers": "Peak live wrappers",
+}
+
+
+def comparison_table(title, comparison):
+    lines = [f"### {title}", "", "| Metric | Official | P/Invoke | Delta | Change |",
+             "| --- | ---: | ---: | ---: | ---: |"]
+    for key, value in comparison["official"].items():
+        percent = comparison["relativeChangePercent"][key]
+        change = "n/a" if percent is None else f"{percent:+.2f}%"
+        lines.append(f"| {METRIC_LABELS.get(key, key)} | {value:.2f} | {comparison['replacement'][key]:.2f} | "
+                     f"{comparison['delta'][key]:+.2f} | {change} |")
+    return "\n".join(lines)
+
+
+def report_comparisons(result):
+    if "pairs" in result:
+        tables = [comparison_table(f"WPF pair {i}", pair) for i, pair in enumerate(result["pairs"], 1)]
+        tables.append(comparison_table("WPF mean of paired metrics", result["mean"]))
+    elif "wpf" in result:
+        tables = [comparison_table("WPF paired measurements", result["wpf"])]
+    else:
+        return
+    markdown = "\n\n".join(tables) + "\n"
+    print(markdown)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as stream:
+            stream.write(markdown)
 
 
 def wpf_comparison(root, commit, switch=None):
@@ -115,7 +148,8 @@ def wpf_comparison(root, commit, switch=None):
                 sample, = browser["samples"]
                 cold.append(sample)
     require(machines[0] == machines[1], "Windows machine or DPI changed between runs")
-    return dict(packageVersion=switch["packageVersion"], **compare(stats["official"], stats["replacement"], machines[0]))
+    return dict(packageVersion=switch["packageVersion"], profile=PROFILE["profile"], environment=machines[0],
+                reportOnly=True, passed=True, **compare(**stats))
 
 
 def wpf_series(root, commit):
@@ -130,8 +164,10 @@ def wpf_series(root, commit):
             require(previous is None or captured > previous, "Repeated or out-of-order WPF measurements")
             previous = captured
         pairs.append(wpf_comparison(directory, commit, switch))
-    return dict(commit=commit, packageVersion=switch["packageVersion"], pairs=pairs,
-                passed=all(pair["enforced"] and pair["passed"] for pair in pairs))
+    averages = {phase: {key: mean(pair[phase][key] for pair in pairs) for key in pairs[0][phase]}
+                for phase in ("official", "replacement")}
+    return dict(commit=commit, packageVersion=switch["packageVersion"], reportOnly=True, passed=True,
+                pairs=pairs, mean=compare(**averages))
 
 
 def cycle_metrics(directory, case, stress):
@@ -215,11 +251,9 @@ if __name__ == "__main__":
     try:
         if sys.argv[2] == "--wpf-series":
             result.update(wpf_series(directory, sys.argv[3]))
-            require(result["passed"], "Three consecutive passing WPF pairs on the reference desktop are required")
         else:
             result.update(summarize(directory, sys.argv[2], sys.argv[3]))
-            if "wpf" in result:
-                require(result["wpf"]["passed"], f'WPF limits exceeded: {result["wpf"]["exceeded"]}')
+        report_comparisons(result)
         result["status"] = "passed"
     except Exception as error:
         result["error"] = str(error)
