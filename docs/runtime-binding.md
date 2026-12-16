@@ -26,6 +26,10 @@ Register JavaScript objects with `Register(name, value, options)`. Calls are asy
 
 ### Windowless console host
 
+A `net8.0` class library references `CefSharp.PInvoke.OffScreen`. A console application specifies its RID before restore and references both `CefSharp.PInvoke.OffScreen` and `CefSharp.PInvoke.Native.<rid>` at the same exact version. Linux deploys files beside the executable. macOS deploys an application bundle.
+
+The browser checks the default renderer helper and the locked ICU data before CEF initialization. A missing helper or corrupt `icudtl.dat` reports the RID and path. Restore the matching package payload if the reported SHA256 differs.
+
 Call `CefSharp.PInvoke.Hosting.OffScreenHost.Run(settings, application)` once on the process main thread. Pass a `CefSharp.OffScreen.CefSettings` instance and an asynchronous delegate. The host initializes CEF, dispatches the delegate on a worker after context initialization and coordinates shutdown on the original thread. Dispose browsers inside the delegate. Application exceptions propagate after shutdown. An early CEF exit returns its original code without invoking the delegate.
 
 ### Relaunching a Windows application
@@ -36,7 +40,7 @@ Pass an `IBrowserProcessHandler` to `Cef.Initialize` to handle the notification 
 
 ## Windows packages
 
-Target `net8.0-windows` and `win-x64`. Use the version in [the generated package manifest](build-and-test.md#pack). Each desktop entry brings in Common and Native.win-x64. Common supplies the original CefSharp and Core assemblies, depends on the signed Runtime and checks for competing package providers at build and publish time. Multiple controls can share one version.
+Target `net8.0-windows` and `win-x64`. Use the version in [the generated package manifest](build-and-test.md#package-verification). Each desktop entry brings in Common and Native.win-x64. Common supplies the original CefSharp and Core assemblies, depends on the signed Runtime and checks for competing package providers at build and publish time. Multiple controls can share one version.
 
 Debug starts the .NET 8 apphost with `subprocess/Backend.Subprocess.exe`. Release uses the original CEF launcher as `App.exe` with the native `App.dll`. The bootstrap loads `managed/App.dll` through hostfxr. Its dependency manifest, runtime configuration and managed dependencies stay in `managed/`. Application content and plugins remain relative to the executable. Keep the executable, DLLs, `App.exe.cef` and `subprocess/` together. Launch the executable after a framework-dependent multi-file publish. Single-file, self-contained, trimmed and Native AOT deployment are unsupported.
 
