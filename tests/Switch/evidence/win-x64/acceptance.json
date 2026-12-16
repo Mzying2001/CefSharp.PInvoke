@@ -1,29 +1,64 @@
 {
   "result": "passed",
-  "officialVersion": "156.0.300",
-  "tfm": "net462",
-  "host": "WPF",
+  "officialVersion": "158.0.70",
+  "tfm": "net8.0-windows",
   "rid": "win-x64",
-  "fixture": "../../fixture.lock.json",
-  "deployment": "deployment.json",
+  "configuration": "Release",
+  "command": "pwsh eng/pinvoke/run-official.ps1 -NuGetSource <verified-archives> -OutputRoot artifacts/baselines",
   "runs": [
     {
-      "directory": "smoke-1",
-      "packageCache": "prepopulated",
-      "browserExitCode": 0,
-      "observedRenderer": true,
-      "openBrowsersAfterClose": 0,
-      "remainingHelperCount": 0,
-      "screenshotSha256": "0630bc26c67e39822d36e23dc77150673ab02c691b5476196ed3c54433fc7ef8"
+      "host": "Wpf",
+      "runId": "20261214-012951-smoke-fa05ac7d",
+      "directory": "smoke-1/Wpf",
+      "packageCache": "fresh",
+      "deployment": "Wpf-deployment.json",
+      "screenshotSha256": "0630bc26c67e39822d36e23dc77150673ab02c691b5476196ed3c54433fc7ef8",
+      "exitCode": 0
     },
     {
-      "directory": "smoke-2",
+      "host": "WinForms",
+      "runId": "20261214-012951-smoke-fa05ac7d",
+      "directory": "smoke-1/WinForms",
       "packageCache": "fresh",
-      "browserExitCode": 0,
-      "observedRenderer": true,
-      "openBrowsersAfterClose": 0,
-      "remainingHelperCount": 0,
-      "screenshotSha256": "0630bc26c67e39822d36e23dc77150673ab02c691b5476196ed3c54433fc7ef8"
+      "deployment": "WinForms-deployment.json",
+      "screenshotSha256": "0630bc26c67e39822d36e23dc77150673ab02c691b5476196ed3c54433fc7ef8",
+      "exitCode": 0
+    },
+    {
+      "host": "OffScreen",
+      "runId": "20261214-012951-smoke-fa05ac7d",
+      "directory": "smoke-1/OffScreen",
+      "packageCache": "fresh",
+      "deployment": "OffScreen-deployment.json",
+      "screenshotSha256": "0630bc26c67e39822d36e23dc77150673ab02c691b5476196ed3c54433fc7ef8",
+      "exitCode": 0
+    },
+    {
+      "host": "Wpf",
+      "runId": "20261214-013014-smoke-08de391b",
+      "directory": "smoke-2/Wpf",
+      "packageCache": "fresh",
+      "deployment": "Wpf-deployment.json",
+      "screenshotSha256": "0630bc26c67e39822d36e23dc77150673ab02c691b5476196ed3c54433fc7ef8",
+      "exitCode": 0
+    },
+    {
+      "host": "WinForms",
+      "runId": "20261214-013014-smoke-08de391b",
+      "directory": "smoke-2/WinForms",
+      "packageCache": "fresh",
+      "deployment": "WinForms-deployment.json",
+      "screenshotSha256": "0630bc26c67e39822d36e23dc77150673ab02c691b5476196ed3c54433fc7ef8",
+      "exitCode": 0
+    },
+    {
+      "host": "OffScreen",
+      "runId": "20261214-013014-smoke-08de391b",
+      "directory": "smoke-2/OffScreen",
+      "packageCache": "fresh",
+      "deployment": "OffScreen-deployment.json",
+      "screenshotSha256": "0630bc26c67e39822d36e23dc77150673ab02c691b5476196ed3c54433fc7ef8",
+      "exitCode": 0
     }
   ]
 }

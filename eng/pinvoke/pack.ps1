@@ -9,6 +9,8 @@ param(
 
     [string] $OutputRoot,
 
+    [string] $CandidateVersion,
+
     [switch] $Core
 )
 
@@ -25,16 +27,29 @@ if ($Core) {
     return
 }
 
-if ($Rid -in 'linux-x64', 'osx-arm64') {
-    $options = @($Rid, '--configuration', $Configuration)
-    if ($OutputRoot) { $options += @('--output', $OutputRoot) }
-    & python3 -B "$PSScriptRoot/pack_portable.py" @options
-    if ($LASTEXITCODE -ne 0) { throw "Portable packaging failed for $Rid." }
-    return
+if ($CandidateVersion) {
+    if (!$OutputRoot -or $Rid -ne [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier) {
+        throw 'Candidate packaging requires an explicit output root and matching host.'
+    }
+    . "$PSScriptRoot/runtime-inputs.ps1"
+    $OutputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)
+    if (Test-Path $OutputRoot) { throw "Choose an unused output root: $OutputRoot" }
+    if ($CandidateVersion -notmatch ('^' + [regex]::Escape($versions.officialVersion) + '-candidate\.[a-z0-9.-]+$')) {
+        throw "Expected a unique $($versions.officialVersion)-candidate.* version."
+    }
+    if (!$IsWindows) {
+        & python3 -B "$PSScriptRoot/candidate.py" stage $Rid $CandidateVersion $Configuration $OutputRoot
+        if ($LASTEXITCODE) { throw "$Rid candidate packaging failed." }
+        return
+    }
+}
+
+if ($Rid -ne 'win-x64') {
+    throw 'Specify -CandidateVersion and -OutputRoot to stage native inputs.'
 }
 
 if (-not $IsWindows) {
-    throw "$Rid packaging requires Windows and the .NET Framework 4.6.2 Developer Pack."
+    throw "$Rid packaging requires Windows x64 with the .NET 8 SDK."
 }
 
 . "$PSScriptRoot/runtime-inputs.ps1"
@@ -51,15 +66,10 @@ $nugetConfig = Join-Path $OutputRoot 'NuGet.Config'
   <packageSources>
     <clear />
     <add key="local-feed" value="./feed" />
-    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
   <packageSourceMapping>
     <packageSource key="local-feed">
       <package pattern="CefSharp.PInvoke.*" />
-      <package pattern="System.Runtime.InteropServices.RuntimeInformation" />
-    </packageSource>
-    <packageSource key="nuget.org">
-      <package pattern="*" />
     </packageSource>
   </packageSourceMapping>
   <fallbackPackageFolders>
@@ -69,20 +79,21 @@ $nugetConfig = Join-Path $OutputRoot 'NuGet.Config'
 '@ | Set-Content -LiteralPath $nugetConfig -Encoding utf8
 
 Initialize-RuntimeInputs
-Copy-Item -LiteralPath (Get-OfficialPackage 'System.Runtime.InteropServices.RuntimeInformation') -Destination $feed -Force
 Initialize-WindowsBindings
-Export-OfficialFiles 'CefSharp.Common' @{ 'LICENSE' = Join-Path $inputRoot 'LICENSE' }
+$facadeRoot = Join-Path $inputRoot 'implementations'
+New-Item -ItemType Directory -Force -Path $facadeRoot | Out-Null
+Export-OfficialImplementations $facadeRoot @('Common', 'Wpf', 'WinForms', 'OffScreen')
+Export-OfficialFiles 'CefSharp.Common.NETCore' @{ 'LICENSE' = Join-Path $facadeRoot 'LICENSE' }
 foreach ($component in 'Wpf', 'WinForms', 'OffScreen') {
-    $dll = "CefSharp.$component.dll"
-    Export-OfficialFiles "CefSharp.$component" @{
-        "lib/net462/$dll" = Join-Path $inputRoot $dll
-        'LICENSE' = Join-Path $inputRoot "$component.LICENSE"
+    Export-OfficialFiles "CefSharp.$component.NETCore" @{
+        "ref/net6.0-windows7.0/CefSharp.$component.dll" = Join-Path $inputRoot "CefSharp.$component.dll"
+        'LICENSE' = Join-Path $facadeRoot "$component.LICENSE"
     }
-    Assert-FileHash (Join-Path $inputRoot "$component.LICENSE") (Get-FileHash -LiteralPath "$inputRoot/LICENSE").Hash
+    Assert-FileHash (Join-Path $facadeRoot "$component.LICENSE") (Get-FileHash -LiteralPath "$facadeRoot/LICENSE").Hash
 }
 
 foreach ($name in 'CefSharp', 'CefSharp.Core', 'CefSharp.Wpf', 'CefSharp.WinForms', 'CefSharp.OffScreen') {
-    $identity = [Reflection.AssemblyName]::GetAssemblyName("$inputRoot/$name.dll").FullName
+    $identity = [Reflection.AssemblyName]::GetAssemblyName("$facadeRoot/$name.dll").FullName
     $expected = "$name, Version=$($versions.officialVersion).0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138"
     if ($identity -cne $expected) { throw "Expected $expected, got $identity." }
 }
@@ -100,7 +111,7 @@ foreach ($asset in $cef.winX64Assets.Keys) {
     New-Item -ItemType Directory -Path (Split-Path $files[$asset]) -Force | Out-Null
 }
 Export-OfficialFiles $cef.id $files
-Copy-Item -LiteralPath "$inputRoot/LICENSE" -Destination "$payload/CefSharp-LICENSE.txt"
+Copy-Item -LiteralPath "$facadeRoot/LICENSE" -Destination "$payload/CefSharp-LICENSE.txt"
 & python -B "$PSScriptRoot/package_inputs.py" $payload
 if ($LASTEXITCODE -ne 0) { throw 'CEF distribution or notice validation failed.' }
 
@@ -109,44 +120,41 @@ $cefRoot = Join-Path $repoRoot "artifacts/cef-cache/$($distribution.sha256)/$($d
 $bootstrap = Join-Path $OutputRoot 'bootstrap'
 & pwsh -NoProfile -File "$repoRoot/packaging/Windows/build-bootstrap.ps1" $bootstrap $cefRoot
 if ($LASTEXITCODE) { throw 'CEF sandbox build failed.' }
-# The .NET Framework CLR cannot reliably unwind exceptions under a CET-compatible entry.
-# Keep the locked upstream distribution intact. Only unsigned net462 launchers are adapted.
-$launchers = foreach ($file in 'bootstrap.exe','bootstrapc.exe') {
+foreach ($file in 'bootstrap.exe','bootstrapc.exe') {
     Assert-FileHash "$cefRoot/Release/$file" $distribution.bootstrapSha256[$file]
-    $image = [IO.File]::ReadAllBytes("$cefRoot/Release/$file")
-    $reader = [System.Reflection.PortableExecutable.PEReader]::new([IO.MemoryStream]::new($image, $false))
-    try {
-        $flags = @($reader.ReadDebugDirectory() | Where-Object { [int]$_.Type -eq 20 })
-        if ($reader.PEHeaders.PEHeader.CertificateTableDirectory.Size -ne 0 -or
-            $flags.Count -ne 1 -or $flags[0].DataSize -ne 4 -or
-            [BitConverter]::ToUInt32($image, $flags[0].DataPointer) -ne 1) {
-            throw "Expected the locked unsigned launcher with only IMAGE_DLLCHARACTERISTICS_EX_CET_COMPAT: $file"
-        }
-        $offset = $flags[0].DataPointer
-        $image[$offset] = 0
-        [IO.File]::WriteAllBytes("$bootstrap/$file", $image)
-        @{ file = $file; original = $distribution.bootstrapSha256[$file]; offset = $offset
-           operation = 'net462 CET compatibility'; sha256 = (Get-FileHash "$bootstrap/$file").Hash }
-    }
-    finally { $reader.Dispose() }
+    Copy-Item "$cefRoot/Release/$file" $bootstrap
 }
-$launchers | ConvertTo-Json | Set-Content "$OutputRoot/launcher-origin.json" -Encoding utf8
+
+if ($CandidateVersion) {
+    $entry = Join-Path $repoRoot 'packaging/Windows/Facade.Package.csproj'
+    $properties = @("-p:CefSharpPInvokePackageVersion=$CandidateVersion", "-p:CefSharpRuntimeInputs=$inputRoot",
+        "-p:CefPackageRoot=$OutputRoot", '-p:CefSharpComponent=Native.win-x64', "-p:BaseIntermediateOutputPath=$OutputRoot/native-obj/")
+    Invoke-Dotnet restore $entry --packages "$OutputRoot/pack-cache" --configfile $nugetConfig @properties
+    Invoke-Dotnet pack $entry --no-build -c $Configuration -o $feed @properties
+    & python -B "$PSScriptRoot/candidate.py" stage $Rid $CandidateVersion $Configuration $OutputRoot
+    if ($LASTEXITCODE) { throw "$Rid candidate packaging failed." }
+    return
+}
 
 $guard = Join-Path $OutputRoot 'guard'
 Invoke-Dotnet publish (Join-Path $repoRoot 'packaging/PackageGuard') -c $Configuration -o $guard --artifacts-path "$OutputRoot/guard-build" '-p:DebugType=embedded'
 $runtimeOutput = Join-Path $OutputRoot 'runtime'
 $runtimeProperties = Get-RuntimeBuildProperties (Join-Path $OutputRoot 'runtime-build')
-Invoke-Dotnet pack $runtimeProject -c $Configuration -o $feed @runtimeProperties "-p:WindowsCefPayload=$payload" "-p:CefPackageGuard=$guard"
+$version = "$($versions.officialVersion)-windows.$([guid]::NewGuid().ToString('N'))"
+$reference = "$OutputRoot/runtime-build/obj/CefSharp.Runtime/$($Configuration.ToLowerInvariant())/ref"
+Invoke-Dotnet pack $runtimeProject -c $Configuration -o $feed @runtimeProperties "-p:PackageVersion=$version" "-p:CefRuntimeReference=$reference"
 $compiledRuntime = Join-Path $OutputRoot "runtime-build/bin/CefSharp.Runtime/$($Configuration.ToLowerInvariant())"
 New-Item -ItemType Directory -Path $runtimeOutput -Force | Out-Null
 Get-ChildItem -LiteralPath $compiledRuntime -Filter '*.dll' | Copy-Item -Destination $runtimeOutput
 Copy-Item -LiteralPath "$compiledRuntime/CefSharp.Core.Runtime.xml", "$compiledRuntime/Backend.Cef.xml" -Destination $runtimeOutput
 $builtRuntime = Join-Path $runtimeOutput $runtimeName
 Assert-RuntimeIdentity $builtRuntime
-$version = Invoke-Dotnet msbuild $runtimeProject -nologo '-getProperty:Version'
+Assert-RuntimeIdentity "$reference/$runtimeName"
+New-Item -ItemType Directory -Path "$OutputRoot/reference" | Out-Null
+Copy-Item "$reference/$runtimeName" "$OutputRoot/reference"
 $entry = Join-Path $repoRoot 'packaging/Windows/Facade.Package.csproj'
-foreach ($component in 'Common', 'Wpf', 'WinForms', 'OffScreen') {
-    $properties = @("-p:CefSharpPInvokePackageVersion=$version", "-p:CefSharpRuntimeInputs=$inputRoot",
+foreach ($component in 'Native.win-x64', 'Common', 'Wpf', 'WinForms', 'OffScreen') {
+    $properties = @("-p:CefSharpPInvokePackageVersion=$version", "-p:CefSharpRuntimeInputs=$inputRoot", "-p:CefPackageRoot=$OutputRoot",
         "-p:CefSharpComponent=$component", "-p:BaseIntermediateOutputPath=$OutputRoot/$component-obj/")
     Invoke-Dotnet restore $entry --packages "$OutputRoot/pack-cache" --configfile $nugetConfig @properties
     Invoke-Dotnet pack $entry --no-build -c $Configuration -o $feed @properties

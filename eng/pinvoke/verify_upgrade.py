@@ -1,11 +1,11 @@
-"""Verify archived candidate runs for a complete upgrade, rollback and re-upgrade."""
+"""Verify the locked inputs and evidence for a single candidate."""
 import argparse
 import hashlib
 import json
 from pathlib import Path
 import subprocess
 
-from compare_versions import ROOT, compare, snapshot
+from compare_versions import ROOT, snapshot
 
 
 def require(condition, message):
@@ -24,14 +24,14 @@ def verify_abi(manifest, rid, abi):
 
 
 def verify_package(manifest, rid, contract):
-    require(contract["status"] == "passed" and contract["rid"] == rid
+    require(contract["status"] == "passed" and rid in contract["rids"]
             and contract["packageVersion"] == manifest["packageVersion"]
             and contract["profile"] == manifest["contractProfile"]
             and contract["helperProtocolVersion"] == manifest["helperProtocolVersion"],
             f"Unexpected package or helper protocol on {rid}")
     for package in manifest["officialPackages"]:
         for path, digest in package["assets"].items():
-            if path.startswith("lib/net462/") and (rid == "win-x64" or package["officialPackageId"] == "CefSharp.Common"):
+            if (path.startswith("runtimes/win-x64/lib/net6.0/") and Path(path).name in ("CefSharp.dll", "CefSharp.Core.dll")):
                 require(contract["assemblies"][Path(path).name] == digest, f"Changed original facade {path}")
 
 
@@ -42,7 +42,14 @@ def verify_deployment(manifest, rid, row):
     files = {a["path"]: a for a in row["publishedFiles"]}
     if rid == "win-x64":
         native = manifest["nativePackage"]["winX64Assets"]["runtimes/win-x64/native/libcef.dll"]
-        require(files["subprocess/libcef.dll"]["sha256"] == native, "Mixed Windows CEF")
+        require(files["subprocess/libcef.dll"]["sha256"].lower() == native, "Mixed Windows CEF")
+        if row.get("framework") == "net8.0-windows7.0":
+            control = row["directPackage"].split(".")[-1]
+            name = f"CefSharp.{control}.dll"
+            path = "lib/net6.0-windows7.0/" + name
+            expected, = [p["assets"][path] for p in manifest["officialPackages"] if path in p["assets"]]
+            actual, = [a for p, a in files.items() if Path(p).name == name]
+            require(actual["sha256"].lower() == expected, f"Changed desktop control {name}")
         helper = "subprocess/Backend.Subprocess.exe"
     elif rid == "linux-x64":
         origin = row["nativeOrigin"]
@@ -91,11 +98,18 @@ def evidence(folder, manifest):
             name = assembly["FullName"]
             require(f'Version={manifest["officialVersion"]}.0,' in name, f"Unexpected identity {name}")
         item["officialAssemblyFullName"] = [a["FullName"] for a in browser["assemblies"]]
-    for rid, count in (("win-x64", 3), ("linux-x64", 4), ("osx-arm64", 4)):
+    for rid, count in (("win-x64", 8), ("linux-x64", 4), ("osx-arm64", 4)):
         verify_abi(manifest, rid, read(f"abi-{rid}/abi.json"))
         paths = [p for p in release["sha256"] if p.startswith(f"packaging-{rid}/")]
         contract, = [p for p in paths if p.endswith("/package-contract.json")]
-        verify_package(manifest, rid, read(contract))
+        check = read(contract)
+        require(check["commit"] == commit and check["lock"] == manifest["candidateLock"]
+                and check["packages"] == host["windowsPackages"], f"Mixed candidate on {rid}")
+        verify_package(manifest, rid, check)
+        binding, = [p for p in release["sha256"] if p.startswith(f"runtime-contracts-{rid}/")
+                    and p.endswith("/runtime-binding.json")]
+        verify_binding(read(binding), rid, commit, json.loads(
+            (ROOT / "contracts" / manifest["contractProfile"] / "runtime-gaps.json").read_bytes()))
         deployments = [read(p) for p in paths if p.endswith("/publish-manifest.json")]
         require(len(deployments) == count == release["packaging"][rid]["deployments"], f"Missing deployments on {rid}")
         for row in deployments:
@@ -105,8 +119,16 @@ def evidence(folder, manifest):
                 officialBehavior=observations, verifiedDigests=len(release["sha256"]))
 
 
-def tree(ref):
-    return subprocess.check_output(["git", "rev-parse", "--verify", ref + "^{tree}"], cwd=ROOT, text=True).strip()
+def verify_binding(report, rid, commit, gaps):
+    require(report["status"] == "passed" and report["rid"] == rid and report["commit"] == commit,
+            f"Mixed binding evidence on {rid}")
+    expected = sorted((g["caller"], m["token"], m["signature"]) for g in gaps if rid in g["rids"]
+                      for m in g["members"])
+    actual = sorted((caller["assembly"], ref["token"], ref["signature"])
+                    for caller in report["production"]["references"] for ref in caller["references"]
+                    if not ref["target"])
+    require(actual == expected and len(actual) == report["productionUnresolvedReferences"],
+            f"Unexpected unresolved references on {rid}")
 
 
 def verify_business(paths, manifests, commits):
@@ -126,7 +148,7 @@ def verify_business(paths, manifests, commits):
         for phase in ("official", "replacement", "restored"):
             row = phases[phase]
             provider = "CefSharp.PInvoke.Wpf/" + manifest["packageVersion"] if phase == "replacement" else (
-                "CefSharp.Wpf/" + manifest["officialVersion"])
+                "CefSharp.Wpf.NETCore/" + manifest["officialVersion"])
             require(provider in row["restoreGraph"], f"Wrong provider in {path} ({phase})")
             require(row["passed"] and row["exitCode"] == 0 and row["sourceSha256"] == sources and sources
                     and row["checks"] == checks and checks and all(value is True for value in checks.values())
@@ -137,34 +159,31 @@ def verify_business(paths, manifests, commits):
     return dict(reports=rows, files=len(sources), checks=len(checks), changedSources=[])
 
 
-def round_trip(folders, business=None):
-    releases = [json.loads((f / "release-verification.json").read_bytes()) for f in folders]
-    runs = [int(r["run"]) for r in releases]
-    require(runs == sorted(set(runs)) and len(runs) == 4, "Expected four distinct runs in execution order")
-    a, b, c, d = [tree(r["commit"]) for r in releases]
-    require(a == c and b == d and a != b, "Incomplete source or lock restoration")
-    before, after = [snapshot(r["commit"]) for r in releases[:2]]
-    require(any(before[0][k] != after[0][k] for k in ("officialVersion", "cefVersion")), "No upstream change")
-    report = compare(before, after)
-    report["changedFiles"] = subprocess.check_output(
-        ["git", "diff", "--name-only", releases[0]["commit"], releases[1]["commit"]], cwd=ROOT,
-        encoding="utf-8").splitlines()
-    report["runs"] = [evidence(folder, inputs[0]) for folder, inputs in zip(folders, (before, after) * 2)]
-    a, b, c, d = [row["officialBehavior"] for row in report["runs"]]
-    require(a == c and b == d, "Official observations changed after redeployment")
+def verify(folder, business=None):
+    release = json.loads((folder / "release-verification.json").read_bytes())
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    require(release["commit"] == commit, "Check out the candidate commit before replay")
+    locked = snapshot("HEAD")
+    require(locked == snapshot(), "Uncommitted contract changes")
+    manifest = locked[0]
+    version = release["packageVersion"]
+    require(version.startswith(f'{manifest["officialVersion"]}-candidate.{release["run"]}.'),
+            "Wrong candidate version")
+    manifest["packageVersion"] = version
+    result = evidence(folder, manifest)
     if business:
-        report["business"] = verify_business(business, (before[0], after[0]) * 2,
-                                             [row["commit"] for row in releases])
-    report["changedHosts"] = [host for host in a if a[host] != b[host]]
-    return report
+        host = json.loads((folder / "host-verification.json").read_bytes())
+        require(json.loads(business.read_bytes())["packages"] == host["windowsPackages"], "Mixed business feed")
+        result["business"] = verify_business([business], [manifest], [commit])
+    return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("runs", type=Path, nargs=4, metavar="DIR")
+    parser.add_argument("folder", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--business", type=Path, nargs=4, metavar="FILE")
+    parser.add_argument("--business", type=Path)
     args = parser.parse_args()
-    result = round_trip(args.runs, args.business)
+    result = verify(args.folder, args.business)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

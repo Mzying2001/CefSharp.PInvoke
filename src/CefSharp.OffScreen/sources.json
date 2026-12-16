@@ -1,0 +1,138 @@
+{
+  "CefSharp.OffScreen/BitmapBuffer.cs": {
+    "sha256": "d6318dc4807379090b2374d9cb65c83691498d00414d5a9b94139b321a33459a",
+    "edits": [
+      [
+        6,
+        7,
+        ""
+      ],
+      [
+        14,
+        15,
+        "    /// Holds a copy of the premultiplied BGRA pixels received by the render handler."
+      ],
+      [
+        20,
+        20,
+        ""
+      ],
+      [
+        63,
+        63,
+        "        internal int Stride { get; private set; }"
+      ],
+      [
+        68,
+        71,
+        "                int stride = checked(width * BytesPerPixel);\n                int length = checked(stride * height);\n                buffer = new byte[length];\n                Stride = stride;\n                NumberOfBytes = length;"
+      ],
+      [
+        88,
+        92,
+        "            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);\n            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);\n            if (buffer == IntPtr.Zero) { throw new ArgumentNullException(nameof(buffer)); }\n            if (dirtyRect.X < 0 || dirtyRect.Y < 0 || dirtyRect.Width <= 0 || dirtyRect.Height <= 0 ||\n                dirtyRect.Width > width - dirtyRect.X || dirtyRect.Height > height - dirtyRect.Y)\n            {\n                throw new ArgumentOutOfRangeException(nameof(dirtyRect));\n            }\n            lock (BitmapLock)\n            {\n                ResizeBuffer(width, height);\n                Marshal.Copy(buffer, this.buffer, 0, NumberOfBytes);\n                DirtyRect = dirtyRect;"
+      ],
+      [
+        95,
+        121,
+        ""
+      ]
+    ]
+  },
+  "CefSharp.OffScreen/CefSettings.cs": {
+    "sha256": "dedef01807be8eb241c60f1bfc549b1fec0428e9dd89c8a4d50ebd62d755b564",
+    "edits": []
+  },
+  "CefSharp.OffScreen/ChromiumWebBrowser.cs": {
+    "sha256": "42052755a2717707d63d130b9fbd8637a94b2d7ffe16b3fa4daf67f82828487b",
+    "edits": [
+      [
+        6,
+        7,
+        ""
+      ],
+      [
+        15,
+        15,
+        ""
+      ],
+      [
+        34,
+        35,
+        "        /// Set a positive size before rendering."
+      ],
+      [
+        164,
+        166,
+        "        /// Raised after the paint handler has processed the frame."
+      ],
+      [
+        187,
+        189,
+        "        /// Enable CPU pixel buffers. DevTools capture works without them."
+      ],
+      [
+        218,
+        220,
+        "        /// Enable CPU pixel buffers. DevTools capture works without them."
+      ],
+      [
+        458,
+        458,
+        "                if (!float.IsFinite(value) || value <= 0) { throw new ArgumentOutOfRangeException(nameof(value)); }\n                deviceScaleFactor = value;"
+      ],
+      [
+        466,
+        572,
+        ""
+      ],
+      [
+        1053,
+        1071,
+        ""
+      ]
+    ]
+  },
+  "CefSharp.OffScreen/DefaultRenderHandler.cs": {
+    "sha256": "f394f69b39d898c14612cb63b8c331f3e579a7a6729aa472c83c73f4c4b1f0a6",
+    "edits": [
+      [
+        143,
+        146,
+        "            float scale = OperatingSystem.IsMacOS() ? 1 : browser?.DeviceScaleFactor ?? 1;\n            screenX = checked((int)Math.Round(viewX * scale, MidpointRounding.AwayFromZero));\n            screenY = checked((int)Math.Round(viewY * scale, MidpointRounding.AwayFromZero));\n            return true;"
+      ],
+      [
+        233,
+        233,
+        "            lock (BitmapLock) { PopupOpen = show; }"
+      ],
+      [
+        242,
+        245,
+        "            lock (BitmapLock)\n            {\n                popupPosition = new Point(rect.X, rect.Y);\n                popupSize = new Size(rect.Width, rect.Height);\n            }"
+      ]
+    ]
+  },
+  "CefSharp.OffScreen/IRenderHandler.cs": {
+    "sha256": "c38f45a2906782590bf53b8c15419bb0942c77c932efde51c39e7ce39392192c",
+    "edits": []
+  },
+  "CefSharp.OffScreen/OnPaintEventArgs.cs": {
+    "sha256": "ff5f51e98ee21b957ed4946d3866b7a9455d51ca6aa9380fe798ba7ec49f08fa",
+    "edits": []
+  },
+  "CefSharp/Internals/Partial/ChromiumWebBrowser.Partial.cs": {
+    "sha256": "e96d0f64a92edba4d8c3e905b1a590efdd861d875f68037a8c6e7e51552d0838",
+    "edits": [
+      [
+        24,
+        24,
+        "        /// <summary>Message for operations that require an initialized browser.</summary>\n        public const string BrowserNotInitializedExceptionErrorMessage ="
+      ]
+    ]
+  },
+  "LICENSE": {
+    "sha256": "64271e0f2e6524f2e674ce07ae8e468c2b5be44abd7865ccef40820fe87dc59d",
+    "edits": []
+  }
+}

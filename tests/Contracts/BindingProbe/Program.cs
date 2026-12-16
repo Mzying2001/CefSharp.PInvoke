@@ -6,7 +6,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
-using System.Web.Script.Serialization;
+using System.Text.Json;
 
 namespace CefSharp.PInvoke.BindingProbe
 {
@@ -14,8 +14,12 @@ namespace CefSharp.PInvoke.BindingProbe
     {
         public static int Main(string[] args)
         {
+            System.Runtime.Loader.AssemblyLoadContext.Default.Resolving += (context, name) =>
+            {
+                string path = Path.Combine(AppContext.BaseDirectory, name.Name + ".dll");
+                return File.Exists(path) ? context.LoadFromAssemblyPath(path) : null;
+            };
             Console.OutputEncoding = new UTF8Encoding(false);
-            var json = new JavaScriptSerializer();
             var report = new Dictionary<string, object>
             {
                 ["processId"] = System.Diagnostics.Process.GetCurrentProcess().Id,
@@ -31,14 +35,29 @@ namespace CefSharp.PInvoke.BindingProbe
                     case "dispatch":
                         report["getter"] = GetVersion();
                         report["handler"] = CallRequestContext();
-                        report["references"] = ResolveReferences(json.Deserialize<ReferenceSet[]>(
+                        report["references"] = ResolveReferences(JsonSerializer.Deserialize<ReferenceSet[]>(
                             File.ReadAllText("references.json")));
                         break;
                     case "getter":
                         report["getter"] = GetVersion();
                         break;
                     case "resolve":
-                        report["references"] = ResolveReferences(json.Deserialize<ReferenceSet[]>(File.ReadAllText("references.json")));
+                        report["getter"] = GetVersion();
+                        var core = Assembly.Load("CefSharp.Core");
+                        report["coreTypes"] = core.GetTypes().Length;
+                        report["derivedTypes"] = VerifyDerivedTypes(core);
+                        VerifyHostDefaults();
+                        if (OperatingSystem.IsWindows())
+                        {
+                            report["designDependency"] = VerifyDesignerIsolation();
+                            foreach (string control in new[] { "Wpf", "WinForms", "OffScreen" })
+                            {
+                                var type = Assembly.Load("CefSharp." + control).GetType("CefSharp." + control + ".CefSettings", true);
+                                using var settings = (IDisposable)Activator.CreateInstance(type);
+                                report[control] = type.FullName;
+                            }
+                        }
+                        report["references"] = ResolveReferences(JsonSerializer.Deserialize<ReferenceSet[]>(File.ReadAllText("references.json")));
                         break;
                     default:
                         throw new ArgumentException("Expected dispatch, getter or resolve.");
@@ -56,7 +75,7 @@ namespace CefSharp.PInvoke.BindingProbe
                 .OrderBy(assembly => assembly.FullName)
                 .Select(DescribeAssembly)
                 .ToArray();
-            Console.WriteLine(json.Serialize(report));
+            Console.WriteLine(JsonSerializer.Serialize(report));
             return exitCode;
         }
 
@@ -80,6 +99,73 @@ namespace CefSharp.PInvoke.BindingProbe
                 handler.Calls,
                 handler.Marker,
             };
+        }
+
+        private static void VerifyHostDefaults()
+        {
+            var runtime = Assembly.Load("CefSharp.Core.Runtime");
+            var type = runtime.GetType("CefSharp.Core.CefSettingsBase", true);
+            var settings = Activator.CreateInstance(type);
+            bool mac = OperatingSystem.IsMacOS();
+            if ((bool)type.GetProperty("ExternalMessagePump").GetValue(settings) != mac ||
+                (bool)type.GetProperty("MultiThreadedMessageLoop").GetValue(settings) == mac)
+            {
+                throw new InvalidOperationException("Unexpected CEF message loop defaults.");
+            }
+            if (OperatingSystem.IsWindows()) { return; }
+
+            string path = (string)type.GetProperty("BrowserSubprocessPath").GetValue(settings);
+            if (path != (mac ? string.Empty : Path.Combine(AppContext.BaseDirectory, "Backend.Subprocess")))
+            {
+                throw new InvalidOperationException($"Unexpected helper path '{path}'.");
+            }
+            using var window = new WindowInfo();
+            window.SetAsWindowless(IntPtr.Zero);
+            if (!window.WindowlessRenderingEnabled) { throw new InvalidOperationException("Windowless mode was ignored."); }
+            try { window.SetAsChild(IntPtr.Zero); }
+            catch (PlatformNotSupportedException) { return; }
+            throw new InvalidOperationException("A non-Windows host accepted a child window.");
+        }
+
+        private static string[] VerifyDerivedTypes(Assembly core)
+        {
+            string[] names = { "BrowserSettings", "PostData", "PostDataElement", "Request", "RequestContext", "UrlRequest", "WindowInfo" };
+            foreach (string name in names)
+            {
+                var parent = core.GetType("CefSharp." + name, true).BaseType;
+                var dispose = parent.GetMethod("Dispose", BindingFlags.NonPublic | BindingFlags.Instance, null, new[] { typeof(bool) }, null);
+                if (parent.FullName != "CefSharp.Core." + name || parent.Assembly.GetName().Name != "CefSharp.Core.Runtime" ||
+                    parent.IsSealed || dispose is not { IsFamily: true, IsVirtual: true, IsFinal: false })
+                {
+                    throw new TypeLoadException("Invalid Runtime base or disposal contract for " + name);
+                }
+            }
+            using var settings = new BrowserSettings();
+            settings.BackgroundColor = 0xff123456;
+            if (settings.BackgroundColor != 0xff123456) { throw new InvalidOperationException("Browser setting did not round trip."); }
+            settings.Dispose();
+            if (!settings.IsDisposed) { throw new InvalidOperationException("Browser settings were not disposed."); }
+            return names;
+        }
+
+        private static string VerifyDesignerIsolation()
+        {
+            var forms = Assembly.Load("CefSharp.WinForms");
+            const string server = "Microsoft.DotNet.DesignTools.Server";
+            var designer = forms.GetReferencedAssemblies().Single(item => item.Name == server);
+            if (File.Exists(Path.Combine(AppContext.BaseDirectory, server + ".dll")))
+            {
+                throw new InvalidOperationException("Design-time server deployed to the runtime fixture.");
+            }
+            try { forms.GetTypes(); }
+            catch (ReflectionTypeLoadException error)
+            {
+                foreach (var cause in error.LoaderExceptions)
+                {
+                    if (cause is not FileNotFoundException missing || new AssemblyName(missing.FileName).Name != server) { throw; }
+                }
+            }
+            return designer.FullName;
         }
 
         private static object[] ResolveReferences(IEnumerable<ReferenceSet> sets)

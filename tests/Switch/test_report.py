@@ -1,6 +1,8 @@
 """Negative checks for the Switch evidence gates. No browsers or live files are changed."""
 
 import copy
+import json
+import official
 import shutil
 import tempfile
 import unittest
@@ -15,11 +17,24 @@ class SwitchChecks(unittest.TestCase):
         original = (checks.FIXTURES / name).read_bytes()
         official = checks.VERSIONS["officialVersion"]
         version = official + "-preview.1"
-        switched = original.replace(b"CefSharp.WinForms", b"CefSharp.PInvoke.WinForms").replace(
+        switched = original.replace(b"CefSharp.WinForms.NETCore", b"CefSharp.PInvoke.WinForms").replace(
             f"[{official}]".encode(), f"[{version}]".encode())
         self.assertIn("PackageReference", checks.reference_diff(name, original, switched, "WinForms", version))
         with self.assertRaisesRegex(ValueError, "outside approved"):
-            checks.reference_diff(name, original, switched.replace(b"net462", b"net48"), "WinForms", version)
+            checks.reference_diff(name, original, switched.replace(b"net8.0-windows", b"net9.0-windows"), "WinForms", version)
+
+    def test_rejects_central_version_and_explicit_common_drift(self):
+        official = checks.VERSIONS["officialVersion"]
+        version = official + "-windows.abc"
+        for name, control in (("OffScreenFixture/Directory.Packages.props", "OffScreen"),
+                              ("OfficialFixture/OfficialFixture.csproj", "Wpf")):
+            original = (checks.FIXTURES / name).read_bytes()
+            switched = original.replace(b'CefSharp.Common.NETCore', b'CefSharp.PInvoke.Common').replace(
+                f'CefSharp.{control}.NETCore'.encode(), f'CefSharp.PInvoke.{control}'.encode()).replace(
+                f"[{official}]".encode(), f"[{version}]".encode())
+            checks.reference_diff(name, original, switched, control, version)
+            with self.assertRaisesRegex(ValueError, "missing or duplicate"):
+                checks.reference_diff(name, original, switched.replace(version.encode(), b"1.0.0", 1), control, version)
 
     def test_rejects_source_and_plugin_changes(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -50,6 +65,25 @@ class SwitchChecks(unittest.TestCase):
                 restored["publishedFiles"][name] = {"source": "local", "sha256": "wrong"}
                 with self.assertRaisesRegex(ValueError, "publishedFiles"):
                     checks.check_round_trip({}, {}, {}, phases)
+
+    def test_official_observations(self):
+        evidence = checks.FIXTURES / "evidence/win-x64"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for control in checks.PROJECTS:
+                smoke = root / "smoke"
+                shutil.copyfile(evidence / f"{control}-deployment.json", root / "deployment.json")
+                shutil.copytree(evidence / "smoke-1" / control, smoke)
+                first = official.smoke(root, control)
+                shutil.copytree(evidence / "smoke-2" / control, smoke, dirs_exist_ok=True)
+                self.assertEqual(first, official.smoke(root, control))
+                browser = checks.read(smoke / "browser.json")
+                for change in ({"modules": browser["modules"] + ["other/libcef.dll"]},
+                               {"javascript": {}}, {"runtime": "8.0.31"}, {"helperPath": "different.exe"}):
+                    (smoke / "browser.json").write_text(json.dumps(browser | change))
+                    with self.assertRaises(ValueError):
+                        official.smoke(root, control)
+                shutil.rmtree(smoke)
 
     def test_rejects_behavior_changes(self):
         baseline = {"events": ["initialized", "disposed"], "javascript": {"exception": "fixture-js-error"}}

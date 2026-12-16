@@ -7,7 +7,7 @@ namespace CefSharp.PInvoke.ContractExtractor
     internal static class PackageSurface
     {
         // Decode signatures instead of comparing metadata tokens, which change between builds.
-        internal static void Extract(string directory)
+        internal static void Extract(string directory, bool offScreen = false)
         {
             foreach (var file in Directory.EnumerateFiles(directory, "*.dll"))
             {
@@ -28,6 +28,10 @@ namespace CefSharp.PInvoke.ContractExtractor
                 foreach (var reference in reader.AssemblyReferences)
                 {
                     var target = reader.GetAssemblyReference(reference).GetAssemblyName();
+                    if (offScreen)
+                    {
+                        surface.Add($"dependency {target.Name}");
+                    }
                     if (target.Name!.StartsWith("CefSharp", StringComparison.Ordinal))
                     {
                         surface.Add($"reference {target.FullName}");
@@ -48,6 +52,20 @@ namespace CefSharp.PInvoke.ContractExtractor
                         continue;
                     }
                     surface.Add($"type {name} {type.Attributes}");
+                    if (offScreen)
+                    {
+                        foreach (var implementation in type.GetInterfaceImplementations())
+                        {
+                            var target = reader.GetInterfaceImplementation(implementation).Interface;
+                            var contract = target.Kind switch
+                            {
+                                HandleKind.TypeDefinition => names.GetTypeFromDefinition(reader, (TypeDefinitionHandle)target, 0),
+                                HandleKind.TypeReference => names.GetTypeFromReference(reader, (TypeReferenceHandle)target, 0),
+                                _ => names.GetTypeFromSpecification(reader, null, (TypeSpecificationHandle)target, 0)
+                            };
+                            surface.Add($"implements {name} {contract}");
+                        }
+                    }
                     foreach (var method in type.GetMethods().Select(reader.GetMethodDefinition))
                     {
                         var access = method.Attributes & MethodAttributes.MemberAccessMask;

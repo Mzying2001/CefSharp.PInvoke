@@ -22,6 +22,9 @@ namespace Backend.Platform
         private bool active;
         private bool pumping;
         private bool reentrant;
+        [ThreadStatic]
+        private static MacMessageLoop? current;
+        internal static MacMessageLoop? Current => current;
         internal int WorkCalls { get; private set; }
 
         private MacMessageLoop()
@@ -46,11 +49,17 @@ namespace Backend.Platform
 
         internal static void Run(Func<MacMessageLoop, Task> application)
         {
+            if (current != null) { throw new InvalidOperationException("The AppKit loop is already running."); }
             using var loop = new MacMessageLoop();
-            Task run = application(loop);
-            _ = run.ContinueWith(_ => loop.Dispatch(StopApplication), TaskScheduler.Default);
-            RunApplication();
-            run.GetAwaiter().GetResult();
+            current = loop;
+            try
+            {
+                Task run = application(loop);
+                _ = run.ContinueWith(_ => loop.Dispatch(StopApplication), TaskScheduler.Default);
+                RunApplication();
+                run.GetAwaiter().GetResult();
+            }
+            finally { current = null; }
         }
 
         internal void Dispatch(Action action)

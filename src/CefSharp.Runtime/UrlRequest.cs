@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 namespace CefSharp.Core
 {
     /// <summary>Starts and tracks a standalone CEF URL request without a browser.</summary>
-    public sealed unsafe class UrlRequest : IUrlRequest
+    public unsafe class UrlRequest : IUrlRequest
     {
         private readonly CefReference native;
         private readonly IUrlRequestClient client;
@@ -58,13 +58,13 @@ namespace CefSharp.Core
         }
 
         /// <summary>Gets whether CEF served the response from its cache.</summary>
-        public bool ResponseWasCached => native.Use(p => ((cef_urlrequest_t*)p)->response_was_cached_fn(p) != 0);
+        public virtual bool ResponseWasCached => native.Use(p => ((cef_urlrequest_t*)p)->response_was_cached_fn(p) != 0);
 
         /// <summary>Gets the current status of the URL request.</summary>
-        public UrlRequestStatus RequestStatus => native.Use(p => (UrlRequestStatus)((cef_urlrequest_t*)p)->get_request_status_fn(p));
+        public virtual UrlRequestStatus RequestStatus => native.Use(p => (UrlRequestStatus)((cef_urlrequest_t*)p)->get_request_status_fn(p));
 
         /// <summary>Gets the response when available. Disposing the URL request also disposes its current response wrapper.</summary>
-        public IResponse? Response => native.Use(p =>
+        public virtual IResponse? Response => native.Use(p =>
         {
             if (responseView != null && !responseView.IsDisposed) { return responseView; }
             nint response = ((cef_urlrequest_t*)p)->get_response_fn(p);
@@ -75,6 +75,14 @@ namespace CefSharp.Core
 
         /// <summary>Releases the response wrapper and this instance's native URL request reference.</summary>
         public void Dispose()
+        {
+            Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        /// <summary>Releases the response and native URL request.</summary>
+        /// <param name="disposing">Whether disposal was explicitly requested.</param>
+        protected virtual void Dispose(bool disposing)
         {
             responseView?.Dispose();
             native.Dispose();

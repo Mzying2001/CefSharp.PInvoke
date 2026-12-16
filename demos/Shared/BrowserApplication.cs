@@ -21,7 +21,6 @@ namespace CefSharp.PInvoke.Demos
             settings.RootCachePath = profile;
             settings.LogFile = Path.Combine(profile, "cef.log");
 
-            CefSharpSettings.WcfEnabled = false;
             CefSharpSettings.ShutdownOnExit = false;
             Cef.EnableWaitForBrowsersToClose();
             if (Cef.Initialize(settings, performDependencyCheck: true, browserProcessHandler: this)) { return true; }

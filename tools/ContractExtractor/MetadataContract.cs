@@ -11,7 +11,7 @@ namespace CefSharp.PInvoke.ContractExtractor
         private readonly SignatureNames names = new();
         private readonly bool mixedMode;
 
-        public MetadataContract(string package, string path, string role, string sha256, PEReader pe)
+        public MetadataContract(string package, string version, string path, string role, string sha256, PEReader pe)
         {
             reader = pe.GetMetadataReader();
             var definition = reader.GetAssemblyDefinition();
@@ -19,6 +19,10 @@ namespace CefSharp.PInvoke.ContractExtractor
             var asset = new
             {
                 package,
+                version,
+                tfm = path.Contains("/native/", StringComparison.Ordinal) ? null : path.Split('/')[^2],
+                rid = path.StartsWith("runtimes/", StringComparison.Ordinal) ? "win-x64" : null,
+                corFlags = pe.PEHeaders.CorHeader.Flags.ToString(),
                 path,
                 role,
                 sha256,

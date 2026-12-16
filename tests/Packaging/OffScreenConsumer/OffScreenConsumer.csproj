@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CefSharp.PInvoke.OffScreen" Version="[$(CefSharpPInvokePackageVersion)]" />
+    <PackageReference Include="CefSharp.PInvoke.Native.$(RuntimeIdentifier)" Version="[$(CefSharpPInvokePackageVersion)]" />
+    <Reference Include="SharedOffScreen" HintPath="$(CefSharedOffScreen)" />
+    <Compile Include="../../Integration/OffScreenHost/*Fixture.cs" />
+    <Compile Include="../../Integration/OffScreenHost/Behavior.cs;../../Integration/OffScreenHost/BrowserOperations.cs;../../Integration/OffScreenHost/ControlChecks.cs" />
+  </ItemGroup>
+  <Target Name="RecordBundleInputs" BeforeTargets="GenerateSingleFileBundle" Condition="'$(PublishSingleFile)' == 'true'">
+    <WriteLinesToFile File="$(BaseIntermediateOutputPath)bundle-inputs.txt" Lines="@(FilesToBundle->'%(FullPath)')" Overwrite="true" />
+  </Target>
+</Project>

@@ -11,22 +11,11 @@ namespace Backend.Cef
     {
         private static int initializeAttempted;
         private readonly CefShutdown shutdown;
-        private readonly CefReference client;
-        private readonly CefBrowserCallbacks defaultCallbacks;
-        private readonly CefMessageHandler? defaultMessage;
         internal CefContextReferences ContextReferences { get; } = new CefContextReferences();
 
-        private CefSession(CefHostCallbacks host, CefMessageHandler? message, Action? afterShutdown)
+        private CefSession(CefHostCallbacks host, Action? afterShutdown)
         {
-            shutdown = new CefShutdown(host.DispatchToOwner, ReleaseClient, host.HelperPids, afterShutdown);
-            defaultMessage = message;
-            defaultCallbacks = new CefBrowserCallbacks(host.Width, host.Height)
-            {
-                Paint = host.Paint, ScaleFactor = host.ScaleFactor, Navigation = host.Navigation,
-                Opened = host.BrowserOpened, Closed = host.BrowserClosed, Popup = host.Popup,
-                FrameConnection = host.FrameConnection, RendererTerminated = host.RendererTerminated
-            };
-            client = CreateClient(defaultCallbacks, message);
+            shutdown = new CefShutdown(host.DispatchToOwner, ContextReferences.Dispose, host.HelperPids, afterShutdown);
         }
 
         private CefReference CreateClient(CefBrowserCallbacks callbacks, CefMessageHandler? message) =>
@@ -45,17 +34,11 @@ namespace Backend.Cef
                 callbacks.FrameConnection, callbacks.RendererTerminated, callbacks.ResourceRequestHandler, callbacks.BeforeBrowse, callbacks.Download,
                 callbacks.LoadingStateChanged, callbacks.ImeRangeChanged, callbacks.CursorChange, callbacks.BorrowedPaint, callbacks.AddressChanged);
 
-        private void ReleaseClient()
-        {
-            ContextReferences.Dispose();
-            client.Dispose();
-        }
-
         internal static CefSession? TryInitialize(string installationRoot, ref cef_main_args_t args, ref cef_settings_t settings,
-            CefHostCallbacks host, CefReference? app, nint sandbox = 0, CefMessageHandler? message = null, Action? afterShutdown = null)
+            CefHostCallbacks host, CefReference? app, nint sandbox = 0, Action? afterShutdown = null)
         {
             CefLibrary.Load(installationRoot);
-            var session = new CefSession(host, message, afterShutdown);
+            var session = new CefSession(host, afterShutdown);
             bool started = false;
             try
             {
@@ -82,20 +65,16 @@ namespace Backend.Cef
             }
             finally
             {
-                if (!started) { session.ReleaseClient(); }
+                if (!started) { session.ContextReferences.Dispose(); }
             }
         }
 
         internal int CreateBrowser(ref cef_window_info_t window, ref cef_browser_settings_t settings, string url,
-            CefBrowserCallbacks? callbacks = null, CefMessageHandler? message = null, CefReference? extraInfo = null,
-            CefReference? requestContext = null, CefGetResourceRequestHandler? resourceRequestHandler = null,
-            CefBeforeBrowse? beforeBrowse = null, CefDownloadCallbacks? download = null)
+            CefBrowserCallbacks callbacks, CefMessageHandler message, CefReference? extraInfo, CefReference? requestContext)
         {
             CefThreads.Require(cef_thread_id_t.TID_UI);
             shutdown.RequireOpen();
-            using var browserClient = callbacks != null ? CreateClient(callbacks, message) :
-                resourceRequestHandler != null || beforeBrowse != null || download != null
-                    ? CreateClient(defaultCallbacks.ForBrowser(resourceRequestHandler, beforeBrowse, download), defaultMessage) : null;
+            using var browserClient = CreateClient(callbacks, message);
             window.size = (nuint)sizeof(cef_window_info_t);
             settings.size = (nuint)sizeof(cef_browser_settings_t);
             fixed (cef_window_info_t* windowInfo = &window)
@@ -106,7 +85,7 @@ namespace Backend.Cef
                 nint windowPointer = (nint)windowInfo;
                 nint settingsPointer = (nint)browserSettings;
                 nint urlPointer = (nint)(&nativeUrl);
-                nint browser = (browserClient ?? client).Use(pointer =>
+                nint browser = browserClient.Use(pointer =>
                 {
                     return extraInfo == null ? CreateNative(0) : extraInfo.Use(CreateNative);
 
@@ -173,15 +152,6 @@ namespace Backend.Cef
         internal CefGetResourceRequestHandler? ResourceRequestHandler { get; set; }
         internal CefBeforeBrowse? BeforeBrowse { get; set; }
         internal CefDownloadCallbacks? Download { get; set; }
-
-        internal CefBrowserCallbacks ForBrowser(CefGetResourceRequestHandler? resource, CefBeforeBrowse? beforeBrowse, CefDownloadCallbacks? download)
-        {
-            var callbacks = (CefBrowserCallbacks)MemberwiseClone();
-            callbacks.ResourceRequestHandler = resource;
-            callbacks.BeforeBrowse = beforeBrowse;
-            callbacks.Download = download;
-            return callbacks;
-        }
     }
 
     internal sealed class CefHostCallbacks

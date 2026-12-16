@@ -15,7 +15,7 @@ echo "TMPDIR=$work" >> "$GITHUB_ENV"
 cat > "$profile" <<EOF
 abi <abi/4.0>,
 include <tunables/global>
-profile cef-package "$work/**/浏览器 发布/PortableOffScreenSmoke" flags=(unconfined) {
+profile cef-package "$work/**/浏览器 发布/OffScreenConsumer" flags=(unconfined) {
   userns,
 }
 profile cef-package-helper "$work/**/浏览器 发布/Backend.Subprocess" flags=(unconfined) {

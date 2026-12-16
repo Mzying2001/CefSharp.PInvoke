@@ -8,16 +8,9 @@ namespace Backend.Cef
 {
     internal static unsafe partial class CefClient
     {
-#if NET8_0_OR_GREATER
         private static nint ImeRangeAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, nuint, nint, void>)&ImeRangeChanged;
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvStdcall) })]
-#else
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void ImeCallback(nint self, nint browser, nint range, nuint count, nint bounds);
-        private static readonly ImeCallback ImeEntry = ImeRangeChanged;
-        private static readonly nint ImeRangeAddress = Marshal.GetFunctionPointerForDelegate(ImeEntry);
-#endif
         private static void ImeRangeChanged(nint self, nint browser, nint range, nuint count, nint bounds)
         {
             try

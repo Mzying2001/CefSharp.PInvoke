@@ -1,7 +1,7 @@
 ﻿#Requires -Version 7.0
 
 [CmdletBinding()]
-param([switch] $Refresh)
+param([switch] $Refresh, [string] $PackageFeed, [string] $PackageManifest)
 
 . "$PSScriptRoot/runtime-inputs.ps1"
 
@@ -9,47 +9,43 @@ if (-not $IsWindows -or [System.Runtime.InteropServices.RuntimeInformation]::OSA
     throw 'The WinForms and WPF demos require Windows x64.'
 }
 
-$version = Invoke-Dotnet msbuild $runtimeProject -nologo '-getProperty:Version'
+. "$PSScriptRoot/windows-feed.ps1"
 $demoRoot = Join-Path $repoRoot 'artifacts/demos'
 $props = Join-Path $demoRoot 'Packages.props'
-$packageFiles = @(
-    foreach ($component in 'Common', 'Runtime', 'WinForms', 'Wpf') {
-        "feed/CefSharp.PInvoke.$component.$version.nupkg"
-    }
-    'feed/system.runtime.interopservices.runtimeinformation.4.3.0.nupkg'
-    'NuGet.Config'
-)
-
-if (!$Refresh -and (Test-Path -LiteralPath $props -PathType Leaf)) {
+if (!$Refresh -and !$PackageFeed -and !$PackageManifest -and (Test-Path -LiteralPath $props)) {
     $prepared = [xml](Get-Content -LiteralPath $props -Raw)
     $generation = $prepared.Project.PropertyGroup.DemoPackageGeneration
     if ($generation -match '^[0-9a-f]{32}$') {
         $packageRoot = Join-Path $demoRoot $generation
-        $missing = $packageFiles | Where-Object {
-            -not (Test-Path -LiteralPath (Join-Path $packageRoot $_) -PathType Leaf)
-        }
-        if (!$missing) {
-            Write-Host "Using demo packages from '$packageRoot/feed'."
-            return
+        if (Test-Path "$packageRoot/package-contract.json") {
+            $contract = Read-WindowsFeed "$packageRoot/feed" "$packageRoot/package-contract.json"
+            if ($contract.packageVersion -eq $prepared.Project.PropertyGroup.CefSharpPInvokePackageVersion) {
+                Write-Host "Using demo packages from '$packageRoot/feed'."
+                return
+            }
         }
     }
 }
-
-# Use a new feed and restore cache even when refreshing the same package version.
 $generation = [guid]::NewGuid().ToString('N')
 $packageRoot = Join-Path $demoRoot $generation
-& "$PSScriptRoot/pack.ps1" -Rid win-x64 -Configuration Release -OutputRoot $packageRoot
-
-foreach ($file in $packageFiles) {
-    if (-not (Test-Path -LiteralPath (Join-Path $packageRoot $file) -PathType Leaf)) {
-        throw "Demo packaging did not produce '$file'."
+if ($PackageFeed -or $PackageManifest) {
+    $contract = Read-WindowsFeed $PackageFeed $PackageManifest
+    New-Item -ItemType Directory -Path "$packageRoot/feed" | Out-Null
+    foreach ($file in $contract.packages.Keys) {
+        Copy-Item -LiteralPath (Join-Path $PackageFeed $file) -Destination "$packageRoot/feed"
     }
+    Copy-Item -LiteralPath $PackageManifest -Destination "$packageRoot/package-contract.json"
+    '<configuration><packageSources><clear /></packageSources><fallbackPackageFolders><clear /></fallbackPackageFolders></configuration>' |
+        Set-Content -LiteralPath "$packageRoot/NuGet.Config"
+} else {
+    & "$PSScriptRoot/pack.ps1" -Rid win-x64 -Configuration Release -OutputRoot $packageRoot
 }
-
+$contract = Read-WindowsFeed "$packageRoot/feed" "$packageRoot/package-contract.json"
 $temporary = Join-Path $demoRoot "$generation.props"
 @"
 <Project>
   <PropertyGroup>
+    <CefSharpPInvokePackageVersion>$($contract.packageVersion)</CefSharpPInvokePackageVersion>
     <DemoPackageGeneration>$generation</DemoPackageGeneration>
   </PropertyGroup>
 </Project>

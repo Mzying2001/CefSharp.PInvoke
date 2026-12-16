@@ -49,19 +49,12 @@ namespace Backend.Cef
             return handler;
         }
 
-#if NET8_0_OR_GREATER
 #if CEF_WINDOWS
         private static nint LoadingAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, int, int, int, void>)&Loading;
 #else
         private static nint LoadingAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, int, int, int, void>)&Loading;
 #endif
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
-#else
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void LoadingCallback(nint self, nint browser, int loading, int back, int forward);
-        private static readonly LoadingCallback LoadingRoot = Loading;
-        private static readonly nint LoadingAddress = Marshal.GetFunctionPointerForDelegate(LoadingRoot);
-#endif
         private static void Loading(nint self, nint browser, int loading, int back, int forward)
         {
             try
@@ -100,7 +93,6 @@ namespace Backend.Cef
             }
         }
 
-#if NET8_0_OR_GREATER
 #if CEF_WINDOWS
         private static nint LoadEndAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, int, void>)&LoadEnd;
         private static nint LoadErrorAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, cef_errorcode_t, nint, nint, void>)&LoadError;
@@ -114,18 +106,5 @@ namespace Backend.Cef
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static void LoadError(nint self, nint browser, nint frame, cef_errorcode_t code, nint text, nint failedUrl) =>
             Complete(self, browser, frame, (int)code, text, failedUrl);
-#else
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void LoadEndCallback(nint self, nint browser, nint frame, int status);
-
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void LoadErrorCallback(nint self, nint browser, nint frame, cef_errorcode_t code, nint text, nint failedUrl);
-
-        private static readonly LoadEndCallback LoadEnd = (self, browser, frame, status) => Complete(self, browser, frame, status, 0, 0);
-        private static readonly LoadErrorCallback LoadError = (self, browser, frame, code, text, failedUrl) =>
-            Complete(self, browser, frame, (int)code, text, failedUrl);
-        private static readonly nint LoadEndAddress = Marshal.GetFunctionPointerForDelegate(LoadEnd);
-        private static readonly nint LoadErrorAddress = Marshal.GetFunctionPointerForDelegate(LoadError);
-#endif
     }
 }

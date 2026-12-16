@@ -1,3 +1,4 @@
+using Range = CefSharp.Structs.Range;
 using Backend.Cef;
 using Backend.Cef.Interop;
 using Backend.Platform;
@@ -13,7 +14,7 @@ using System.Threading;
 
 namespace CefSharp.Core
 {
-    /// <summary>Connects a Windows CefSharp control to a CEF browser and its JavaScript bindings.</summary>
+    /// <summary>Connects a CefSharp control to a CEF browser and its JavaScript bindings.</summary>
     /// <param name="control">The CefSharp control that receives browser callbacks.</param>
     /// <param name="offScreen">Whether the adapter can create a windowless browser.</param>
     public sealed class ManagedCefBrowserAdapter(IWebBrowserInternal control, bool offScreen) : IBrowserAdapter
@@ -52,11 +53,16 @@ namespace CefSharp.Core
             var viewport = control as IRenderWebBrowser;
             bool windowless = offScreen && windowInfo.WindowlessRenderingEnabled;
             if (windowless && viewport == null) { throw new ArgumentException("A windowless browser requires a render handler."); }
+#if !CEF_WINDOWS
+            if (!windowless) { throw new PlatformNotSupportedException("Only windowless browsers are supported."); }
+#endif
             var window = new cef_window_info_t
             {
+#if CEF_WINDOWS
                 parent_window = windowInfo.ParentWindowHandle,
                 style = windowInfo.Style,
                 ex_style = windowInfo.ExStyle,
+#endif
                 bounds = new cef_rect_t { x = windowInfo.X, y = windowInfo.Y, width = windowInfo.Width, height = windowInfo.Height },
                 runtime_style = (cef_runtime_style_t)windowInfo.RuntimeStyle,
                 windowless_rendering_enabled = windowless ? 1 : 0
@@ -121,7 +127,8 @@ namespace CefSharp.Core
             string url = string.IsNullOrWhiteSpace(address) ? "about:blank" : address;
             binding.Initialize(url);
             Cef.Observe(session.CreateAsync(window, settings, url,
-                windowInfo.WindowName, callbacks, (id, pid) => Trace.TraceInformation("CEF renderer {0} for browser {1}.", pid, id),
+                windowInfo.WindowName, callbacks, ready => Trace.TraceInformation("CEF renderer {0} for browser {1}.", ready.ProcessId, ready.BrowserId),
+                error => Trace.TraceError(error.Message),
                 (id, frameId, available) =>
                 {
                     if (!IsDisposed && MainBrowser(id) != null) { control.SetCanExecuteJavascriptOnMainFrame(frameId, available); }
@@ -160,6 +167,7 @@ namespace CefSharp.Core
                 return;
             }
 
+#if CEF_WINDOWS
             target.Queue(() =>
             {
                 const uint noMoveOrZOrderOrActivation = 0x0002 | 0x0004 | 0x0010;
@@ -169,11 +177,16 @@ namespace CefSharp.Core
                     Trace.TraceError("Resize of browser {0} failed with Win32 error {1}.", target.Identifier, Marshal.GetLastWin32Error());
                 }
             });
+#else
+            throw new PlatformNotSupportedException();
+#endif
         }
 
+#if CEF_WINDOWS
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 
+#endif
         private IBrowser? FindBrowser(nint native) => native == 0 ? null : GetBrowser(CefBrowser.Identifier(native));
 
         private nint SelectResource(nint native, nint frame, nint request, bool navigation, bool download, string initiator,
@@ -210,7 +223,7 @@ namespace CefSharp.Core
             }
         }
 
-        private void Open(WindowsBrowserSession session, int identifier)
+        private void Open(BrowserSession session, int identifier)
         {
             var created = new RuntimeBrowser(session, identifier);
             BrowserRefCounter.Instance.Increment(control.GetType());

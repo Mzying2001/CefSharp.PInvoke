@@ -1,68 +1,51 @@
 {
   "version": 2,
   "dependencies": {
-    ".NETFramework,Version=v4.6.2": {
-      "CefSharp.OffScreen": {
+    "net8.0-windows7.0": {
+      "CefSharp.OffScreen.NETCore": {
         "type": "Direct",
         "requested": "[158.0.70, 158.0.70]",
         "resolved": "158.0.70",
-        "contentHash": "QG56IhX58D2tYDONvfzAK3zSXLE+hQReIJB0vjxhS1goGqwHul0Raj4DHzaF4gLZ6cPOh1X+tWqrCj0IF3gPtA==",
+        "contentHash": "iUEet9V4b1IkFuKSyIcGv0B1kCQlYd0Au2PteU1USK0nqeqo2U56Huql5xB1yE30brQ+M+A1sZqE5Vaqbd+wbw==",
         "dependencies": {
-          "CefSharp.Common": "[158.0.70]"
+          "CefSharp.Common.NETCore": "[158.0.70]"
         }
       },
-      "CefSharp.Common": {
+      "CefSharp.Common.NETCore": {
         "type": "Transitive",
         "resolved": "158.0.70",
-        "contentHash": "0Uv8qAk4aVMhu8vQdX1TYY1z+zPzT0+/g8eInmJqmEsa4/uxjyfwcNDVVtC9YqFrmQU+3YgE3o8Nx4x36MCEgg==",
+        "contentHash": "46MBYrASasNyzdICqbp9XnM7aYtMOSG7ECrrVBgVlAf0n79pDp+vgoYYJLw7qIg66XWFu8da+qTQ/lU6cYFaWQ==",
         "dependencies": {
-          "System.Runtime.InteropServices.RuntimeInformation": "4.3.0",
-          "chromiumembeddedframework.runtime.win-arm64": "[158.0.7]",
-          "chromiumembeddedframework.runtime.win-x64": "[158.0.7]",
-          "chromiumembeddedframework.runtime.win-x86": "[158.0.7]"
+          "chromiumembeddedframework.runtime": "[158.0.7]"
         }
       },
-      "chromiumembeddedframework.runtime.win-arm64": {
+      "chromiumembeddedframework.runtime": {
         "type": "Transitive",
         "resolved": "158.0.7",
-        "contentHash": "UBAyZenLjubkNHDfuoyJk49Xw/2hgVkCLILbz1knL72bnruhvQtwoJ2ZRzBfsH1qfJ2sSYQDEpeZPjlTwR2+YA=="
-      },
-      "chromiumembeddedframework.runtime.win-x64": {
-        "type": "Transitive",
-        "resolved": "158.0.7",
-        "contentHash": "J+Ph0G7FOSQsDP7MdtrfNDhnc97hqjmFjzFI75u7aPUCnLlhYYXWuNSIIpaiTBC015bk9Nu+xdpkUjZeFx0WFg=="
-      },
-      "chromiumembeddedframework.runtime.win-x86": {
-        "type": "Transitive",
-        "resolved": "158.0.7",
-        "contentHash": "4+TRwSmg57jQDhMXUurWAdBS6vQNTADhZpBUCSNZtti4DF7sYYu6fHhVl5sSUiD++FYfOFEN1nuNwsl/MrqEZQ=="
-      },
-      "System.Runtime.InteropServices.RuntimeInformation": {
-        "type": "Transitive",
-        "resolved": "4.3.0",
-        "contentHash": "cbz4YJMqRDR7oLeMRbdYv7mYzc++17lNhScCX0goO2XpGWdvAt60CGN+FHdePUEHCe/Jy9jUlvNAiNdM+7jsOw=="
+        "contentHash": "hNmamYax3Q7AhfPAoSbipAPmeSNAOingrFUO57kWIBPB/88L2HUTEq/ORbBxCybcs10E94mAySjbdMXKzWKpPA=="
       }
     },
-    ".NETFramework,Version=v4.6.2/win-x64": {
-      "chromiumembeddedframework.runtime.win-arm64": {
+    "net8.0-windows7.0/win-x64": {
+      "CefSharp.Common.NETCore": {
+        "type": "Transitive",
+        "resolved": "158.0.70",
+        "contentHash": "46MBYrASasNyzdICqbp9XnM7aYtMOSG7ECrrVBgVlAf0n79pDp+vgoYYJLw7qIg66XWFu8da+qTQ/lU6cYFaWQ==",
+        "dependencies": {
+          "chromiumembeddedframework.runtime": "[158.0.7]"
+        }
+      },
+      "chromiumembeddedframework.runtime": {
         "type": "Transitive",
         "resolved": "158.0.7",
-        "contentHash": "UBAyZenLjubkNHDfuoyJk49Xw/2hgVkCLILbz1knL72bnruhvQtwoJ2ZRzBfsH1qfJ2sSYQDEpeZPjlTwR2+YA=="
+        "contentHash": "hNmamYax3Q7AhfPAoSbipAPmeSNAOingrFUO57kWIBPB/88L2HUTEq/ORbBxCybcs10E94mAySjbdMXKzWKpPA==",
+        "dependencies": {
+          "chromiumembeddedframework.runtime.win-x64": "158.0.7"
+        }
       },
       "chromiumembeddedframework.runtime.win-x64": {
         "type": "Transitive",
         "resolved": "158.0.7",
         "contentHash": "J+Ph0G7FOSQsDP7MdtrfNDhnc97hqjmFjzFI75u7aPUCnLlhYYXWuNSIIpaiTBC015bk9Nu+xdpkUjZeFx0WFg=="
-      },
-      "chromiumembeddedframework.runtime.win-x86": {
-        "type": "Transitive",
-        "resolved": "158.0.7",
-        "contentHash": "4+TRwSmg57jQDhMXUurWAdBS6vQNTADhZpBUCSNZtti4DF7sYYu6fHhVl5sSUiD++FYfOFEN1nuNwsl/MrqEZQ=="
-      },
-      "System.Runtime.InteropServices.RuntimeInformation": {
-        "type": "Transitive",
-        "resolved": "4.3.0",
-        "contentHash": "cbz4YJMqRDR7oLeMRbdYv7mYzc++17lNhScCX0goO2XpGWdvAt60CGN+FHdePUEHCe/Jy9jUlvNAiNdM+7jsOw=="
       }
     }
   }

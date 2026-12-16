@@ -1,0 +1,217 @@
+[
+  {
+    "caller": "CefSharp.Core, Version=158.0.70.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138",
+    "rids": [
+      "win-x64",
+      "linux-x64",
+      "osx-arm64"
+    ],
+    "members": [
+      {
+        "token": "0x0100008c",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.DragData",
+        "impact": "Drag data creation"
+      },
+      {
+        "token": "0x0a00002f",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_IOThreadTaskFactory 00 [System.Runtime]System.Threading.Tasks.TaskFactory () genericArity=0",
+        "impact": "Additional task schedulers or delayed dispatch"
+      },
+      {
+        "token": "0x0a000030",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_FileThreadTaskFactory 00 [System.Runtime]System.Threading.Tasks.TaskFactory () genericArity=0",
+        "impact": "Additional task schedulers or delayed dispatch"
+      },
+      {
+        "token": "0x0a000039",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_ChromiumVersion 00 String () genericArity=0",
+        "impact": "Optional Cef utility or diagnostic call"
+      },
+      {
+        "token": "0x0a00003b",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ApiHash 00 String (Int32, Int32) genericArity=0",
+        "impact": "Optional Cef utility or diagnostic call"
+      },
+      {
+        "token": "0x0a00003c",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ParseUrl 00 [CefSharp]CefSharp.UrlParts (String) genericArity=0",
+        "impact": "Optional Cef utility or diagnostic call"
+      },
+      {
+        "token": "0x0a000040",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::Initialize 00 Boolean ([CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase, Boolean, [CefSharp]CefSharp.IApp) genericArity=0",
+        "impact": "Custom application startup or message pump"
+      },
+      {
+        "token": "0x0a000043",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::RunMessageLoop 00 Void () genericArity=0",
+        "impact": "Custom application startup or message pump"
+      },
+      {
+        "token": "0x0a000044",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::QuitMessageLoop 00 Void () genericArity=0",
+        "impact": "Custom application startup or message pump"
+      },
+      {
+        "token": "0x0a000045",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::DoMessageLoopWork 00 Void () genericArity=0",
+        "impact": "Custom application startup or message pump"
+      },
+      {
+        "token": "0x0a000046",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ExecuteProcess 00 Int32 () genericArity=0",
+        "impact": "Custom application startup or message pump"
+      },
+      {
+        "token": "0x0a000047",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::AddCrossOriginWhitelistEntry 00 Boolean (String, String, String, Boolean) genericArity=0",
+        "impact": "Cross-origin whitelist changes"
+      },
+      {
+        "token": "0x0a000048",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::RemoveCrossOriginWhitelistEntry 00 Boolean (String, String, String, Boolean) genericArity=0",
+        "impact": "Cross-origin whitelist changes"
+      },
+      {
+        "token": "0x0a000049",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ClearCrossOriginWhitelist 00 Boolean () genericArity=0",
+        "impact": "Cross-origin whitelist changes"
+      },
+      {
+        "token": "0x0a000054",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ColorSetARGB 00 UInt32 (UInt32, UInt32, UInt32, UInt32) genericArity=0",
+        "impact": "Optional Cef utility or diagnostic call"
+      },
+      {
+        "token": "0x0a000055",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_CrashReportingEnabled 00 Boolean () genericArity=0",
+        "impact": "Optional Cef utility or diagnostic call"
+      },
+      {
+        "token": "0x0a000056",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::SetCrashKeyValue 00 Void (String, String) genericArity=0",
+        "impact": "Optional Cef utility or diagnostic call"
+      },
+      {
+        "token": "0x0a000057",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::GetMinLogLevel 00 Int32 () genericArity=0",
+        "impact": "Optional Cef utility or diagnostic call"
+      },
+      {
+        "token": "0x0a000058",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::GetMimeType 00 String (String) genericArity=0",
+        "impact": "Optional Cef utility or diagnostic call"
+      },
+      {
+        "token": "0x0a00005c",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::PostDelayedAction 00 Boolean ([CefSharp]CefSharp.CefThreadIds, [System.Runtime]System.Action, Int32) genericArity=0",
+        "impact": "Additional task schedulers or delayed dispatch"
+      },
+      {
+        "token": "0x0a00005e",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::IsWindows10OrGreaterEx 00 Boolean () genericArity=0",
+        "impact": "Optional Cef utility or diagnostic call"
+      },
+      {
+        "token": "0x0a000060",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::MapChromeCommandNameToId 00 Int32 (String) genericArity=0",
+        "impact": "Optional Cef utility or diagnostic call"
+      },
+      {
+        "token": "0x0a000064",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_CefCustomSchemes 20 [System.Runtime]System.Collections.Generic.IEnumerable`1<[CefSharp]CefSharp.CefCustomScheme> () genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a00007f",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_JavascriptFlags 20 String () genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a000080",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_JavascriptFlags 20 Void (String) genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a000081",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_UserAgentProduct 20 String () genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a000082",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_UserAgentProduct 20 Void (String) genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a000087",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_UserAgent 20 String () genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a000088",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_UserAgent 20 Void (String) genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a00008d",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_AcceptLanguageList 20 String () genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a00008e",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_AcceptLanguageList 20 Void (String) genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a000091",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_CookieableSchemesList 20 String () genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a000092",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_CookieableSchemesList 20 Void (String) genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a000093",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_CookieableSchemesExcludeDefaults 20 Boolean () genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a000094",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_CookieableSchemesExcludeDefaults 20 Void (Boolean) genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a000095",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::get_ChromePolicyId 20 String () genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a000096",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::set_ChromePolicyId 20 Void (String) genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a000097",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase::RegisterScheme 20 Void ([CefSharp]CefSharp.CefCustomScheme) genericArity=0",
+        "impact": "Optional process settings or scheme registration"
+      },
+      {
+        "token": "0x0a0000a8",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.DragData::Create 00 [CefSharp]CefSharp.IDragData () genericArity=0",
+        "impact": "Drag data creation"
+      },
+      {
+        "token": "0x0a0000bd",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.NativeMethodWrapper::SetWindowParent 00 Void (IntPtr, IntPtr) genericArity=0",
+        "impact": "Native window parenting or cursor loading"
+      },
+      {
+        "token": "0x0a0000bf",
+        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.NativeMethodWrapper::LoadCursorFromLibCef 00 IntPtr (Int32) genericArity=0",
+        "impact": "Native window parenting or cursor loading"
+      }
+    ]
+  }
+]

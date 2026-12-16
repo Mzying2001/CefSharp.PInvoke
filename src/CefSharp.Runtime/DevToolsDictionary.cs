@@ -120,7 +120,7 @@ namespace CefSharp.Core
         {
             foreach (DictionaryEntry entry in dictionary)
             {
-                yield return new KeyValuePair<string, object>(Convert.ToString(entry.Key), entry.Value);
+                yield return new KeyValuePair<string, object>(Convert.ToString(entry.Key)!, entry.Value!);
             }
         }
 

@@ -59,6 +59,26 @@ def macos_processes(rows, manifests):
                 f'Invalid macOS preview process evidence for {row["mode"]}')
 
 
+def windows_deployment(data):
+    configuration = data["configuration"]
+    process = data["process"]
+    paths = {entry["path"] for entry in data["publishedFiles"]}
+    prefix = "managed/" if configuration == "Release" else ""
+    console = data["framework"] == "net8.0" and data["directPackage"] == "CefSharp.PInvoke.OffScreen"
+    require((console or data["framework"] == "net8.0-windows7.0") and process["exitCode"] == 0 and process["javascript"] == "页面 42"
+            and {p for p in paths if p.endswith("CefSharp.Core.Runtime.dll")} == {prefix + "CefSharp.Core.Runtime.dll"}
+            and "subprocess/libcef.dll" in paths, "Incomplete Windows deployment")
+    renderer = process["rendererPath"].replace("\\", "/")
+    if configuration == "Release":
+        name = renderer.rsplit("/", 1)[-1]
+        require(process["restrictedRenderer"] and name in paths and name + ".cef" in paths
+                and "managed/" + Path(name).stem + ".dll" in paths, "Missing sandboxed Windows entry")
+    else:
+        require(configuration == "Debug" and renderer.endswith("/subprocess/Backend.Subprocess.exe"),
+                "Wrong Debug helper")
+    return ("CefSharp.PInvoke.Console" if console else data["directPackage"]), configuration
+
+
 def deployment(root, rid, version, digests):
     windows = rid == "win-x64"
     reports = list(root.rglob("publish-manifest.json"))
@@ -66,15 +86,15 @@ def deployment(root, rid, version, digests):
     require({p.relative_to(contract.parent).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
              for p in reports} == digests, f"Manifest digest mismatch for {rid}")
     check = read(contract)
-    require(check["status"] == "passed" and check["rid"] == rid and check["packageVersion"] == version and
+    require(check["status"] == "passed" and rid in check["rids"] and check["packageVersion"] == version and
             check["profile"] == LOCK["contractProfile"] and check["helperProtocolVersion"] == LOCK["helperProtocolVersion"],
             f"Package contract mismatch for {rid}")
-    expected = ({"CefSharp.PInvoke." + n for n in ("Wpf", "WinForms", "OffScreen")} if windows else
+    expected = ({("CefSharp.PInvoke." + n, c) for n in ("Wpf", "WinForms", "OffScreen", "Console") for c in ("Debug", "Release")} if windows else
                 {"framework", "framework-single", "self-contained", "self-contained-single"})
     manifests = {}
     for path in reports:
         data = read(path)
-        mode = data["directPackage"] if windows else data["mode"]
+        mode = windows_deployment(data) if windows else data["mode"]
         expected.remove(mode)
         manifests[mode] = path.relative_to(contract.parent).as_posix()
         actual = data["packageVersion"] if windows else data["directPackage"].split("/")[1]
@@ -92,13 +112,21 @@ def deployment(root, rid, version, digests):
     cases = {"missing-library", "missing-helper", "corrupt-resource", "wrong-api", "wrong-helper"}
     if rid == "osx-arm64":
         cases.add("broken-signature")
-    require(cases <= {f["scenario"] for f in failures if f["exitCode"] != 0}, f"Missing failure cases for {rid}")
+    if not windows:
+        cases.add("intact")
+    require(sorted(f["scenario"] for f in failures) == sorted(cases)
+            and all((f["exitCode"] == 0) == (f["scenario"] == "intact") for f in failures),
+            f"Invalid failure cases for {rid}")
     conflicts = read(folder / "conflict-report.json")
-    scenarios = {"direct", "transitive", "recomposed", "wrong-rid"} | ({"official"} if windows else set())
+    scenarios = {"direct", "transitive", "wrong-rid"}
+    valid = {"recomposed"}
+    if windows:
+        scenarios.update({"official", "official-direct", "missing-native", "other-native", "multiple-native", "wrong-version"})
+        valid.update({"library", "multi-control", "repaired"})
     for case in conflicts:
-        require((case["exitCode"] == 0) == (case["scenario"] == "recomposed"), "Unexpected dependency result")
-    require({(c["scenario"], c["command"]) for c in conflicts} ==
-            {(s, command) for s in scenarios for command in ("build", "publish")}, "Incomplete conflict tests")
+        require((case["exitCode"] == 0) == (case["scenario"] in valid), "Unexpected dependency result")
+    require(sorted((c["scenario"], c["command"]) for c in conflicts) ==
+            sorted((s, command) for s in scenarios | valid for command in ("build", "publish")), "Incomplete conflict tests")
     return dict(deployments=len(reports), failures=len(failures), dependencies=len(conflicts))
 
 
@@ -113,6 +141,16 @@ def packaged_controls(root, sha, version):
     return gui_path
 
 
+def verify_feed(contract, sha, run, packages):
+    version = contract["packageVersion"]
+    names = {"Common", "Runtime", "Wpf", "WinForms", "OffScreen"} | {"Native." + rid for rid in RIDS}
+    require(contract["commit"] == sha and contract["configuration"] == "Release"
+            and re.fullmatch(re.escape(LOCK["officialVersion"] + "-candidate." + run) + r"\.[1-9]\d*", version)
+            and contract["packages"] == packages
+            and set(packages) == {f"CefSharp.PInvoke.{name}.{version}.nupkg" for name in names}
+            and all(re.fullmatch("[0-9a-f]{64}", value) for value in packages.values()), "Mixed or incomplete feed")
+
+
 def summarize(root, sha, run):
     host = read(root / "host-verification.json")
     require(host["commit"] == sha, "Mixed host commits")
@@ -120,11 +158,12 @@ def summarize(root, sha, run):
     gui_path = packaged_controls(root, sha, version)
     jobs = {(s, r) for s in ("packaging", "native", "gui", "stability") for r in RIDS}
     jobs.update(("switch-" + control, "win-x64") for control in ("Wpf", "WinForms", "OffScreen"))
-    jobs.add(("portable", "osx-arm64"))
     digests = {}
     for path in root.glob("environment-*/environment.json"):
         env = read(path)
-        jobs.remove((env["suite"], env["rid"]))
+        job = env["suite"], env["rid"]
+        require(job in jobs and path.parent.name == "environment-" + "-".join(job), f"Unexpected job {path}")
+        jobs.remove(job)
         if env["suite"] == "packaging":
             digests[env["rid"]] = env["manifests"]
         dist = LOCK["cef"]["distributions"][env["rid"]]
@@ -132,9 +171,14 @@ def summarize(root, sha, run):
                 env["apiHash"] == dist["apiHash"] and env["distributionSha256"] == dist["sha256"] and
                 env["upstreamCommit"] == LOCK["upstreamCommit"], f"Inconsistent job {path}")
     require(not jobs, f"Missing runner diagnostics {jobs}")
-    results = {rid: deployment(root / ("packaging-" + rid), rid, version, digests[rid]) for rid in RIDS}
+    for rid in RIDS:
+        path, = (root / f"packaging-{rid}").rglob("package-contract.json")
+        verify_feed(read(path), sha, run, host["windowsPackages"])
+    results = {rid: deployment(root / ("packaging-" + rid), rid, version, digests[rid])
+               for rid in RIDS}
     hashes = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-              for p in root.rglob("*.json") if p.name != "release-verification.json"}
+              for p in root.rglob("*") if p.is_file() and p.suffix in (".json", ".jsonl", ".log", ".trx")
+              and p.name != "release-verification.json"}
     return dict(commit=sha, run=run, packageVersion=version, packaging=results, sha256=hashes,
                 packagedControls=gui_path.relative_to(root).as_posix(),
                 macOSPreview=dict(signing="ad hoc", keychain="mock", sandbox="Seatbelt"),

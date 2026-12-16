@@ -10,12 +10,12 @@ namespace CefSharp.Core
 {
     internal sealed unsafe class RuntimeBrowser : IBrowser
     {
-        private readonly WindowsBrowserSession session;
+        private readonly BrowserSession session;
         private readonly CefBrowser native;
         private readonly RuntimeBrowserHost host;
         private int closed;
 
-        internal RuntimeBrowser(WindowsBrowserSession session, int identifier)
+        internal RuntimeBrowser(BrowserSession session, int identifier)
         {
             this.session = session;
             Identifier = identifier;
@@ -61,7 +61,7 @@ namespace CefSharp.Core
         internal Task<ScriptEvaluation> EvaluateAsync(CefFrame frame, string script, string scriptUrl, int startLine,
             TimeSpan? timeout, bool useIife) => session.EvaluateAsync(Identifier, frame, script, scriptUrl, startLine, timeout, useIife);
 
-        internal Task RequestClose() => session.CloseAsync(Identifier);
+        internal Task RequestClose() => session.CloseBrowserAsync(Identifier);
         internal void Closed()
         {
             Volatile.Write(ref closed, 1);

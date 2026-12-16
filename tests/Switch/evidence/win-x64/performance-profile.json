@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "profile": "official-wpf-net8.0-windows-win-x64",
+  "repetitions": {
+    "coldProcesses": 20,
+    "coldBrowsersPerProcess": 1,
+    "loopProcesses": 1,
+    "loopBrowsersPerProcess": 100,
+    "loopWarmupIterations": 10
+  },
+  "notes": "Compare each replacement with its paired official run. First paint starts at browser construction. Use nearest-rank P95 and least squares for RSS. Count live wrappers after forced GC. CPU, RSS and allocations cover the application process."
+}

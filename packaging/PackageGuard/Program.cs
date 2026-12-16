@@ -16,7 +16,7 @@ namespace CefSharp.PInvoke.PackageGuard
         };
         private static readonly HashSet<string> Reserved = new HashSet<string>(Names)
         {
-            "CefSharp.dll", "CefSharp.Core.dll", "CefSharp.Core.Runtime.dll", "CefSharp.OffScreen.Portable.dll",
+            "CefSharp.dll", "CefSharp.Core.dll", "CefSharp.Core.Runtime.dll", "CefSharp.PInvoke.Hosting.dll",
             "CefSharp.Wpf.dll", "CefSharp.WinForms.dll", "CefSharp.OffScreen.dll", "ijwhost.dll",
             "CefSharp.BrowserSubprocess.exe", "CefSharp.BrowserSubprocess.Core.dll", "CefSharp.BrowserSubprocess.dll",
             "CefSharp.Common.props", "CefSharp.Common.targets", "CefSharp.Native.props", "CefSharp.AfterBuild.targets", "libcef.dll", "libcef.so", "Chromium Embedded Framework",
@@ -38,7 +38,7 @@ namespace CefSharp.PInvoke.PackageGuard
             {
                 using var stream = File.OpenRead(args[0]);
                 using var document = JsonDocument.Parse(stream);
-                return Validate(document.RootElement, args[1], args[2], args[3]);
+                return Validate(document.RootElement, args[1], args[2], args[3], args[4]);
             }
             catch (Exception error)
             {
@@ -47,17 +47,23 @@ namespace CefSharp.PInvoke.PackageGuard
             }
         }
 
-        private static int Validate(JsonElement root, string tfm, string moniker, string rid)
+        private static int Validate(JsonElement root, string tfm, string moniker, string rid, string outputType)
         {
             var targets = root.GetProperty("targets");
+            var project = root.GetProperty("project");
+            var frameworks = project.GetProperty("frameworks");
+            if (!frameworks.TryGetProperty(tfm, out _))
+            {
+                tfm = frameworks.EnumerateObject().Single(f => f.Value.TryGetProperty("targetAlias", out var alias)
+                    && Names.Equals(alias.GetString(), tfm)).Name;
+            }
             string suffix = string.IsNullOrEmpty(rid) ? string.Empty : "/" + rid;
             if (!targets.TryGetProperty(tfm + suffix, out var target))
             {
                 target = targets.GetProperty(moniker + suffix);
             }
             var packages = target.EnumerateObject().ToDictionary(p => p.Name.Split('/')[0], Names);
-            var project = root.GetProperty("project");
-            var framework = project.GetProperty("frameworks").GetProperty(tfm);
+            var framework = frameworks.GetProperty(tfm);
             var app = project.GetProperty("restore").GetProperty("projectName").GetString();
             var paths = new Dictionary<string, string>(Names);
             var queue = new Queue<(string Id, string Parent)>();
@@ -75,18 +81,30 @@ namespace CefSharp.PInvoke.PackageGuard
                 foreach (var id in Keys(node.Value, "dependencies")) { queue.Enqueue((id, path)); }
             }
 
-            var owners = rid is "win-x64" or ""
-                ? new HashSet<string>(Names)
-                {
-                    "CefSharp.PInvoke.Common", "CefSharp.PInvoke.Runtime", "CefSharp.PInvoke.Wpf",
-                    "CefSharp.PInvoke.WinForms", "CefSharp.PInvoke.OffScreen"
-                }
-                : new HashSet<string>(Names) { $"CefSharp.PInvoke.OffScreen.Portable.{rid}" };
+            var owners = new HashSet<string>(Names)
+            {
+                "CefSharp.PInvoke.Common", "CefSharp.PInvoke.Runtime", "CefSharp.PInvoke.Wpf",
+                "CefSharp.PInvoke.WinForms", "CefSharp.PInvoke.OffScreen", $"CefSharp.PInvoke.Native.{rid}"
+            };
             var errors = 0;
+            if (outputType is "Exe" or "WinExe" && packages.TryGetValue("CefSharp.PInvoke.Common", out var common))
+            {
+                string version = common.Name.Split('/')[1];
+                string expected = $"CefSharp.PInvoke.Native.{rid}/{version}";
+                var native = packages.Where(p => p.Key.StartsWith("CefSharp.PInvoke.Native.", StringComparison.OrdinalIgnoreCase))
+                    .Select(p => p.Value.Name).ToArray();
+                if (native.Length != 1 || !Names.Equals(native[0], expected) ||
+                    packages.Any(p => owners.Contains(p.Key) && !Names.Equals(p.Value.Name.Split('/')[1], version)))
+                {
+                    Console.Error.WriteLine($"CefSharp.PInvoke : error CSPINVOKE001: {app} requires exactly one {expected} " +
+                        $"and matching managed packages. Found [{string.Join(", ", native)}].");
+                    errors++;
+                }
+            }
             foreach (var (id, node) in packages)
             {
                 if (owners.Contains(id) || node.Value.GetProperty("type").GetString() != "package") { continue; }
-                bool legacy = Official.Contains(id) || id.StartsWith("Team.CefSharp.PInvoke.", StringComparison.OrdinalIgnoreCase)
+                bool legacy = Official.Contains(id) || Names.Equals(id, "chromiumembeddedframework.runtime") || id.StartsWith("Team.CefSharp.PInvoke.", StringComparison.OrdinalIgnoreCase)
                     || id.StartsWith("chromiumembeddedframework.runtime.", StringComparison.OrdinalIgnoreCase);
                 var files = new[] { "compile", "runtime", "native", "build", "contentFiles" }
                     .SelectMany(field => Keys(node.Value, field)).Where(IsReserved).ToList();

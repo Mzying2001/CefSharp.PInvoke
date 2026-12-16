@@ -1,12 +1,13 @@
 {
   "files": {
-    "BrowserChecks.cs": "fc7f65d987676feea014c2d0db89227cc3a837ddd8f3e24032dad0f9fa2cf82c",
-    "OffScreenFixture/Directory.Packages.props": "a5471c45d53c9da38366bc2aa930e7cdc99fde710cb226b39cf0009866214beb",
-    "OffScreenFixture/OffScreenFixture.csproj": "b9b66d050c434534b2b708f4193ec8bf780623a1fd6fc6040fd0c1be99e1dc91",
-    "OffScreenFixture/packages.lock.json": "7d373663fe0870f5be42395a8fa758cf584bade06aa952b0b5c5df64637b763d",
+    "BrowserChecks.cs": "d9dfbaee57386c2102aef4acbff8382f329fc56603d60cfa3b7457117f55d961",
+    "OffScreenFixture/Directory.Packages.props": "36a5b54fde44c48c5cae72af149e34d23fecb641dfc688b6e753f1782632addb",
+    "OffScreenFixture/OffScreenFixture.csproj": "fe6681b97ca6d841d125fb3375a79e43c382773da7dea99003873422262dd900",
     "OffScreenFixture/Program.cs": "1373127169422caea8052e0c98adfeb47fb0704e65f7859ef6c8e3423c740ef1",
-    "WinFormsFixture/packages.lock.json": "8e4dfd121ac44124f59254407583e8b12877526d6a881203647d35c19449d512",
+    "OffScreenFixture/packages.lock.json": "55e10dc45d580df1aa7ecf47936dd0fcad01c2562ab2f22591fa15dc43614b20",
     "WinFormsFixture/Program.cs": "16f6d2b716daaa7bd5f7f4c3c2db1f924081dbead9e4d01e6d47e582b87b8e78",
-    "WinFormsFixture/WinFormsFixture.csproj": "0f52560259b25b6904b21b5bf96ef35eb26205958568e1f5c3dac1707eb027d0"
-  }
+    "WinFormsFixture/WinFormsFixture.csproj": "ad552611eda702b3e23a75a5d48d8a3242a22d6ec2f3584863e6020e2534ad88",
+    "WinFormsFixture/packages.lock.json": "ed6445a2ccd01ce1fe406ac81a946d70677caec44c6980742554f74655828576"
+  },
+  "schemaVersion": 2
 }

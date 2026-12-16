@@ -1,7 +1,421 @@
 {
   "warmupIterations": 10,
+  "dpi": {
+    "ScaleX": 1,
+    "ScaleY": 1
+  },
+  "cold": [
+    {
+      "iteration": 1,
+      "FirstPaintMs": 341.9708,
+      "NavigationMs": 261.9008,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 644.2731,
+      "rssBytes": 205414400,
+      "cpuMs": 1046.875,
+      "allocatedBytes": 2892832,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 312.5529,
+      "NavigationMs": 260.2405,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 574.4995,
+      "rssBytes": 205516800,
+      "cpuMs": 1062.5,
+      "allocatedBytes": 2891968,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 316.8847,
+      "NavigationMs": 253.3842,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 557.2952,
+      "rssBytes": 205324288,
+      "cpuMs": 1062.5,
+      "allocatedBytes": 2891648,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 314.4328,
+      "NavigationMs": 242.409,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 585.5704,
+      "rssBytes": 204951552,
+      "cpuMs": 984.375,
+      "allocatedBytes": 2892512,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 309.2039,
+      "NavigationMs": 260.5136,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 566.8719,
+      "rssBytes": 205312000,
+      "cpuMs": 921.875,
+      "allocatedBytes": 2892496,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 301.5643,
+      "NavigationMs": 245.0126,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 514.3382,
+      "rssBytes": 204963840,
+      "cpuMs": 1140.625,
+      "allocatedBytes": 2892496,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 311.7541,
+      "NavigationMs": 258.037,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 570.9178,
+      "rssBytes": 204763136,
+      "cpuMs": 953.125,
+      "allocatedBytes": 2891648,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 309.946,
+      "NavigationMs": 242.8636,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 546.0798,
+      "rssBytes": 205357056,
+      "cpuMs": 984.375,
+      "allocatedBytes": 2892600,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 305.3724,
+      "NavigationMs": 238.6291,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 531.9269,
+      "rssBytes": 205361152,
+      "cpuMs": 843.75,
+      "allocatedBytes": 2891968,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 315.3011,
+      "NavigationMs": 248.9947,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 553.4805,
+      "rssBytes": 205045760,
+      "cpuMs": 1062.5,
+      "allocatedBytes": 2891648,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 304.3234,
+      "NavigationMs": 249.7891,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 547.2123,
+      "rssBytes": 204771328,
+      "cpuMs": 968.75,
+      "allocatedBytes": 2891648,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 306.5757,
+      "NavigationMs": 238.6131,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 559.6907,
+      "rssBytes": 204902400,
+      "cpuMs": 968.75,
+      "allocatedBytes": 2892600,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 317.9242,
+      "NavigationMs": 263.1087,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 552.4884,
+      "rssBytes": 223612928,
+      "cpuMs": 1296.875,
+      "allocatedBytes": 2891008,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 320.2482,
+      "NavigationMs": 243.1632,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 576.7306,
+      "rssBytes": 205139968,
+      "cpuMs": 1000,
+      "allocatedBytes": 2892472,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 310.5939,
+      "NavigationMs": 239.4535,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 577.8667,
+      "rssBytes": 205316096,
+      "cpuMs": 1125,
+      "allocatedBytes": 2892472,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 295.3675,
+      "NavigationMs": 239.1154,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 540.2289,
+      "rssBytes": 205373440,
+      "cpuMs": 1031.25,
+      "allocatedBytes": 2891648,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 309.2516,
+      "NavigationMs": 254.3871,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 547.9142,
+      "rssBytes": 206749696,
+      "cpuMs": 921.875,
+      "allocatedBytes": 2892600,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 319.6086,
+      "NavigationMs": 238.4991,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 576.0332,
+      "rssBytes": 205062144,
+      "cpuMs": 890.625,
+      "allocatedBytes": 2892600,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 319.6985,
+      "NavigationMs": 269.7895,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 535.3058,
+      "rssBytes": 220860416,
+      "cpuMs": 1312.5,
+      "allocatedBytes": 2890344,
+      "liveBrowserWrappers": 1
+    },
+    {
+      "iteration": 1,
+      "FirstPaintMs": 303.5124,
+      "NavigationMs": 245.7979,
+      "Events": [
+        "initialized",
+        "navigation",
+        "firstPaintObserved",
+        "javascript",
+        "screenshot",
+        "disposed",
+        "browsersClosed"
+      ],
+      "OpenBrowsersAfterClose": 0,
+      "elapsedMs": 547.4348,
+      "rssBytes": 207212544,
+      "cpuMs": 1015.625,
+      "allocatedBytes": 2891968,
+      "liveBrowserWrappers": 1
+    }
+  ],
+  "results": {
+    "coldFirstPaintMsP95": 320.2482,
+    "warmFirstPaintMsP95": 75.3416,
+    "warmRssSlopeBytesPerIteration": 164429.55966580237,
+    "warmCpuMsPerIteration": 56.25,
+    "warmAllocatedBytesPerIteration": 105693.15555555555,
+    "warmPeakLiveBrowserWrappers": 1.0
+  },
   "environment": {
-    "capturedUtc": "2026-12-10T12:30:56.0439839Z",
+    "capturedUtc": "2026-12-13T17:31:49.4606493Z",
     "os": "Microsoft Windows 10 专业版",
     "build": "10.0.19045.0",
     "processor": [
@@ -23,432 +437,24 @@
       }
     ],
     "sessionId": 1,
-    "dotnetFrameworkRelease": 533325,
-    "dotnetSdk": "9.0.318",
-    "powershell": "7.7.0",
-    "cefVersion": "156.0.30+g6028375+chromium-156.0.8078.96",
-    "upstreamCommit": "a6ceb21f1de2dc306ec5aac387cc06094b1999a6",
-    "nativeSha256": "2576f947395f8846616b4f7040b03f057a5e4575996aa0606c229cb63b712fcf"
+    "dotnetRuntime": "8.0.34",
+    "desktopRuntime": "8.0.34",
+    "dotnetSdk": "8.0.428",
+    "powershell": "7.7.1",
+    "cefVersion": "158.0.7+g8900448+chromium-158.0.8127.108",
+    "upstreamCommit": "c04e1cc6e22d0b1f3890ddef6c4e367464351174",
+    "nativeSha256": "75d159c9ed66a0425742e417a9dbda917dc521f9a4275c51c6a9b1690cd23184",
+    "commit": "16369a3c1ba6c20815acd5337cda388878b6a9a8",
+    "rid": "win-x64",
+    "tfm": "net8.0-windows",
+    "configuration": "Release",
+    "packageVersion": "158.0.70"
   },
-  "dpi": {
-    "ScaleX": 1,
-    "ScaleY": 1
-  },
-  "results": {
-    "coldFirstPaintMsP95": 303.72,
-    "warmFirstPaintMsP95": 103.0814,
-    "warmRssSlopeBytesPerIteration": 22583.344972630366,
-    "warmCpuMsPerIteration": 34.548611111111114,
-    "warmAllocatedBytesPerIteration": 245760,
-    "warmPeakLiveBrowserWrappers": 0.0
-  },
-  "cold": [
-    {
-      "iteration": 1,
-      "FirstPaintMs": 302.3209,
-      "NavigationMs": 276.61,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 588.76,
-      "rssBytes": 168558592,
-      "cpuMs": 859.375,
-      "allocatedBytes": 2758608,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 303.72,
-      "NavigationMs": 285.8456,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 588.8354,
-      "rssBytes": 168517632,
-      "cpuMs": 968.75,
-      "allocatedBytes": 2750888,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 313.70300000000003,
-      "NavigationMs": 297.9119,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 565.9675,
-      "rssBytes": 169627648,
-      "cpuMs": 812.5,
-      "allocatedBytes": 2751152,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 292.3757,
-      "NavigationMs": 264.5908,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 546.3837,
-      "rssBytes": 168792064,
-      "cpuMs": 890.625,
-      "allocatedBytes": 2750872,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 300.0126,
-      "NavigationMs": 275.7099,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 525.719,
-      "rssBytes": 168558592,
-      "cpuMs": 859.375,
-      "allocatedBytes": 2751032,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 290.6351,
-      "NavigationMs": 255.18120000000002,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 523.1428000000001,
-      "rssBytes": 167657472,
-      "cpuMs": 906.25,
-      "allocatedBytes": 2751112,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 294.27860000000004,
-      "NavigationMs": 257.957,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 522.6823,
-      "rssBytes": 168296448,
-      "cpuMs": 890.625,
-      "allocatedBytes": 2753720,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 283.97860000000003,
-      "NavigationMs": 241.45020000000002,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 512.4155000000001,
-      "rssBytes": 168218624,
-      "cpuMs": 890.625,
-      "allocatedBytes": 2753864,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 273.8931,
-      "NavigationMs": 244.28140000000002,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 516.6598,
-      "rssBytes": 169857024,
-      "cpuMs": 906.25,
-      "allocatedBytes": 2753944,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 291.8716,
-      "NavigationMs": 252.84320000000002,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 511.7341,
-      "rssBytes": 168783872,
-      "cpuMs": 796.875,
-      "allocatedBytes": 2754416,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 285.6847,
-      "NavigationMs": 244.1318,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 534.1587000000001,
-      "rssBytes": 168284160,
-      "cpuMs": 843.75,
-      "allocatedBytes": 2754736,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 302.10630000000003,
-      "NavigationMs": 265.7059,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 530.4013,
-      "rssBytes": 168435712,
-      "cpuMs": 859.375,
-      "allocatedBytes": 2754560,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 270.1773,
-      "NavigationMs": 239.8536,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 511.6007,
-      "rssBytes": 168062976,
-      "cpuMs": 890.625,
-      "allocatedBytes": 2754664,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 284.27250000000004,
-      "NavigationMs": 246.65470000000002,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 511.74890000000005,
-      "rssBytes": 170401792,
-      "cpuMs": 859.375,
-      "allocatedBytes": 2755064,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 290.3078,
-      "NavigationMs": 252.1106,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 521.3443,
-      "rssBytes": 168607744,
-      "cpuMs": 812.5,
-      "allocatedBytes": 2754960,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 269.9237,
-      "NavigationMs": 236.5576,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 503.16330000000005,
-      "rssBytes": 168599552,
-      "cpuMs": 796.875,
-      "allocatedBytes": 2754880,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 273.53950000000003,
-      "NavigationMs": 238.95020000000002,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 497.31170000000003,
-      "rssBytes": 168181760,
-      "cpuMs": 765.625,
-      "allocatedBytes": 2754000,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 265.2326,
-      "NavigationMs": 240.4966,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 487.2371,
-      "rssBytes": 168988672,
-      "cpuMs": 828.125,
-      "allocatedBytes": 2754480,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 276.3886,
-      "NavigationMs": 241.7367,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 508.572,
-      "rssBytes": 168747008,
-      "cpuMs": 921.875,
-      "allocatedBytes": 2754240,
-      "liveBrowserWrappers": 1
-    },
-    {
-      "iteration": 1,
-      "FirstPaintMs": 281.2119,
-      "NavigationMs": 242.7889,
-      "Events": [
-        "initialized",
-        "navigation",
-        "firstPaintObserved",
-        "javascript",
-        "screenshot",
-        "disposed",
-        "browsersClosed"
-      ],
-      "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 506.97720000000004,
-      "rssBytes": 168378368,
-      "cpuMs": 890.625,
-      "allocatedBytes": 2754264,
-      "liveBrowserWrappers": 1
-    }
-  ],
   "loop": [
     {
       "iteration": 1,
-      "FirstPaintMs": 273.949,
-      "NavigationMs": 235.70690000000002,
+      "FirstPaintMs": 310.695,
+      "NavigationMs": 244.7088,
       "Events": [
         "initialized",
         "navigation",
@@ -459,16 +465,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 502.1191,
-      "rssBytes": 168062976,
-      "cpuMs": 859.375,
-      "allocatedBytes": 2778496,
+      "elapsedMs": 587.154,
+      "rssBytes": 206938112,
+      "cpuMs": 921.875,
+      "allocatedBytes": 2895168,
       "liveBrowserWrappers": 1
     },
     {
       "iteration": 2,
-      "FirstPaintMs": 58.975500000000004,
-      "NavigationMs": 44.3372,
+      "FirstPaintMs": 50.9433,
+      "NavigationMs": 37.224,
       "Events": [
         "initialized",
         "navigation",
@@ -478,16 +484,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 597.3399000000001,
-      "rssBytes": 168603648,
-      "cpuMs": 875,
-      "allocatedBytes": 2999680,
+      "elapsedMs": 663.4539,
+      "rssBytes": 204591104,
+      "cpuMs": 984.375,
+      "allocatedBytes": 3004432,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 3,
-      "FirstPaintMs": 57.839800000000004,
-      "NavigationMs": 38.8292,
+      "FirstPaintMs": 88.0556,
+      "NavigationMs": 67.9724,
       "Events": [
         "initialized",
         "navigation",
@@ -497,16 +503,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 694.0123,
-      "rssBytes": 168689664,
-      "cpuMs": 921.875,
-      "allocatedBytes": 3261824,
+      "elapsedMs": 774.5746,
+      "rssBytes": 204865536,
+      "cpuMs": 1015.625,
+      "allocatedBytes": 3109296,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 4,
-      "FirstPaintMs": 88.2722,
-      "NavigationMs": 43.9902,
+      "FirstPaintMs": 54.6185,
+      "NavigationMs": 35.5861,
       "Events": [
         "initialized",
         "navigation",
@@ -516,16 +522,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 820.3295,
-      "rssBytes": 168767488,
-      "cpuMs": 968.75,
-      "allocatedBytes": 3491200,
+      "elapsedMs": 852.1244,
+      "rssBytes": 205045760,
+      "cpuMs": 1046.875,
+      "allocatedBytes": 3216720,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 5,
-      "FirstPaintMs": 101.878,
-      "NavigationMs": 40.0512,
+      "FirstPaintMs": 56.2023,
+      "NavigationMs": 44.7011,
       "Events": [
         "initialized",
         "navigation",
@@ -535,16 +541,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 959.6292000000001,
-      "rssBytes": 168828928,
-      "cpuMs": 1031.25,
-      "allocatedBytes": 3753344,
+      "elapsedMs": 930.9098,
+      "rssBytes": 205209600,
+      "cpuMs": 1062.5,
+      "allocatedBytes": 3324232,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 6,
-      "FirstPaintMs": 81.5391,
-      "NavigationMs": 46.2567,
+      "FirstPaintMs": 58.3485,
+      "NavigationMs": 48.7434,
       "Events": [
         "initialized",
         "navigation",
@@ -554,16 +560,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 1078.5249000000001,
-      "rssBytes": 168931328,
-      "cpuMs": 1062.5,
-      "allocatedBytes": 3982720,
-      "liveBrowserWrappers": 0
+      "elapsedMs": 1011.7427,
+      "rssBytes": 206766080,
+      "cpuMs": 1093.75,
+      "allocatedBytes": 3431744,
+      "liveBrowserWrappers": 1
     },
     {
       "iteration": 7,
-      "FirstPaintMs": 76.998,
-      "NavigationMs": 40.8701,
+      "FirstPaintMs": 54.578,
+      "NavigationMs": 43.7296,
       "Events": [
         "initialized",
         "navigation",
@@ -573,16 +579,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 1195.63,
-      "rssBytes": 168996864,
-      "cpuMs": 1109.375,
-      "allocatedBytes": 4244864,
+      "elapsedMs": 1088.3529,
+      "rssBytes": 206639104,
+      "cpuMs": 1125,
+      "allocatedBytes": 3539048,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 8,
-      "FirstPaintMs": 87.0698,
-      "NavigationMs": 39.354,
+      "FirstPaintMs": 58.5034,
+      "NavigationMs": 50.7338,
       "Events": [
         "initialized",
         "navigation",
@@ -592,16 +598,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 1318.5839,
-      "rssBytes": 169160704,
+      "elapsedMs": 1166.852,
+      "rssBytes": 207224832,
       "cpuMs": 1171.875,
-      "allocatedBytes": 4474240,
+      "allocatedBytes": 3667968,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 9,
-      "FirstPaintMs": 103.8087,
-      "NavigationMs": 43.585300000000004,
+      "FirstPaintMs": 72.3434,
+      "NavigationMs": 55.2258,
       "Events": [
         "initialized",
         "navigation",
@@ -611,16 +617,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 1462.3615,
-      "rssBytes": 169254912,
-      "cpuMs": 1203.125,
-      "allocatedBytes": 4736384,
+      "elapsedMs": 1260.3861,
+      "rssBytes": 207835136,
+      "cpuMs": 1250,
+      "allocatedBytes": 3775568,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 10,
-      "FirstPaintMs": 75.7911,
-      "NavigationMs": 42.3341,
+      "FirstPaintMs": 57.8232,
+      "NavigationMs": 41.8056,
       "Events": [
         "initialized",
         "navigation",
@@ -630,16 +636,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 1574.4997,
-      "rssBytes": 169328640,
-      "cpuMs": 1250,
-      "allocatedBytes": 4965760,
+      "elapsedMs": 1339.5902,
+      "rssBytes": 207937536,
+      "cpuMs": 1281.25,
+      "allocatedBytes": 3883168,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 11,
-      "FirstPaintMs": 85.01350000000001,
-      "NavigationMs": 40.272800000000004,
+      "FirstPaintMs": 58.38,
+      "NavigationMs": 51.62,
       "Events": [
         "initialized",
         "navigation",
@@ -649,16 +655,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 1696.4579,
-      "rssBytes": 169512960,
-      "cpuMs": 1296.875,
-      "allocatedBytes": 5227904,
+      "elapsedMs": 1419.9983,
+      "rssBytes": 208691200,
+      "cpuMs": 1359.375,
+      "allocatedBytes": 3987744,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 12,
-      "FirstPaintMs": 76.89800000000001,
-      "NavigationMs": 40.3278,
+      "FirstPaintMs": 59.3528,
+      "NavigationMs": 47.0602,
       "Events": [
         "initialized",
         "navigation",
@@ -668,16 +674,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 1811.2782000000002,
-      "rssBytes": 169574400,
-      "cpuMs": 1296.875,
-      "allocatedBytes": 5457280,
+      "elapsedMs": 1501.2331,
+      "rssBytes": 208752640,
+      "cpuMs": 1453.125,
+      "allocatedBytes": 4095192,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 13,
-      "FirstPaintMs": 84.12360000000001,
-      "NavigationMs": 38.2261,
+      "FirstPaintMs": 57.1235,
+      "NavigationMs": 43.7097,
       "Events": [
         "initialized",
         "navigation",
@@ -687,16 +693,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 1932.5472000000002,
-      "rssBytes": 169738240,
-      "cpuMs": 1312.5,
-      "allocatedBytes": 5719424,
+      "elapsedMs": 1580.7749,
+      "rssBytes": 208805888,
+      "cpuMs": 1468.75,
+      "allocatedBytes": 4202640,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 14,
-      "FirstPaintMs": 48.804500000000004,
-      "NavigationMs": 45.5143,
+      "FirstPaintMs": 56.1131,
+      "NavigationMs": 43.6106,
       "Events": [
         "initialized",
         "navigation",
@@ -706,16 +712,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 2019.2073,
-      "rssBytes": 169771008,
-      "cpuMs": 1343.75,
-      "allocatedBytes": 5948800,
+      "elapsedMs": 1660.0493,
+      "rssBytes": 209285120,
+      "cpuMs": 1546.875,
+      "allocatedBytes": 4310088,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 15,
-      "FirstPaintMs": 98.0032,
-      "NavigationMs": 41.4307,
+      "FirstPaintMs": 71.862,
+      "NavigationMs": 50.0088,
       "Events": [
         "initialized",
         "navigation",
@@ -725,16 +731,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 2154.407,
-      "rssBytes": 169811968,
-      "cpuMs": 1375,
-      "allocatedBytes": 6210944,
+      "elapsedMs": 1754.9453,
+      "rssBytes": 210124800,
+      "cpuMs": 1656.25,
+      "allocatedBytes": 4417368,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 16,
-      "FirstPaintMs": 90.7046,
-      "NavigationMs": 39.9593,
+      "FirstPaintMs": 40.5095,
+      "NavigationMs": 35.9799,
       "Events": [
         "initialized",
         "navigation",
@@ -744,16 +750,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 2282.7452000000003,
-      "rssBytes": 169820160,
-      "cpuMs": 1406.25,
-      "allocatedBytes": 6440320,
+      "elapsedMs": 1819.2976,
+      "rssBytes": 210145280,
+      "cpuMs": 1718.75,
+      "allocatedBytes": 4523856,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 17,
-      "FirstPaintMs": 41.421600000000005,
-      "NavigationMs": 38.7685,
+      "FirstPaintMs": 79.4832,
+      "NavigationMs": 70.0642,
       "Events": [
         "initialized",
         "navigation",
@@ -763,16 +769,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 2364.5697,
-      "rssBytes": 169861120,
-      "cpuMs": 1453.125,
-      "allocatedBytes": 6702464,
+      "elapsedMs": 1919.3765,
+      "rssBytes": 210182144,
+      "cpuMs": 1718.75,
+      "allocatedBytes": 4627824,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 18,
-      "FirstPaintMs": 99.47500000000001,
-      "NavigationMs": 45.332100000000004,
+      "FirstPaintMs": 47.2948,
+      "NavigationMs": 31.9422,
       "Events": [
         "initialized",
         "navigation",
@@ -782,16 +788,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 2504.0434,
-      "rssBytes": 169881600,
-      "cpuMs": 1515.625,
-      "allocatedBytes": 6931840,
+      "elapsedMs": 1987.3924,
+      "rssBytes": 210219008,
+      "cpuMs": 1781.25,
+      "allocatedBytes": 4734592,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 19,
-      "FirstPaintMs": 87.2368,
-      "NavigationMs": 51.4074,
+      "FirstPaintMs": 76.9747,
+      "NavigationMs": 70.6279,
       "Events": [
         "initialized",
         "navigation",
@@ -801,16 +807,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 2629.3994000000002,
-      "rssBytes": 169975808,
-      "cpuMs": 1562.5,
-      "allocatedBytes": 7193984,
+      "elapsedMs": 2090.8876,
+      "rssBytes": 210309120,
+      "cpuMs": 1796.875,
+      "allocatedBytes": 4838280,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 20,
-      "FirstPaintMs": 58.1924,
-      "NavigationMs": 43.974000000000004,
+      "FirstPaintMs": 68.9131,
+      "NavigationMs": 50.0581,
       "Events": [
         "initialized",
         "navigation",
@@ -820,16 +826,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 2729.2441000000003,
-      "rssBytes": 169992192,
-      "cpuMs": 1609.375,
-      "allocatedBytes": 7423360,
+      "elapsedMs": 2183.6027,
+      "rssBytes": 211382272,
+      "cpuMs": 1921.875,
+      "allocatedBytes": 4941968,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 21,
-      "FirstPaintMs": 74.2823,
-      "NavigationMs": 39.642500000000005,
+      "FirstPaintMs": 56.3265,
+      "NavigationMs": 41.6433,
       "Events": [
         "initialized",
         "navigation",
@@ -839,16 +845,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 2841.4877,
-      "rssBytes": 170029056,
-      "cpuMs": 1671.875,
-      "allocatedBytes": 7685504,
+      "elapsedMs": 2262.0487,
+      "rssBytes": 211415040,
+      "cpuMs": 1968.75,
+      "allocatedBytes": 5048456,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 22,
-      "FirstPaintMs": 83.69680000000001,
-      "NavigationMs": 42.095400000000005,
+      "FirstPaintMs": 71.7503,
+      "NavigationMs": 49.02,
       "Events": [
         "initialized",
         "navigation",
@@ -858,16 +864,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 2963.8029,
-      "rssBytes": 170061824,
-      "cpuMs": 1703.125,
-      "allocatedBytes": 7914880,
+      "elapsedMs": 2357.8686,
+      "rssBytes": 211513344,
+      "cpuMs": 2062.5,
+      "allocatedBytes": 5154944,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 23,
-      "FirstPaintMs": 44.4105,
-      "NavigationMs": 40.622,
+      "FirstPaintMs": 54.6681,
+      "NavigationMs": 36.3479,
       "Events": [
         "initialized",
         "navigation",
@@ -877,16 +883,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 3045.8466000000003,
-      "rssBytes": 170082304,
-      "cpuMs": 1750,
-      "allocatedBytes": 8177024,
+      "elapsedMs": 2435.2064,
+      "rssBytes": 211533824,
+      "cpuMs": 2140.625,
+      "allocatedBytes": 5261432,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 24,
-      "FirstPaintMs": 75.46390000000001,
-      "NavigationMs": 41.2785,
+      "FirstPaintMs": 57.6889,
+      "NavigationMs": 48.8808,
       "Events": [
         "initialized",
         "navigation",
@@ -896,16 +902,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 3158.3126,
-      "rssBytes": 170102784,
-      "cpuMs": 1781.25,
-      "allocatedBytes": 8406400,
+      "elapsedMs": 2516.4219,
+      "rssBytes": 211791872,
+      "cpuMs": 2218.75,
+      "allocatedBytes": 5367920,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 25,
-      "FirstPaintMs": 50.128,
-      "NavigationMs": 37.397400000000005,
+      "FirstPaintMs": 54.7373,
+      "NavigationMs": 48.765,
       "Events": [
         "initialized",
         "navigation",
@@ -915,16 +921,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 3247.2543,
-      "rssBytes": 170143744,
-      "cpuMs": 1796.875,
-      "allocatedBytes": 8668544,
+      "elapsedMs": 2594.5255,
+      "rssBytes": 211836928,
+      "cpuMs": 2265.625,
+      "allocatedBytes": 5474408,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 26,
-      "FirstPaintMs": 74.9481,
-      "NavigationMs": 39.312000000000005,
+      "FirstPaintMs": 73.7726,
+      "NavigationMs": 52.7742,
       "Events": [
         "initialized",
         "navigation",
@@ -934,16 +940,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 3359.4590000000003,
-      "rssBytes": 170164224,
-      "cpuMs": 1812.5,
-      "allocatedBytes": 8897920,
+      "elapsedMs": 2691.7321,
+      "rssBytes": 212058112,
+      "cpuMs": 2359.375,
+      "allocatedBytes": 5580896,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 27,
-      "FirstPaintMs": 86.59960000000001,
-      "NavigationMs": 37.8706,
+      "FirstPaintMs": 39.2225,
+      "NavigationMs": 33.3536,
       "Events": [
         "initialized",
         "navigation",
@@ -953,16 +959,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 3483.3023000000003,
-      "rssBytes": 170184704,
-      "cpuMs": 1843.75,
-      "allocatedBytes": 9160064,
+      "elapsedMs": 2750.519,
+      "rssBytes": 212107264,
+      "cpuMs": 2375,
+      "allocatedBytes": 5688328,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 28,
-      "FirstPaintMs": 104.70660000000001,
-      "NavigationMs": 43.831900000000005,
+      "FirstPaintMs": 72.8327,
+      "NavigationMs": 62.1237,
       "Events": [
         "initialized",
         "navigation",
@@ -972,16 +978,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 3624.628,
-      "rssBytes": 170209280,
-      "cpuMs": 1890.625,
-      "allocatedBytes": 9389440,
+      "elapsedMs": 2843.6713,
+      "rssBytes": 212127744,
+      "cpuMs": 2390.625,
+      "allocatedBytes": 5792016,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 29,
-      "FirstPaintMs": 56.824000000000005,
-      "NavigationMs": 41.9546,
+      "FirstPaintMs": 44.4071,
+      "NavigationMs": 37.4687,
       "Events": [
         "initialized",
         "navigation",
@@ -991,16 +997,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 3717.5559000000003,
-      "rssBytes": 170229760,
-      "cpuMs": 1906.25,
-      "allocatedBytes": 9651584,
+      "elapsedMs": 2909.5341,
+      "rssBytes": 212533248,
+      "cpuMs": 2453.125,
+      "allocatedBytes": 5898600,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 30,
-      "FirstPaintMs": 58.691700000000004,
-      "NavigationMs": 40.3023,
+      "FirstPaintMs": 70.8219,
+      "NavigationMs": 59.9055,
       "Events": [
         "initialized",
         "navigation",
@@ -1010,16 +1016,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 3813.7434000000003,
-      "rssBytes": 170246144,
-      "cpuMs": 1937.5,
-      "allocatedBytes": 9880960,
+      "elapsedMs": 3002.4184,
+      "rssBytes": 212545536,
+      "cpuMs": 2468.75,
+      "allocatedBytes": 6002384,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 31,
-      "FirstPaintMs": 55.2903,
-      "NavigationMs": 42.9279,
+      "FirstPaintMs": 40.4299,
+      "NavigationMs": 34.5682,
       "Events": [
         "initialized",
         "navigation",
@@ -1029,16 +1035,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 3906.6354,
-      "rssBytes": 170258432,
-      "cpuMs": 1937.5,
-      "allocatedBytes": 10143104,
+      "elapsedMs": 3065.7596,
+      "rssBytes": 212590592,
+      "cpuMs": 2484.375,
+      "allocatedBytes": 6108968,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 32,
-      "FirstPaintMs": 58.247800000000005,
-      "NavigationMs": 39.263600000000004,
+      "FirstPaintMs": 73.3667,
+      "NavigationMs": 56.82,
       "Events": [
         "initialized",
         "navigation",
@@ -1048,16 +1054,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 4003.3269,
-      "rssBytes": 170311680,
-      "cpuMs": 1968.75,
-      "allocatedBytes": 10372480,
+      "elapsedMs": 3162.3261,
+      "rssBytes": 213114880,
+      "cpuMs": 2562.5,
+      "allocatedBytes": 6212752,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 33,
-      "FirstPaintMs": 92.8956,
-      "NavigationMs": 44.1281,
+      "FirstPaintMs": 40.3253,
+      "NavigationMs": 35.2794,
       "Events": [
         "initialized",
         "navigation",
@@ -1067,16 +1073,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 4135.0863,
-      "rssBytes": 170352640,
-      "cpuMs": 2000,
-      "allocatedBytes": 10626432,
+      "elapsedMs": 3225.0481,
+      "rssBytes": 213413888,
+      "cpuMs": 2687.5,
+      "allocatedBytes": 6319872,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 34,
-      "FirstPaintMs": 49.2838,
-      "NavigationMs": 42.0931,
+      "FirstPaintMs": 79.9817,
+      "NavigationMs": 69.107,
       "Events": [
         "initialized",
         "navigation",
@@ -1086,16 +1092,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 4223.8836,
-      "rssBytes": 170377216,
-      "cpuMs": 2062.5,
-      "allocatedBytes": 10855808,
+      "elapsedMs": 3327.0982,
+      "rssBytes": 213467136,
+      "cpuMs": 2734.375,
+      "allocatedBytes": 6426992,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 35,
-      "FirstPaintMs": 87.27730000000001,
-      "NavigationMs": 39.481500000000004,
+      "FirstPaintMs": 53.6257,
+      "NavigationMs": 33.19,
       "Events": [
         "initialized",
         "navigation",
@@ -1105,16 +1111,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 4349.5216,
-      "rssBytes": 170393600,
-      "cpuMs": 2093.75,
-      "allocatedBytes": 11117952,
+      "elapsedMs": 3400.6055,
+      "rssBytes": 213508096,
+      "cpuMs": 2750,
+      "allocatedBytes": 6533576,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 36,
-      "FirstPaintMs": 55.1447,
-      "NavigationMs": 42.1037,
+      "FirstPaintMs": 65.1708,
+      "NavigationMs": 53.2825,
       "Events": [
         "initialized",
         "navigation",
@@ -1124,16 +1130,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 4443.1274,
-      "rssBytes": 170409984,
-      "cpuMs": 2140.625,
-      "allocatedBytes": 11347328,
+      "elapsedMs": 3488.0761,
+      "rssBytes": 214183936,
+      "cpuMs": 2828.125,
+      "allocatedBytes": 6640160,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 37,
-      "FirstPaintMs": 80.86370000000001,
-      "NavigationMs": 41.438300000000005,
+      "FirstPaintMs": 49.8956,
+      "NavigationMs": 40.6764,
       "Events": [
         "initialized",
         "navigation",
@@ -1143,16 +1149,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 4560.4384,
-      "rssBytes": 170438656,
-      "cpuMs": 2140.625,
-      "allocatedBytes": 11609472,
+      "elapsedMs": 3559.7846,
+      "rssBytes": 215089152,
+      "cpuMs": 2890.625,
+      "allocatedBytes": 6746744,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 38,
-      "FirstPaintMs": 79.5317,
-      "NavigationMs": 40.976,
+      "FirstPaintMs": 72.1388,
+      "NavigationMs": 58.2041,
       "Events": [
         "initialized",
         "navigation",
@@ -1162,16 +1168,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 4677.5957,
-      "rssBytes": 170450944,
-      "cpuMs": 2203.125,
-      "allocatedBytes": 11838848,
+      "elapsedMs": 3652.723,
+      "rssBytes": 215138304,
+      "cpuMs": 2921.875,
+      "allocatedBytes": 6850528,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 39,
-      "FirstPaintMs": 76.8276,
-      "NavigationMs": 41.345200000000006,
+      "FirstPaintMs": 58.7713,
+      "NavigationMs": 41.1749,
       "Events": [
         "initialized",
         "navigation",
@@ -1181,16 +1187,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 4791.2033,
-      "rssBytes": 170471424,
-      "cpuMs": 2203.125,
-      "allocatedBytes": 12100992,
+      "elapsedMs": 3732.9019,
+      "rssBytes": 217796608,
+      "cpuMs": 3031.25,
+      "allocatedBytes": 6957112,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 40,
-      "FirstPaintMs": 85.38510000000001,
-      "NavigationMs": 41.2158,
+      "FirstPaintMs": 58.3039,
+      "NavigationMs": 51.5024,
       "Events": [
         "initialized",
         "navigation",
@@ -1200,16 +1206,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 4913.7778,
-      "rssBytes": 170487808,
-      "cpuMs": 2265.625,
-      "allocatedBytes": 12330368,
+      "elapsedMs": 3811.6111,
+      "rssBytes": 217788416,
+      "cpuMs": 3078.125,
+      "allocatedBytes": 7063696,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 41,
-      "FirstPaintMs": 58.5414,
-      "NavigationMs": 40.5352,
+      "FirstPaintMs": 54.464,
+      "NavigationMs": 46.1867,
       "Events": [
         "initialized",
         "navigation",
@@ -1219,16 +1225,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 5009.3664,
-      "rssBytes": 170520576,
-      "cpuMs": 2265.625,
-      "allocatedBytes": 12592512,
-      "liveBrowserWrappers": 0
+      "elapsedMs": 3886.5552,
+      "rssBytes": 218185728,
+      "cpuMs": 3125,
+      "allocatedBytes": 7170280,
+      "liveBrowserWrappers": 1
     },
     {
       "iteration": 42,
-      "FirstPaintMs": 89.102,
-      "NavigationMs": 38.3459,
+      "FirstPaintMs": 62.016,
+      "NavigationMs": 52.9417,
       "Events": [
         "initialized",
         "navigation",
@@ -1238,16 +1244,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 5134.8982000000005,
-      "rssBytes": 170557440,
-      "cpuMs": 2296.875,
-      "allocatedBytes": 12821888,
+      "elapsedMs": 3971.2766,
+      "rssBytes": 218238976,
+      "cpuMs": 3234.375,
+      "allocatedBytes": 7273944,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 43,
-      "FirstPaintMs": 59.525200000000005,
-      "NavigationMs": 44.11,
+      "FirstPaintMs": 56.1894,
+      "NavigationMs": 40.1758,
       "Events": [
         "initialized",
         "navigation",
@@ -1257,16 +1263,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 5232.9488,
-      "rssBytes": 170590208,
-      "cpuMs": 2328.125,
-      "allocatedBytes": 13084032,
+      "elapsedMs": 4047.9303,
+      "rssBytes": 218271744,
+      "cpuMs": 3281.25,
+      "allocatedBytes": 7378040,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 44,
-      "FirstPaintMs": 57.570800000000006,
-      "NavigationMs": 38.2275,
+      "FirstPaintMs": 58.1074,
+      "NavigationMs": 48.6195,
       "Events": [
         "initialized",
         "navigation",
@@ -1276,16 +1282,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 5327.8759,
-      "rssBytes": 170606592,
-      "cpuMs": 2390.625,
-      "allocatedBytes": 13313408,
+      "elapsedMs": 4128.6523,
+      "rssBytes": 218533888,
+      "cpuMs": 3375,
+      "allocatedBytes": 7484624,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 45,
-      "FirstPaintMs": 87.81110000000001,
-      "NavigationMs": 40.0867,
+      "FirstPaintMs": 73.4249,
+      "NavigationMs": 52.1843,
       "Events": [
         "initialized",
         "navigation",
@@ -1295,16 +1301,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 5453.3907,
-      "rssBytes": 170631168,
-      "cpuMs": 2437.5,
-      "allocatedBytes": 13575552,
+      "elapsedMs": 4224.3647,
+      "rssBytes": 219189248,
+      "cpuMs": 3468.75,
+      "allocatedBytes": 7591208,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 46,
-      "FirstPaintMs": 56.6244,
-      "NavigationMs": 41.7537,
+      "FirstPaintMs": 58.285,
+      "NavigationMs": 45.7831,
       "Events": [
         "initialized",
         "navigation",
@@ -1314,16 +1320,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 5549.0888,
-      "rssBytes": 170635264,
-      "cpuMs": 2484.375,
-      "allocatedBytes": 13804928,
+      "elapsedMs": 4305.8123,
+      "rssBytes": 219926528,
+      "cpuMs": 3640.625,
+      "allocatedBytes": 7697664,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 47,
-      "FirstPaintMs": 55.885000000000005,
-      "NavigationMs": 41.755300000000005,
+      "FirstPaintMs": 58.9236,
+      "NavigationMs": 52.3444,
       "Events": [
         "initialized",
         "navigation",
@@ -1333,16 +1339,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 5643.634,
-      "rssBytes": 170651648,
-      "cpuMs": 2546.875,
-      "allocatedBytes": 14067072,
+      "elapsedMs": 4385.9508,
+      "rssBytes": 220164096,
+      "cpuMs": 3718.75,
+      "allocatedBytes": 7801128,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 48,
-      "FirstPaintMs": 89.5485,
-      "NavigationMs": 40.7521,
+      "FirstPaintMs": 55.8944,
+      "NavigationMs": 47.7366,
       "Events": [
         "initialized",
         "navigation",
@@ -1352,16 +1358,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 5769.6326,
-      "rssBytes": 170741760,
-      "cpuMs": 2609.375,
-      "allocatedBytes": 14296448,
+      "elapsedMs": 4462.6973,
+      "rssBytes": 220262400,
+      "cpuMs": 3734.375,
+      "allocatedBytes": 7907392,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 49,
-      "FirstPaintMs": 103.0814,
-      "NavigationMs": 41.2674,
+      "FirstPaintMs": 59.202,
+      "NavigationMs": 45.4309,
       "Events": [
         "initialized",
         "navigation",
@@ -1371,16 +1377,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 5909.490900000001,
-      "rssBytes": 170745856,
-      "cpuMs": 2640.625,
-      "allocatedBytes": 14558592,
+      "elapsedMs": 4540.8092,
+      "rssBytes": 220278784,
+      "cpuMs": 3750,
+      "allocatedBytes": 8013656,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 50,
-      "FirstPaintMs": 82.1446,
-      "NavigationMs": 41.6222,
+      "FirstPaintMs": 58.8119,
+      "NavigationMs": 50.7874,
       "Events": [
         "initialized",
         "navigation",
@@ -1390,16 +1396,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 6035.0055,
-      "rssBytes": 170868736,
-      "cpuMs": 2671.875,
-      "allocatedBytes": 14787968,
+      "elapsedMs": 4620.835,
+      "rssBytes": 220323840,
+      "cpuMs": 3796.875,
+      "allocatedBytes": 8119920,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 51,
-      "FirstPaintMs": 57.477500000000006,
-      "NavigationMs": 42.1815,
+      "FirstPaintMs": 57.9002,
+      "NavigationMs": 52.7116,
       "Events": [
         "initialized",
         "navigation",
@@ -1409,16 +1415,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 6129.5906,
-      "rssBytes": 170893312,
-      "cpuMs": 2718.75,
-      "allocatedBytes": 15050112,
+      "elapsedMs": 4701.4535,
+      "rssBytes": 220479488,
+      "cpuMs": 3937.5,
+      "allocatedBytes": 8226184,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 52,
-      "FirstPaintMs": 77.3315,
-      "NavigationMs": 37.1678,
+      "FirstPaintMs": 57.1548,
+      "NavigationMs": 51.4634,
       "Events": [
         "initialized",
         "navigation",
@@ -1428,16 +1434,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 6244.6421,
-      "rssBytes": 170897408,
-      "cpuMs": 2765.625,
-      "allocatedBytes": 15279488,
+      "elapsedMs": 4780.6962,
+      "rssBytes": 220524544,
+      "cpuMs": 3984.375,
+      "allocatedBytes": 8332480,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 53,
-      "FirstPaintMs": 80.5926,
-      "NavigationMs": 39.8292,
+      "FirstPaintMs": 71.7877,
+      "NavigationMs": 56.9022,
       "Events": [
         "initialized",
         "navigation",
@@ -1447,16 +1453,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 6365.071400000001,
-      "rssBytes": 170909696,
-      "cpuMs": 2828.125,
-      "allocatedBytes": 15541632,
+      "elapsedMs": 4874.8905,
+      "rssBytes": 220651520,
+      "cpuMs": 4062.5,
+      "allocatedBytes": 8438744,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 54,
-      "FirstPaintMs": 58.4803,
-      "NavigationMs": 46.589400000000005,
+      "FirstPaintMs": 57.7772,
+      "NavigationMs": 38.3093,
       "Events": [
         "initialized",
         "navigation",
@@ -1466,16 +1472,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 6460.5396,
-      "rssBytes": 170921984,
-      "cpuMs": 2859.375,
-      "allocatedBytes": 15771008,
+      "elapsedMs": 4954.7103,
+      "rssBytes": 220979200,
+      "cpuMs": 4171.875,
+      "allocatedBytes": 8545008,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 55,
-      "FirstPaintMs": 91.66120000000001,
-      "NavigationMs": 39.564800000000005,
+      "FirstPaintMs": 57.3883,
+      "NavigationMs": 51.2136,
       "Events": [
         "initialized",
         "navigation",
@@ -1485,16 +1491,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 6589.1156,
-      "rssBytes": 170930176,
-      "cpuMs": 2875,
-      "allocatedBytes": 16033152,
+      "elapsedMs": 5033.7472,
+      "rssBytes": 220999680,
+      "cpuMs": 4187.5,
+      "allocatedBytes": 8651272,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 56,
-      "FirstPaintMs": 91.20870000000001,
-      "NavigationMs": 37.2322,
+      "FirstPaintMs": 57.042,
+      "NavigationMs": 51.6708,
       "Events": [
         "initialized",
         "navigation",
@@ -1504,16 +1510,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 6715.409100000001,
-      "rssBytes": 170934272,
-      "cpuMs": 2906.25,
-      "allocatedBytes": 16262528,
+      "elapsedMs": 5111.9436,
+      "rssBytes": 221024256,
+      "cpuMs": 4250,
+      "allocatedBytes": 8757536,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 57,
-      "FirstPaintMs": 40.532000000000004,
-      "NavigationMs": 38.2014,
+      "FirstPaintMs": 74.0062,
+      "NavigationMs": 47.5718,
       "Events": [
         "initialized",
         "navigation",
@@ -1523,16 +1529,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 6793.233200000001,
-      "rssBytes": 171012096,
-      "cpuMs": 2984.375,
-      "allocatedBytes": 16524672,
+      "elapsedMs": 5206.1813,
+      "rssBytes": 221147136,
+      "cpuMs": 4312.5,
+      "allocatedBytes": 8863800,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 58,
-      "FirstPaintMs": 93.34270000000001,
-      "NavigationMs": 38.409,
+      "FirstPaintMs": 43.103,
+      "NavigationMs": 36.9847,
       "Events": [
         "initialized",
         "navigation",
@@ -1542,16 +1548,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 6922.209400000001,
-      "rssBytes": 171032576,
-      "cpuMs": 3015.625,
-      "allocatedBytes": 16754048,
+      "elapsedMs": 5272.3816,
+      "rssBytes": 221159424,
+      "cpuMs": 4406.25,
+      "allocatedBytes": 8970064,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 59,
-      "FirstPaintMs": 88.8339,
-      "NavigationMs": 45.4196,
+      "FirstPaintMs": 73.1142,
+      "NavigationMs": 62.3597,
       "Events": [
         "initialized",
         "navigation",
@@ -1561,16 +1567,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 7048.4411,
-      "rssBytes": 171044864,
-      "cpuMs": 3078.125,
-      "allocatedBytes": 17016192,
+      "elapsedMs": 5365.6738,
+      "rssBytes": 221212672,
+      "cpuMs": 4468.75,
+      "allocatedBytes": 9073528,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 60,
-      "FirstPaintMs": 57.1655,
-      "NavigationMs": 41.7944,
+      "FirstPaintMs": 54.4078,
+      "NavigationMs": 35.13,
       "Events": [
         "initialized",
         "navigation",
@@ -1580,16 +1586,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 7143.0816,
-      "rssBytes": 171065344,
-      "cpuMs": 3109.375,
-      "allocatedBytes": 17245568,
+      "elapsedMs": 5442.0424,
+      "rssBytes": 221249536,
+      "cpuMs": 4500,
+      "allocatedBytes": 9179792,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 61,
-      "FirstPaintMs": 87.3199,
-      "NavigationMs": 41.4729,
+      "FirstPaintMs": 74.0268,
+      "NavigationMs": 54.1295,
       "Events": [
         "initialized",
         "navigation",
@@ -1599,16 +1605,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 7267.605600000001,
-      "rssBytes": 171073536,
-      "cpuMs": 3140.625,
-      "allocatedBytes": 17507712,
+      "elapsedMs": 5538.426,
+      "rssBytes": 221257728,
+      "cpuMs": 4546.875,
+      "allocatedBytes": 9283256,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 62,
-      "FirstPaintMs": 104.92490000000001,
-      "NavigationMs": 42.7449,
+      "FirstPaintMs": 42.699,
+      "NavigationMs": 32.4314,
       "Events": [
         "initialized",
         "navigation",
@@ -1618,16 +1624,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 7409.0123,
-      "rssBytes": 171110400,
-      "cpuMs": 3156.25,
-      "allocatedBytes": 17737088,
+      "elapsedMs": 5603.1346,
+      "rssBytes": 221290496,
+      "cpuMs": 4546.875,
+      "allocatedBytes": 9389520,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 63,
-      "FirstPaintMs": 90.2817,
-      "NavigationMs": 38.504200000000004,
+      "FirstPaintMs": 72.9189,
+      "NavigationMs": 65.4641,
       "Events": [
         "initialized",
         "navigation",
@@ -1637,16 +1643,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 7537.386,
-      "rssBytes": 171122688,
-      "cpuMs": 3218.75,
-      "allocatedBytes": 17999232,
+      "elapsedMs": 5698.3324,
+      "rssBytes": 221302784,
+      "cpuMs": 4578.125,
+      "allocatedBytes": 9492984,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 64,
-      "FirstPaintMs": 87.9042,
-      "NavigationMs": 43.822500000000005,
+      "FirstPaintMs": 41.565,
+      "NavigationMs": 31.6872,
       "Events": [
         "initialized",
         "navigation",
@@ -1656,16 +1662,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 7662.3882,
-      "rssBytes": 171139072,
-      "cpuMs": 3281.25,
-      "allocatedBytes": 18228608,
+      "elapsedMs": 5762.2435,
+      "rssBytes": 221306880,
+      "cpuMs": 4609.375,
+      "allocatedBytes": 9599248,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 65,
-      "FirstPaintMs": 43.987700000000004,
-      "NavigationMs": 39.0319,
+      "FirstPaintMs": 72.7876,
+      "NavigationMs": 58.1869,
       "Events": [
         "initialized",
         "navigation",
@@ -1675,16 +1681,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 7742.7001,
-      "rssBytes": 171163648,
-      "cpuMs": 3281.25,
-      "allocatedBytes": 18490752,
+      "elapsedMs": 5855.5807,
+      "rssBytes": 221319168,
+      "cpuMs": 4671.875,
+      "allocatedBytes": 9706560,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 66,
-      "FirstPaintMs": 88.5475,
-      "NavigationMs": 37.738800000000005,
+      "FirstPaintMs": 43.9376,
+      "NavigationMs": 34.3375,
       "Events": [
         "initialized",
         "navigation",
@@ -1694,16 +1700,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 7867.3759,
-      "rssBytes": 171171840,
-      "cpuMs": 3281.25,
-      "allocatedBytes": 18728320,
+      "elapsedMs": 5920.2654,
+      "rssBytes": 221331456,
+      "cpuMs": 4718.75,
+      "allocatedBytes": 9813872,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 67,
-      "FirstPaintMs": 43.0291,
-      "NavigationMs": 37.9777,
+      "FirstPaintMs": 73.8972,
+      "NavigationMs": 63.5357,
       "Events": [
         "initialized",
         "navigation",
@@ -1713,16 +1719,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 7949.508400000001,
-      "rssBytes": 171180032,
-      "cpuMs": 3281.25,
-      "allocatedBytes": 18990464,
+      "elapsedMs": 6014.6677,
+      "rssBytes": 221347840,
+      "cpuMs": 4765.625,
+      "allocatedBytes": 9917336,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 68,
-      "FirstPaintMs": 103.12660000000001,
-      "NavigationMs": 42.212900000000005,
+      "FirstPaintMs": 44.3142,
+      "NavigationMs": 34.3909,
       "Events": [
         "initialized",
         "navigation",
@@ -1732,16 +1738,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 8090.9087,
-      "rssBytes": 171196416,
-      "cpuMs": 3312.5,
-      "allocatedBytes": 19219840,
+      "elapsedMs": 6079.6643,
+      "rssBytes": 221376512,
+      "cpuMs": 4796.875,
+      "allocatedBytes": 10023600,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 69,
-      "FirstPaintMs": 86.495,
-      "NavigationMs": 44.9592,
+      "FirstPaintMs": 72.0629,
+      "NavigationMs": 55.4702,
       "Events": [
         "initialized",
         "navigation",
@@ -1751,16 +1757,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 8214.174200000001,
-      "rssBytes": 171204608,
-      "cpuMs": 3359.375,
-      "allocatedBytes": 19481984,
+      "elapsedMs": 6173.5745,
+      "rssBytes": 221401088,
+      "cpuMs": 4843.75,
+      "allocatedBytes": 10127064,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 70,
-      "FirstPaintMs": 106.3999,
-      "NavigationMs": 44.3894,
+      "FirstPaintMs": 42.6398,
+      "NavigationMs": 31.4791,
       "Events": [
         "initialized",
         "navigation",
@@ -1770,16 +1776,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 8358.1459,
-      "rssBytes": 171216896,
-      "cpuMs": 3375,
-      "allocatedBytes": 19711360,
+      "elapsedMs": 6237.4971,
+      "rssBytes": 221417472,
+      "cpuMs": 4875,
+      "allocatedBytes": 10233328,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 71,
-      "FirstPaintMs": 89.41940000000001,
-      "NavigationMs": 43.9951,
+      "FirstPaintMs": 74.6573,
+      "NavigationMs": 67.5124,
       "Events": [
         "initialized",
         "navigation",
@@ -1789,16 +1795,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 8486.4433,
-      "rssBytes": 171229184,
-      "cpuMs": 3406.25,
-      "allocatedBytes": 19973504,
+      "elapsedMs": 6332.651,
+      "rssBytes": 221429760,
+      "cpuMs": 4906.25,
+      "allocatedBytes": 10339592,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 72,
-      "FirstPaintMs": 88.5834,
-      "NavigationMs": 41.7979,
+      "FirstPaintMs": 44.0642,
+      "NavigationMs": 38.7241,
       "Events": [
         "initialized",
         "navigation",
@@ -1808,16 +1814,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 8612.7631,
-      "rssBytes": 171233280,
-      "cpuMs": 3421.875,
-      "allocatedBytes": 20202880,
+      "elapsedMs": 6397.789,
+      "rssBytes": 221446144,
+      "cpuMs": 4953.125,
+      "allocatedBytes": 10445856,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 73,
-      "FirstPaintMs": 77.40390000000001,
-      "NavigationMs": 42.3419,
+      "FirstPaintMs": 77.2668,
+      "NavigationMs": 71.6082,
       "Events": [
         "initialized",
         "navigation",
@@ -1827,16 +1833,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 8726.170900000001,
-      "rssBytes": 171245568,
-      "cpuMs": 3437.5,
-      "allocatedBytes": 20465024,
+      "elapsedMs": 6497.4281,
+      "rssBytes": 221474816,
+      "cpuMs": 4984.375,
+      "allocatedBytes": 10549320,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 74,
-      "FirstPaintMs": 85.2215,
-      "NavigationMs": 39.7272,
+      "FirstPaintMs": 52.4287,
+      "NavigationMs": 34.7778,
       "Events": [
         "initialized",
         "navigation",
@@ -1846,16 +1852,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 8848.511700000001,
-      "rssBytes": 171253760,
-      "cpuMs": 3453.125,
-      "allocatedBytes": 20694400,
+      "elapsedMs": 6570.3425,
+      "rssBytes": 221478912,
+      "cpuMs": 5031.25,
+      "allocatedBytes": 10655584,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 75,
-      "FirstPaintMs": 56.955400000000004,
-      "NavigationMs": 42.3795,
+      "FirstPaintMs": 72.3301,
+      "NavigationMs": 54.3589,
       "Events": [
         "initialized",
         "navigation",
@@ -1865,16 +1871,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 8944.6811,
-      "rssBytes": 171261952,
-      "cpuMs": 3484.375,
-      "allocatedBytes": 20956544,
+      "elapsedMs": 6664.4997,
+      "rssBytes": 221573120,
+      "cpuMs": 5109.375,
+      "allocatedBytes": 10761848,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 76,
-      "FirstPaintMs": 54.1601,
-      "NavigationMs": 40.290400000000005,
+      "FirstPaintMs": 58.2415,
+      "NavigationMs": 43.4468,
       "Events": [
         "initialized",
         "navigation",
@@ -1884,16 +1890,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 9039.298,
-      "rssBytes": 171282432,
-      "cpuMs": 3531.25,
-      "allocatedBytes": 21185920,
+      "elapsedMs": 6744.1143,
+      "rssBytes": 221777920,
+      "cpuMs": 5218.75,
+      "allocatedBytes": 10868112,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 77,
-      "FirstPaintMs": 87.12230000000001,
-      "NavigationMs": 37.1272,
+      "FirstPaintMs": 58.3228,
+      "NavigationMs": 47.2188,
       "Events": [
         "initialized",
         "navigation",
@@ -1903,16 +1909,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 9162.8277,
-      "rssBytes": 171298816,
-      "cpuMs": 3578.125,
-      "allocatedBytes": 21448064,
+      "elapsedMs": 6823.9567,
+      "rssBytes": 221995008,
+      "cpuMs": 5328.125,
+      "allocatedBytes": 10974376,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 78,
-      "FirstPaintMs": 43.5396,
-      "NavigationMs": 39.661500000000004,
+      "FirstPaintMs": 75.3416,
+      "NavigationMs": 55.4426,
       "Events": [
         "initialized",
         "navigation",
@@ -1922,16 +1928,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 9244.7698,
-      "rssBytes": 171311104,
-      "cpuMs": 3578.125,
-      "allocatedBytes": 21677440,
+      "elapsedMs": 6921.7764,
+      "rssBytes": 222109696,
+      "cpuMs": 5406.25,
+      "allocatedBytes": 11077840,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 79,
-      "FirstPaintMs": 89.6209,
-      "NavigationMs": 38.164300000000004,
+      "FirstPaintMs": 40.9137,
+      "NavigationMs": 32.8074,
       "Events": [
         "initialized",
         "navigation",
@@ -1941,16 +1947,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 9370.9653,
-      "rssBytes": 171327488,
-      "cpuMs": 3640.625,
-      "allocatedBytes": 21939584,
+      "elapsedMs": 6983.4224,
+      "rssBytes": 222130176,
+      "cpuMs": 5453.125,
+      "allocatedBytes": 11184080,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 80,
-      "FirstPaintMs": 51.772000000000006,
-      "NavigationMs": 41.008,
+      "FirstPaintMs": 75.2821,
+      "NavigationMs": 62.3037,
       "Events": [
         "initialized",
         "navigation",
@@ -1960,16 +1966,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 9465.522,
-      "rssBytes": 171343872,
-      "cpuMs": 3687.5,
-      "allocatedBytes": 22168960,
+      "elapsedMs": 7081.0612,
+      "rssBytes": 222167040,
+      "cpuMs": 5515.625,
+      "allocatedBytes": 11287520,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 81,
-      "FirstPaintMs": 57.6706,
-      "NavigationMs": 38.240100000000005,
+      "FirstPaintMs": 41.4484,
+      "NavigationMs": 32.6871,
       "Events": [
         "initialized",
         "navigation",
@@ -1979,16 +1985,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 9562.054900000001,
-      "rssBytes": 171347968,
-      "cpuMs": 3750,
-      "allocatedBytes": 22431104,
+      "elapsedMs": 7142.297,
+      "rssBytes": 222191616,
+      "cpuMs": 5546.875,
+      "allocatedBytes": 11390960,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 82,
-      "FirstPaintMs": 76.855,
-      "NavigationMs": 40.5176,
+      "FirstPaintMs": 75.0603,
+      "NavigationMs": 62.8188,
       "Events": [
         "initialized",
         "navigation",
@@ -1998,16 +2004,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 9677.0072,
-      "rssBytes": 171356160,
-      "cpuMs": 3812.5,
-      "allocatedBytes": 22660480,
+      "elapsedMs": 7238.3125,
+      "rssBytes": 222212096,
+      "cpuMs": 5562.5,
+      "allocatedBytes": 11497200,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 83,
-      "FirstPaintMs": 84.48140000000001,
-      "NavigationMs": 43.036,
+      "FirstPaintMs": 41.5938,
+      "NavigationMs": 36.8402,
       "Events": [
         "initialized",
         "navigation",
@@ -2017,16 +2023,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 9799.3179,
-      "rssBytes": 171368448,
-      "cpuMs": 3875,
-      "allocatedBytes": 22922624,
+      "elapsedMs": 7303.2791,
+      "rssBytes": 222363648,
+      "cpuMs": 5593.75,
+      "allocatedBytes": 11603440,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 84,
-      "FirstPaintMs": 55.527,
-      "NavigationMs": 41.3911,
+      "FirstPaintMs": 71.3966,
+      "NavigationMs": 65.2871,
       "Events": [
         "initialized",
         "navigation",
@@ -2036,16 +2042,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 9892.598600000001,
-      "rssBytes": 171393024,
-      "cpuMs": 3921.875,
-      "allocatedBytes": 23152000,
+      "elapsedMs": 7396.5271,
+      "rssBytes": 222375936,
+      "cpuMs": 5671.875,
+      "allocatedBytes": 11706880,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 85,
-      "FirstPaintMs": 88.84790000000001,
-      "NavigationMs": 45.034600000000005,
+      "FirstPaintMs": 55.9107,
+      "NavigationMs": 32.1469,
       "Events": [
         "initialized",
         "navigation",
@@ -2055,16 +2061,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 10018.1951,
-      "rssBytes": 171401216,
-      "cpuMs": 3953.125,
-      "allocatedBytes": 23414144,
+      "elapsedMs": 7475.3149,
+      "rssBytes": 222392320,
+      "cpuMs": 5687.5,
+      "allocatedBytes": 11813120,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 86,
-      "FirstPaintMs": 56.9076,
-      "NavigationMs": 38.3354,
+      "FirstPaintMs": 74.9768,
+      "NavigationMs": 52.3705,
       "Events": [
         "initialized",
         "navigation",
@@ -2074,16 +2080,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 10112.8472,
-      "rssBytes": 171446272,
-      "cpuMs": 3968.75,
-      "allocatedBytes": 23643520,
+      "elapsedMs": 7570.6226,
+      "rssBytes": 222408704,
+      "cpuMs": 5765.625,
+      "allocatedBytes": 11916560,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 87,
-      "FirstPaintMs": 79.571,
-      "NavigationMs": 43.239000000000004,
+      "FirstPaintMs": 43.9064,
+      "NavigationMs": 34.6987,
       "Events": [
         "initialized",
         "navigation",
@@ -2093,16 +2099,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 10228.7726,
-      "rssBytes": 171466752,
-      "cpuMs": 3984.375,
-      "allocatedBytes": 23905664,
+      "elapsedMs": 7634.2096,
+      "rssBytes": 222408704,
+      "cpuMs": 5765.625,
+      "allocatedBytes": 12022800,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 88,
-      "FirstPaintMs": 49.9149,
-      "NavigationMs": 42.9162,
+      "FirstPaintMs": 72.4164,
+      "NavigationMs": 60.3219,
       "Events": [
         "initialized",
         "navigation",
@@ -2112,16 +2118,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 10318.8417,
-      "rssBytes": 171495424,
-      "cpuMs": 4031.25,
-      "allocatedBytes": 24135040,
+      "elapsedMs": 7728.6383,
+      "rssBytes": 222441472,
+      "cpuMs": 5765.625,
+      "allocatedBytes": 12126240,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 89,
-      "FirstPaintMs": 55.801300000000005,
-      "NavigationMs": 38.571000000000005,
+      "FirstPaintMs": 58.2457,
+      "NavigationMs": 40.1607,
       "Events": [
         "initialized",
         "navigation",
@@ -2131,16 +2137,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 10418.446100000001,
-      "rssBytes": 171520000,
-      "cpuMs": 4046.875,
-      "allocatedBytes": 24397184,
+      "elapsedMs": 7806.9817,
+      "rssBytes": 222457856,
+      "cpuMs": 5781.25,
+      "allocatedBytes": 12232480,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 90,
-      "FirstPaintMs": 52.2212,
-      "NavigationMs": 40.385200000000005,
+      "FirstPaintMs": 74.78,
+      "NavigationMs": 53.8407,
       "Events": [
         "initialized",
         "navigation",
@@ -2150,16 +2156,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 10509.3003,
-      "rssBytes": 171524096,
-      "cpuMs": 4062.5,
-      "allocatedBytes": 24626560,
+      "elapsedMs": 7903.1989,
+      "rssBytes": 222470144,
+      "cpuMs": 5796.875,
+      "allocatedBytes": 12335920,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 91,
-      "FirstPaintMs": 80.31410000000001,
-      "NavigationMs": 41.279900000000005,
+      "FirstPaintMs": 43.5005,
+      "NavigationMs": 33.6639,
       "Events": [
         "initialized",
         "navigation",
@@ -2169,16 +2175,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 10626.5174,
-      "rssBytes": 171536384,
-      "cpuMs": 4093.75,
-      "allocatedBytes": 24888704,
+      "elapsedMs": 7967.1027,
+      "rssBytes": 222478336,
+      "cpuMs": 5875,
+      "allocatedBytes": 12442160,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 92,
-      "FirstPaintMs": 96.1645,
-      "NavigationMs": 38.3763,
+      "FirstPaintMs": 73.5434,
+      "NavigationMs": 59.8099,
       "Events": [
         "initialized",
         "navigation",
@@ -2188,16 +2194,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 10759.4138,
-      "rssBytes": 171552768,
-      "cpuMs": 4109.375,
-      "allocatedBytes": 25118080,
+      "elapsedMs": 8061.8006,
+      "rssBytes": 222494720,
+      "cpuMs": 5921.875,
+      "allocatedBytes": 12545600,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 93,
-      "FirstPaintMs": 90.1726,
-      "NavigationMs": 37.4589,
+      "FirstPaintMs": 58.1504,
+      "NavigationMs": 34.2911,
       "Events": [
         "initialized",
         "navigation",
@@ -2207,16 +2213,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 10885.493,
-      "rssBytes": 171556864,
-      "cpuMs": 4109.375,
-      "allocatedBytes": 25380224,
+      "elapsedMs": 8139.8203,
+      "rssBytes": 222498816,
+      "cpuMs": 5937.5,
+      "allocatedBytes": 12651840,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 94,
-      "FirstPaintMs": 41.0604,
-      "NavigationMs": 38.350300000000004,
+      "FirstPaintMs": 57.8686,
+      "NavigationMs": 50.4692,
       "Events": [
         "initialized",
         "navigation",
@@ -2226,16 +2232,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 10964.478000000001,
-      "rssBytes": 171560960,
-      "cpuMs": 4140.625,
-      "allocatedBytes": 25609600,
+      "elapsedMs": 8220.3469,
+      "rssBytes": 222515200,
+      "cpuMs": 6015.625,
+      "allocatedBytes": 12758080,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 95,
-      "FirstPaintMs": 57.435,
-      "NavigationMs": 39.574600000000004,
+      "FirstPaintMs": 57.9975,
+      "NavigationMs": 49.0967,
       "Events": [
         "initialized",
         "navigation",
@@ -2245,16 +2251,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 11058.934500000001,
-      "rssBytes": 171573248,
-      "cpuMs": 4187.5,
-      "allocatedBytes": 25871744,
+      "elapsedMs": 8300.9475,
+      "rssBytes": 222564352,
+      "cpuMs": 6062.5,
+      "allocatedBytes": 12864320,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 96,
-      "FirstPaintMs": 90.7737,
-      "NavigationMs": 44.2389,
+      "FirstPaintMs": 54.75,
+      "NavigationMs": 47.8631,
       "Events": [
         "initialized",
         "navigation",
@@ -2264,16 +2270,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 11187.7238,
-      "rssBytes": 171589632,
-      "cpuMs": 4218.75,
-      "allocatedBytes": 26101120,
+      "elapsedMs": 8378.8752,
+      "rssBytes": 222576640,
+      "cpuMs": 6109.375,
+      "allocatedBytes": 12970560,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 97,
-      "FirstPaintMs": 89.2099,
-      "NavigationMs": 43.982800000000005,
+      "FirstPaintMs": 58.4487,
+      "NavigationMs": 47.6851,
       "Events": [
         "initialized",
         "navigation",
@@ -2283,16 +2289,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 11314.4316,
-      "rssBytes": 171745280,
-      "cpuMs": 4265.625,
-      "allocatedBytes": 26363264,
+      "elapsedMs": 8460.3617,
+      "rssBytes": 222588928,
+      "cpuMs": 6203.125,
+      "allocatedBytes": 13076800,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 98,
-      "FirstPaintMs": 43.3935,
-      "NavigationMs": 40.158100000000005,
+      "FirstPaintMs": 54.2962,
+      "NavigationMs": 47.8718,
       "Events": [
         "initialized",
         "navigation",
@@ -2302,16 +2308,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 11397.7811,
-      "rssBytes": 171753472,
-      "cpuMs": 4281.25,
-      "allocatedBytes": 26592640,
+      "elapsedMs": 8536.1944,
+      "rssBytes": 222597120,
+      "cpuMs": 6234.375,
+      "allocatedBytes": 13183072,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 99,
-      "FirstPaintMs": 56.082800000000006,
-      "NavigationMs": 41.274100000000004,
+      "FirstPaintMs": 56.8615,
+      "NavigationMs": 48.1193,
       "Events": [
         "initialized",
         "navigation",
@@ -2321,16 +2327,16 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 11492.4495,
-      "rssBytes": 171769856,
-      "cpuMs": 4328.125,
-      "allocatedBytes": 26854784,
+      "elapsedMs": 8615.3166,
+      "rssBytes": 222605312,
+      "cpuMs": 6265.625,
+      "allocatedBytes": 13289312,
       "liveBrowserWrappers": 0
     },
     {
       "iteration": 100,
-      "FirstPaintMs": 85.15140000000001,
-      "NavigationMs": 46.2665,
+      "FirstPaintMs": 58.3273,
+      "NavigationMs": 47.56,
       "Events": [
         "initialized",
         "navigation",
@@ -2340,10 +2346,10 @@
         "browsersClosed"
       ],
       "OpenBrowsersAfterClose": 0,
-      "elapsedMs": 11615.8521,
-      "rssBytes": 171790336,
-      "cpuMs": 4359.375,
-      "allocatedBytes": 27084160,
+      "elapsedMs": 8695.5308,
+      "rssBytes": 222609408,
+      "cpuMs": 6343.75,
+      "allocatedBytes": 13395552,
       "liveBrowserWrappers": 0
     }
   ]

@@ -429,7 +429,6 @@ namespace Backend.Cef
             }
         }
 
-#if NET8_0_OR_GREATER
 #if CEF_WINDOWS
         private static nint DoCloseAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, int>)&DoCloseEntry;
         private static nint GetLifeSpanAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint>)&GetLifeSpanEntry;
@@ -489,53 +488,5 @@ namespace Backend.Cef
         private static void OnPaintEntry(nint self, nint browser, cef_paint_element_type_t type, nuint count,
             nint rectangles, nint pixels, int width, int height) =>
             OnPaint(self, browser, type, count, rectangles, pixels, width, height);
-#else
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate nint HandlerGetter(nint self);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void BrowserCallback(nint self, nint browser);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate int BrowserClosingCallback(nint self, nint browser);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void ViewCallback(nint self, nint browser, nint rect);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate int ScreenCallback(nint self, nint browser, nint info);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate int ScreenPointCallback(nint self, nint browser, int x, int y, nint screenX, nint screenY);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void PopupShowCallback(nint self, nint browser, int show);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate int MessageCallback(nint self, nint browser, nint frame, cef_process_id_t source, nint message);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void PaintCallback(nint self, nint browser, cef_paint_element_type_t type, nuint count,
-            nint rectangles, nint pixels, int width, int height);
-
-        private static readonly HandlerGetter LifeSpanEntry = GetLifeSpan;
-        private static readonly HandlerGetter RenderEntry = GetRender;
-        private static readonly HandlerGetter LoadEntry = GetLoad;
-        private static readonly MessageCallback MessageEntry = OnMessage;
-        private static readonly BrowserCallback OpenEntry = (self, browser) => BrowserEvent(self, browser, true);
-        private static readonly BrowserCallback CloseEntry = (self, browser) => BrowserEvent(self, browser, false);
-        private static readonly BrowserClosingCallback ClosingEntry = DoClose;
-        private static readonly ViewCallback RectEntry = GetViewRect;
-        private static readonly ScreenCallback ScreenEntry = GetScreenInfo;
-        private static readonly ScreenPointCallback PointEntry = GetScreenPoint;
-        private static readonly PopupShowCallback ShowEntry = (self, browser, show) => PopupChanged(self, browser, show != 0, 0);
-        private static readonly ViewCallback SizeEntry = (self, browser, rect) => PopupChanged(self, browser, null, rect);
-        private static readonly PaintCallback PaintEntry = OnPaint;
-        private static readonly nint GetLifeSpanAddress = Marshal.GetFunctionPointerForDelegate(LifeSpanEntry);
-        private static readonly nint GetRenderAddress = Marshal.GetFunctionPointerForDelegate(RenderEntry);
-        private static readonly nint GetLoadAddress = Marshal.GetFunctionPointerForDelegate(LoadEntry);
-        private static readonly nint OnMessageAddress = Marshal.GetFunctionPointerForDelegate(MessageEntry);
-        private static readonly nint AfterCreatedAddress = Marshal.GetFunctionPointerForDelegate(OpenEntry);
-        private static readonly nint BeforeCloseAddress = Marshal.GetFunctionPointerForDelegate(CloseEntry);
-        private static readonly nint DoCloseAddress = Marshal.GetFunctionPointerForDelegate(ClosingEntry);
-        private static readonly nint GetViewRectAddress = Marshal.GetFunctionPointerForDelegate(RectEntry);
-        private static readonly nint GetScreenInfoAddress = Marshal.GetFunctionPointerForDelegate(ScreenEntry);
-        private static readonly nint GetScreenPointAddress = Marshal.GetFunctionPointerForDelegate(PointEntry);
-        private static readonly nint PopupShowAddress = Marshal.GetFunctionPointerForDelegate(ShowEntry);
-        private static readonly nint PopupSizeAddress = Marshal.GetFunctionPointerForDelegate(SizeEntry);
-        private static readonly nint OnPaintAddress = Marshal.GetFunctionPointerForDelegate(PaintEntry);
-#endif
     }
 }

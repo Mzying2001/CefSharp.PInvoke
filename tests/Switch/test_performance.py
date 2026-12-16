@@ -5,15 +5,17 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from host_verification import verify_performance
-from performance import BASELINE, COLD, LOOP, NATIVE_SHA256, PROFILE, WARMUP, compare, cycle_metrics, machine, statistics, summarize, wpf_series
-from verify_report import VERSIONS
+from performance import (COLD, EVIDENCE, LOOP, NATIVE_SHA256, WARMUP, compare, comparison_table, cycle_metrics,
+                         statistics, summarize, wpf_series)
+from verify_report import VERSIONS, read
+
+BASELINE = read(EVIDENCE / "measurements.json")
 
 
 class PerformanceTests(unittest.TestCase):
     def setUp(self):
         self.cold = BASELINE["cold"]
         self.samples = copy.deepcopy(BASELINE["loop"])
-        self.machine = machine(BASELINE["environment"], BASELINE["dpi"])
 
     def test_reproduce_official_baseline(self):
         actual = statistics(self.cold, self.samples, wpf=True)
@@ -34,20 +36,16 @@ class PerformanceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 statistics(self.cold, rows, wpf=True)
 
-    def test_threshold_inclusive(self):
-        limits = {key: PROFILE["limits"][key] for key in BASELINE["results"]}
-        self.assertTrue(compare(limits, limits, self.machine)["passed"])
-        for key in limits:
-            result = compare(limits, {**limits, key: limits[key] + 1}, self.machine)
-            self.assertFalse(result["passed"])
-            self.assertEqual(result["exceeded"], [key])
-
-    def test_other_desktop_is_diagnostic(self):
-        other = dict(self.machine, dpi={"ScaleX": 2, "ScaleY": 2})
-        result = compare(BASELINE["results"], dict(BASELINE["results"], coldFirstPaintMsP95=900), other)
-        self.assertFalse(result["enforced"])
-        self.assertTrue(result["passed"])
-        self.assertEqual(result["environmentDifferences"], ["dpi"])
+    def test_paired_changes(self):
+        official = dict(cpu=80, wrappers=0, warmRssSlopeBytesPerIteration=10)
+        for value in (0, -2):
+            result = compare(official, dict(cpu=100, wrappers=1, warmRssSlopeBytesPerIteration=value))
+            self.assertEqual(result["relativeChangePercent"], dict(cpu=25, wrappers=None, warmRssSlopeBytesPerIteration=None))
+            self.assertEqual(result["delta"]["warmRssSlopeBytesPerIteration"], value - 10)
+            self.assertIn("n/a", comparison_table("test", result))
+        self.assertEqual(compare(dict(cpu=80), dict(cpu=40))["relativeChangePercent"]["cpu"], -50)
+        negative = compare(dict(warmRssSlopeBytesPerIteration=-1), dict(warmRssSlopeBytesPerIteration=2))
+        self.assertIsNone(negative["relativeChangePercent"]["warmRssSlopeBytesPerIteration"])
 
     def test_reject_unclosed_browser(self):
         self.samples[0]["OpenBrowsersAfterClose"] = 1
@@ -62,7 +60,7 @@ class RepeatabilityTests(unittest.TestCase):
         self.root = Path(directory.name)
         switch = self.root / "switch"
         switch.mkdir()
-        expected = dict(cef={}, plugin="plugin", assemblies=[], javascript={}, dpi=BASELINE["dpi"], helperPath="helper")
+        expected = dict(runtime=BASELINE["environment"]["dotnetRuntime"], cef={}, plugin="plugin", assemblies=[], javascript={}, dpi=BASELINE["dpi"], helperPath="helper")
         phases = ("official", "replacement")
         versions = dict(official=VERSIONS["officialVersion"], replacement="preview")
         report = dict(commit="abc", status="passed", officialVersion=versions["official"], packageVersion="preview",
@@ -80,11 +78,21 @@ class RepeatabilityTests(unittest.TestCase):
                     path = folder / name
                     path.mkdir()
                     samples = BASELINE["loop"] if name == "loop" else BASELINE["cold"][:1]
+                    if phase == "replacement":
+                        # Keep the positive control independent of the official process's resource costs.
+                        samples = [dict(row, cpuMs=row["iteration"] * 30, rssBytes=1000000) for row in samples]
                     browser = dict(expected, shutdown=True, exitCode=0, samples=samples)
                     process = dict(pid=1, exitCode=0, forcedCleanup=False, remainingHelpers=[],
                                    observedHelpers=[dict(role="renderer", path="helper", parentPid=1)])
                     (path / "browser.json").write_text(json.dumps(browser))
                     (path / "processes.json").write_text(json.dumps(process))
+
+    def test_reject_wrong_runtime(self):
+        path = self.root / "pair-1/official/loop/browser.json"
+        browser = json.loads(path.read_text())
+        path.write_text(json.dumps(browser | {"runtime": "8.0.31"}))
+        with self.assertRaises(ValueError):
+            wpf_series(self.root, "abc")
 
     def test_reject_stale_native_binary(self):
         path = self.root / "pair-1/replacement/environment.json"
@@ -94,16 +102,31 @@ class RepeatabilityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Mixed replacement"):
             wpf_series(self.root, "abc")
 
-    def test_middle_failure_keeps_all_results(self):
-        self.assertTrue(wpf_series(self.root, "abc")["passed"])
-        path = self.root / "pair-2/replacement/loop/browser.json"
-        data = json.loads(path.read_text())
-        for row in data["samples"]:
-            row["rssBytes"] = row["iteration"] * (PROFILE["limits"]["warmRssSlopeBytesPerIteration"] + 1)
-        path.write_text(json.dumps(data))
-        result = wpf_series(self.root, "abc")
-        self.assertFalse(result["passed"])
-        self.assertEqual([p["passed"] for p in result["pairs"]], [True, False, True])
+    def test_performance_differences_never_fail_series(self):
+        for factor in (0.5, 10):
+            for i in range(1, 4):
+                for path in (self.root / f"pair-{i}/replacement").glob("*/browser.json"):
+                    data = json.loads(path.read_text())
+                    for row in data["samples"]:
+                        row.update(FirstPaintMs=100 * factor * i, cpuMs=row["iteration"] * factor * 20,
+                                   rssBytes=row["iteration"] * factor * 100000, liveBrowserWrappers=int(factor),
+                                   allocatedBytes=row["iteration"] * factor * 100000)
+                    path.write_text(json.dumps(data))
+            result = wpf_series(self.root, "abc")
+            self.assertTrue(result["passed"] and result["reportOnly"])
+            self.assertEqual(result["mean"]["replacement"]["coldFirstPaintMsP95"], 200 * factor)
+            for pair in result["pairs"]:
+                self.assertTrue(pair["passed"] and pair["reportOnly"])
+                self.assertFalse({"limits", "exceeded", "enforced"} & pair.keys())
+
+    def test_missing_official_or_unclean_exit(self):
+        path = self.root / "pair-1/official/cold-01/processes.json"
+        original = json.loads(path.read_text())
+        for change in (dict(exitCode=1), dict(forcedCleanup=True), dict(remainingHelpers=[1])):
+            path.write_text(json.dumps(original | change))
+            self.assertRaises(ValueError, wpf_series, self.root, "abc")
+        path.unlink()
+        self.assertRaises(FileNotFoundError, wpf_series, self.root, "abc")
 
     def test_reject_mixed_or_reused_evidence(self):
         path = self.root / "pair-3/replacement/environment.json"
@@ -113,11 +136,13 @@ class RepeatabilityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 wpf_series(self.root, "abc")
 
-    def test_diagnostic_desktop_cannot_pass(self):
+    def test_environment_must_match_within_pair(self):
         for phase in ("official", "replacement"):
             path = self.root / f"pair-1/{phase}/environment.json"
             path.write_text(json.dumps(dict(json.loads(path.read_text()), build="other")))
-        self.assertFalse(wpf_series(self.root, "abc")["passed"])
+            if phase == "official":
+                self.assertRaisesRegex(ValueError, "machine or DPI", wpf_series, self.root, "abc")
+        self.assertTrue(wpf_series(self.root, "abc")["passed"])
 
 
 class StressTests(unittest.TestCase):

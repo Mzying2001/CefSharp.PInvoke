@@ -1,8 +1,10 @@
 {
   "rid": "Native runner and CEF distribution",
-  "tfm": "Windows uses net462. Linux and macOS use net8.0.",
-  "backend": "Official Windows reference, Windows replacement or portable backend",
+  "tfm": "Desktop controls use net8.0-windows. Console hosts use net8.0.",
+  "backend": "Official desktop, replacement desktop or console",
   "os": "Operating system build",
   "apiHash": "Checked against the version lock for the target RID",
-  "pngSha256": "Encoder output can differ. Compare decoded RGB and geometry."
+  "pngSha256": "Encoder output can differ. Compare decoded RGB and geometry.",
+  "images": "Loaded control and Runtime digests checked against their staged files. The business digest must match in every group.",
+  "expected": "Staged SHA256 values for the selected assets."
 }

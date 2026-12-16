@@ -24,7 +24,7 @@ namespace BrowserLifecycle
         [DllImport(AppKit)]
         private static extern void CloseDragWindow();
 
-        internal static async Task<object> RunAsync(MacMessageLoop loop, OffScreenSession session, int browserId, string mode, string directory)
+        internal static async Task<object> RunAsync(MacMessageLoop loop, BrowserSession session, int browserId, string mode, string directory)
         {
             Task<T> OnMain<T>(Func<T> work)
             {
@@ -106,7 +106,7 @@ namespace BrowserLifecycle
 
         private sealed record SamplePoint(int moves, double dx, double dy, double scale, bool down, int work, double time);
 
-        private static async Task<object> ObserveDragAsync(Func<Task<SamplePoint>> sample, OffScreenSession session,
+        private static async Task<object> ObserveDragAsync(Func<Task<SamplePoint>> sample, BrowserSession session,
             int browserId, string directory)
         {
             var clock = Stopwatch.StartNew();

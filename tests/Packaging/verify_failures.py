@@ -16,11 +16,11 @@ import threading
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools/AbiProbe"))
-from verify import get_distribution, sha256
-sys.path.insert(0, str(REPO / "packaging/Portable"))
+from verify import generate, get_distribution, sha256
+sys.path.insert(0, str(REPO / "packaging/Native/osx-arm64"))
 from bundle import set_apphost_uuid, sign_bundle
 
-APP = "PortableOffScreenSmoke"
+APP = "OffScreenConsumer"
 
 
 def incompatible_helper(work, rid, bindings, dist):
@@ -44,7 +44,7 @@ def incompatible_helper(work, rid, bindings, dist):
         if rid == "win-x64":
             script = work / "packaging/Windows"
             script.mkdir(parents=True)
-            for name in ("build-bootstrap.ps1", "Bootstrap.cpp", "Entry.cs"):
+            for name in ("build-bootstrap.ps1", "Bootstrap.cpp"):
                 shutil.copy2(REPO / "packaging/Windows" / name, script)
             subprocess.run(["pwsh", "-File", script / "build-bootstrap.ps1", output, dist], check=True)
         else:
@@ -54,6 +54,7 @@ def incompatible_helper(work, rid, bindings, dist):
         return output, f"Renderer protocol version mismatch. Expected {version}, got {version - 1}."
 
     # Change only the handshake sent by a private test build, never the production sources.
+    shutil.copy2(REPO / "src/WindowsRuntimeSigning.props", work)
     for project in (REPO / "src").glob("Backend.*"):
         if project.is_dir():
             shutil.copytree(project, work / project.name, ignore=shutil.ignore_patterns("bin", "obj"))
@@ -162,9 +163,9 @@ def deployment_copy(work):
 def verify(run, rid, published, work):
     windows, mac = rid == "win-x64", rid == "osx-arm64"
     cef = json.loads((REPO / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))["cef"]
-    dist = get_distribution(rid, cef, REPO / "artifacts/cef-cache") if windows else (
-        run / cef["distributions"][rid]["fileName"].removesuffix(".tar.bz2"))
-    bindings = REPO / "artifacts/win-x64/generated" if windows else run / "generated"
+    dist = get_distribution(rid, cef, REPO / "artifacts/cef-cache")
+    bindings = REPO / "artifacts" / rid / "generated"
+    generate(rid, cef, dist, bindings)
     bad, mismatch = incompatible_helper(work, rid, bindings, dist)
     invalid = work / ("invalid.dll" if windows else "invalid.dylib" if mac else "invalid.so")
     subprocess.run(["clang", "-dynamiclib" if mac else "-shared", f"-DCEF_API_VERSION={cef['apiVersion']}",
@@ -202,7 +203,7 @@ def verify(run, rid, published, work):
                 # Match the packaged browser run, including its direct connection settings.
                 command[1:1] = ["--no-proxy-server", "--use-mock-keychain", "--"]
             if case == "intact":
-                expected = ["is ready for browser", "Shutdown completed with 0 callback roots"]
+                expected = ["CEF renderer ", " for browser ", "CEF Shutdown on native thread", "callback roots: 0."]
             elif case == "missing-library":
                 library.unlink()
                 expected = [rid, str(library), "CEF load failed"]
@@ -230,7 +231,7 @@ def verify(run, rid, published, work):
                     subprocess.run(["codesign", "--verify", "--strict", renderer], check=True)
                     sign_bundle(bundle)
                     subprocess.run(["codesign", "--verify", "--strict", bundle], check=True)
-                expected = [rid, mismatch, "callback roots: 0" if windows else "Shutdown completed with 0 callback roots"]
+                expected = [rid, mismatch, "callback roots: 0"]
             else:
                 sidecar = bundle / "Contents/Resources" / f"{APP}.runtimeconfig.json"
                 sidecar.write_bytes(b"damaged")

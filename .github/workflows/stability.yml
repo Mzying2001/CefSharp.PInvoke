@@ -3,6 +3,10 @@ name: Stability Tests
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      windows_feed:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,9 +23,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Pin .NET SDK for CI
+        shell: pwsh
+        run: Copy-Item .github/global.json ./global.json
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          global-json-file: global.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -31,9 +38,22 @@ jobs:
       - name: Permit user namespaces for the CEF fixtures
         if: runner.os == 'Linux'
         run: bash eng/pinvoke/runner-userns.sh
+      - uses: actions/download-artifact@v4
+        if: runner.os == 'Windows' && inputs.windows_feed
+        with:
+          name: candidate-feed
+          path: artifacts/candidate
       - name: Verify lifecycle, ten-minute stress and host performance
         shell: pwsh
-        run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Stability -Performance
+        run: |
+          $source = @{}
+          if ($IsWindows) {
+              if (-not (Test-Path artifacts/candidate/package-contract.json)) {
+                  ./eng/pinvoke/pack.ps1 -Rid win-x64 -OutputRoot artifacts/candidate
+              }
+              $source = @{ PackageFeed = 'artifacts/candidate/feed'; PackageManifest = 'artifacts/candidate/package-contract.json' }
+          }
+          ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Stability -Performance @source
       - name: Remove the fixture profiles
         if: always() && runner.os == 'Linux'
         run: bash eng/pinvoke/runner-userns.sh remove

@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 using System.Text.RegularExpressions;
-using System.Web.Script.Serialization;
+using System.Text.Json;
 #if Wpf
 using CefSharp.Wpf;
 #elif WinForms
@@ -27,6 +27,17 @@ namespace CefSharp.PInvoke.PackageConsumer
             Trace.AutoFlush = true;
             try
             {
+                if (File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Content.txt")).Trim() != "content")
+                {
+                    throw new InvalidDataException("Application content missing.");
+                }
+                var plugin = System.Reflection.Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "plugins", "FrozenPlugin.dll"));
+                if (plugin.GetType("FrozenPlugin.BrowserCheck", true) == null) { throw new InvalidDataException("Plugin"); }
+                var resources = new System.Resources.ResourceManager("PackageConsumer.Labels", typeof(Program).Assembly);
+                if (resources.GetString("Title", new System.Globalization.CultureInfo("zh-CN")) != "浏览器")
+                {
+                    throw new InvalidDataException("Satellite resource missing.");
+                }
                 Run();
                 return 0;
             }
@@ -52,15 +63,25 @@ namespace CefSharp.PInvoke.PackageConsumer
 
         private static void Run()
         {
-            string library;
-            CefSharpSettings.WcfEnabled = false;
+            string library = null;
             CefSharpSettings.ShutdownOnExit = false;
             Cef.EnableWaitForBrowsersToClose();
             using (var settings = new CefSettings())
             {
-                var output = Environment.CurrentDirectory;
+                var output = Environment.GetEnvironmentVariable("CONSUMER_WORK") ?? Environment.CurrentDirectory;
                 settings.RootCachePath = Path.Combine(output, "profile");
                 settings.LogFile = Path.Combine(output, "cef.log");
+#if CONSOLE_HOST
+                var code = Hosting.OffScreenHost.Run(settings, async () =>
+                {
+                    RunBrowser();
+                    await SharedOffScreen.BrowserScenario.RunAsync(Environment.GetEnvironmentVariable("CONSUMER_URL"), output);
+                    library = Process.GetCurrentProcess().Modules.Cast<ProcessModule>()
+                        .Single(module => string.Equals(module.ModuleName, "libcef.dll", StringComparison.OrdinalIgnoreCase)).FileName;
+                });
+                if (code != 0 || !Cef.IsShutdown) { throw new InvalidOperationException($"OffScreen host returned {code}."); }
+            }
+#else
                 if (!Cef.Initialize(settings)) { throw new InvalidOperationException("CEF initialization failed."); }
             }
             try
@@ -74,9 +95,12 @@ namespace CefSharp.PInvoke.PackageConsumer
             {
                 Cef.Shutdown();
             }
+#endif
             var report = new
             {
                 library,
+                baseDirectory = AppContext.BaseDirectory,
+                arguments = Environment.GetCommandLineArgs().Skip(1).ToArray(),
                 rendererPid,
                 restrictedRenderer,
                 rendererPath,
@@ -88,7 +112,7 @@ namespace CefSharp.PInvoke.PackageConsumer
                     .Where(a => a.GetName().Name.StartsWith("CefSharp", StringComparison.Ordinal))
                     .Select(a => new { identity = a.FullName, path = a.Location, sha256 = Hash(a.Location) }).ToArray()
             };
-            Console.WriteLine(new JavaScriptSerializer().Serialize(report));
+            Console.WriteLine(JsonSerializer.Serialize(report));
         }
 
         private static void RunBrowser()

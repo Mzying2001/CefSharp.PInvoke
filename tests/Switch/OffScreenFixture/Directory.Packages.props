@@ -3,6 +3,6 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="CefSharp.OffScreen" Version="[158.0.70]" />
+    <PackageVersion Include="CefSharp.OffScreen.NETCore" Version="[158.0.70]" />
   </ItemGroup>
 </Project>

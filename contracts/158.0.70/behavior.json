@@ -25,7 +25,7 @@
         "CefSharp.Wpf.ChromiumWebBrowser",
         "CefSharp.IWebBrowser"
       ],
-      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "evidence": "tests\\Switch\\evidence\\win-x64/smoke-1/Wpf/browser.json",
       "officialWinX64": "passed"
     },
     {
@@ -37,7 +37,7 @@
         "CefSharp.Cef::Initialize",
         "CefSharp.Cef::Shutdown"
       ],
-      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "evidence": "tests\\Switch\\evidence\\win-x64/smoke-1/Wpf/browser.json",
       "officialWinX64": "passed"
     },
     {
@@ -48,7 +48,7 @@
         "CefSharp.Wpf.ChromiumWebBrowser::Paint",
         "CefSharp.WebBrowserExtensions::LoadUrlAsync"
       ],
-      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "evidence": "tests\\Switch\\evidence\\win-x64/smoke-1/Wpf/browser.json",
       "officialWinX64": "passed"
     },
     {
@@ -60,7 +60,7 @@
         "CefSharp.JavascriptResponse::Result",
         "CefSharp.JavascriptResponse::Message"
       ],
-      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "evidence": "tests\\Switch\\evidence\\win-x64/smoke-1/Wpf/browser.json",
       "officialWinX64": "passed"
     },
     {
@@ -70,7 +70,7 @@
       "api": [
         "CefSharp.DevTools.Page.PageClient::CaptureScreenshotAsync"
       ],
-      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "evidence": "tests\\Switch\\evidence\\win-x64/smoke-1/Wpf/browser.json",
       "officialWinX64": "passed"
     },
     {
@@ -82,9 +82,9 @@
         "CefSharp.Internals.IBrowserRefCounter::Count",
         "CefSharp.Cef::Shutdown"
       ],
-      "evidence": "tests/Switch/evidence/win-x64/smoke-1/browser.json",
+      "evidence": "tests\\Switch\\evidence\\win-x64/smoke-1/Wpf/browser.json",
       "officialWinX64": "passed",
-      "processEvidence": "tests/Switch/evidence/win-x64/smoke-1/processes.json"
+      "processEvidence": "tests\\Switch\\evidence\\win-x64/smoke-1/Wpf/processes.json"
     },
     {
       "id": "native-object-serialization",
@@ -95,6 +95,26 @@
         "CefSharp.JavascriptResponse::Result"
       ],
       "evidence": "planned"
+    },
+    {
+      "id": "winforms-host",
+      "category": "windowsOnly",
+      "expectation": "Verify the native child window and resizing.",
+      "api": [
+        "CefSharp.WinForms.ChromiumWebBrowser"
+      ],
+      "officialWinX64": "passed",
+      "evidence": "tests\\Switch\\evidence\\win-x64/smoke-1/WinForms/browser.json"
+    },
+    {
+      "id": "offscreen-host",
+      "category": "windowsOnly",
+      "expectation": "Check CPU bitmap and DevTools screenshot pixels.",
+      "api": [
+        "CefSharp.OffScreen.ChromiumWebBrowser"
+      ],
+      "officialWinX64": "passed",
+      "evidence": "tests\\Switch\\evidence\\win-x64/smoke-1/OffScreen/browser.json"
     }
   ]
 }

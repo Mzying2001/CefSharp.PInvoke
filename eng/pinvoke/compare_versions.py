@@ -37,7 +37,16 @@ def snapshot(ref=None):
                         sig = member.get("signature", {}).get("display", "")
                         surface.add(f'{owner}::{member["name"]} {kind} {member["flags"]} {sig} '
                                     + json.dumps(member.get("defaultValue"), sort_keys=True))
-    manifest = dict(consumerCommit=lock["consumer"]["commit"], officialVersion=lock["officialVersion"],
+    def digest(path):
+        return hashlib.sha256(read(path).replace(b"\r\n", b"\n")).hexdigest()
+
+    contracts = {name: digest(profile + "/" + name) for name in (
+        "api.json", "assembly-refs.json", "api-inventory.json", "CefSharp.Core.Runtime.txt",
+        "runtime-gaps.json", "verified-members.json")}
+    manifest = dict(contracts=contracts, sourceArchive=lock["upstreamSource"]["sha256"],
+                    offScreenSources=digest("src/CefSharp.OffScreen/sources.json"),
+                    candidateLock=digest("eng/pinvoke/versions.lock.json"),
+                    consumerCommit=lock["consumer"]["commit"], officialVersion=lock["officialVersion"],
                     upstreamCommit=lock["upstreamCommit"],
                     officialPackages=[dict(officialPackageId=p["id"], officialPackageVersion=p["version"], sha256=p["sha256"],
                                            assets=p["winX64Assets"]) for p in packages if p["id"].startswith("CefSharp.")],
@@ -58,6 +67,7 @@ def compare(before, after):
     old, previous = before
     new, current = after
     return dict(before=old, after=new, added=sorted(current - previous), removed=sorted(previous - current),
+                changedInputs=sorted(key for key in old.keys() | new.keys() if old.get(key) != new.get(key)),
                 behaviorChanged=old["behavior"] != new["behavior"])
 
 

@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 namespace SharedOffScreen
 {
-    public static class BrowserScenario
+    public static partial class BrowserScenario
     {
         public static async Task<Dictionary<string, object>> RunAsync(ChromiumWebBrowser browser,
             Func<Task> reload, string output)

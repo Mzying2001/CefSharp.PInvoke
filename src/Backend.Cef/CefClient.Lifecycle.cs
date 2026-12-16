@@ -129,7 +129,6 @@ namespace Backend.Cef
             }
         }
 
-#if NET8_0_OR_GREATER
 #if CEF_WINDOWS
         private static nint GetFrameHandlerAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint>)&GetFrameHandlerEntry;
         private static nint GetRequestHandlerAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint>)&GetRequestHandlerEntry;
@@ -157,24 +156,5 @@ namespace Backend.Cef
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static void RendererTerminatedEntry(nint self, nint browser, cef_termination_status_t status, int code, nint error) =>
             OnRendererTerminated(self, browser, status, code, error);
-#else
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void FrameAttachedCallback(nint self, nint browser, nint frame, int reattached);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void FrameDetachedCallback(nint self, nint browser, nint frame);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void RendererTerminatedCallback(nint self, nint browser, cef_termination_status_t status, int code, nint error);
-
-        private static readonly HandlerGetter FrameHandlerEntry = GetFrameHandler;
-        private static readonly HandlerGetter RequestHandlerEntry = GetRequestHandler;
-        private static readonly FrameAttachedCallback AttachedEntry = OnFrameAttached;
-        private static readonly FrameDetachedCallback DetachedEntry = OnFrameDetached;
-        private static readonly RendererTerminatedCallback TerminatedEntry = OnRendererTerminated;
-        private static readonly nint GetFrameHandlerAddress = Marshal.GetFunctionPointerForDelegate(FrameHandlerEntry);
-        private static readonly nint GetRequestHandlerAddress = Marshal.GetFunctionPointerForDelegate(RequestHandlerEntry);
-        private static readonly nint FrameAttachedAddress = Marshal.GetFunctionPointerForDelegate(AttachedEntry);
-        private static readonly nint FrameDetachedAddress = Marshal.GetFunctionPointerForDelegate(DetachedEntry);
-        private static readonly nint RendererTerminatedAddress = Marshal.GetFunctionPointerForDelegate(TerminatedEntry);
-#endif
     }
 }

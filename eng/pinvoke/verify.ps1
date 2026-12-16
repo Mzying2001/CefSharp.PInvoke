@@ -14,6 +14,8 @@ param(
     [switch] $Interactive,
     [switch] $AutomatedDrag,
     [switch] $ExcludeGui,
+    [string] $PackageFeed,
+    [string] $PackageManifest,
     [switch] $PackagingSmoke,
     [switch] $Stability,
     [switch] $Performance
@@ -32,7 +34,7 @@ if ($Interactive -and $Suite -ne 'Gui') { throw '-Interactive requires -Suite Gu
 if ($Suite -eq 'Gui') {
     $ErrorActionPreference = 'Stop'
     if ($IsWindows -and $Rid -eq 'win-x64') {
-        & "$PSScriptRoot/verify-windows-controls.ps1" -Interactive:$Interactive
+        & "$PSScriptRoot/verify-windows-controls.ps1" -Interactive:$Interactive -PackageFeed $PackageFeed -PackageManifest $PackageManifest
         return
     }
     if ($IsMacOS -and $Rid -eq 'osx-arm64') {
@@ -50,10 +52,13 @@ if ($Suite -eq 'Gui') {
 }
 
 if ($Suite -eq 'Packaging' -and $Rid -ne 'win-x64') {
-    $options = @()
+    if (!$PackageFeed -or !$PackageManifest -or !$env:CefSharedOffScreen) {
+        throw 'Specify PackageFeed and PackageManifest and set CefSharedOffScreen to the shared business DLL.'
+    }
+    $options = @('--feed', $PackageFeed, '--manifest', $PackageManifest, '--business', $env:CefSharedOffScreen)
     if ($PackagingSmoke) { $options += '--smoke' }
-    & python3 -B "$PSScriptRoot/verify_portable_package.py" $Rid @options
-    if ($LASTEXITCODE -ne 0) { throw "Portable package verification failed for $Rid." }
+    & python3 -B "$PSScriptRoot/verify_offscreen_package.py" $Rid @options
+    if ($LASTEXITCODE -ne 0) { throw "OffScreen package verification failed for $Rid." }
     return
 }
 
@@ -87,12 +92,12 @@ if ($Suite -in 'Integration', 'Stability') {
     if (-not $IsWindows -or $Rid -ne 'win-x64') {
         throw 'The browser lifecycle integration suite requires a matching Windows x64, Linux x64 or macOS arm64 host.'
     }
-    & "$PSScriptRoot/verify-integration.ps1" -Stability:$Stability -StabilityOnly:($Suite -eq 'Stability') -Performance:$Performance
+    & "$PSScriptRoot/verify-integration.ps1" -Stability:$Stability -StabilityOnly:($Suite -eq 'Stability') -Performance:$Performance -PackageFeed $PackageFeed -PackageManifest $PackageManifest
     return
 }
 
-if (-not $IsWindows -or $Rid -ne 'win-x64') {
-    throw "$Rid $Suite requires Windows and the .NET Framework 4.6.2 Developer Pack."
+if ($Rid -ne [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier -or (!$IsWindows -and $Suite -ne 'Contracts')) {
+    throw "Unsupported host for $Rid $Suite."
 }
 
 . "$PSScriptRoot/runtime-inputs.ps1"
@@ -100,45 +105,60 @@ if (-not $IsWindows -or $Rid -ne 'win-x64') {
 . "$PSScriptRoot/../../tests/Contracts/Read-ApiCoverage.ps1"
 
 if ($Suite -eq 'Switch') {
-    if ($Control) { & "$PSScriptRoot/verify-switch.ps1" -Control $Control }
-    else { & "$PSScriptRoot/verify-switch.ps1" }
+    $options = @{ PackageFeed = $PackageFeed; PackageManifest = $PackageManifest }
+    if ($Control) { $options.Control = $Control }
+    & "$PSScriptRoot/verify-switch.ps1" @options
     return
 }
 
 if ($Suite -eq 'Packaging') {
-    & "$PSScriptRoot/verify-windows-package.ps1" -Rid $Rid -Smoke:$PackagingSmoke
+    & "$PSScriptRoot/verify-windows-package.ps1" -Rid $Rid -Smoke:$PackagingSmoke -PackageFeed $PackageFeed -PackageManifest $PackageManifest
     return
 }
 
 if ($Suite -eq 'WindowsControls') {
-    & "$PSScriptRoot/verify-windows-controls.ps1"
+    & "$PSScriptRoot/verify-windows-controls.ps1" -PackageFeed $PackageFeed -PackageManifest $PackageManifest
     return
 }
 
 Initialize-RuntimeInputs
+$python = if ($IsWindows) { 'python' } else { 'python3' }
+& $python -B (Join-Path $repoRoot 'tests/Contracts/test_offscreen_sources.py')
+if ($LASTEXITCODE) { throw 'OffScreen source checks failed.' }
 $coverage = Get-ApiCoverage (Join-Path $repoRoot "contracts/$($versions.contractProfile)")
 
 $run = Join-Path $runtimeArtifacts "$Rid/contracts/$([guid]::NewGuid().ToString('N'))"
+$desktopControl = Join-Path $run 'desktop-control'
+$portableControl = Join-Path $run 'control'
+New-Item -ItemType Directory -Path $desktopControl -Force | Out-Null
+Export-OfficialImplementations $desktopControl @('OffScreen')
+Invoke-Dotnet build "$repoRoot/src/CefSharp.OffScreen" -c Release -o $portableControl --artifacts-path "$run/control-build" "-p:CefSharpRuntimeInputs=$inputRoot"
+Invoke-Dotnet run --project "$repoRoot/tools/ContractExtractor" -c Release -- --offscreen $desktopControl $portableControl
+& $python -B "$repoRoot/tests/Contracts/check_offscreen.py" $desktopControl $portableControl
+if ($LASTEXITCODE) { throw "Unexpected OffScreen surface on $Rid. See $run." }
+
 $test = Join-Path $run 'test-runtime'
 $missing = Join-Path $run 'missing-runtime'
 $production = Join-Path $run 'production-runtime'
 $testProject = Join-Path $repoRoot 'tests/Contracts/TestRuntime/TestRuntime.csproj'
 $probeProject = Join-Path $repoRoot 'tests/Contracts/BindingProbe/BindingProbe.csproj'
-$probe = 'BindingProbe.exe'
+$probe = if ($IsWindows) { 'BindingProbe.exe' } else { 'BindingProbe' }
 Invoke-Dotnet build $testProject -c Release -o $test
-Invoke-Dotnet build $probeProject -c Release -o $test
+Invoke-Dotnet build $probeProject "-p:CefRid=$Rid" -c Release -o $test "-p:CefSharpRuntimeInputs=$inputRoot"
 $testRuntime = Join-Path $test $runtimeName
 Assert-RuntimeIdentity $testRuntime
 
 $officialWpf = Join-Path $test 'CefSharp.Wpf.dll'
-Export-OfficialFiles 'CefSharp.Wpf' @{ 'lib/net462/CefSharp.Wpf.dll' = $officialWpf }
-$sets = @(Get-RuntimeReferenceSets)
+$components = if ($IsWindows) { 'Common', 'Wpf', 'WinForms', 'OffScreen' } else { 'Common' }
+Export-OfficialImplementations $test $components
+$sets = @(Get-RuntimeReferenceSets -CommonOnly:(!$IsWindows))
 ConvertTo-Json -InputObject $sets -Depth 5 | Set-Content -LiteralPath "$test/references.json" -Encoding utf8
 
 New-Item -ItemType Directory -Path $missing | Out-Null
-$common = $versions.packages | Where-Object id -eq 'CefSharp.Common'
-$wpf = $versions.packages | Where-Object id -eq 'CefSharp.Wpf'
-foreach ($file in $probe, 'CefSharp.dll', 'CefSharp.Core.dll') {
+$common = $versions.packages | Where-Object id -eq 'CefSharp.Common.NETCore'
+$wpf = $versions.packages | Where-Object id -eq 'CefSharp.Wpf.NETCore'
+$probeFiles = @($probe, 'BindingProbe.dll', 'BindingProbe.deps.json', 'BindingProbe.runtimeconfig.json')
+foreach ($file in $probeFiles + @('CefSharp.dll', 'CefSharp.Core.dll')) {
     Copy-Item -LiteralPath (Join-Path $test $file) -Destination $missing
 }
 
@@ -148,14 +168,14 @@ if ($positive.exitCode -ne 0 -or -not $positive.is64BitProcess -or
     $positive.handler.Marker -cne 'binding-test-runtime') {
     throw "Runtime dispatch failed. See $test/dispatch.json."
 }
-$consumerSha256 = (Get-FileHash -LiteralPath (Join-Path $test $probe)).Hash
+$consumerSha256 = (Get-FileHash -LiteralPath (Join-Path $test 'BindingProbe.dll')).Hash
 if ($positive.consumer.sha256 -ne $consumerSha256) {
     throw 'The dispatch probe loaded an unexpected consumer binary.'
 }
 Assert-ProbeAssembly $positive $testRuntime (Get-FileHash -LiteralPath $testRuntime).Hash
-Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.dll') $common.winX64Assets['lib/net462/CefSharp.dll']
-Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.Core.dll') $common.winX64Assets['lib/net462/CefSharp.Core.dll']
-Assert-ProbeAssembly $positive $officialWpf $wpf.winX64Assets['lib/net462/CefSharp.Wpf.dll']
+Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.dll') $common.winX64Assets['runtimes/win-x64/lib/net6.0/CefSharp.dll']
+Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.Core.dll') $common.winX64Assets['runtimes/win-x64/lib/net6.0/CefSharp.Core.dll']
+if ($IsWindows) { Assert-ProbeAssembly $positive $officialWpf $wpf.winX64Assets['lib/net6.0-windows7.0/CefSharp.Wpf.dll'] }
 
 $negative = Invoke-BindingProbe $missing $probe 'getter'
 if ($negative.exitCode -eq 0 -or $negative.error -ne 'System.IO.FileNotFoundException' -or
@@ -167,32 +187,66 @@ if ($negative.exitCode -eq 0 -or $negative.error -ne 'System.IO.FileNotFoundExce
 $all = @($positive.references | ForEach-Object { $_.references })
 $resolved = @($all | Where-Object target).Count
 New-Item -ItemType Directory -Path $production | Out-Null
-foreach ($file in $probe, 'references.json', 'CefSharp.dll', 'CefSharp.Core.dll', 'CefSharp.Wpf.dll') {
+foreach ($file in $probeFiles + @('references.json')) {
     Copy-Item -LiteralPath (Join-Path $test $file) -Destination $production
 }
-Initialize-WindowsBindings
-$properties = Get-RuntimeBuildProperties (Join-Path $run 'production-build')
+Export-OfficialImplementations $production $components
+$python = if ($IsWindows) { 'python' } else { 'python3' }
+& $python "$repoRoot/tools/AbiProbe/verify.py" $Rid --generate-only
+if ($LASTEXITCODE) { throw "Binding generation failed for $Rid." }
+$properties = Get-RuntimeBuildProperties (Join-Path $run 'production-build') $Rid
 Invoke-Dotnet build $runtimeProject -c Release -o $production @properties
 $productionRuntime = Join-Path $production $runtimeName
 Assert-RuntimeIdentity $productionRuntime
 $productionReport = Invoke-BindingProbe $production $probe 'resolve'
-if ($productionReport.exitCode -ne 0) { throw "Production Runtime reference probe failed. See $production/resolve.json." }
+if ($productionReport.exitCode -ne 0 -or $productionReport.getter -ne "$($versions.officialVersion).0") { throw "Production Runtime reference probe failed. See $production/resolve.json." }
 Assert-ProbeAssembly $productionReport $productionRuntime (Get-FileHash -LiteralPath $productionRuntime).Hash
+# Exercise the same consumer without the desktop shared framework or any controls.
+$console = Join-Path $run 'console'
+New-Item -ItemType Directory -Path $console | Out-Null
+foreach ($file in $probeFiles + @('CefSharp.dll', 'CefSharp.Core.dll', $runtimeName)) {
+    Copy-Item -LiteralPath (Join-Path $production $file) -Destination $console
+}
+Copy-Item "$production/Backend.*.dll" -Destination $console
+@{ runtimeOptions = @{ tfm = 'net8.0'; framework = @{ name = 'Microsoft.NETCore.App'; version = '8.0.0' } } } |
+    ConvertTo-Json -Depth 4 | Set-Content "$console/BindingProbe.runtimeconfig.json" -Encoding utf8
+$consoleReport = Invoke-BindingProbe $console $probe 'getter'
+if ($consoleReport.exitCode -ne 0 -or $consoleReport.getter -cne $productionReport.getter) {
+    throw "Console Runtime load failed. See $console/getter.json."
+}
+Assert-ProbeAssembly $consoleReport (Join-Path $console $runtimeName) (Get-FileHash $productionRuntime).Hash
 $productionReferences = @($productionReport.references | ForEach-Object { $_.references })
 if ($productionReferences.Count -ne $all.Count) { throw 'The production probe did not resolve the expected reference set.' }
+$profileRoot = Join-Path $repoRoot "contracts/$($versions.contractProfile)"
+Assert-RuntimeCoverage $profileRoot $productionReport $Rid
+$surface = Join-Path $run 'surface'
+New-Item -ItemType Directory -Path $surface | Out-Null
+Copy-Item -LiteralPath $productionRuntime -Destination $surface
+Invoke-Dotnet run --project "$repoRoot/tools/ContractExtractor" -c Release -- --surface $surface
+if (Compare-Object (Get-Content "$profileRoot/CefSharp.Core.Runtime.txt") (Get-Content "$surface/CefSharp.Core.Runtime.txt") -CaseSensitive) {
+    throw "Unexpected Runtime API on $Rid. See $surface."
+}
+foreach ($component in $components) {
+    foreach ($asset in Get-OfficialImplementations $component) {
+        Assert-ProbeAssembly $productionReport (Join-Path $production $asset.Name) $asset.Hash
+    }
+}
 $productionResolved = @($productionReferences | Where-Object target).Count
 $report = [ordered]@{
     status = 'passed'
+    commit = git -C $repoRoot rev-parse HEAD
+    configuration = 'Release'
     upstreamCommit = $versions.upstreamCommit
     officialVersion = $versions.officialVersion
     rid = $Rid
-    framework = 'net462'
+    framework = if ($IsWindows) { 'net8.0-windows' } else { 'net8.0' }
     os = [Environment]::OSVersion.VersionString
-    dotnetFrameworkRelease = (Get-ItemProperty 'HKLM:/SOFTWARE/Microsoft/NET Framework Setup/NDP/v4/Full').Release
+    runtime = [Runtime.InteropServices.RuntimeInformation]::FrameworkDescription
     resolvedReferences = $resolved
     unresolvedReferences = $all.Count - $resolved
     productionResolvedReferences = $productionResolved
     productionUnresolvedReferences = $productionReferences.Count - $productionResolved
+    console = $consoleReport
     production = $productionReport
     dispatch = $positive
     missingRuntime = $negative

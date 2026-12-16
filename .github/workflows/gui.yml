@@ -8,6 +8,9 @@ on:
         default: true
   workflow_call:
     inputs:
+      windows_feed:
+        type: boolean
+        default: false
       automated_drag:
         type: boolean
         default: true
@@ -27,20 +30,38 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Pin .NET SDK for CI
+        shell: pwsh
+        run: Copy-Item .github/global.json ./global.json
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          global-json-file: global.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Install Linux CEF dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang libnss3 libatk-bridge2.0-0t64 libgtk-3-0t64 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 xvfb xauth
+      - uses: actions/download-artifact@v4
+        if: runner.os == 'Windows' && inputs.windows_feed
+        with:
+          name: candidate-feed
+          path: artifacts/candidate
+      - uses: actions/download-artifact@v4
+        if: runner.os == 'Windows' && inputs.windows_feed
+        with:
+          name: business
+          path: artifacts/shared
       - name: Verify desktop controls and window behavior
         shell: pwsh
         run: |
+          $source = @{}
+          if ($IsWindows -and (Test-Path artifacts/candidate/package-contract.json)) {
+              $env:CefSharedOffScreen = (Resolve-Path artifacts/shared/SharedOffScreen.dll).Path
+              $source = @{ PackageFeed = 'artifacts/candidate/feed'; PackageManifest = 'artifacts/candidate/package-contract.json' }
+          }
           $drag = $IsMacOS -and ${{ inputs.automated_drag && '$true' || '$false' }}
-          ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Gui -AutomatedDrag:$drag
+          ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Gui -AutomatedDrag:$drag @source
       - name: Record runner diagnostics
         if: always()
         run: python -B eng/pinvoke/release_evidence.py record gui ${{ matrix.rid }} ${{ job.status }}

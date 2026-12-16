@@ -19,8 +19,8 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
   - **pinvoke/** — Dependency locks and scripts for building, packaging, and verification.
 - **packaging/** — NuGet packaging.
   - **PackageGuard/** — Build and publish checks for conflicting NuGet providers.
-  - **Portable/** — Linux and macOS OffScreen packages and app bundle deployment.
-  - **Windows/** — Windows package definitions, CEF bootstrap and Runtime deployment targets.
+  - **Native/** — Linux and macOS CEF payloads, deployment targets and app bundle signing.
+  - **Windows/** — Windows facade and Native package definitions, CEF bootstrap and deployment targets.
 - **src/** — Backend and CefSharp compatibility layer.
   - **Backend.Cef/** — CEF object lifetime, threading, and browser operations.
   - **Backend.Cef.Interop/** — CEF C ABI bindings and native library loading.
@@ -28,15 +28,16 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
   - **Backend.Platform/** — Platform startup, browser sessions, and message loops.
   - **Backend.Renderer/** — Renderer callbacks, V8 execution, JavaScript bindings and sandboxed native child support.
   - **Backend.Subprocess/** — CEF helper executable.
+  - **CefSharp.PInvoke.Hosting/** — Main-thread initialization, application dispatch and shutdown for OffScreen hosts.
   - **CefSharp.Runtime/** — Replacement `CefSharp.Core.Runtime.dll` that maps CefSharp APIs to the backend.
-  - **OffScreen.Portable/** — Cross-platform subset of the CefSharp OffScreen API.
+  - **CefSharp.OffScreen/** — Signed .NET 8 OffScreen control built from the locked CefSharp sources.
 - **tests/** — Test suites, fixtures, and verification records.
   - **Abi/** — Managed ABI and object lifetime checks.
   - **Contracts/** — Runtime binding probes and CefSharp API coverage checks.
   - **Gui/** — Desktop control tests and interactive review tools.
   - **Integration/** — Browser lifecycle, OffScreen scenarios, and package smoke tests.
   - **Packaging/** — NuGet restore, asset selection, publish, and load checks.
-  - **Switch/** — Package switching, upstream upgrades and complete rollback checks with unchanged consumer code.
+  - **Switch/** — Same-version package switching, candidate verification and frozen consumer checks.
 - **tools/** — Code generation and verification tools.
   - **AbiProbe/** — Native CEF probes and ABI comparisons.
   - **ContractExtractor/** — API contract extraction from CefSharp assembly metadata.

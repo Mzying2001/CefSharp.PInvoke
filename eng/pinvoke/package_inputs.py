@@ -12,10 +12,10 @@ from verify import get_archive
 
 def windows_credits(payload):
     versions = json.loads((REPO / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))
-    runtime = next(package for package in versions["packages"]
-                   if package["id"] == "chromiumembeddedframework.runtime.win-x64")
+    runtimes = [package for package in versions["packages"]
+                if package["id"] in ("chromiumembeddedframework.runtime", "chromiumembeddedframework.runtime.win-x64")]
     expected = {asset.removeprefix("runtimes/win-x64/native/").removeprefix("CEF/win-x64/")
-                for asset in runtime["winX64Assets"]}
+                for runtime in runtimes for asset in runtime["winX64Assets"]}
     expected.update({"Backend.Cef.dll", "Backend.Cef.Interop.dll", "Backend.Ipc.dll", "Backend.Platform.dll",
                      "Backend.Renderer.dll", "Backend.Subprocess.exe", "Backend.Subprocess.dll",
                      "Backend.Subprocess.deps.json", "Backend.Subprocess.runtimeconfig.json",

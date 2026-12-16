@@ -25,9 +25,11 @@ class PackageTests(unittest.TestCase):
                 with ZipFile(package, "w") as archive:
                     archive.writestr("CefSharp.PInvoke.Wpf.nuspec", f"""<package><metadata>
                         <id>CefSharp.PInvoke.Wpf</id><version>{version}</version><dependencies>
+                        <dependency id="CefSharp.PInvoke.Native.win-x64" version="[1]" />
                         <dependency id="CefSharp.PInvoke.Common" version="[{dependency}]" />
                         </dependencies></metadata></package>""")
-                    archive.writestr("lib/net462/CefSharp.Wpf.dll", b"replaced")
+                    for group in ("lib", "ref"):
+                        archive.writestr(f"{group}/net8.0-windows7.0/CefSharp.Wpf.dll", b"replaced")
                 with self.assertRaisesRegex(ValueError, failure):
                     contract.inspect_package(package, "Wpf", "1", "win-x64", Path(tmp))
 

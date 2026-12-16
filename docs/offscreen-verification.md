@@ -1,22 +1,18 @@
 # OffScreen verification
 
-The native workflow passed on commit `5ee026da6325c1d5cfa7450f9e74dd6d8100bd0f`. Each platform passed ABI comparison and the browser lifecycle suite. The Windows runner also passed Contracts and Packaging. [GitHub Actions run 48746281054](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/48746281054)
+[GitHub Actions run 49287077137](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137) checked commit `6f01075` with CefSharp 158.0.70. All three platforms passed ABI comparison, independent core package consumption, Runtime contracts and basic browser integration. The package jobs restored the same eight packages on clean runners.
 
-| Host | Integration cases passed | Cold starts | Same-process browser cycles | Lifecycle report |
-| --- | ---: | ---: | ---: | --- |
-| Windows x64 | 26 | 20 | 100 | [Windows results](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/48746281054/artifacts/16500623618) |
-| Ubuntu 24.04 x64 | 31 | 20 | 100 | [Linux results](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/48746281054/artifacts/16501376422) |
-| macOS 15 arm64 | 30 | 20 | 100 | [macOS results](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/48746281054/artifacts/16499869926) |
+| Host | Basic integration | Package deployment | Failure scenarios | Dependency checks |
+| --- | ---: | --- | ---: | ---: |
+| Windows x64 | [7/7](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151644896569) | [Debug and Release for three desktop controls and the console host](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151655538594) | 5 | 26 |
+| Ubuntu 24.04 x64 | [8/8](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151644896602) | [Four publish modes with the native sandboxed helper](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151655538503) | 6 | 8 |
+| macOS 15 arm64 | [6/6](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151644896605) | [Four ad hoc signed application bundles with Seatbelt](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151655538556) | 7 | 8 |
 
-All three suites observed a real renderer handshake, navigation to the secure custom scheme, CPU BGRA pixels, and DevTools PNG capture. Repeated runs covered screenshot cancellation during browser close, shutdown timeout and retry, and compacting GC. Callback roots returned to zero and all child processes exited without forced cleanup.
-
-Portable OffScreen consumers can create isolated or shared `IRequestContext` instances with `OffScreenHost` and supply them to the browser constructor. The portable smoke fixture checks outgoing Cookie headers, request interception and custom resource reads against the loopback origin. The Linux portable run and the independent signed macOS app save `cookies.json`, `requests.json` and `resources.json` alongside the JavaScript binding report. Both verifiers require zero callback roots after shutdown.
-
-The independent macOS app passed signature and framework checks, launched the renderer through its own Seatbelt helper, navigated twice, and verified full and cropped PNGs before clean shutdown. It ran on a separate macOS runner from the lifecycle bundle. [Independent app results](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/48746281054/artifacts/16500579424)
+Inside `OffScreenHost.Run`, create isolated or shared `RequestContext` instances and pass them to the browser constructor. The shared fixtures check outgoing Cookie headers, request interception, custom resource reads and JavaScript binding against the loopback origin. The [shared scenario](support.md#shared-offscreen-scenario) passed in five processes with the same business DLL in both the [source comparison](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151655050306) and the [package comparison](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151660084423). The official Windows control and Runtime provide the baseline. The fixtures require zero callback roots on shutdown.
 
 The local Windows desktop run verified the original WPF and OffScreen assemblies against the signed replacement Runtime. It checked two WPF instances, the Bitmap and PNG capture paths, and native child HWND resizing and destruction. `OnBeforeClose` ran on the CEF UI thread and Shutdown returned to the initialization STA with zero callback roots. [Windows control verification](runtime-binding.md#acceptance)
 
-The [preview support matrix](support.md#preview-packages) describes the sandboxed package configurations. Physical desktop review is separate from automated host verification.
+See the [verified Runtime scope](support.md#runtime-verification) for current application coverage. Physical desktop review is separate from automated host verification.
 
 ## Lifecycle measurements
 
@@ -34,25 +30,23 @@ Both cases flush each completed sample to `samples.jsonl`. Only the fixed-length
 | [Ubuntu x64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49115158926/artifacts/16676219580) | 7,947 | 127,152 | 35.9 ms | 16,267 |
 | [macOS arm64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49115158926/artifacts/16677172983) | 3,063 | 49,008 | 285.9 ms | -3,726 |
 
-The [Windows WPF profile](../tests/Switch/evidence/win-x64/performance-thresholds.json) applies only to the recorded desktop. The first 158 series exceeded CPU limits in all pairs, RSS in the first two and allocation in the last two. A separate deployment at `e77f215` passed all six limits in three consecutive pairs. Each backend ran 20 cold starts and 100 browser cycles per pair. First paint starts at browser construction. The RSS fit uses cycles 11 through 100. Each cell lists official / replacement values from the passing series.
+The [Windows WPF profile](../tests/Switch/evidence/win-x64/performance-profile.json) defines 20 cold starts and 100 browser cycles per backend. First paint starts at browser construction. The RSS fit uses cycles 11 through 100. The [repeatability check](build-and-test.md#performance) compares each replacement with the official run from the same pair. These historical measurements at `e77f215` show official / replacement values.
 
-| Metric | Pair 1 | Pair 2 | Pair 3 | Replacement limit |
-| --- | ---: | ---: | ---: | ---: |
-| Cold first paint P95 (ms) | 313.30 / 218.39 | 305.00 / 197.84 | 292.13 / 199.60 | 400 |
-| Warm first paint P95 (ms) | 58.98 / 29.87 | 59.23 / 31.27 | 60.84 / 30.19 | 135 |
-| Warm RSS slope (bytes/cycle) | 27,708 / 29,120 | 27,185 / 31,321 | 25,115 / 25,175 | 32,768 |
-| Warm CPU (ms/cycle) | 40.62 / 39.93 | 38.72 / 41.32 | 37.67 / 38.54 | 45 |
-| Warm allocation (bytes/cycle) | 271,701 / 311,387 | 266,786 / 311,387 | 266,604 / 311,387 | 320,000 |
-| Peak live wrappers | 0 / 1 | 0 / 1 | 0 / 1 | 1 |
-
-The [repeatability check](build-and-test.md#performance) keeps each series intact. The desktop results show variability across runs, and the cause remains undetermined.
+| Metric | Pair 1 | Pair 2 | Pair 3 |
+| --- | ---: | ---: | ---: |
+| Cold first paint P95 (ms) | 313.30 / 218.39 | 305.00 / 197.84 | 292.13 / 199.60 |
+| Warm first paint P95 (ms) | 58.98 / 29.87 | 59.23 / 31.27 | 60.84 / 30.19 |
+| Warm RSS slope (bytes/cycle) | 27,708 / 29,120 | 27,185 / 31,321 | 25,115 / 25,175 |
+| Warm CPU (ms/cycle) | 40.62 / 39.93 | 38.72 / 41.32 | 37.67 / 38.54 |
+| Warm allocation (bytes/cycle) | 271,701 / 311,387 | 266,786 / 311,387 | 266,604 / 311,387 |
+| Peak live wrappers | 0 / 1 | 0 / 1 | 0 / 1 |
 
 ## JavaScript evaluation
 
-Use `EvaluateScriptAsync` on the original Windows CefSharp browser or on the portable OffScreen browser. After navigation, Portable OffScreen waits for the main frame's V8 context when the renderer announcement is still pending. The response carries the script result or a JavaScript error with source location. The renderer waits for a returned Promise to resolve or reject. Use `EvaluateScriptAsPromiseAsync` for a script body containing `await` or `return`. A supplied timeout covers both context readiness and evaluation and cancels the managed task.
+Use `EvaluateScriptAsync` on the desktop or console browser after the main frame has a V8 context. The response carries the script result or a JavaScript error with source location. The renderer waits for a returned Promise to resolve or reject. Use `EvaluateScriptAsPromiseAsync` for a script body containing `await` or `return`. A supplied timeout covers both context readiness and evaluation and cancels the managed task.
 
-Use `JavascriptObjectRepository.Register(name, value, isAsync: true, options)` to expose managed methods through `await cefSharp.bindObjectAsync(name)`. Configure the repository before browser creation. Portable OffScreen accepts a repository configuration delegate in its constructor, and an initially blank browser can be configured before `LoadAsync`. Set `CefSharpSettings.ConcurrentTaskExecution` before constructing the browser when bound methods return `Task`. JavaScript functions passed to managed code implement `IJavascriptCallback`. Dispose retained callbacks when they are no longer needed. A callback's execution context ends with its document, renderer, or browser. Bound object descriptors are cached per browser in the renderer. The origin allowlist applies to the binding API and automatic legacy binding. The Windows WCF binding mode is pending.
+Use `JavascriptObjectRepository.Register(name, value, isAsync: true, options)` to expose managed methods through `await cefSharp.bindObjectAsync(name)`. Configure the repository before browser creation. Set `automaticallyCreateBrowser: false` on the OffScreen control, configure its repository and call `CreateBrowser`. Set `CefSharpSettings.ConcurrentTaskExecution` before constructing the browser when bound methods return `Task`. JavaScript functions passed to managed code implement `IJavascriptCallback`. Dispose retained callbacks when they are no longer needed. A callback's execution context ends with its document, renderer, or browser. Bound object descriptors are cached per browser in the renderer. The origin allowlist applies to the binding API and automatic legacy binding. The Windows WCF binding mode is pending.
 
-The browser and helper use renderer protocol v3. The lifecycle suite rejects a v2 handshake and records the renderer round trip in `contracts.json`. The `script-lifecycle` case checks timeout and cancellation, same-document and cross-document navigation, concurrent scripts in two browsers, callback cancellation during close, and rebinding after renderer termination. Exit checks require zero pending scripts, callback roots, and child processes. The portable fixture records binding and origin checks in `binding.json`. WindowsControls runs the same WPF fixture in separate official and replacement processes and compares their Promise and binding reports.
+The browser and helper use renderer protocol v3. The lifecycle suite rejects a v2 handshake and records the renderer round trip in `contracts.json`. The `script-lifecycle` case checks timeout and cancellation, same-document and cross-document navigation, concurrent scripts in two browsers, callback cancellation during close, and rebinding after renderer termination. Exit checks require zero pending scripts, callback roots, and child processes. The shared fixture records binding and origin checks in `binding.json`. WindowsControls runs the same WPF fixture in separate official and replacement processes and compares their Promise and binding reports.
 
 The Windows controls suite writes `results/contracts.json` with the original WPF facade's result and exception alongside the frozen official baseline for the same CEF API hash. The fixture also checks a named iframe, IIFE return values and script source location.

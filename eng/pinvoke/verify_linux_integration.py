@@ -27,17 +27,17 @@ RID = "linux-x64"
 PROJECT = REPO / "tests" / "Integration" / "BrowserLifecycle"
 sys.path.insert(0, str(REPO / "tools" / "AbiProbe"))
 sys.dont_write_bytecode = True
-from shared_offscreen import check_png, record_shared
+from shared_offscreen import check_png, check_capture
 from verify import generate, get_distribution, host_rid, sha256
 
 
 def official_contract(run, versions):
-    package = next(item for item in versions["packages"] if item["id"] == "CefSharp.Common")
-    assets = {name: f"lib/net462/{name}" for name in ("CefSharp.Core.dll", "CefSharp.dll")}
-    cached = REPO / "artifacts" / "runtime" / "inputs"
-    if all((cached / name).is_file() and sha256(cached / name) == package["winX64Assets"][asset]
-           for name, asset in assets.items()):
-        return cached
+    package = next(item for item in versions["packages"] if item["id"] == "CefSharp.Common.NETCore")
+    assets = {name: f"runtimes/win-x64/lib/net6.0/{name}" for name in ("CefSharp.Core.dll", "CefSharp.dll")}
+    for cached in (REPO / "artifacts/runtime/netcore/implementations", REPO / "artifacts/runtime/inputs"):
+        if all((cached / name).is_file() and sha256(cached / name) == package["winX64Assets"][asset]
+               for name, asset in assets.items()):
+            return cached
     output = run / "official-contract"
     output.mkdir()
     archive = output / "CefSharp.Common.nupkg"
@@ -59,11 +59,9 @@ def publish(run, versions, cache):
     generated = run / "generated"
     generate(RID, versions["cef"], dist, generated)
     install = run / "浏览器 发布"
-    contract = official_contract(run, versions)
-    for project in (REPO / "src" / "Backend.Subprocess", PROJECT, PROJECT.parent / "PortableOffScreenSmoke"):
+    for project in (REPO / "src" / "Backend.Subprocess", PROJECT):
         subprocess.run(["dotnet", "publish", project, "-c", "Release", "-o", install,
-                        "--artifacts-path", run / "build", f"-p:CefRid={RID}", f"-p:CefBindings={generated}",
-                        f"-p:CefSharpRuntimeInputs={contract}"], check=True)
+                        "--artifacts-path", run / "build", f"-p:CefRid={RID}", f"-p:CefBindings={generated}"], check=True)
     for source in (dist / "Release").iterdir():
         if ".so" in source.name or source.suffix in (".bin", ".json") or source.name == "chrome-sandbox":
             shutil.copy2(source, install / source.name, follow_symlinks=False)
@@ -140,7 +138,7 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
         env["CEF_PINVOKE_TEST_CYCLES"] = str(cycles)
     if mode == "popup":
         url = url.removesuffix("index.html") + "popup.html"
-    args = ([install / "PortableOffScreenSmoke", url, directory] if mode == "portable" else
+    args = ([install / "OffScreenConsumer", url, directory] if mode == "offscreen" else
             [install / "BrowserLifecycle", *switches, "--", mode, url, directory])
     report = dict(name=name, experimental=experimental, display=env.get("DISPLAY"), switches=switches,
                   forcedCleanup=False, children=[])
@@ -151,23 +149,23 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
                                    stdout=stdout, stderr=stderr, start_new_session=True)
         report["browserPid"] = browser.pid
         try:
-            ready = directory / ("portable-ready.json" if mode == "portable" else "ready.json")
+            ready = directory / "ready.json"
             expects_browser = mode in ("dedicated-helper", "same-entry", "scaled", "sandboxed", "popup", "custom-scheme", "script-lifecycle")
             wait_limit = 180 if mode == "repeated" else 45
             while mode != "stress" and browser.poll() is None and not ready.is_file() and time.monotonic() - start < wait_limit:
                 if experimental:
                     observed.update((row["pid"], row) for row in process_tree(browser.pid) if row["executable"])
                 time.sleep(0.1)
-            if expects_browser or mode == "portable":
+            if expects_browser or mode == "offscreen":
                 if not ready.is_file():
                     raise RuntimeError(f"Missing renderer readiness for {mode} (exit {browser.poll()})")
                 report["readiness"] = json.loads(ready.read_text())
                 observed.update((row["pid"], row) for row in process_tree(browser.pid))
-                if mode == "portable":
+                if mode == "offscreen":
                     trace = (directory / "stderr.log").read_text(errors="replace")
-                    pids = re.findall(r"CEF renderer (\d+) is ready", trace)
+                    pids = re.findall(r"CEF renderer (\d+) for browser", trace)
                     if not pids or report["readiness"]["processId"] != browser.pid:
-                        raise RuntimeError("Missing portable renderer handshake")
+                        raise RuntimeError("Missing OffScreen renderer handshake")
                     report["readiness"]["rendererPid"] = int(pids[-1])
                 renderer = observed.get(report["readiness"]["rendererPid"])
                 exe = install / ("BrowserLifecycle" if mode == "same-entry" else "Backend.Subprocess")
@@ -187,18 +185,18 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
                 raise RuntimeError(f"Browser exited with status {browser.returncode}. See stderr.log and cef.log")
             if expects_browser:
                 report["shutdown"] = json.loads((directory / "closed.json").read_text())
-            if expects_browser or mode == "portable":
+            if expects_browser or mode == "offscreen":
                 scale = 2 if mode in ("scaled", "popup") else 1
                 report["screenshotBytes"] = check_png(directory / "screenshot.png", 320 * scale, 240 * scale,
                                                       [(160 * scale - 1, 120 * scale, b"\xdb\x34\x12"),
                                                         (160 * scale, 120 * scale, b"\x24\x68\xbc"),
                                                         (80 * scale, 120 * scale, b"\xdb\x34\x12"),
                                                        (240 * scale, 120 * scale, b"\x24\x68\xbc")])
-            if mode == "portable":
+            if mode == "offscreen":
                 report["clipBytes"] = check_png(directory / "clip.png", 64, 40, [(32, 20, b"\xdb\x34\x12")])
                 trace = (directory / "stderr.log").read_text(errors="replace")
-                if "CEF Shutdown completed with 0 callback roots." not in trace:
-                    raise RuntimeError("The portable host did not report a clean CEF Shutdown.")
+                if "callback roots: 0." not in trace:
+                    raise RuntimeError("The OffScreen host did not report a clean CEF Shutdown.")
                 report["network"] = {name: json.loads((directory / f"{name}.json").read_text())
                                      for name in ("cookies", "requests", "resources")}
             if mode in ("repeated", "stress"):
@@ -213,8 +211,8 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
                     raise RuntimeError(f"CEF left {len(remaining)} child processes after shutdown")
                 time.sleep(0.05)
             report["remainingHelpers"] = len(remaining)
-            if mode == "portable":
-                record_shared(directory, RID, "portable")
+            if mode == "offscreen":
+                check_capture(directory)
             report["outcome"] = "Passed"
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
             report["outcome"] = "Failed"
@@ -285,7 +283,7 @@ def main():
     versions = json.loads((REPO / "eng" / "pinvoke" / "versions.lock.json").read_text(encoding="utf-8-sig"))
     install = publish(run, versions, REPO / "artifacts" / "cef-cache")
     if args.stability_only:
-        from pack_portable import linux_renderer
+        from native_payload import linux_renderer
         dist = get_distribution(RID, versions["cef"], REPO / "artifacts/cef-cache")
         linux_renderer(dist, install / "Backend.Subprocess", run / "generated")
     sys.path.insert(0, str(PROJECT))
@@ -309,7 +307,6 @@ def main():
                 if not (args.gui or args.stability_only):
                     reports.extend(run_case(mode, mode, display, x11) for mode in ("same-entry", "script-lifecycle", "custom-scheme"))
                     reports.append(run_case("headless", "dedicated-helper", None, ["--no-zygote", "--ozone-platform=headless"]))
-                    reports.append(run_case("portable", "portable", None, []))
                     reports.extend(run_case(mode, mode, None, x11) for mode in ("missing-helper", "protocol-mismatch"))
                     reports.append(run_case("utf8-argv", "utf8-argv", None, ["--probe=中文 空格", ""]))
                 if args.stability_only and not args.performance:

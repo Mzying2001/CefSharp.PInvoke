@@ -1,7 +1,8 @@
-﻿function Get-RuntimeReferenceSets {
+﻿function Get-RuntimeReferenceSets([switch] $CommonOnly) {
     $path = Join-Path $repoRoot "contracts/$($versions.contractProfile)/assembly-refs.json"
     $contract = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
-    foreach ($source in $contract.assemblies | Where-Object { $_.asset.path -like 'lib/net462/*' }) {
+    foreach ($source in $contract.assemblies | Where-Object { $_.asset.role -eq 'implementation' }) {
+        if ($CommonOnly -and $source.asset.assemblyFullName -notmatch '^CefSharp(?:\.Core)?,') { continue }
         $references = [ordered]@{}
         $parents = @{}
         foreach ($type in $source.typeRefs) {
@@ -21,7 +22,7 @@
         foreach ($member in $source.memberRefs) {
             if ($references.Contains($member.parent) -or $member.signature.display.Contains('[CefSharp.Core.Runtime]')) {
                 $owner = $parents[$member.parent] ?? $member.parent
-                $references[$member.token] = "$owner::$($member.name) $($member.signature.display)"
+                $references[$member.token] = "${owner}::$($member.name) $($member.signature.display)"
             }
         }
 
@@ -42,13 +43,14 @@
 function Invoke-BindingProbe([string] $Directory, [string] $Executable, [string] $Mode) {
     $stdout = Join-Path $Directory "$Mode.json"
     $stderr = Join-Path $Directory "$Mode.stderr.txt"
+    $options = if ($IsWindows) { @{ WindowStyle = "Hidden" } } else { @{} }
     $process = Start-Process -FilePath (Join-Path $Directory $Executable) -ArgumentList $Mode `
         -WorkingDirectory $Directory -RedirectStandardOutput $stdout -RedirectStandardError $stderr `
-        -WindowStyle Hidden -PassThru
+        @options -PassThru
     try {
         if (-not $process.WaitForExit(30000)) {
-            Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -eq $process.Id -or $_.ParentProcessId -eq $process.Id } |
-                Select-Object ProcessId, ParentProcessId, ExecutablePath | ConvertTo-Json -AsArray | Set-Content "$Directory/$Mode-tree.json"
+            if ($IsWindows) { Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -eq $process.Id -or $_.ParentProcessId -eq $process.Id } |
+                Select-Object ProcessId, ParentProcessId, ExecutablePath | ConvertTo-Json -AsArray | Set-Content "$Directory/$Mode-tree.json" }
             $process.Kill($true)
             $process.WaitForExit()
             throw "Binding probe timed out (PID $($process.Id)). See $stdout and $stderr."

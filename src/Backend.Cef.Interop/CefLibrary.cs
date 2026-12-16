@@ -16,7 +16,6 @@ namespace Backend.Cef.Interop
 
         static CefLibrary()
         {
-#if NET8_0_OR_GREATER
             NativeLibrary.SetDllImportResolver(typeof(CefLibrary).Assembly, (name, _, _) =>
             {
                 if (name != NativeMethods.LibraryName)
@@ -29,7 +28,6 @@ namespace Backend.Cef.Interop
                     return handle != 0 ? handle : throw new InvalidOperationException("Load CEF before calling its API.");
                 }
             });
-#endif
         }
 
         internal static string LibraryPath(string installationRoot)
@@ -122,7 +120,6 @@ namespace Backend.Cef.Interop
 
         private static string GetProcessRid()
         {
-#if NET8_0_OR_GREATER
             var architecture = RuntimeInformation.ProcessArchitecture;
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && architecture == Architecture.X64)
             {
@@ -137,10 +134,6 @@ namespace Backend.Cef.Interop
                 return "osx-arm64";
             }
             return RuntimeInformation.RuntimeIdentifier;
-#else
-            return Environment.OSVersion.Platform == PlatformID.Win32NT && Environment.Is64BitProcess
-                ? "win-x64" : $"{Environment.OSVersion.Platform}/{IntPtr.Size * 8}";
-#endif
         }
 
         private static Exception LoadFailure(string path, string reason, Exception? inner = null) =>
@@ -158,7 +151,6 @@ namespace Backend.Cef.Interop
                 return result != 0 ? result : throw new Win32Exception(Marshal.GetLastWin32Error());
             }
 
-#if NET8_0_OR_GREATER
             if (rid == "osx-arm64")
             {
                 const int lazyLocalFirst = 0x1 | 0x4 | 0x100;
@@ -166,9 +158,6 @@ namespace Backend.Cef.Interop
                 return result != 0 ? result : throw new DllNotFoundException(Marshal.PtrToStringUTF8(dlerror()));
             }
             return NativeLibrary.Load(path);
-#else
-            throw new PlatformNotSupportedException(rid);
-#endif
         }
 
         private static nint FindExport(nint module, string name, string rid)
@@ -177,11 +166,7 @@ namespace Backend.Cef.Interop
             {
                 return GetProcAddress(module, name);
             }
-#if NET8_0_OR_GREATER
             return NativeLibrary.TryGetExport(module, name, out nint address) ? address : 0;
-#else
-            throw new PlatformNotSupportedException(rid);
-#endif
         }
 
         private static void Close(nint module, string rid)
@@ -190,12 +175,10 @@ namespace Backend.Cef.Interop
             {
                 FreeLibrary(module);
             }
-#if NET8_0_OR_GREATER
             else
             {
                 NativeLibrary.Free(module);
             }
-#endif
         }
 
         [DllImport("kernel32.dll", EntryPoint = "LoadLibraryExW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
@@ -207,12 +190,10 @@ namespace Backend.Cef.Interop
         [DllImport("kernel32.dll", ExactSpelling = true)]
         private static extern int FreeLibrary(nint module);
 
-#if NET8_0_OR_GREATER
         [DllImport("/usr/lib/libSystem.B.dylib", ExactSpelling = true)]
         private static extern nint dlopen([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags);
 
         [DllImport("/usr/lib/libSystem.B.dylib", ExactSpelling = true)]
         private static extern nint dlerror();
-#endif
     }
 }

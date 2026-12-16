@@ -32,7 +32,7 @@ namespace BrowserLifecycle
         {
             int cycles = int.Parse(Environment.GetEnvironmentVariable("CEF_PINVOKE_TEST_CYCLES") ?? "3");
             Iteration? current = null;
-            OffScreenSession? session = null;
+            BrowserSession? session = null;
             var delayedShutdown = Completion<Action>();
             ulong ownerThread = CefThreads.ThreadId;
             ulong shutdownThread = 0;
@@ -106,7 +106,7 @@ namespace BrowserLifecycle
             };
             string helperName = OperatingSystem.IsWindows() ? "Backend.Subprocess.exe" : "Backend.Subprocess";
             string? helper = macLoop == null ? Path.Combine(AppContext.BaseDirectory, helperName) : null;
-            var cef = OffScreenSession.Initialize(callbacks, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
+            var cef = BrowserSession.InitializeOffScreen(callbacks, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
                 helper, info => Volatile.Read(ref current)?.Renderer.TrySetResult(info),
                 error => Volatile.Read(ref current)?.Renderer.TrySetException(error),
                 noSandbox: Program.Sandboxed ? false : null, macLoop: macLoop);
@@ -115,7 +115,7 @@ namespace BrowserLifecycle
             string? shutdownTimeout = null;
             try
             {
-                ulong uiThread = await cef.UiReady.WaitAsync(Timeout);
+                ulong uiThread = await cef.Ready.WaitAsync(Timeout);
                 Require((uiThread == ownerThread) == (macLoop != null), "CEF UI thread differs from the selected host loop.");
                 elapsed.Start();
                 while (stress ? elapsed.Elapsed < TimeSpan.FromMinutes(10) : completed < cycles)
@@ -210,7 +210,7 @@ namespace BrowserLifecycle
 
         private const int BurstSize = 8;
 
-        private static async Task ExerciseScriptsAsync(OffScreenSession cef, int id, Iteration iteration)
+        private static async Task ExerciseScriptsAsync(BrowserSession cef, int id, Iteration iteration)
         {
             await BurstAsync(iteration.Url);
             var pending = cef.EvaluateAsync(id, "new Promise(() => {})", null, false);

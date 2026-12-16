@@ -1,3 +1,4 @@
+using Range = CefSharp.Structs.Range;
 using Backend.Cef.Interop;
 using CefSharp.Structs;
 using System.Runtime.InteropServices;
@@ -23,6 +24,7 @@ namespace CefSharp.Core
 
         public void SendKeyEvent(int message, int wParam, int lParam)
         {
+#if CEF_WINDOWS
             const int keyDown = 0x100, keyUp = 0x101, sysDown = 0x104, sysUp = 0x105, sysChar = 0x106;
             var type = message switch
             {
@@ -45,8 +47,12 @@ namespace CefSharp.Core
                 Type = type, WindowsKeyCode = wParam, NativeKeyCode = lParam, Modifiers = flags,
                 IsSystemKey = message is sysDown or sysUp or sysChar
             });
+#else
+            throw new System.PlatformNotSupportedException("Window messages require Windows.");
+#endif
         }
 
+#if CEF_WINDOWS
         private static CefEventFlags KeyboardModifiers(int key, bool extended)
         {
             const int shift = 0x10, control = 0x11, alt = 0x12, caps = 0x14, numLock = 0x90;
@@ -82,6 +88,7 @@ namespace CefSharp.Core
         [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
         private static extern short VkKeyScanExW(char character, nint keyboardLayout);
 
+#endif
         private static cef_range_t NativeRange(Range? range) => range is Range value
             ? new cef_range_t { from = unchecked((uint)value.From), to = unchecked((uint)value.To) }
             : default;

@@ -12,7 +12,7 @@ foreach ($name in $behavior.portableMembers) {
 
 function New-Entry($Assembly, $Member, [string] $Name, [string] $Kind) {
     $signature = if ($Member.Contains('signature')) { $Member.signature.display } else { '' }
-    $category = if ($Assembly.asset.package -eq 'CefSharp.Wpf' -or
+    $category = if ($Assembly.asset.package -eq 'CefSharp.Wpf.NETCore' -or $Assembly.asset.package -eq 'CefSharp.WinForms.NETCore' -or
         $Assembly.asset.path -like '*BrowserSubprocess*' -or $signature -match 'System\.(Windows|Drawing)\.') {
         'windowsOnly'
     }
@@ -31,6 +31,7 @@ function New-Entry($Assembly, $Member, [string] $Name, [string] $Kind) {
 
 $kinds = [ordered]@{ methods = 'method'; fields = 'field'; properties = 'property'; events = 'event' }
 $entries = foreach ($assembly in $contracts.assemblies) {
+    if ($assembly.asset.role -ne 'reference') { continue }
     foreach ($type in $assembly.types) {
         if (!$type.visible) { continue }
         New-Entry $assembly $type $type.name 'type'

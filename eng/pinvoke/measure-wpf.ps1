@@ -2,6 +2,8 @@
 param(
     [Parameter(Mandatory)]
     [string] $OutputRoot,
+    [string] $PackageFeed,
+    [string] $PackageManifest,
     [switch] $Repeatability
 )
 
@@ -12,10 +14,10 @@ $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath($OutputRoot)
 if ($Repeatability -and (Test-Path -LiteralPath $root)) { throw 'Use a fresh output directory for repeatability.' }
 $versions = Get-Content "$PSScriptRoot/versions.lock.json" -Raw | ConvertFrom-Json -AsHashtable
-$profile = Get-Content "$PSScriptRoot/../../tests/Switch/evidence/win-x64/performance-thresholds.json" -Raw |
+$profile = Get-Content "$PSScriptRoot/../../tests/Switch/evidence/win-x64/performance-profile.json" -Raw |
     ConvertFrom-Json -AsHashtable
 $counts = $profile.repetitions
-& "$PSScriptRoot/verify-switch.ps1" -Control Wpf -OutputRoot "$root/switch"
+& "$PSScriptRoot/verify-switch.ps1" -Control Wpf -OutputRoot "$root/switch" -PackageFeed $PackageFeed -PackageManifest $PackageManifest
 $verified = Get-Content "$root/switch/switch-report.json" -Raw | ConvertFrom-Json -AsHashtable
 
 function Measure-WpfPair([string] $Directory) {

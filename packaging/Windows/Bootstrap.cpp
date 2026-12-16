@@ -2,16 +2,14 @@
 #define NOMINMAX
 #include <windows.h>
 #include <shellapi.h>
-#ifdef NETCORE_HOST
 #define NETHOST_USE_AS_STATIC
 #include <nethost.h>
 #include <hostfxr.h>
-#endif
-#include <metahost.h>
 int ExecuteChild(void* info);
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 #include "include/cef_sandbox_win.h"
 #include "include/cef_version.h"
 
@@ -57,39 +55,40 @@ static int Start(const fs::path& exe, void* info, cef_version_info_t* version) {
         return ExecuteChild(info);
     }
 
-#ifdef NETCORE_HOST
     wchar_t host[32768];
     size_t capacity = _countof(host);
     if (get_hostfxr_path(host, &capacity, nullptr)) return 1;
     auto library = LoadLibraryExW(host, nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-    auto start = library ? reinterpret_cast<hostfxr_main_startupinfo_fn>(
-        GetProcAddress(library, "hostfxr_main_startupinfo")) : nullptr;
-    if (!start) return 1;
+    if (!library) return 1;
+    auto initialize = reinterpret_cast<hostfxr_initialize_for_dotnet_command_line_fn>(
+        GetProcAddress(library, "hostfxr_initialize_for_dotnet_command_line"));
+    auto set = reinterpret_cast<hostfxr_set_runtime_property_value_fn>(
+        GetProcAddress(library, "hostfxr_set_runtime_property_value"));
+    auto run = reinterpret_cast<hostfxr_run_app_fn>(GetProcAddress(library, "hostfxr_run_app"));
+    auto close = reinterpret_cast<hostfxr_close_fn>(GetProcAddress(library, "hostfxr_close"));
+    if (!initialize || !set || !run || !close) return 1;
     auto root = fs::path(host).parent_path().parent_path().parent_path().parent_path();
-    auto target = exe.parent_path() / NETCORE_HOST;
-    int code = start(count, const_cast<const wchar_t**>(argv), exe.c_str(), root.c_str(), target.c_str());
-    LocalFree(argv);
-    return code;
-#else
-    LocalFree(argv);
-    ICLRRuntimeHost* clr = nullptr;
-    auto result = CorBindToRuntimeEx(L"v4.0.30319", L"wks", 0, CLSID_CLRRuntimeHost, IID_ICLRRuntimeHost,
-                                     reinterpret_cast<void**>(&clr));
-    DWORD exitCode = 1;
-    auto loader = exe.parent_path() / L"Backend.Entry.dll";
-    if (SUCCEEDED(result)) {
-        result = clr->Start();
-        if (SUCCEEDED(result)) {
-            result = clr->ExecuteInDefaultAppDomain(loader.c_str(), L"CefSharp.Entry", L"Run", exe.c_str(), &exitCode);
-        }
-        clr->Release();
-    }
-    if (FAILED(result)) {
-        fwprintf(stderr, L"Failed to start %s using CLR v4 (0x%08lx).\n", loader.c_str(), result);
+    auto target = exe.parent_path() / L"managed" / exe.stem();
+    target += L".dll";
+    if (!fs::is_regular_file(target)) {
+        fwprintf(stderr, L"Missing managed entry: %s\n", target.c_str());
+        LocalFree(argv);
         return 1;
     }
-    return static_cast<int>(exitCode);
-#endif
+    hostfxr_initialize_parameters options{sizeof(options), exe.c_str(), root.c_str()};
+    hostfxr_handle context = nullptr;
+    std::vector<const wchar_t*> arguments(argv, argv + count);
+    arguments[0] = target.c_str();
+    int code = initialize(count, arguments.data(), &options, &context);
+    if (code == 0) {
+        // Keep application content and plugins relative to the executable.
+        auto base = exe.parent_path() / L"";
+        code = set(context, L"APP_CONTEXT_BASE_DIRECTORY", base.c_str());
+        if (code == 0) code = run(context);
+        close(context);
+    }
+    LocalFree(argv);
+    return code;
 }
 
 static int Run(void* sandbox_info, cef_version_info_t* version_info) {

@@ -121,7 +121,6 @@ namespace Backend.Cef
         private static int HasOne(nint self) => Volatile.Read(ref GetHeader(self)->References) == 1 ? 1 : 0;
         private static int HasAny(nint self) => Volatile.Read(ref GetHeader(self)->References) > 0 ? 1 : 0;
 
-#if NET8_0_OR_GREATER
 #if CEF_WINDOWS
         private static nint AddRefAddress => (nint)(delegate* unmanaged[Stdcall]<nint, void>)&AddRefEntry;
         private static nint ReleaseAddress => (nint)(delegate* unmanaged[Stdcall]<nint, int>)&ReleaseEntry;
@@ -160,21 +159,5 @@ namespace Backend.Cef
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 #endif
         private static int HasAnyEntry(nint self) => HasAny(self);
-#else
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void AddReference(nint self);
-
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate int QueryReference(nint self);
-
-        private static readonly AddReference AddRefEntry = AddRef;
-        private static readonly QueryReference ReleaseEntry = Release;
-        private static readonly QueryReference HasOneEntry = HasOne;
-        private static readonly QueryReference HasAnyEntry = HasAny;
-        private static readonly nint AddRefAddress = Marshal.GetFunctionPointerForDelegate(AddRefEntry);
-        private static readonly nint ReleaseAddress = Marshal.GetFunctionPointerForDelegate(ReleaseEntry);
-        private static readonly nint HasOneAddress = Marshal.GetFunctionPointerForDelegate(HasOneEntry);
-        private static readonly nint HasAnyAddress = Marshal.GetFunctionPointerForDelegate(HasAnyEntry);
-#endif
     }
 }

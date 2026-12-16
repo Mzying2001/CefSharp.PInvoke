@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = (Resolve-Path "$PSScriptRoot/../..").Path
 $runtimeArtifacts = Join-Path $repoRoot 'artifacts/runtime'
-$inputRoot = Join-Path $runtimeArtifacts 'inputs'
+$inputRoot = Join-Path $runtimeArtifacts 'netcore'
 $versions = Get-Content -LiteralPath "$PSScriptRoot/versions.lock.json" -Raw | ConvertFrom-Json -AsHashtable
 $runtimeProject = Join-Path $repoRoot 'src/CefSharp.Runtime/CefSharp.Runtime.csproj'
 $runtimeName = 'CefSharp.Core.Runtime.dll'
@@ -47,20 +47,44 @@ function Get-LockedPackage([string] $Id) {
     return $package
 }
 
-function Get-OfficialPackage([string] $Id) {
+function Get-OfficialPackage([string] $Id, [string] $ArchiveRoot) {
     $package = Get-LockedPackage $Id
     $lowerId = $Id.ToLowerInvariant()
     $fileName = "$lowerId.$($package.version).nupkg"
-    $globalPackages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget/packages' }
+    if ($ArchiveRoot) {
+        $archive = Join-Path $ArchiveRoot $fileName
+        Save-LockedDownload $package.url $archive $package.sha256
+        return $archive
+    }
+    $globalPackages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME '.nuget/packages' }
     $cached = Join-Path $globalPackages "$lowerId/$($package.version)/$fileName"
     if (Test-Path -LiteralPath $cached -PathType Leaf) {
         Assert-FileHash $cached $package.sha256
         return $cached
     }
 
+    New-Item -ItemType Directory -Force -Path $inputRoot | Out-Null
     $archive = Join-Path $inputRoot $fileName
     Save-LockedDownload $package.url $archive $package.sha256
     return $archive
+}
+
+function Get-OfficialSource([string] $ArchiveRoot) {
+    $path = Join-Path $ArchiveRoot 'source.zip'
+    Save-LockedDownload $versions.upstreamSource.url $path $versions.upstreamSource.sha256
+    $zip = [IO.Compression.ZipFile]::OpenRead($path)
+    try {
+        $entry = $zip.GetEntry("CefSharp-$($versions.upstreamCommit)/CefSharp.snk")
+        $stream = $entry.Open()
+        try {
+            if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $versions.upstreamStrongNameKeySha256) {
+                throw 'Invalid upstream signing key.'
+            }
+        }
+        finally { $stream.Dispose() }
+    }
+    finally { $zip.Dispose() }
+    return $path
 }
 
 function Export-OfficialFiles([string] $Id, [hashtable] $Files) {
@@ -83,20 +107,45 @@ function Export-OfficialFiles([string] $Id, [hashtable] $Files) {
     }
 }
 
-function Initialize-RuntimeInputs {
-    New-Item -ItemType Directory -Path $inputRoot -Force | Out-Null
-    Export-OfficialFiles 'CefSharp.Common' @{
-        'lib/net462/CefSharp.dll' = Join-Path $inputRoot 'CefSharp.dll'
-        'lib/net462/CefSharp.Core.dll' = Join-Path $inputRoot 'CefSharp.Core.dll'
-        'CefSharp/x64/CefSharp.Core.Runtime.dll' = Join-Path $inputRoot "official-$runtimeName"
+function Get-OfficialImplementations([string] $Component) {
+    $package = Get-LockedPackage "CefSharp.$Component.NETCore"
+    $prefix = if ($Component -eq 'Common') { 'runtimes/win-x64/lib/net6.0' } else { 'lib/net6.0-windows7.0' }
+    $names = if ($Component -eq 'Common') { 'CefSharp.dll', 'CefSharp.Core.dll' } else { "CefSharp.$Component.dll" }
+    foreach ($name in $names) {
+        $path = "$prefix/$name"
+        if (!$package.winX64Assets.Contains($path)) { throw "Missing official implementation $path" }
+        [pscustomobject]@{ Package = $package.id; Path = $path; Name = $name; Hash = $package.winX64Assets[$path] }
     }
-    $keyUrl = "https://raw.githubusercontent.com/cefsharp/CefSharp/$($versions.upstreamCommit)/CefSharp.snk"
-    Save-LockedDownload $keyUrl (Join-Path $inputRoot 'CefSharp.snk') $versions.upstreamStrongNameKeySha256
 }
 
-function Get-RuntimeBuildProperties([string] $BuildRoot) {
-    $bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
-    return @('--artifacts-path', $BuildRoot, '-p:CefRuntimeBuild=true', '-p:CefRid=win-x64',
+function Export-OfficialImplementations([string] $Directory, [string[]] $Components) {
+    foreach ($component in $Components) {
+        $files = @{}
+        foreach ($asset in Get-OfficialImplementations $component) {
+            $files[$asset.Path] = Join-Path $Directory $asset.Name
+        }
+        Export-OfficialFiles "CefSharp.$component.NETCore" $files
+    }
+}
+
+function Initialize-RuntimeInputs {
+    New-Item -ItemType Directory -Path $inputRoot -Force | Out-Null
+    Export-OfficialFiles 'CefSharp.Common.NETCore' @{
+        'ref/net6.0/CefSharp.dll' = Join-Path $inputRoot 'CefSharp.dll'
+        'ref/net6.0/CefSharp.Core.dll' = Join-Path $inputRoot 'CefSharp.Core.dll'
+        'ref/net6.0/CefSharp.Core.Runtime.dll' = Join-Path $inputRoot "official-$runtimeName"
+    }
+    $zip = [IO.Compression.ZipFile]::OpenRead((Get-OfficialSource $inputRoot))
+    try {
+        $entry = $zip.GetEntry("CefSharp-$($versions.upstreamCommit)/CefSharp.snk")
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $inputRoot 'CefSharp.snk'), $true)
+    }
+    finally { $zip.Dispose() }
+}
+
+function Get-RuntimeBuildProperties([string] $BuildRoot, [string] $TargetRid = 'win-x64') {
+    $bindings = Join-Path $repoRoot "artifacts/$TargetRid/generated"
+    return @('--artifacts-path', $BuildRoot, '-p:CefSignBackend=true', "-p:CefRid=$TargetRid",
         "-p:CefBindings=$bindings", "-p:CefSharpRuntimeInputs=$inputRoot")
 }
 
@@ -112,18 +161,40 @@ function Assert-RuntimeIdentity([string] $Path) {
         [Convert]::ToHexString($actual.GetPublicKey()) -cne [Convert]::ToHexString($official.GetPublicKey())) {
         throw "Runtime identity mismatch. Expected $($official.FullName), got $($actual.FullName) at $Path."
     }
-    $sdkBin = Join-Path ${env:ProgramFiles(x86)} 'Microsoft SDKs/Windows/v10.0A/bin'
-    $sdkTools = Get-ChildItem -LiteralPath $sdkBin -Directory -ErrorAction SilentlyContinue |
-        Where-Object Name -Match '^NETFX \d+\.\d+(\.\d+)? Tools$' |
-        Sort-Object { [version]($_.Name -replace '^NETFX (.+) Tools$', '$1') } -Descending
-    $sn = $sdkTools | ForEach-Object { Join-Path $_.FullName 'x64/sn.exe' } |
-        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-    if (-not $sn) {
-        throw "Strong Name tool sn.exe not found in the installed Windows SDK .NET Framework tools under $sdkBin."
+    # Strong names hash the PE headers and raw sections, excluding the signature itself.
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $reader = [Reflection.PortableExecutable.PEReader]::new([IO.MemoryStream]::new($bytes))
+    $hash = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA1)
+    $rsa = [Security.Cryptography.RSA]::Create()
+    try {
+        $headers = $reader.PEHeaders
+        $pe = $headers.PEHeaderStartOffset
+        $signature = $headers.CorHeader.StrongNameSignatureDirectory
+        $offset = 0
+        if (!($headers.CorHeader.Flags -band [Reflection.PortableExecutable.CorFlags]::StrongNameSigned) -or
+            !$headers.TryGetDirectoryOffset($signature, [ref]$offset)) { throw "Unsigned assembly $Path." }
+        [Array]::Clear($bytes, $pe + 64, 4)
+        $directories = if ($headers.PEHeader.Magic -eq 'PE32Plus') { 112 } else { 96 }
+        [Array]::Clear($bytes, $pe + $directories + 32, 8)
+        $hash.AppendData($bytes, 0, ($pe + $headers.CoffHeader.SizeOfOptionalHeader + 40 * $headers.SectionHeaders.Length))
+        foreach ($section in $headers.SectionHeaders) {
+            $start = $section.PointerToRawData
+            $end = $start + $section.SizeOfRawData
+            if ($offset -ge $start -and $offset -lt $end) {
+                $hash.AppendData($bytes, $start, ($offset - $start))
+                $start = $offset + $signature.Size
+            }
+            $hash.AppendData($bytes, $start, ($end - $start))
+        }
+        $key = $official.GetPublicKey()
+        $parameters = [Security.Cryptography.RSAParameters]::new()
+        $parameters.Modulus = [byte[]]$key[($key.Length - 1)..32]
+        $parameters.Exponent = [byte[]]$key[31..28]
+        $rsa.ImportParameters($parameters)
+        $signed = [byte[]]$bytes[($offset + $signature.Size - 1)..$offset]
+        if (!$rsa.VerifyHash($hash.GetHashAndReset(), $signed, [Security.Cryptography.HashAlgorithmName]::SHA1,
+            [Security.Cryptography.RSASignaturePadding]::Pkcs1)) { throw "Invalid strong name for $Path." }
     }
-    & $sn -q -vf $Path
-    if ($LASTEXITCODE -ne 0) {
-        throw "Strong-name signature verification failed for $Path."
-    }
+    finally { $rsa.Dispose(); $hash.Dispose(); $reader.Dispose() }
     Write-Host $actual.FullName
 }

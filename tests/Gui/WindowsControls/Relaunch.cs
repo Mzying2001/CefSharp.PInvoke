@@ -19,7 +19,6 @@ namespace CefSharp.PInvoke.WindowsControls
             string output = args[3];
             try
             {
-                CefSharpSettings.WcfEnabled = false;
                 CefSharpSettings.ShutdownOnExit = false;
                 using var settings = new CefSettings
                 {
@@ -81,7 +80,7 @@ namespace CefSharp.PInvoke.WindowsControls
                     {
                         UseShellExecute = false,
                         WorkingDirectory = workingDirectory
-                    });
+                    }) ?? throw new InvalidOperationException("Failed to launch the second instance.");
                     if (!await Task.Run(() => child.WaitForExit(10000)))
                     {
                         child.Kill();

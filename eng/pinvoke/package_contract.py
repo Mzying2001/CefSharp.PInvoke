@@ -22,40 +22,42 @@ def check_surface(expected, actual, name):
 
 
 def inspect_package(archive, component, version, rid, directory):
-    windows = rid == "win-x64"
+    if rid != "win-x64":
+        raise ValueError("Only the local Windows preview uses this package layout")
     with ZipFile(archive) as contents:
         metadata = ET.fromstring(contents.read(f"{PREFIX}{component}.nuspec")).find("{*}metadata")
         if metadata.findtext("{*}id") != PREFIX + component or metadata.findtext("{*}version") != version:
             raise ValueError(f"Package identity mismatch in {archive}")
         expected = []
-        if windows and component != "Runtime":
+        if component not in ("Runtime", "Native.win-x64"):
             expected.append((PREFIX + ("Runtime" if component == "Common" else "Common"), f"[{version}]"))
-            if component == "Common":
-                expected.append(("System.Runtime.InteropServices.RuntimeInformation", "[4.3.0]"))
+            if component != "Common":
+                expected.append((PREFIX + "Native.win-x64", f"[{version}]"))
         actual = [(d.get("id"), d.get("version")) for d in metadata.findall(".//{*}dependency")]
         if sorted(actual) != sorted(expected):
             raise ValueError(f"{archive} requires {expected}, found {actual}")
 
-        tfm = "net462" if windows else "net8.0"
+        tfm = "net8.0"
+        if component not in ("Runtime", "Common", "Native.win-x64"):
+            tfm += "-windows7.0"
         runtime = f"runtimes/{rid}/lib/{tfm}/"
         common = ["CefSharp", "CefSharp.Core"]
         backend = ["Backend.Cef", "Backend.Cef.Interop", "Backend.Platform", "Backend.Ipc"]
-        if not windows:
-            reference = common + ["CefSharp.OffScreen.Portable"]
-            implementation = reference + backend + ["Backend.Renderer"]
-        elif component == "Runtime":
-            reference, implementation = [], backend + ["CefSharp.Core.Runtime"]
+        if component == "Runtime":
+            reference, implementation = ["CefSharp.Core.Runtime"], backend + ["Backend.Renderer", "CefSharp.Core.Runtime"]
+        elif component == "Native.win-x64":
+            reference, implementation = [], []
         else:
-            reference, implementation = common if component == "Common" else ["CefSharp." + component], []
-        required = [f"lib/{tfm}/{n}.dll" for n in reference] + [f"{runtime}{n}.dll" for n in implementation]
+            reference = common if component == "Common" else ["CefSharp." + component]
+            implementation = reference
+            if component != "Common":
+                runtime = f"lib/{tfm}/"
+        required = [f"ref/{tfm}/{n}.dll" for n in reference] + [f"{runtime}{n}.dll" for n in implementation]
         assets = [p for p in contents.namelist() if p.startswith(("lib/", "runtimes/", "ref/")) and p.lower().endswith(".dll")]
         if sorted(assets) != sorted(required):
             raise ValueError(f"{archive} expected {required}, found {assets}")
 
-        if not windows:
-            documentation = [f"lib/{tfm}/CefSharp.OffScreen.Portable.xml",
-                             f"{runtime}CefSharp.OffScreen.Portable.xml", f"{runtime}Backend.Cef.xml"]
-        elif component == "Runtime":
+        if component == "Runtime":
             documentation = [f"{runtime}CefSharp.Core.Runtime.xml", f"{runtime}Backend.Cef.xml"]
         else:
             documentation = []
@@ -69,38 +71,83 @@ def inspect_package(archive, component, version, rid, directory):
             assembly = Path(path).stem
             if doc.tag != "doc" or doc.findtext("assembly/name") != assembly or not doc.findall("members/member"):
                 raise ValueError(f"{archive} has invalid assembly documentation at {path}")
-        if not windows and contents.read(documentation[0]) != contents.read(documentation[1]):
-            raise ValueError(f"{archive} has different compile and runtime documentation for CefSharp.OffScreen.Portable")
-
         for path in assets:
             data = contents.read(path)
             dest = directory / Path(path).name
-            digest = HASHES.get("lib/net462/" + dest.name) if dest.stem in reference else None
+            digest = None
+            if path.startswith("ref/"):
+                dest = directory / "ref" / dest.name
+                dest.parent.mkdir(exist_ok=True)
+            if component == "Runtime":
+                if hashlib.sha256(data).hexdigest() in HASHES.values():
+                    raise ValueError(f"Official Runtime in {path}")
+            elif dest.stem in reference:
+                prefix = "runtimes/win-x64/lib/net6.0/" if dest.stem in ("CefSharp", "CefSharp.Core") else "lib/net6.0-windows7.0/"
+                if path.startswith("ref/"):
+                    prefix = "ref/net6.0/" if component == "Common" else "ref/net6.0-windows7.0/"
+                digest = HASHES[prefix + dest.name]
             if digest and hashlib.sha256(data).hexdigest() != digest:
                 raise ValueError(f"Official SHA256 mismatch for {path}")
             if dest.exists() and dest.read_bytes() != data:
                 raise ValueError(f"Compile/runtime mismatch for {path}")
             dest.write_bytes(data)
+        root = archive.parent.parent
+        files = set(assets + xml_assets)
+        sources = {}
+        if component == "Runtime":
+            sources["lib/net8.0/_._"] = ROOT / "packaging/Windows/_._"
+            for path in files:
+                origin = "reference" if path.startswith("ref/") else "runtime"
+                sources[path] = root / origin / Path(path).name
+        else:
+            sources["LICENSE"] = ROOT / "artifacts/runtime/netcore/implementations/LICENSE"
+        if component == "Common":
+            sources["lib/net8.0/_._"] = ROOT / "packaging/Windows/_._"
+            sources[f"buildTransitive/net8.0/{PREFIX}Common.targets"] = ROOT / "packaging/Windows/Common.targets"
+            sources.update({"tools/guard/" + p.name: p for p in (root / "guard").glob("*")})
+        if component == "Native.win-x64":
+            sources[f"buildTransitive/net8.0/{PREFIX}{component}.targets"] = ROOT / "packaging/Windows/CefSharp.PInvoke.Runtime.targets"
+            for group in ("bootstrap", "subprocess"):
+                for p in (root / group).rglob("*"):
+                    if p.is_file() and p.suffix not in (".pdb", ".obj", ".h", ".lib", ".exp"):
+                        sources["tools/win-x64/" + p.relative_to(root).as_posix()] = p
+        payload = [p for p in contents.namelist() if not p.startswith(("_rels/", "package/services/metadata/"))
+                   and p not in ("[Content_Types].xml", PREFIX + component + ".nuspec")]
+        if len(payload) != len(set(payload)) or set(payload) != files | sources.keys():
+            raise ValueError(f"Unexpected payload in {archive}: {set(payload) ^ (files | sources.keys())}")
+        for path, source in sources.items():
+            with contents.open(path) as packed, source.open("rb") as original:
+                if hashlib.file_digest(packed, "sha256").digest() != hashlib.file_digest(original, "sha256").digest():
+                    raise ValueError(f"SHA256 mismatch: {path}")
 
 
 def verify(feed, rid, version):
-    windows = rid == "win-x64"
-    components = ["Common", "Runtime", "Wpf", "WinForms", "OffScreen"] if windows else ["OffScreen.Portable." + rid]
+    components = ["Common", "Runtime", "Wpf", "WinForms", "OffScreen", "Native.win-x64"]
     with tempfile.TemporaryDirectory() as temp:
         directory = Path(temp)
         for component in components:
             inspect_package(feed / f"{PREFIX}{component}.{version}.nupkg", component, version, rid, directory)
         subprocess.run(["dotnet", "run", "--project", ROOT / "tools/ContractExtractor", "-c", "Release",
                         "--", "--surface", directory], check=True)
-        name = "CefSharp.Core.Runtime" if windows else "CefSharp.OffScreen.Portable"
+        name = "CefSharp.Core.Runtime"
         actual = (directory / (name + ".txt")).read_text().splitlines()
         expected = (PROFILE / (name + ".txt")).read_text().splitlines()
         check_surface(expected, actual, name)
+        subprocess.run(["dotnet", "run", "--project", ROOT / "tools/ContractExtractor", "-c", "Release",
+                        "--no-build", "--", "--surface", directory / "ref"], check=True)
+        reference = (directory / "ref" / (name + ".txt")).read_text().splitlines()
+        check_surface(actual, reference, name + " ref")
+        check_surface(reference, actual, name + " implementation")
         check_surface([f"protocol {VERSIONS['helperProtocolVersion']}"],
                       (directory / "Backend.Ipc.txt").read_text().splitlines(), "Backend.Ipc")
         report = dict(rid=rid, packageVersion=version, profile=VERSIONS["contractProfile"], required=len(expected),
                       helperProtocolVersion=VERSIONS["helperProtocolVersion"], status="passed",
                       assemblies={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in directory.glob("*.dll")})
+        report["packages"] = {}
+        for component in components:
+            path = feed / f"{PREFIX}{component}.{version}.nupkg"
+            with path.open("rb") as stream:
+                report["packages"][path.name] = hashlib.file_digest(stream, "sha256").hexdigest()
         (feed.parent / "package-contract.json").write_text(json.dumps(report, indent=2) + "\n")
 
 

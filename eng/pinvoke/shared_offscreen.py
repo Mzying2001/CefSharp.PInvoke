@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import platform
+import re
 import struct
 import subprocess
 import sys
@@ -16,7 +17,22 @@ PAGE = PROJECT.parent / "BrowserLifecycle/fixture/index.html"
 VERSIONS = json.loads((REPO / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))
 DIFFERENCES = json.loads((PROJECT / "platform-differences.json").read_text())
 TARGETS = {("win-x64", "official"), ("win-x64", "replacement"),
-           ("linux-x64", "portable"), ("osx-arm64", "portable")}
+           ("win-x64", "console"), ("linux-x64", "console"), ("osx-arm64", "console")}
+DESKTOP = {target for target in TARGETS if target[1] != "console"}
+
+
+def locked(component, path):
+    package = next(p for p in VERSIONS["packages"] if p["id"] == f"CefSharp.{component}.NETCore")
+    return package["winX64Assets"][path]
+
+
+OFFICIAL_RUNTIME = locked("Common", "runtimes/win-x64/lib/net6.0/CefSharp.Core.Runtime.dll")
+OFFICIAL_CONTROL = locked("OffScreen", "lib/net6.0-windows7.0/CefSharp.OffScreen.dll")
+
+
+def hashes(directory):
+    return {key: hashlib.sha256((directory / f"{name}.dll").read_bytes()).hexdigest() for key, name in (
+        ("control", "CefSharp.OffScreen"), ("runtime", "CefSharp.Core.Runtime"), ("business", "SharedOffScreen"))}
 
 
 def check_png(path, width, height, points):
@@ -75,7 +91,7 @@ def source_hashes():
     return {path.name: text_hash(path) for path in sorted(PROJECT.glob("*.cs"))}
 
 
-def record_shared(directory, rid, backend):
+def check_capture(directory):
     observations = json.loads((directory / "observations.json").read_text(encoding="utf-8-sig"))
     if set(observations) != {"json", "count", "promise", "exception", "afterNavigation"}:
         raise ValueError("Incomplete OffScreen observations")
@@ -84,11 +100,20 @@ def record_shared(directory, rid, backend):
     check_png(full, 320, 240, [(x, y, left if x < 160 else right)
                               for x in (8, 80, 159, 160, 240, 311) for y in (8, 120, 231)])
     check_png(clip, 64, 40, [(x, y, left) for x in (1, 32, 62) for y in (1, 20, 38)])
+    return observations, full, clip, left, right
+
+
+def record_shared(directory, rid, backend, expected):
+    observations, full, clip, left, right = check_capture(directory)
+    images = json.loads((directory / "images.json").read_text(encoding="utf-8-sig"))
+    if images != expected:
+        raise ValueError(f"Loaded assemblies differ from the staged inputs for {rid} {backend}")
     cef = VERSIONS["cef"]
     report = dict(commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
                   upstreamCommit=VERSIONS["upstreamCommit"], cefVersion=cef["version"], apiVersion=cef["apiVersion"],
                   apiHash=cef["distributions"][rid]["apiHash"], rid=rid, backend=backend, os=platform.platform(),
-                  tfm="net462" if rid == "win-x64" else "net8.0", pageSha256=text_hash(PAGE),
+                  tfm="net8.0" if backend == "console" else "net8.0-windows", pageSha256=text_hash(PAGE),
+                  images=images, expected=expected,
                   sources=source_hashes(),
                   observations=observations, pngSha256=[hashlib.sha256(path.read_bytes()).hexdigest() for path in (full, clip)],
                   pixels={"full": [320, 240, left.hex(), right.hex()], "clip": [64, 40, left.hex()]},
@@ -107,8 +132,17 @@ def compare(reports, targets=TARGETS):
             or baseline["cefVersion"] != VERSIONS["cef"]["version"] or baseline["apiVersion"] != VERSIONS["cef"]["apiVersion"]):
         raise ValueError("Shared OffScreen inputs differ from this checkout")
     for (rid, backend), row in by_target.items():
+        images = row.get("images", {})
+        if (images != row.get("expected") or set(images) != {"control", "runtime", "business"}
+                or not all(isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) for value in images.values())
+                or images["business"] != baseline["images"]["business"]
+                or (images["runtime"] == OFFICIAL_RUNTIME) != (backend == "official")
+                or (images["control"] == OFFICIAL_CONTROL) != (backend != "console")
+                or (rid == "win-x64" and backend == "console"
+                    and images["runtime"] != by_target["win-x64", "replacement"]["images"]["runtime"])):
+            raise ValueError(f"Invalid OffScreen images for {rid} {backend}")
         if (row["apiHash"] != VERSIONS["cef"]["distributions"][rid]["apiHash"]
-                or row["tfm"] != ("net462" if rid == "win-x64" else "net8.0")
+                or row["tfm"] != ("net8.0" if backend == "console" else "net8.0-windows")
                 or row["exitCode"] != 0 or row["forcedCleanup"] or row["remainingHelpers"] != 0):
             raise ValueError(f"Invalid ABI, TFM or exit for {rid} {backend}")
         changed = [key for key in (row.keys() | baseline.keys()) - DIFFERENCES.keys()
@@ -120,12 +154,15 @@ def compare(reports, targets=TARGETS):
 
 if __name__ == "__main__":
     if sys.argv[1] == "windows":
-        rows = [record_shared(Path(directory), "win-x64", backend)
-                for directory, backend in zip(sys.argv[2:], ("official", "replacement"), strict=True)]
-        compare(rows, {target for target in TARGETS if target[0] == "win-x64"})
+        official, replacement, original, managed = map(Path, sys.argv[2:])
+        rows = [record_shared(official, "win-x64", "official", hashes(original)),
+                record_shared(replacement, "win-x64", "replacement", hashes(managed))]
+        compare(rows, DESKTOP)
+    elif sys.argv[1] == "console":
+        record_shared(Path(sys.argv[2]), "win-x64", "console", hashes(Path(sys.argv[3])))
     elif sys.argv[1] == "compare":
         root = Path(sys.argv[2])
         result = compare([json.loads(path.read_text()) for path in sorted(root.rglob("shared-offscreen.json"))])
         (root / "shared-comparison.json").write_text(json.dumps(result, indent=2) + "\n")
     else:
-        sys.exit("Use windows <official> <replacement> or compare <reports directory>")
+        sys.exit("Use windows <official> <replacement> <official-app> <managed-app> or compare <reports directory>")

@@ -13,4 +13,5 @@
     <ProjectReference Include="../Backend.Ipc/Backend.Ipc.csproj" />
     <InternalsVisibleTo Include="Backend.Platform" />
   </ItemGroup>
+  <Import Project="../WindowsRuntimeSigning.props" />
 </Project>
