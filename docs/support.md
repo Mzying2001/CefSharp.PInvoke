@@ -22,7 +22,7 @@ Compare the five `shared-offscreen.json` reports with `python -B eng/pinvoke/sha
 
 The CI behavior report tracks 682 direct members of 102 interfaces separately from the 19,160 reference metadata entries. A member counts globally when all applicable hosts have passing assertions. The report keeps lifecycle checks for interfaces without direct members, including `IRegistration`. Existing scenario mappings remain pending until backed by individual assertions. See [API behavior evidence](build-and-test.md#api-behavior-evidence) for reproduction.
 
-The shared checks exercise time conversion, reference counting and DevTools observer disposal. Windowless WPF and OffScreen also expose accessibility values, including nested dictionaries and lists. The native WinForms child window has no windowless accessibility handler. Frame source retrieval, title callbacks and browser font settings have separate probes. The report retains observed differences and incomplete settings checks.
+The shared checks exercise time conversion, reference counting and DevTools observer disposal. Windowless WPF and OffScreen also expose accessibility values, including nested dictionaries and lists. The native WinForms child window has no windowless accessibility handler. The shared browser checks cover duplicate frame names, child POST navigation, frame removal, source retrieval, title callbacks, browser settings defaults, automatic disposal and frame rate. The font probe records computed CSS separately because the requested size can differ from the effective size. Windows desktop comparisons also check focused element attributes, navigation history, child scripts and content visitors.
 
 ## API comparisons
 
