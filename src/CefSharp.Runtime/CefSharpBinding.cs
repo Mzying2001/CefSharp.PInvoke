@@ -46,7 +46,10 @@ namespace CefSharp.PInvoke
             source.Freeze();
             var legacy = source.LegacyBindingEnabled ? Describe(Repository.GetLegacyBoundObjects(url)) : Array.Empty<object?>();
             settings = new BindingSettings(source.JavascriptBindingApiEnabled, source.JavascriptBindingApiGlobalObjectName ?? string.Empty,
-                source.JavascriptBindingApiAllowOrigins?.ToArray() ?? Array.Empty<string>(), legacy);
+                source.JavascriptBindingApiAllowOrigins?.ToArray() ?? Array.Empty<string>(), legacy)
+            {
+                FocusedNodeChanged = CefSharpSettings.FocusedNodeChangedEnabled
+            };
         }
 
         internal override object?[] Resolve(string url, List<string> names) => Describe(Repository.GetObjects(url, names));

@@ -67,17 +67,13 @@ namespace Backend.Cef
             internal nint Load;
             internal nint Frame;
             internal nint Request;
-#if CEF_WINDOWS
             internal nint Display;
-#endif
             internal nint Download;
             internal CefMessageHandler? Message;
 
             public void Dispose()
             {
-#if CEF_WINDOWS
                 if (Display != 0) { CefReference.Release(Display); }
-#endif
                 if (Download != 0) { CefReference.Release(Download); }
                 if (Request != 0)
                 {
@@ -152,7 +148,7 @@ namespace Backend.Cef
             CefDownloadCallbacks? download = null, Action<int, bool, bool, bool>? loadingStateChanged = null,
             Action<int, int, int, cef_rect_t[]>? imeRangeChanged = null, CefCursorChange? cursorChange = null,
             CefBorrowedPaint? borrowedPaint = null, Action<nint, string>? addressChanged = null,
-            Action<bool, nint>? accessibility = null, CefFrameEvent? frameEvent = null)
+            Action<bool, nint>? accessibility = null, CefFrameEvent? frameEvent = null, CefPageCallbacks? page = null)
         {
             if (paint != null && borrowedPaint != null)
             {
@@ -201,9 +197,9 @@ namespace Backend.Cef
 #endif
                     render->on_paint = OnPaintAddress;
                 }
-                if (navigation != null || loadingStateChanged != null)
+                if (navigation != null || loadingStateChanged != null || page != null)
                 {
-                    handlers.Load = CefLoadHandler.Create(navigation, loadingStateChanged);
+                    handlers.Load = CefLoadHandler.Create(navigation, loadingStateChanged, page);
                 }
                 if (frameConnection != null || frameEvent != null)
                 {
@@ -213,16 +209,17 @@ namespace Backend.Cef
                 {
                     handlers.Request = CreateRequestHandler(rendererTerminated, resourceRequestHandler, beforeBrowse);
                 }
-#if CEF_WINDOWS
-                if (cursorChange != null) { handlers.Display = CreateDisplayHandler(cursorChange, addressChanged); }
-#endif
+                if (cursorChange != null || page != null)
+                {
+                    handlers.Display = CreateDisplayHandler(cursorChange, addressChanged, page);
+                }
                 if (download != null) { handlers.Download = CreateDownloadHandler(download); }
 
                 nint pointer = CefCallbackObject.Create<cef_client_t>(handlers);
                 var client = (cef_client_t*)pointer;
                 client->get_life_span_handler = GetLifeSpanAddress;
                 client->get_render_handler = GetRenderAddress;
-                if (navigation != null || loadingStateChanged != null)
+                if (navigation != null || loadingStateChanged != null || page != null)
                 {
                     client->get_load_handler = GetLoadAddress;
                 }
@@ -232,9 +229,7 @@ namespace Backend.Cef
                 }
                 if (handlers.Frame != 0) { client->get_frame_handler = GetFrameHandlerAddress; }
                 if (handlers.Request != 0) { client->get_request_handler = GetRequestHandlerAddress; }
-#if CEF_WINDOWS
                 if (handlers.Display != 0) { client->get_display_handler = Marshal.GetFunctionPointerForDelegate(GetDisplayHandler); }
-#endif
                 if (handlers.Download != 0) { client->get_download_handler = GetDownloadHandlerAddress; }
                 return CefReference.Take(pointer);
             }

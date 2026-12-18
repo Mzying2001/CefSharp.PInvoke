@@ -259,7 +259,7 @@ namespace Backend.Platform
         }
 
         internal unsafe bool OnMessage(nint browser, nint frame, cef_process_id_t source, nint message,
-            Action<int, string, bool>? onMainContextChanged = null, Action<nint, nint, bool>? onContext = null)
+            Action<int, string, bool>? onMainContextChanged = null, Action<nint, nint, bool>? onContext = null, CefPageCallbacks? page = null)
         {
             if (source != cef_process_id_t.PID_RENDERER)
             {
@@ -270,6 +270,21 @@ namespace Backend.Platform
             {
                 switch (kind)
                 {
+                    case ScriptMessageKind.FocusedNode when list.Count > ScriptMessage.HeaderSize &&
+                        (list.Count - ScriptMessage.HeaderSize) % 2 == 1:
+                        lock (gate)
+                        {
+                            if (!browsers.TryGetValue(context.BrowserId, out var owner) ||
+                                !owner.Frames.TryGetValue(context.FrameId, out var generation) ||
+                                generation != context.Generation) { break; }
+                        }
+                        var attributes = new Dictionary<string, string>();
+                        for (int i = ScriptMessage.HeaderSize + 1; i < list.Count; i += 2)
+                        {
+                            attributes[list.String(i)] = list.String(i + 1);
+                        }
+                        page?.FocusedNode?.Invoke(browser, frame, list.String(ScriptMessage.HeaderSize), attributes);
+                        break;
                     case ScriptMessageKind.ContextCreated when list.Count == ScriptMessage.HeaderSize:
                         if (((cef_frame_t*)frame)->is_valid_fn(frame) == 0) { break; }
                         bool isMain = ((cef_frame_t*)frame)->is_main_fn(frame) != 0;

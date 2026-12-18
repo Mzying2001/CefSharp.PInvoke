@@ -5,6 +5,7 @@ using CefSharp.Enums;
 using CefSharp.Structs;
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -137,12 +138,35 @@ namespace CefSharp.Core
         public void ShowDevTools(IWindowInfo windowInfo, int inspectElementAtX, int inspectElementAtY) => throw new NotSupportedException();
         public unsafe void StartDownload(string url) => Queue((_, self) => CefBrowser.StartDownload(self, url ?? string.Empty));
         public void StopFinding(bool clearSelection) => throw new NotSupportedException();
-        public void GetNavigationEntries(INavigationEntryVisitor visitor, bool currentOnly) => throw new NotSupportedException();
+        private delegate int EntryCallback(nint self, nint entry, int current, int index, int total);
+        private static readonly EntryCallback VisitEntry = (self, entry, current, index, total) =>
+        {
+            using var owned = CefReference.Take(entry);
+            return CefCallbackObject.Invoke<INavigationEntryVisitor, int>(self, "navigation entry", index, visitor =>
+                Snapshot(entry, current != 0) is NavigationEntry item && visitor.Visit(item, current != 0, index, total) ? 1 : 0, 0);
+        };
+
+        public unsafe void GetNavigationEntries(INavigationEntryVisitor visitor, bool currentOnly)
+        {
+            ArgumentNullException.ThrowIfNull(visitor);
+            Read((host, self) =>
+            {
+                nint callback = CefCallbackObject.Create<cef_navigation_entry_visitor_t>(visitor);
+                ((cef_navigation_entry_visitor_t*)callback)->visit = Marshal.GetFunctionPointerForDelegate(VisitEntry);
+                host->get_navigation_entries_fn(self, callback, currentOnly ? 1 : 0);
+                return 0;
+            });
+        }
         public unsafe NavigationEntry? GetVisibleNavigationEntry() => Read((host, self) =>
         {
             nint pointer = host->get_visible_navigation_entry_fn(self);
             if (pointer == 0) { return null; }
             using var entry = CefReference.Take(pointer);
+            return Snapshot(pointer, true);
+        });
+
+        private static unsafe NavigationEntry? Snapshot(nint pointer, bool current)
+        {
             var native = (cef_navigation_entry_t*)pointer;
             if (native->is_valid_fn(pointer) == 0) { return null; }
             long microseconds = native->get_completion_time_fn(pointer).val;
@@ -150,8 +174,8 @@ namespace CefSharp.Core
             return new NavigationEntry(true, completionTime, CefStrings.TakeUserFree(native->get_display_url_fn(pointer)),
                 native->get_http_status_code_fn(pointer), CefStrings.TakeUserFree(native->get_original_url_fn(pointer)),
                 CefStrings.TakeUserFree(native->get_title_fn(pointer)), (TransitionType)native->get_transition_type_fn(pointer),
-                CefStrings.TakeUserFree(native->get_url_fn(pointer)), native->has_post_data_fn(pointer) != 0, true, null);
-        });
+                CefStrings.TakeUserFree(native->get_url_fn(pointer)), native->has_post_data_fn(pointer) != 0, current, null);
+        }
         public bool CanExecuteChromeCommand(int commandId) => throw new NotSupportedException();
         public void ExecuteChromeCommand(int commandId, WindowOpenDisposition disposition) => throw new NotSupportedException();
 

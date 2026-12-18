@@ -81,20 +81,24 @@ namespace CefSharp.Core
                 Closing = identifier => GetBrowser(identifier) is IBrowser current &&
                     control.LifeSpanHandler?.DoClose(control, current) == true,
                 Closed = Close,
-                Navigation = Navigate,
+                Page = PageCallbacks(),
                 FrameEvent = FrameChanged,
                 AddressChanged = (native, url) =>
                 {
                     if (!IsDisposed && native != 0 && MainBrowser(CefBrowser.Identifier(native)) is IBrowser target)
                     {
-                        control.SetAddress(new AddressChangedEventArgs(target, url));
+                        var args = new AddressChangedEventArgs(target, url);
+                        control.SetAddress(args);
+                        control.DisplayHandler?.OnAddressChanged(control, args);
                     }
                 },
                 LoadingStateChanged = (id, loading, back, forward) =>
                 {
                     if (!IsDisposed && MainBrowser(id) is IBrowser target)
                     {
-                        control.SetLoadingStateChange(new LoadingStateChangedEventArgs(target, back, forward, loading));
+                        var args = new LoadingStateChangedEventArgs(target, back, forward, loading);
+                        control.SetLoadingStateChange(args);
+                        control.LoadHandler?.OnLoadingStateChange(control, args);
                     }
                 },
                 Download = new RuntimeDownloads(control, () => control.DownloadHandler, session.Post, FindBrowser).Callbacks,
@@ -286,20 +290,91 @@ namespace CefSharp.Core
             }
         }
 
-        private void Navigate(CefNavigation navigation)
+        private CefPageCallbacks PageCallbacks()
         {
-            var target = MainBrowser(navigation.BrowserId);
-            if (target == null || IsDisposed) { return; }
-            using var frame = target.MainFrame;
-            if (frame == null) { return; }
-            if (navigation.Error == null)
+            string? tooltip = null;
+            return new CefPageCallbacks
             {
-                control.OnFrameLoadEnd(new FrameLoadEndEventArgs(target, frame, navigation.StatusCode));
-            }
-            else
-            {
-                control.OnLoadError(new LoadErrorEventArgs(target, frame, (CefErrorCode)navigation.StatusCode, navigation.Error, navigation.Url));
-            }
+                FocusedNode = (native, pointer, tag, attributes) =>
+                {
+                    if (IsDisposed || !CefSharpSettings.FocusedNodeChangedEnabled ||
+                        FindBrowser(native) is not IBrowser target) { return; }
+                    using var frame = new RuntimeFrame(target, CefReference.Retain(pointer));
+                    control.RenderProcessMessageHandler?.OnFocusedNodeChanged(control, target, frame,
+                        tag.Length == 0 ? null : new DomNode(tag, attributes));
+                },
+                Start = (native, pointer, transition) =>
+                {
+                    if (IsDisposed || FindBrowser(native) is not IBrowser target) { return; }
+                    using var frame = new RuntimeFrame(target, CefReference.Retain(pointer));
+                    var args = new FrameLoadStartEventArgs(target, frame, (TransitionType)transition);
+                    control.OnFrameLoadStart(args);
+                    control.LoadHandler?.OnFrameLoadStart(control, args);
+                },
+                Complete = (native, pointer, status, error, url) =>
+                {
+                    if (IsDisposed || FindBrowser(native) is not IBrowser target) { return; }
+                    using var frame = new RuntimeFrame(target, CefReference.Retain(pointer));
+                    if (error == null)
+                    {
+                        var args = new FrameLoadEndEventArgs(target, frame, status);
+                        control.OnFrameLoadEnd(args);
+                        control.LoadHandler?.OnFrameLoadEnd(control, args);
+                    }
+                    else
+                    {
+                        var args = new LoadErrorEventArgs(target, frame, (CefErrorCode)status, error, url);
+                        control.OnLoadError(args);
+                        control.LoadHandler?.OnLoadError(control, args);
+                    }
+                },
+                Title = (native, title) =>
+                {
+                    if (IsDisposed || FindBrowser(native) is not IBrowser target) { return; }
+                    var args = new TitleChangedEventArgs(target, title);
+                    control.SetTitle(args);
+                    control.DisplayHandler?.OnTitleChanged(control, args);
+                },
+                Status = (native, value) =>
+                {
+                    if (IsDisposed || FindBrowser(native) is not IBrowser target) { return; }
+                    var args = new StatusMessageEventArgs(target, value);
+                    control.OnStatusMessage(args);
+                    control.DisplayHandler?.OnStatusMessage(control, args);
+                },
+                Tooltip = (native, value) =>
+                {
+                    if (IsDisposed || tooltip == value) { return true; }
+                    var handled = control.DisplayHandler?.OnTooltipChanged(control, ref value) ?? true;
+                    tooltip = value;
+                    control.SetTooltipText(value);
+                    return handled;
+                },
+                Console = (native, level, message, source, line) =>
+                {
+                    if (IsDisposed || FindBrowser(native) is not IBrowser target) { return false; }
+                    var args = new ConsoleMessageEventArgs(target, (LogSeverity)level, message, source, line);
+                    control.OnConsoleMessage(args);
+                    return control.DisplayHandler?.OnConsoleMessage(control, args) == true;
+                },
+                Progress = (native, value) =>
+                {
+                    if (!IsDisposed && FindBrowser(native) is IBrowser target)
+                        control.DisplayHandler?.OnLoadingProgressChange(control, target, value);
+                },
+                Fullscreen = (native, value) =>
+                {
+                    if (!IsDisposed && FindBrowser(native) is IBrowser target)
+                        control.DisplayHandler?.OnFullscreenModeChange(control, target, value);
+                },
+                Icons = (native, urls) =>
+                {
+                    if (!IsDisposed && FindBrowser(native) is IBrowser target)
+                        control.DisplayHandler?.OnFaviconUrlChange(control, target, urls);
+                },
+                Resize = (native, width, height) => !IsDisposed && FindBrowser(native) is IBrowser target &&
+                    control.DisplayHandler?.OnAutoResize(control, target, new Size(width, height)) == true
+            };
         }
 
         private static CefViewport GetViewport(IRenderWebBrowser target)

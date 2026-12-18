@@ -132,7 +132,7 @@ namespace Backend.Platform
                     {
                         if (!RendererReadyMessage.TryReadFromRenderer(browser, frame, source, message, out int pid))
                         {
-                            return scripts.OnMessage(browser, frame, source, message, mainContextChanged, onContext);
+                            return scripts.OnMessage(browser, frame, source, message, mainContextChanged, onContext, callbacks.Page);
                         }
                         if (pid == Environment.ProcessId)
                         {

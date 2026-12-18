@@ -25,7 +25,7 @@ RECORDS = (
     "cef_command_line_t", "cef_dev_tools_message_observer_t", "cef_dictionary_value_t", "cef_mouse_event_t",
     "cef_scheme_registrar_t", "cef_scheme_handler_factory_t", "cef_resource_handler_t", "cef_request_t", "cef_response_t",
     "cef_preference_manager_t", "cef_request_context_t", "cef_request_context_settings_t", "cef_request_context_handler_t",
-    "cef_cookie_t", "cef_cookie_manager_t", "cef_cookie_visitor_t", "cef_string_visitor_t",
+    "cef_cookie_t", "cef_cookie_manager_t", "cef_cookie_visitor_t", "cef_string_visitor_t", "cef_domnode_t",
     "cef_completion_callback_t", "cef_set_cookie_callback_t", "cef_delete_cookies_callback_t",
     "cef_callback_t", "cef_resource_request_handler_t", "cef_cookie_access_filter_t", "cef_response_filter_t",
     "cef_resource_read_callback_t", "cef_resource_skip_callback_t",
@@ -122,7 +122,7 @@ def generate(rid, cef, distribution, output):
     record_types += ("cef_post_data_t", "cef_post_data_element_t", "cef_urlrequest_t",
                      "cef_urlrequest_client_t", "cef_auth_callback_t")
     exports += ("cef_request_create", "cef_post_data_create", "cef_post_data_element_create", "cef_urlrequest_create")
-    record_types += ("cef_navigation_entry_t", "cef_key_event_t", "cef_range_t", "cef_composition_underline_t",
+    record_types += ("cef_navigation_entry_visitor_t", "cef_navigation_entry_t", "cef_key_event_t", "cef_range_t", "cef_composition_underline_t",
                      "cef_display_handler_t", "cef_point_t", "cef_size_t", "cef_cursor_info_t")
     record_names = {aliases[name].removeprefix("struct "): name for name in record_types}
     functions = {

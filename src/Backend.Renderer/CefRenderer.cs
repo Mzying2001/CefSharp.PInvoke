@@ -32,6 +32,8 @@ namespace Backend.Renderer
             callbacks->on_browser_created = (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, void>)&OnBrowserCreated;
             callbacks->on_context_created =
                 (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, nint, void>)&OnContextCreated;
+            callbacks->on_focused_node_changed =
+                (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, nint, void>)&OnFocusedNode;
             callbacks->on_context_released =
                 (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, nint, void>)&OnContextReleased;
             callbacks->on_process_message_received =
@@ -41,6 +43,8 @@ namespace Backend.Renderer
             callbacks->on_browser_created = (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, void>)&OnBrowserCreated;
             callbacks->on_context_created =
                 (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, nint, void>)&OnContextCreated;
+            callbacks->on_focused_node_changed =
+                (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, nint, void>)&OnFocusedNode;
             callbacks->on_context_released =
                 (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, nint, void>)&OnContextReleased;
             callbacks->on_process_message_received =
@@ -76,6 +80,49 @@ namespace Backend.Renderer
             finally
             {
                 if (extraInfo != 0) { CefReference.Release(extraInfo); }
+                CefReference.Release(browser);
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static void OnFocusedNode(nint self, nint browser, nint frame, nint node)
+        {
+            try
+            {
+                CefCallbackObject.Invoke<CefRenderer, int>(self, "on_focused_node_changed", browser, state =>
+                {
+                    int id = CefBrowser.Identifier(browser);
+                    if (!state.bindings.TryGetValue(id, out var binding) || !binding.Settings.FocusedNodeChanged ||
+                        !state.contexts.TryGetValue((id, FrameId(frame)), out var context)) { return 0; }
+                    using var attributes = new CefStringContainer(CefStringContainerKind.Map);
+                    var element = (cef_domnode_t*)node;
+                    string tag = string.Empty;
+                    if (node != 0 && element->is_element_fn(node) != 0)
+                    {
+                        tag = CefStrings.TakeUserFree(element->get_element_tag_name_fn(node)) ?? string.Empty;
+                        element->get_element_attributes_fn(node, attributes.Handle);
+                    }
+                    int count = attributes.Count;
+                    ScriptMessage.Send(frame, cef_process_id_t.PID_BROWSER, ScriptMessageKind.FocusedNode, context.Address,
+                        checked(1 + count * 2), list =>
+                        {
+                            int index = ScriptMessage.HeaderSize;
+                            list.SetString(index++, tag);
+                            for (int i = 0; i < count; i++)
+                            {
+                                cef_string_utf16_t key = default;
+                                NativeMethods.cef_string_map_key(attributes.Handle, (nuint)i, (nint)(&key));
+                                list.SetString(index++, CefStrings.TakeOutput(&key));
+                                list.SetString(index++, attributes.GetValue(i));
+                            }
+                        });
+                    return 0;
+                }, 0);
+            }
+            finally
+            {
+                if (node != 0) { CefReference.Release(node); }
+                CefReference.Release(frame);
                 CefReference.Release(browser);
             }
         }
