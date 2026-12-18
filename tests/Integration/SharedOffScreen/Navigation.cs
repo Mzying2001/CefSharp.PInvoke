@@ -74,6 +74,7 @@ namespace SharedOffScreen
             settings.StandardFontFamily = "Arial";
             settings.ImageLoading = CefState.Disabled;
             settings.WebGl = CefState.Disabled;
+            settings.LocalStorage = CefState.Disabled;
             browser.CreateBrowser(browserSettings: settings);
             var response = await initial.WaitAsync(TimeSpan.FromSeconds(15));
             if (!response.Success) { throw new InvalidOperationException($"Navigation failed: {response.ErrorCode}"); }
@@ -154,7 +155,8 @@ namespace SharedOffScreen
         {
             var result = await control.EvaluateScriptAsPromiseAsync("""
                 const form = document.createElement('form');
-                form.innerHTML = '<input name="value" value="frame"><img src="/frame-image">';
+                const key = crypto.randomUUID();
+                form.innerHTML = '<input name="value" value="frame"><img src="/frame-image?' + key + '">';
                 document.body.append(form);
                 const child = url => new Promise(resolve => {
                     const f = document.createElement('iframe');
@@ -164,9 +166,14 @@ namespace SharedOffScreen
                     document.body.append(f);
                 });
                 await Promise.all([child('/frame-delay'), child('/frame-delay?second')]);
+                if (await (await fetch('/frame-image-count?' + key)).text() !== '0') return 'image loaded';
+                if (document.createElement('canvas').getContext('webgl')) return 'WebGL enabled';
+                try {
+                    if (window.localStorage) return 'storage enabled';
+                } catch (e) { if (e.name !== 'SecurityError') throw e; }
                 return new FormData(form).get('value');
                 """, TimeSpan.FromSeconds(10));
-            if (result.Result is not "frame") { throw new InvalidOperationException("Frame fixture: " + result.Message); }
+            if (result.Result is not "frame") { throw new InvalidOperationException("Frame fixture: " + result.Result + " " + result.Message); }
             var browser = control.GetBrowser();
             var frames = browser.GetAllFrames();
             try
@@ -221,15 +228,47 @@ namespace SharedOffScreen
                     throw new InvalidOperationException("Detached frame accepted a content request.");
                 }
                 catch (Exception error) when (error.GetType() == typeof(Exception)) { }
+                for (int i = 0; i < 100 && !lifecycle.Trace(id).Contains("detached"); i++) { await Task.Delay(20); }
                 var trace = lifecycle.Trace(id);
                 if (!trace.SequenceEqual(new[] { "created", "attached", "detached" }))
                     throw new InvalidOperationException("Frame lifecycle: " + string.Join(",", trace));
+                await VerifyChildNavigationAsync(control);
                 return trace;
             }
             finally
             {
                 foreach (var frame in frames) { frame.Dispose(); }
             }
+        }
+
+        private static async Task VerifyChildNavigationAsync(ChromiumWebBrowser control)
+        {
+            var failed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnError(object sender, LoadErrorEventArgs args)
+            {
+                if (args.FailedUrl.EndsWith("/request-failure", StringComparison.Ordinal))
+                    failed.TrySetResult(!args.Frame.IsMain && args.ErrorCode != CefErrorCode.None);
+            }
+            control.LoadError += OnError;
+            try
+            {
+                var cross = await control.EvaluateScriptAsPromiseAsync("""
+                    const f = document.createElement('iframe');
+                    f.name = 'other-origin';
+                    const loaded = new Promise(resolve => f.onload = () => resolve(true));
+                    f.src = 'http://localhost:' + location.port + '/frame-delay';
+                    document.body.append(f);
+                    await loaded;
+                    return f.contentDocument === null;
+                    """, TimeSpan.FromSeconds(10));
+                using var child = control.GetBrowser().GetFrameByName("other-origin");
+                if (cross.Result is not true || child == null || child.IsMain || new Uri(child.Url).Host != "localhost")
+                    throw new InvalidOperationException("Cross-origin frame lookup failed.");
+                await control.EvaluateScriptAsync("document.querySelector('iframe[name=other-origin]').src = '/request-failure'");
+                if (!await failed.Task.WaitAsync(TimeSpan.FromSeconds(10)))
+                    throw new InvalidOperationException("Subframe failure attributed to the main frame.");
+            }
+            finally { control.LoadError -= OnError; }
         }
 
         public static async Task WaitForScriptContextAsync(ChromiumWebBrowser browser)

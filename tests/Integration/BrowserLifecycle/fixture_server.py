@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 class FixtureHandler(SimpleHTTPRequestHandler):
     downloads = {}
+    image_requests = {}
     download_lock = Lock()
 
     def do_POST(self):
@@ -22,7 +23,15 @@ class FixtureHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
         target = urlsplit(self.path)
         path = target.path
-        if path == "/frame-delay":
+        if path == "/frame-image":
+            with self.download_lock:
+                self.image_requests[target.query] = self.image_requests.get(target.query, 0) + 1
+            self.reply('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>', "image/svg+xml")
+        elif path == "/frame-image-count":
+            with self.download_lock:
+                count = self.image_requests.pop(target.query, 0)
+            self.reply(str(count))
+        elif path == "/frame-delay":
             Event().wait(0.1)
             self.reply("ready")
         elif path == "/cookie":
