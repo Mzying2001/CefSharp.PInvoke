@@ -216,6 +216,22 @@ namespace CefSharp.PInvoke.WindowsControls
                 {
                     foreach (var item in frames) { item.Dispose(); }
                 }
+                var source = new TaskStringVisitor();
+                frame!.GetSource(source);
+                var markup = await source.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Require(markup.Contains("window.scope") && markup == await frame.GetSourceAsync().WaitAsync(TimeSpan.FromSeconds(5)),
+                    "child frame source visitor and async result");
+                frame.ExecuteJavaScriptAsync("document.body.textContent = 'child text'", "https://fixture.invalid/write.js", 1);
+                var written = await frame.EvaluateScriptAsync("document.body.textContent");
+                Require(written.Result is "child text", "script executed in child frame");
+                var text = new TaskStringVisitor();
+                frame.GetText(text);
+                // The fixture iframe is hidden, so its rendered text can be empty.
+                Require(await text.Task.WaitAsync(TimeSpan.FromSeconds(5)) ==
+                    await frame.GetTextAsync().WaitAsync(TimeSpan.FromSeconds(5)), "child frame text");
+                using var post = frame.CreateRequest(true);
+                using var empty = frame.CreateRequest(false);
+                Require(post.PostData != null && empty.PostData == null, "frame request post data initialization");
                 var child = frame!.EvaluateScriptAsync("return window.scope;", scriptUrl: "https://fixture.invalid/child.js",
                     startLine: 10, useImmediatelyInvokedFuncExpression: true);
                 await Within(child, "iframe script evaluation");
