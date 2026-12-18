@@ -257,6 +257,8 @@ $report | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $reportPath -Encod
 $coverage | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $run 'api-coverage.json') -Encoding utf8
 & $python -B "$repoRoot/tests/Contracts/member_inventory.py" $profileRoot $run
 if ($LASTEXITCODE) { throw "Member inventory failed on $Rid." }
+& $python -B "$repoRoot/tests/Contracts/runtime_findings.py" $profileRoot $run
+if ($LASTEXITCODE) { throw "Runtime findings changed on $Rid." }
 Write-Host "Dispatch and missing Runtime checks passed. Resolved $resolved of $($all.Count) references."
 Write-Host "Production Runtime resolves $productionResolved of $($productionReferences.Count) references."
 Write-Host $reportPath

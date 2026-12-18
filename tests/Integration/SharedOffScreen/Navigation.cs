@@ -13,6 +13,15 @@ namespace SharedOffScreen
 {
     public static partial class BrowserScenario
     {
+        private sealed class Titles : CefSharp.Handler.DisplayHandler
+        {
+            internal volatile bool Seen;
+            protected override void OnTitleChanged(IWebBrowser chromiumWebBrowser, TitleChangedEventArgs args)
+            {
+                if (args.Title == "CEF OffScreen fixture") { Seen = true; }
+            }
+        }
+
         public static async Task RunAsync(string url, string output)
         {
             using var browser = new ChromiumWebBrowser(url, automaticallyCreateBrowser: false)
@@ -22,7 +31,10 @@ namespace SharedOffScreen
             var values = new ObjectContracts.Values();
             browser.AccessibilityHandler = values;
             var initial = browser.WaitForInitialLoadAsync();
-            browser.CreateBrowser();
+            var titles = new Titles();
+            browser.DisplayHandler = titles;
+            using var settings = new BrowserSettings { DefaultFontSize = 23 };
+            browser.CreateBrowser(browserSettings: settings);
             var response = await initial.WaitAsync(TimeSpan.FromSeconds(15));
             if (!response.Success) { throw new InvalidOperationException($"Navigation failed: {response.ErrorCode}"); }
             await WaitForScriptContextAsync(browser);
@@ -58,8 +70,19 @@ namespace SharedOffScreen
                 control = Digest(typeof(ChromiumWebBrowser)),
                 runtime = Digest(typeof(CefSharp.Core.Cef))
             };
+            var font = await browser.EvaluateScriptAsync("getComputedStyle(document.body).fontSize");
+            if (!font.Success || font.Result is not string) { throw new InvalidOperationException("CSS font probe failed"); }
+            string source;
+            try
+            {
+                using var frame = browser.GetBrowser().MainFrame;
+                var html = await frame.GetSourceAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                source = html.Contains("fixtureResult") ? "fixture" : "missing";
+            }
+            catch (NotSupportedException) { source = nameof(NotSupportedException); }
             var process = new
             {
+                probes = new { defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = source },
                 contracts,
                 pid = Environment.ProcessId,
                 runtime = RuntimeInformation.FrameworkDescription,
