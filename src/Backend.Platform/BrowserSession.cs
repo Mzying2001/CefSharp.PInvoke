@@ -8,6 +8,15 @@ using System.Threading.Tasks;
 
 namespace Backend.Platform
 {
+    internal sealed record BrowserFonts(
+        string StandardFontFamily,
+        string FixedFontFamily,
+        string SerifFontFamily,
+        string SansSerifFontFamily,
+        string CursiveFontFamily,
+        string FantasyFontFamily,
+        string DefaultEncoding);
+
     internal sealed partial class BrowserSession
     {
         private readonly CefSession session;
@@ -66,7 +75,7 @@ namespace Backend.Platform
         internal async Task<int> CreateAsync(cef_window_info_t window, cef_browser_settings_t settings, string url,
             string windowName, CefBrowserCallbacks callbacks, Action<RendererReady> rendererReady, Action<Exception> rendererError,
             Action<int, string, bool>? mainContextChanged, Action<nint, nint, bool>? onContext, ScriptBinding? binding, CefReference? requestContext,
-            Action<int>? register = null)
+            Action<int>? register = null, BrowserFonts? fonts = null)
         {
             using var context = requestContext;
 #if !CEF_WINDOWS
@@ -80,7 +89,7 @@ namespace Backend.Platform
             await Post(() =>
             {
                 id = Create(window, settings, url, windowName, callbacks, rendererReady, rendererError,
-                    mainContextChanged, onContext, binding, context);
+                    mainContextChanged, onContext, binding, context, fonts);
                 register?.Invoke(id);
             }).ConfigureAwait(false);
             return id;
@@ -89,13 +98,23 @@ namespace Backend.Platform
         private unsafe int Create(cef_window_info_t window, cef_browser_settings_t settings, string url, string windowName,
             CefBrowserCallbacks callbacks, Action<RendererReady> rendererReady, Action<Exception> rendererError,
             Action<int, string, bool>? mainContextChanged, Action<nint, nint, bool>? onContext,
-            ScriptBinding? binding, CefReference? requestContext)
+            ScriptBinding? binding, CefReference? requestContext, BrowserFonts? fonts)
         {
             try
             {
                 if (!string.IsNullOrEmpty(windowName))
                 {
                     CefStrings.CopyTo(windowName, &window.window_name);
+                }
+                if (fonts != null)
+                {
+                    CefStrings.CopyTo(fonts.StandardFontFamily, &settings.standard_font_family);
+                    CefStrings.CopyTo(fonts.FixedFontFamily, &settings.fixed_font_family);
+                    CefStrings.CopyTo(fonts.SerifFontFamily, &settings.serif_font_family);
+                    CefStrings.CopyTo(fonts.SansSerifFontFamily, &settings.sans_serif_font_family);
+                    CefStrings.CopyTo(fonts.CursiveFontFamily, &settings.cursive_font_family);
+                    CefStrings.CopyTo(fonts.FantasyFontFamily, &settings.fantasy_font_family);
+                    CefStrings.CopyTo(fonts.DefaultEncoding, &settings.default_encoding);
                 }
                 var opened = callbacks.Opened;
                 callbacks.Opened = id =>
@@ -152,6 +171,16 @@ namespace Backend.Platform
             finally
             {
                 NativeMethods.cef_string_utf16_clear((nint)(&window.window_name));
+                if (fonts != null)
+                {
+                    NativeMethods.cef_string_utf16_clear((nint)(&settings.standard_font_family));
+                    NativeMethods.cef_string_utf16_clear((nint)(&settings.fixed_font_family));
+                    NativeMethods.cef_string_utf16_clear((nint)(&settings.serif_font_family));
+                    NativeMethods.cef_string_utf16_clear((nint)(&settings.sans_serif_font_family));
+                    NativeMethods.cef_string_utf16_clear((nint)(&settings.cursive_font_family));
+                    NativeMethods.cef_string_utf16_clear((nint)(&settings.fantasy_font_family));
+                    NativeMethods.cef_string_utf16_clear((nint)(&settings.default_encoding));
+                }
             }
         }
 

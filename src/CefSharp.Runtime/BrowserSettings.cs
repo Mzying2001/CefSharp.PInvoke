@@ -1,7 +1,7 @@
 namespace CefSharp.Core
 {
     /// <summary>Holds CefSharp-compatible settings for an individual browser.</summary>
-    /// <remarks>The Windows P/Invoke adapter applies <see cref="BackgroundColor"/>, <see cref="WindowlessFrameRate"/>, <see cref="Javascript"/> and <see cref="WebGl"/> to CEF. Other rendering preferences are retained for API compatibility.</remarks>
+    /// <remarks>Creation snapshots the settings before dispatching to the CEF UI thread.</remarks>
     public class BrowserSettings : IBrowserSettings
     {
         /// <summary>Creates browser settings with automatic disposal disabled.</summary>
@@ -89,8 +89,8 @@ namespace CefSharp.Core
         /// <summary>Gets or sets the browser background color as a packed ARGB value.</summary>
         public virtual uint BackgroundColor { get; set; }
 
-        /// <summary>Gets or sets the maximum frame rate for windowless rendering in frames per second. The default is 30.</summary>
-        public virtual int WindowlessFrameRate { get; set; } = 30;
+        /// <summary>Gets or sets the maximum frame rate for windowless rendering in frames per second. Zero uses the CEF default.</summary>
+        public virtual int WindowlessFrameRate { get; set; }
 
         /// <summary>Gets whether these settings have been disposed.</summary>
         public virtual bool IsDisposed { get; private set; }

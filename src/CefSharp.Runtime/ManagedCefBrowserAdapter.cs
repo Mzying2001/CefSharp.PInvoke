@@ -69,11 +69,35 @@ namespace CefSharp.Core
             };
             var settings = new cef_browser_settings_t
             {
-                background_color = browserSettings.BackgroundColor,
-                windowless_frame_rate = browserSettings.WindowlessFrameRate,
+                default_font_size = browserSettings.DefaultFontSize,
+                default_fixed_font_size = browserSettings.DefaultFixedFontSize,
+                minimum_font_size = browserSettings.MinimumFontSize,
+                minimum_logical_font_size = browserSettings.MinimumLogicalFontSize,
+                remote_fonts = (cef_state_t)browserSettings.RemoteFonts,
                 javascript = (cef_state_t)browserSettings.Javascript,
-                webgl = (cef_state_t)browserSettings.WebGl
+                javascript_close_windows = (cef_state_t)browserSettings.JavascriptCloseWindows,
+                javascript_access_clipboard = (cef_state_t)browserSettings.JavascriptAccessClipboard,
+                javascript_dom_paste = (cef_state_t)browserSettings.JavascriptDomPaste,
+                image_loading = (cef_state_t)browserSettings.ImageLoading,
+                image_shrink_standalone_to_fit = (cef_state_t)browserSettings.ImageShrinkStandaloneToFit,
+                text_area_resize = (cef_state_t)browserSettings.TextAreaResize,
+                tab_to_links = (cef_state_t)browserSettings.TabToLinks,
+                local_storage = (cef_state_t)browserSettings.LocalStorage,
+                databases_deprecated = (cef_state_t)browserSettings.Databases,
+                webgl = (cef_state_t)browserSettings.WebGl,
+                chrome_status_bubble = (cef_state_t)browserSettings.ChromeStatusBubble,
+                chrome_zoom_bubble = (cef_state_t)browserSettings.ChromeZoomBubble,
+                background_color = browserSettings.BackgroundColor,
+                windowless_frame_rate = browserSettings.WindowlessFrameRate
             };
+            var fonts = new BrowserFonts(
+                browserSettings.StandardFontFamily,
+                browserSettings.FixedFontFamily,
+                browserSettings.SerifFontFamily,
+                browserSettings.SansSerifFontFamily,
+                browserSettings.CursiveFontFamily,
+                browserSettings.FantasyFontFamily,
+                browserSettings.DefaultEncoding);
             var session = Cef.Session;
             var callbacks = new CefBrowserCallbacks(1, 1)
             {
@@ -145,7 +169,7 @@ namespace CefSharp.Core
                 {
                     if (!IsDisposed && MainBrowser(id) != null) { control.SetCanExecuteJavascriptOnMainFrame(frameId, available); }
                 }, ContextChanged, binding,
-                RequestContext.Acquire(requestContext)));
+                RequestContext.Acquire(requestContext), fonts: fonts));
         }
 
         private unsafe bool CursorChanged(nint native, nint cursor, int value, nint info)
