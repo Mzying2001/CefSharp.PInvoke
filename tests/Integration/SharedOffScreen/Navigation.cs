@@ -3,6 +3,7 @@ using CefSharp.OffScreen;
 using System;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -95,6 +96,7 @@ namespace SharedOffScreen
                 source = html.Contains("fixtureResult") ? "fixture" : "missing";
             }
             catch (NotSupportedException) { source = nameof(NotSupportedException); }
+            await VerifyFramesAsync(browser, url);
             var process = new
             {
                 probes = new { defaults, defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = source },
@@ -116,6 +118,70 @@ namespace SharedOffScreen
             };
             File.WriteAllText(Path.Combine(output, "process.json"), JsonSerializer.Serialize(process));
             File.WriteAllText(Path.Combine(output, "images.json"), JsonSerializer.Serialize(hashes));
+        }
+
+        private static async Task VerifyFramesAsync(ChromiumWebBrowser control, string url)
+        {
+            var result = await control.EvaluateScriptAsPromiseAsync("""
+                const form = document.createElement('form');
+                form.innerHTML = '<input name="value" value="frame"><img src="/frame-image">';
+                document.body.append(form);
+                const child = url => new Promise(resolve => {
+                    const f = document.createElement('iframe');
+                    f.name = 'duplicate';
+                    f.onload = () => resolve(true);
+                    f.src = url;
+                    document.body.append(f);
+                });
+                await Promise.all([child('/frame-delay'), child('/frame-delay?second')]);
+                return new FormData(form).get('value');
+                """, TimeSpan.FromSeconds(10));
+            if (result.Result is not "frame") { throw new InvalidOperationException("Frame fixture: " + result.Message); }
+            var browser = control.GetBrowser();
+            var frames = browser.GetAllFrames();
+            try
+            {
+                var names = browser.GetFrameNames();
+                var ids = browser.GetFrameIdentifiers();
+                using var found = browser.GetFrameByName("duplicate");
+                if (found == null || names.Count(name => name == "duplicate") != 2 ||
+                    frames.Count != browser.GetFrameCount() || ids.Count != frames.Count ||
+                    frames.Any(frame => !ids.Contains(frame.Identifier)))
+                {
+                    throw new InvalidOperationException("Dynamic frame enumeration failed.");
+                }
+                using var target = browser.GetFrameByIdentifier(found.Identifier);
+                using var request = target.CreateRequest(true);
+                request.Url = new Uri(new Uri(url), "/frame-post").AbsoluteUri;
+                request.Method = "POST";
+                request.PostData.AddData("value=frame", System.Text.Encoding.UTF8);
+                var posted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnEnd(object sender, FrameLoadEndEventArgs args)
+                {
+                    if (args.Url == request.Url) { posted.TrySetResult(!args.Frame.IsMain && args.HttpStatusCode == 200); }
+                }
+                control.FrameLoadEnd += OnEnd;
+                try
+                {
+                    target.LoadRequest(request);
+                    if (!await posted.Task.WaitAsync(TimeSpan.FromSeconds(10)))
+                        throw new InvalidOperationException("Frame POST did not reach the child.");
+                }
+                finally { control.FrameLoadEnd -= OnEnd; }
+                var body = await control.EvaluateScriptAsync("""
+                    Array.from(document.querySelectorAll('iframe[name=duplicate]')).some(f =>
+                        f.contentDocument.body.textContent.includes('value=frame'))
+                    """);
+                if (body.Result is not true) { throw new InvalidOperationException("Incorrect frame POST body."); }
+                await control.EvaluateScriptAsync("document.querySelectorAll('iframe[name=duplicate]').forEach(f => f.remove())");
+                for (int i = 0; i < 250 && (target.IsValid || browser.GetFrameNames().Contains("duplicate")); i++) { await Task.Delay(20); }
+                if (target.IsValid || browser.GetFrameNames().Contains("duplicate"))
+                    throw new InvalidOperationException($"Detached frame valid={target.IsValid}, names={string.Join(",", browser.GetFrameNames())}");
+            }
+            finally
+            {
+                foreach (var frame in frames) { frame.Dispose(); }
+            }
         }
 
         public static async Task WaitForScriptContextAsync(ChromiumWebBrowser browser)

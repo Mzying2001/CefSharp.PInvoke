@@ -12,10 +12,20 @@ class FixtureHandler(SimpleHTTPRequestHandler):
     downloads = {}
     download_lock = Lock()
 
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        if self.path != "/frame-post" or not 0 < length <= 1024:
+            self.send_error(400)
+            return
+        self.reply(self.rfile.read(length).decode("utf-8"))
+
     def do_GET(self):
         target = urlsplit(self.path)
         path = target.path
-        if path == "/cookie":
+        if path == "/frame-delay":
+            Event().wait(0.1)
+            self.reply("ready")
+        elif path == "/cookie":
             self.reply(self.headers.get("Cookie", ""))
         elif path == "/request-redirect":
             self.send_response(302)
