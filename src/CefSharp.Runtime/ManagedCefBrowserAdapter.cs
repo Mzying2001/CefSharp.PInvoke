@@ -82,6 +82,7 @@ namespace CefSharp.Core
                     control.LifeSpanHandler?.DoClose(control, current) == true,
                 Closed = Close,
                 Navigation = Navigate,
+                FrameEvent = FrameChanged,
                 AddressChanged = (native, url) =>
                 {
                     if (!IsDisposed && native != 0 && MainBrowser(CefBrowser.Identifier(native)) is IBrowser target)
@@ -267,6 +268,22 @@ namespace CefSharp.Core
             using var frame = new RuntimeFrame(target, CefReference.Retain(pointer));
             if (created) { handler.OnContextCreated(control, target, frame); }
             else { handler.OnContextReleased(control, target, frame); }
+        }
+
+        private void FrameChanged(nint native, FrameEventKind kind, nint frame, nint next, bool reattached)
+        {
+            if (IsDisposed || control.FrameHandler is not IFrameHandler handler) { return; }
+            using var temporary = FindBrowser(native) == null ? new RequestBrowserView(native) : null;
+            IBrowser target = temporary ?? FindBrowser(native)!;
+            using var current = frame == 0 ? null : new RuntimeFrame(target, CefReference.Retain(frame));
+            using var replacement = next == 0 ? null : new RuntimeFrame(target, CefReference.Retain(next));
+            switch (kind)
+            {
+                case FrameEventKind.Created: handler.OnFrameCreated(control, target, current!); break;
+                case FrameEventKind.Attached: handler.OnFrameAttached(control, target, current!, reattached); break;
+                case FrameEventKind.Detached: handler.OnFrameDetached(control, target, current!); break;
+                case FrameEventKind.MainChanged: handler.OnMainFrameChanged(control, target, current, replacement); break;
+            }
         }
 
         private void Navigate(CefNavigation navigation)

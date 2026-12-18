@@ -152,7 +152,7 @@ namespace Backend.Cef
             CefDownloadCallbacks? download = null, Action<int, bool, bool, bool>? loadingStateChanged = null,
             Action<int, int, int, cef_rect_t[]>? imeRangeChanged = null, CefCursorChange? cursorChange = null,
             CefBorrowedPaint? borrowedPaint = null, Action<nint, string>? addressChanged = null,
-            Action<bool, nint>? accessibility = null)
+            Action<bool, nint>? accessibility = null, CefFrameEvent? frameEvent = null)
         {
             if (paint != null && borrowedPaint != null)
             {
@@ -205,9 +205,9 @@ namespace Backend.Cef
                 {
                     handlers.Load = CefLoadHandler.Create(navigation, loadingStateChanged);
                 }
-                if (frameConnection != null)
+                if (frameConnection != null || frameEvent != null)
                 {
-                    handlers.Frame = CreateFrameHandler(frameConnection);
+                    handlers.Frame = CreateFrameHandler(frameConnection, frameEvent);
                 }
                 if (rendererTerminated != null || resourceRequestHandler != null || beforeBrowse != null)
                 {

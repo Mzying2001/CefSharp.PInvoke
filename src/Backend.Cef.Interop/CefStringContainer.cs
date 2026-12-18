@@ -31,7 +31,7 @@ namespace Backend.Cef.Interop
             }
         }
 
-        private nint Handle => handle != 0 ? handle : throw new ObjectDisposedException(nameof(CefStringContainer));
+        internal nint Handle => handle != 0 ? handle : throw new ObjectDisposedException(nameof(CefStringContainer));
 
         internal int Count
         {

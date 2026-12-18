@@ -32,7 +32,7 @@ namespace Backend.Cef
             }, callbacks.Width, callbacks.Height, callbacks.Paint, callbacks.ScaleFactor, callbacks.Navigation, message,
                 callbacks.Popup, callbacks.Viewport, callbacks.ScreenPoint, callbacks.Closing,
                 callbacks.FrameConnection, callbacks.RendererTerminated, callbacks.ResourceRequestHandler, callbacks.BeforeBrowse, callbacks.Download,
-                callbacks.LoadingStateChanged, callbacks.ImeRangeChanged, callbacks.CursorChange, callbacks.BorrowedPaint, callbacks.AddressChanged, callbacks.Accessibility);
+                callbacks.LoadingStateChanged, callbacks.ImeRangeChanged, callbacks.CursorChange, callbacks.BorrowedPaint, callbacks.AddressChanged, callbacks.Accessibility, callbacks.FrameEvent);
 
         internal static CefSession? TryInitialize(string installationRoot, ref cef_main_args_t args, ref cef_settings_t settings,
             CefHostCallbacks host, CefReference? app, nint sandbox = 0, Action? afterShutdown = null)
@@ -129,8 +129,13 @@ namespace Backend.Cef
         bool navigation, bool download, string initiator, ref bool disableDefault);
     internal delegate bool CefBeforeBrowse(nint browser, nint frame, nint request, bool gesture, bool redirect);
 
+    internal enum FrameEventKind { Created, Attached, Detached, MainChanged }
+
+    internal delegate void CefFrameEvent(nint browser, FrameEventKind kind, nint frame, nint next, bool reattached);
+
     internal sealed class CefBrowserCallbacks(int width, int height)
     {
+        internal CefFrameEvent? FrameEvent { get; set; }
         internal int Width { get; } = width;
         internal int Height { get; } = height;
         internal float? ScaleFactor { get; set; }

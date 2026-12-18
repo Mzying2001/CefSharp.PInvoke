@@ -11,10 +11,14 @@ namespace Backend.Cef
 {
     internal static unsafe partial class CefClient
     {
-        private static nint CreateFrameHandler(Action<nint, nint, bool> callback)
+        private sealed record FrameCallbacks(Action<nint, nint, bool>? Connection, CefFrameEvent? Event);
+
+        private static nint CreateFrameHandler(Action<nint, nint, bool>? callback, CefFrameEvent? frameEvent)
         {
-            nint pointer = CefCallbackObject.Create<cef_frame_handler_t>(callback);
+            nint pointer = CefCallbackObject.Create<cef_frame_handler_t>(new FrameCallbacks(callback, frameEvent));
             var handler = (cef_frame_handler_t*)pointer;
+            handler->on_frame_created = FrameCreatedAddress;
+            handler->on_main_frame_changed = MainChangedAddress;
             handler->on_frame_attached = FrameAttachedAddress;
             handler->on_frame_detached = FrameDetachedAddress;
             return pointer;
@@ -85,28 +89,29 @@ namespace Backend.Cef
             self, "get_request_handler", 0, state => ReturnHandler(state.Request), 0);
 
         private static void OnFrameAttached(nint self, nint browser, nint frame, int reattached) =>
-            OnFrameConnection(self, browser, frame, true, reattached != 0);
-
+            DeliverFrame(self, browser, FrameEventKind.Attached, frame, reattached: reattached != 0);
         private static void OnFrameDetached(nint self, nint browser, nint frame) =>
-            OnFrameConnection(self, browser, frame, false, true);
+            DeliverFrame(self, browser, FrameEventKind.Detached, frame);
 
-        private static void OnFrameConnection(nint self, nint browser, nint frame, bool attached, bool notify)
+        private static void DeliverFrame(nint self, nint browser, FrameEventKind kind, nint frame, nint next = 0, bool reattached = false)
         {
             try
             {
-                if (notify)
+                CefCallbackObject.Invoke<FrameCallbacks, int>(self, "frame connection", browser, callbacks =>
                 {
-                    CefCallbackObject.Invoke<Action<nint, nint, bool>, int>(self, "frame connection", browser, callback =>
+                    CefThreads.Require(cef_thread_id_t.TID_UI);
+                    if (reattached || kind == FrameEventKind.Detached)
                     {
-                        CefThreads.Require(cef_thread_id_t.TID_UI);
-                        callback(browser, frame, attached);
-                        return 0;
-                    }, 0);
-                }
+                        callbacks.Connection?.Invoke(browser, frame, reattached);
+                    }
+                    callbacks.Event?.Invoke(browser, kind, frame, next, reattached);
+                    return 0;
+                }, 0);
             }
             finally
             {
-                CefReference.Release(frame);
+                if (next != 0) { CefReference.Release(next); }
+                if (frame != 0) { CefReference.Release(frame); }
                 CefReference.Release(browser);
             }
         }
@@ -134,6 +139,8 @@ namespace Backend.Cef
         private static nint GetRequestHandlerAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint>)&GetRequestHandlerEntry;
         private static nint FrameAttachedAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, int, void>)&FrameAttachedEntry;
         private static nint FrameDetachedAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, void>)&FrameDetachedEntry;
+        private static nint FrameCreatedAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, void>)&FrameCreatedEntry;
+        private static nint MainChangedAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, nint, void>)&MainChangedEntry;
         private static nint RendererTerminatedAddress =>
             (nint)(delegate* unmanaged[Stdcall]<nint, nint, cef_termination_status_t, int, nint, void>)&RendererTerminatedEntry;
 #else
@@ -141,6 +148,8 @@ namespace Backend.Cef
         private static nint GetRequestHandlerAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint>)&GetRequestHandlerEntry;
         private static nint FrameAttachedAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, int, void>)&FrameAttachedEntry;
         private static nint FrameDetachedAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, void>)&FrameDetachedEntry;
+        private static nint FrameCreatedAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, void>)&FrameCreatedEntry;
+        private static nint MainChangedAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, nint, void>)&MainChangedEntry;
         private static nint RendererTerminatedAddress =>
             (nint)(delegate* unmanaged[Cdecl]<nint, nint, cef_termination_status_t, int, nint, void>)&RendererTerminatedEntry;
 #endif
@@ -151,6 +160,12 @@ namespace Backend.Cef
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static void FrameAttachedEntry(nint self, nint browser, nint frame, int reattached) =>
             OnFrameAttached(self, browser, frame, reattached);
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static void FrameCreatedEntry(nint self, nint browser, nint frame) =>
+            DeliverFrame(self, browser, FrameEventKind.Created, frame);
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static void MainChangedEntry(nint self, nint browser, nint previous, nint next) =>
+            DeliverFrame(self, browser, FrameEventKind.MainChanged, previous, next);
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static void FrameDetachedEntry(nint self, nint browser, nint frame) => OnFrameDetached(self, browser, frame);
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]

@@ -46,9 +46,9 @@ namespace CefSharp.Core
             return 0;
         });
         public IBrowserHost GetHost() => throw new NotSupportedException();
-        public List<string> GetFrameIdentifiers() => throw new NotSupportedException();
-        public List<string> GetFrameNames() => throw new NotSupportedException();
-        public IReadOnlyCollection<IFrame> GetAllFrames() => throw new NotSupportedException();
+        public List<string> GetFrameIdentifiers() => Read((value, self) => BrowserFrames.List(value, self, false));
+        public List<string> GetFrameNames() => Read((value, self) => BrowserFrames.List(value, self, true));
+        public IReadOnlyCollection<IFrame> GetAllFrames() => BrowserFrames.All(this);
         public void Dispose() => native.Dispose();
 
         private RuntimeFrame? Wrap(nint pointer) => pointer == 0 ? null : new RuntimeFrame(this, CefReference.Take(pointer));
