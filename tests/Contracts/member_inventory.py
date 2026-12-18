@@ -72,7 +72,7 @@ def inventory(profile, coverage, links):
     unmatched = []
     for link in links:
         owner = re.sub(r"^\[[^]]+\]", "", link["type"])
-        signature = link["signature"].replace("[CefSharp]", "") if link["type"].startswith("[CefSharp]") else link["signature"]
+        signature = link["signature"].replace(link["type"].removesuffix(owner), "")
         candidates = by_signature[owner + "::" + link["name"], signature]
         if len(candidates) != 1:
             unmatched.append(dict(link, matches=len(candidates)))
