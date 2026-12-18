@@ -31,6 +31,9 @@ namespace CefSharp.Core
         /// <remarks>Access the URL request on the thread that created it.</remarks>
         /// <exception cref="InvalidOperationException">CEF rejected the request.</exception>
         public UrlRequest(IRequest request, IUrlRequestClient client, IRequestContext? context)
+            : this(request, client, context, 0) { }
+
+        internal UrlRequest(IRequest request, IUrlRequestClient client, IRequestContext? context, nint frame)
         {
             this.client = client ?? throw new ArgumentNullException(nameof(client));
             var source = request.UnWrap() as Request ?? throw new ArgumentException("Expected a CEF request.", nameof(request));
@@ -48,6 +51,7 @@ namespace CefSharp.Core
                 {
                     nint input = source.Transfer();
                     CefReference.AddRef(pointer);
+                    if (frame != 0) { return ((cef_frame_t*)frame)->create_urlrequest_fn(frame, input, pointer); }
                     if (current != 0) { CefReference.AddRef(current); }
                     return NativeMethods.cef_urlrequest_create(input, pointer, current);
                 }
