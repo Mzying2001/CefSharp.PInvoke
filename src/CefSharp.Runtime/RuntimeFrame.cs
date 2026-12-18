@@ -13,14 +13,14 @@ namespace CefSharp.Core
         private CefReference? reference = owned;
 
         public bool IsDisposed => Volatile.Read(ref reference) == null;
-        public bool IsValid => !IsDisposed && Read((frame, self) => frame->is_valid_fn(self) != 0);
+        public bool IsValid => Read((frame, self) => frame->is_valid_fn(self) != 0);
         public bool IsMain => Read((frame, self) => frame->is_main_fn(self) != 0);
-        public bool IsFocused => Read((frame, self) => frame->is_focused_fn(self) != 0);
-        public string Name => Read((frame, self) => CefStrings.TakeUserFree(frame->get_name_fn(self)) ?? string.Empty);
+        public bool IsFocused => Valid((frame, self) => frame->is_focused_fn(self) != 0);
+        public string Name => Valid((frame, self) => CefStrings.TakeUserFree(frame->get_name_fn(self)) ?? string.Empty);
         public string Identifier => Read((frame, self) => CefStrings.TakeUserFree(frame->get_identifier_fn(self)) ?? string.Empty);
-        public string Url => Read((frame, self) => CefStrings.TakeUserFree(frame->get_url_fn(self)) ?? string.Empty);
-        public IBrowser Browser => browser;
-        public IFrame? Parent => Read((frame, self) =>
+        public string Url => Valid((frame, self) => CefStrings.TakeUserFree(frame->get_url_fn(self)) ?? string.Empty);
+        public IBrowser Browser => Valid((_, _) => browser);
+        public IFrame? Parent => Valid((frame, self) =>
         {
             nint parent = frame->get_parent_fn(self);
             return parent == 0 ? null : new RuntimeFrame(browser, CefReference.Take(parent));
@@ -28,6 +28,7 @@ namespace CefSharp.Core
 
         public void LoadUrl(string url)
         {
+            if (!IsValid) { throw InvalidFrame(); }
             if (url == null) { throw new ArgumentNullException(nameof(url)); }
             if (browser is RuntimeBrowser runtime)
             {
@@ -58,14 +59,14 @@ namespace CefSharp.Core
         }
 
         public void Dispose() => Interlocked.Exchange(ref reference, null)?.Dispose();
-        public void Undo() => Read((frame, self) => { frame->undo_fn(self); return 0; });
-        public void Redo() => Read((frame, self) => { frame->redo_fn(self); return 0; });
-        public void Cut() => Read((frame, self) => { frame->cut_fn(self); return 0; });
-        public void Copy() => Read((frame, self) => { frame->copy_fn(self); return 0; });
-        public void Paste() => Read((frame, self) => { frame->paste_fn(self); return 0; });
-        public void Delete() => Read((frame, self) => { frame->del_fn(self); return 0; });
-        public void SelectAll() => Read((frame, self) => { frame->select_all_fn(self); return 0; });
-        public void ViewSource() => Read((frame, self) => { frame->view_source_fn(self); return 0; });
+        public void Undo() => Valid((frame, self) => { frame->undo_fn(self); return 0; });
+        public void Redo() => Valid((frame, self) => { frame->redo_fn(self); return 0; });
+        public void Cut() => Valid((frame, self) => { frame->cut_fn(self); return 0; });
+        public void Copy() => Valid((frame, self) => { frame->copy_fn(self); return 0; });
+        public void Paste() => Valid((frame, self) => { frame->paste_fn(self); return 0; });
+        public void Delete() => Valid((frame, self) => { frame->del_fn(self); return 0; });
+        public void SelectAll() => Valid((frame, self) => { frame->select_all_fn(self); return 0; });
+        public void ViewSource() => Valid((frame, self) => { frame->view_source_fn(self); return 0; });
         public void GetSource(IStringVisitor visitor) => Visit(visitor, true);
         public Task<string> GetSourceAsync() => ReadString(true);
         public void GetText(IStringVisitor visitor) => Visit(visitor, false);
@@ -96,7 +97,7 @@ namespace CefSharp.Core
         private void Visit(IStringVisitor visitor, bool source)
         {
             ArgumentNullException.ThrowIfNull(visitor);
-            Read((frame, self) =>
+            Valid((frame, self) =>
             {
                 nint callback = CefCallbackObject.Create<cef_string_visitor_t>(visitor);
                 ((cef_string_visitor_t*)callback)->visit = Marshal.GetFunctionPointerForDelegate(Receive);
@@ -110,11 +111,11 @@ namespace CefSharp.Core
         {
             ArgumentNullException.ThrowIfNull(request);
             var input = request.UnWrap() as Request ?? throw new ArgumentException("Expected a CEF request.", nameof(request));
-            Read((frame, self) => { frame->load_request_fn(self, input.Transfer()); return 0; });
+            Valid((frame, self) => { frame->load_request_fn(self, input.Transfer()); return 0; });
         }
 
         public void ExecuteJavaScriptAsync(string code, string scriptUrl, int startLine) =>
-            Read((frame, self) =>
+            Valid((frame, self) =>
             {
                 MessageHeaders.WithString(code, script => MessageHeaders.WithString(scriptUrl,
                     url => frame->execute_java_script_fn(self, script, url, startLine)));
@@ -124,13 +125,14 @@ namespace CefSharp.Core
         public Task<JavascriptResponse> EvaluateScriptAsync(string script, string scriptUrl, int startLine,
             TimeSpan? timeout, bool useImmediatelyInvokedFuncExpression)
         {
-            if (browser is not RuntimeBrowser runtime) { throw new NotSupportedException(); }
+            var runtime = browser as RuntimeBrowser ?? RuntimeBrowser.Find(browser.Identifier) ??
+                throw new InvalidOperationException("The browser is no longer active.");
             var source = reference ?? throw new ObjectDisposedException(nameof(RuntimeFrame));
             var frame = source.Use(pointer =>
             {
                 if (((cef_frame_t*)pointer)->is_valid_fn(pointer) == 0)
                 {
-                    throw new InvalidOperationException("The CEF frame is no longer valid.");
+                    throw InvalidFrame();
                 }
                 return new CefFrame(CefReference.Retain(pointer));
             });
@@ -146,6 +148,12 @@ namespace CefSharp.Core
         }
         public IUrlRequest CreateUrlRequest(IRequest request, IUrlRequestClient client) =>
             Read((frame, self) => new UrlRequest(request, client, null, self));
+
+        private static Exception InvalidFrame() =>
+            new Exception("The underlying frame is no longer valid - please check the IsValid property before calling!");
+
+        private T Valid<T>(FrameRead<T> read) => Read((frame, self) =>
+            frame->is_valid_fn(self) != 0 ? read(frame, self) : throw InvalidFrame());
 
         private delegate T FrameRead<T>(cef_frame_t* frame, nint self);
         private T Read<T>(FrameRead<T> read) => (reference ?? throw new ObjectDisposedException(nameof(RuntimeFrame)))

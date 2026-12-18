@@ -45,7 +45,8 @@ namespace CefSharp.Core
             }
             return 0;
         });
-        public IBrowserHost GetHost() => throw new NotSupportedException();
+        public IBrowserHost GetHost() => RuntimeBrowser.Find(Identifier)?.GetHost() ??
+            throw new InvalidOperationException("The CEF browser host is unavailable.");
         public List<string> GetFrameIdentifiers() => Read((value, self) => BrowserFrames.List(value, self, false));
         public List<string> GetFrameNames() => Read((value, self) => BrowserFrames.List(value, self, true));
         public IReadOnlyCollection<IFrame> GetAllFrames() => BrowserFrames.All(this);

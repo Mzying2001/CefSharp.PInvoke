@@ -2,6 +2,7 @@ using Backend.Cef;
 using Backend.Cef.Interop;
 using Backend.Platform;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,6 +11,10 @@ namespace CefSharp.Core
 {
     internal sealed unsafe class RuntimeBrowser : IBrowser
     {
+        // Request-context callbacks have no control adapter and may run on the IO thread.
+        private static readonly ConcurrentDictionary<int, RuntimeBrowser> Active = new();
+        internal static RuntimeBrowser? Find(int identifier) => Active.TryGetValue(identifier, out var value) ? value : null;
+
         private readonly BrowserSession session;
         private readonly CefBrowser native;
         private readonly RuntimeBrowserHost host;
@@ -23,6 +28,7 @@ namespace CefSharp.Core
             IsPopup = Read((value, pointer) => value->is_popup_fn(pointer) != 0);
             bool windowless = native.UseHost(pointer => ((cef_browser_host_t*)pointer)->is_window_rendering_disabled_fn(pointer) != 0);
             host = new RuntimeBrowserHost(this, windowless);
+            Active[identifier] = this;
         }
 
         public int Identifier { get; }
@@ -48,7 +54,7 @@ namespace CefSharp.Core
         }));
         public void StopLoad() => Queue(() => Read((value, pointer) => { value->stop_load_fn(pointer); return 0; }));
         public void CloseBrowser(bool forceClose) => host.CloseBrowser(forceClose);
-        public bool IsSame(IBrowser that) => that is RuntimeBrowser other && other.Identifier == Identifier;
+        public bool IsSame(IBrowser that) => that != null && that.Identifier == Identifier;
         public int GetFrameCount() => Read((value, pointer) => checked((int)value->get_frame_count_fn(pointer)));
         public IFrame? GetFrameByIdentifier(string identifier) => FindFrame(identifier, false);
         public IFrame? GetFrameByName(string name) => FindFrame(name, true);
@@ -64,6 +70,7 @@ namespace CefSharp.Core
         internal Task RequestClose() => session.CloseBrowserAsync(Identifier);
         internal void Closed()
         {
+            Active.TryRemove(Identifier, out _);
             Volatile.Write(ref closed, 1);
             BrowserClosed?.Invoke();
             BrowserClosed = null;

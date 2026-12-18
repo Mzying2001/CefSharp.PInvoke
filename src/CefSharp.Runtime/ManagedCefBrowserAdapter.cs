@@ -301,8 +301,9 @@ namespace CefSharp.Core
         private void FrameChanged(nint native, FrameEventKind kind, nint frame, nint next, bool reattached)
         {
             if (IsDisposed || control.FrameHandler is not IFrameHandler handler) { return; }
-            using var temporary = FindBrowser(native) == null ? new RequestBrowserView(native) : null;
-            IBrowser target = temporary ?? FindBrowser(native)!;
+            var existing = FindBrowser(native);
+            using var temporary = existing == null ? new RequestBrowserView(native) : null;
+            IBrowser target = existing ?? temporary!;
             using var current = frame == 0 ? null : new RuntimeFrame(target, CefReference.Retain(frame));
             using var replacement = next == 0 ? null : new RuntimeFrame(target, CefReference.Retain(next));
             switch (kind)
