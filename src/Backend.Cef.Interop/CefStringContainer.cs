@@ -83,6 +83,18 @@ namespace Backend.Cef.Interop
             }
         }
 
+        internal void ReadKeys(nint dictionary)
+        {
+            lock (gate)
+            {
+                if (kind != CefStringContainerKind.List ||
+                    ((cef_dictionary_value_t*)dictionary)->get_keys_fn(dictionary, Handle) == 0)
+                {
+                    throw new InvalidOperationException("CEF dictionary key enumeration failed.");
+                }
+            }
+        }
+
         internal string GetValue(int index)
         {
             if (index < 0)

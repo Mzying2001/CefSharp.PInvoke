@@ -118,6 +118,7 @@ namespace Backend.Cef
 
         private sealed class Paint
         {
+            internal Action<bool, nint>? Accessibility;
             internal readonly cef_rect_t Bounds;
             internal readonly Action<CefPaintFrame>? Deliver;
             internal readonly CefBorrowedPaint? Borrowed;
@@ -150,7 +151,8 @@ namespace Backend.Cef
             CefGetResourceRequestHandler? resourceRequestHandler = null, CefBeforeBrowse? beforeBrowse = null,
             CefDownloadCallbacks? download = null, Action<int, bool, bool, bool>? loadingStateChanged = null,
             Action<int, int, int, cef_rect_t[]>? imeRangeChanged = null, CefCursorChange? cursorChange = null,
-            CefBorrowedPaint? borrowedPaint = null, Action<nint, string>? addressChanged = null)
+            CefBorrowedPaint? borrowedPaint = null, Action<nint, string>? addressChanged = null,
+            Action<bool, nint>? accessibility = null)
         {
             if (paint != null && borrowedPaint != null)
             {
@@ -177,8 +179,9 @@ namespace Backend.Cef
                 if (windowless)
                 {
                     var bounds = new cef_rect_t { width = width, height = height };
-                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint, borrowedPaint, scaleFactor, popup, viewport, screenPoint, imeRangeChanged));
+                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint, borrowedPaint, scaleFactor, popup, viewport, screenPoint, imeRangeChanged) { Accessibility = accessibility });
                     var render = (cef_render_handler_t*)handlers.Render;
+                    if (accessibility != null) { render->get_accessibility_handler = AccessibilityAddress; }
                     render->get_view_rect = GetViewRectAddress;
                     if (scaleFactor.HasValue || viewport != null)
                     {

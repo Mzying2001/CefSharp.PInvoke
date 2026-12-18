@@ -131,7 +131,8 @@ namespace CefSharp.Core
             IRunFileDialogCallback callback) => throw new NotSupportedException();
         public void SendExternalBeginFrame() => throw new NotSupportedException();
         public void SendTouchEvent(TouchEvent value) => throw new NotSupportedException();
-        public void SetAccessibilityState(CefState state) => throw new NotSupportedException();
+        public unsafe void SetAccessibilityState(CefState state) =>
+            Queue((host, self) => host->set_accessibility_state_fn(self, (cef_state_t)state));
         public void SetAutoResizeEnabled(bool enabled, Size minSize, Size maxSize) => throw new NotSupportedException();
         public void ShowDevTools(IWindowInfo windowInfo, int inspectElementAtX, int inspectElementAtY) => throw new NotSupportedException();
         public unsafe void StartDownload(string url) => Queue((_, self) => CefBrowser.StartDownload(self, url ?? string.Empty));

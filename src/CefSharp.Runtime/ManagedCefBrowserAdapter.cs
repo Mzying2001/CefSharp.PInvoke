@@ -104,6 +104,13 @@ namespace CefSharp.Core
             callbacks.CursorChange = CursorChanged;
             if (windowless)
             {
+                callbacks.Accessibility = (tree, pointer) =>
+                {
+                    if (IsDisposed || viewport!.AccessibilityHandler is not IAccessibilityHandler handler) { return; }
+                    var value = new RuntimeValue(CefReference.Retain(pointer));
+                    if (tree) { handler.OnAccessibilityTreeChange(value); }
+                    else { handler.OnAccessibilityLocationChange(value); }
+                };
                 callbacks.Viewport = () => GetViewport(viewport!);
                 callbacks.ScreenPoint = viewport!.GetScreenPoint;
                 callbacks.BorrowedPaint = (id, popup, dirty, pixels, width, height) =>

@@ -32,7 +32,7 @@ namespace Backend.Cef
             }, callbacks.Width, callbacks.Height, callbacks.Paint, callbacks.ScaleFactor, callbacks.Navigation, message,
                 callbacks.Popup, callbacks.Viewport, callbacks.ScreenPoint, callbacks.Closing,
                 callbacks.FrameConnection, callbacks.RendererTerminated, callbacks.ResourceRequestHandler, callbacks.BeforeBrowse, callbacks.Download,
-                callbacks.LoadingStateChanged, callbacks.ImeRangeChanged, callbacks.CursorChange, callbacks.BorrowedPaint, callbacks.AddressChanged);
+                callbacks.LoadingStateChanged, callbacks.ImeRangeChanged, callbacks.CursorChange, callbacks.BorrowedPaint, callbacks.AddressChanged, callbacks.Accessibility);
 
         internal static CefSession? TryInitialize(string installationRoot, ref cef_main_args_t args, ref cef_settings_t settings,
             CefHostCallbacks host, CefReference? app, nint sandbox = 0, Action? afterShutdown = null)
@@ -143,6 +143,7 @@ namespace Backend.Cef
         internal Action<CefNavigation>? Navigation { get; set; }
         internal Action<CefPopupChange>? Popup { get; set; }
         internal Func<CefViewport>? Viewport { get; set; }
+        internal Action<bool, nint>? Accessibility { get; set; }
         internal Action<nint, string>? AddressChanged { get; set; }
         internal CefCursorChange? CursorChange { get; set; }
         internal CefScreenPoint? ScreenPoint { get; set; }
