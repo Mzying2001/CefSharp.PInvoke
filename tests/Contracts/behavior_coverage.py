@@ -60,6 +60,8 @@ def summarize(inventory, gaps, runs):
         if run["backend"] == "official":
             continue
         process = run["process"]
+        require(len(reference["defaults"]) == 29 and process["probes"]["defaults"] == reference["defaults"],
+                f"BrowserSettings defaults differ on {run['rid']} {run['backend']}")
         desktop = run["backend"] == "replacement"
         hosts = {"Desktop OffScreen" if desktop else ".NET 8 OffScreen": process["contracts"]}
         if desktop:

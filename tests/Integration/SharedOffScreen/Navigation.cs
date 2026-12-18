@@ -33,13 +33,28 @@ namespace SharedOffScreen
             var initial = browser.WaitForInitialLoadAsync();
             var titles = new Titles();
             browser.DisplayHandler = titles;
-            using var settings = new BrowserSettings { DefaultFontSize = 23 };
+            using var settings = new BrowserSettings(autoDispose: true);
+            var defaults = new System.Collections.Generic.SortedDictionary<string, object>(StringComparer.Ordinal);
+            foreach (var property in typeof(IBrowserSettings).GetProperties())
+            {
+                defaults.Add(property.Name, property.GetValue(settings));
+            }
+            settings.DefaultFontSize = 23;
+            settings.WindowlessFrameRate = 24;
+            settings.StandardFontFamily = "Arial";
+            settings.ImageLoading = CefState.Disabled;
+            settings.WebGl = CefState.Disabled;
             browser.CreateBrowser(browserSettings: settings);
             var response = await initial.WaitAsync(TimeSpan.FromSeconds(15));
             if (!response.Success) { throw new InvalidOperationException($"Navigation failed: {response.ErrorCode}"); }
             await WaitForScriptContextAsync(browser);
             var contracts = ObjectContracts.Managed();
             var host = browser.GetBrowser().GetHost();
+            var rate = await Cef.UIThreadTaskFactory.StartNew(() => host.WindowlessFrameRate);
+            if (!settings.IsDisposed || rate != 24)
+            {
+                throw new InvalidOperationException($"Browser settings lifetime or frame rate mismatch: {settings.IsDisposed}, {rate}");
+            }
             await ObjectContracts.RegistrationAsync(host, contracts);
             await values.VerifyAsync(host, contracts);
             contracts.Sort(StringComparer.Ordinal);
@@ -82,7 +97,7 @@ namespace SharedOffScreen
             catch (NotSupportedException) { source = nameof(NotSupportedException); }
             var process = new
             {
-                probes = new { defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = source },
+                probes = new { defaults, defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = source },
                 contracts,
                 pid = Environment.ProcessId,
                 runtime = RuntimeInformation.FrameworkDescription,
