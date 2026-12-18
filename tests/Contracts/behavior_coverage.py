@@ -1,0 +1,129 @@
+"""Aggregate evidence from a single CI checkout. Only observed assertions receive credit."""
+from collections import Counter
+import json
+from pathlib import Path
+import sys
+
+from member_inventory import read, require
+from runtime_findings import check
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "eng/pinvoke"))
+from shared_offscreen import compare, validate_contracts, VERSIONS
+
+PROFILE = ROOT / "contracts" / VERSIONS["contractProfile"]
+ASSERTIONS = {
+    "time.roundtrip": ("060005a9", "060005aa"),
+    "counter.lifecycle": ("060005b3", "060005b4", "170001ef", "060005b6", "060005b7", "060005b8"),
+    "counter.cancel": ("060005b9",),
+    "value.Bool": ("0600031a",), "value.Double": ("0600031b",), "value.Int": ("0600031c",),
+    "value.String": ("0600031d",), "value.Dictionary": ("0600031e",), "value.List": ("0600031f",),
+    "value.disposed": ("17000113", "06000320"),
+}
+TOKENS = {"0x" + token: assertion for assertion, values in ASSERTIONS.items() for token in values}
+STATES = ("verified", "partial", "missing", "pending", "inapplicable")
+
+
+def classify(row, host, claims, direct, probes):
+    name = row["interface"]
+    desktop = host in ("WPF", "WinForms")
+    if name == "CefSharp.IValue" and host == "WinForms":
+        return "inapplicable", "Native HWND has no IRenderWebBrowser.AccessibilityHandler"
+    if (name.startswith("CefSharp.Wpf.") and host != "WPF" or
+            name.startswith("CefSharp.WinForms.") and host != "WinForms" or
+            name.startswith("CefSharp.OffScreen.") and desktop):
+        return "inapplicable", "Control-specific declaration in " + row["asset"]
+    if row["token"] in direct and row["asset"].endswith("/CefSharp.dll"):
+        return "missing", "Unconditional NotSupportedException in primary implementation"
+    if row["asset"].endswith("/CefSharp.dll") and row["token"] in TOKENS:
+        event = TOKENS[row["token"]]
+        require(event in claims, f"Missing {host} assertion {event}")
+        require(len(row.get("accessors", [])) <= 1, "Incomplete accessor coverage")
+        return "verified", event
+    if not desktop and row["name"] == "CefSharp.IDisplayHandler::OnTitleChanged":
+        if not probes["titleChanged"]:
+            return "missing", "Official fixture title callback absent"
+    if not desktop and row["name"] == "CefSharp.IBrowserSettings::DefaultFontSize":
+        return "partial", "Requested 23px, observed " + probes["defaultFontSize"]
+    return "pending", "Scenario mapping only" if row["cases"] else "No assertion linked"
+
+
+def summarize(inventory, gaps, runs):
+    official = next(r for r in runs if r["backend"] == "official")
+    reference = official["process"]["probes"]
+    require(reference["titleChanged"] and reference["frameSource"] == "fixture", reference)
+    direct = {s.split()[0] for s in gaps["direct"]}
+    rows = [r for r in inventory["members"] if "interface" in r]
+    require(len(rows) == 682 and len(inventory["interfaces"]) == 102, "Invalid denominators")
+    results = {}
+    for run in runs:
+        if run["backend"] == "official":
+            continue
+        process = run["process"]
+        desktop = run["backend"] == "replacement"
+        hosts = {"Desktop OffScreen" if desktop else ".NET 8 OffScreen": process["contracts"]}
+        if desktop:
+            hosts.update({k: process["desktop"][k] for k in ("WPF", "WinForms")})
+        for host, claims in hosts.items():
+            validate_contracts(claims, host != "WinForms")
+            label = run["rid"] + " " + host
+            counts = Counter()
+            for row in rows:
+                state, reason = classify(row, host, claims, direct, process["probes"])
+                row.setdefault("hosts", {})[label] = dict(state=state, reason=reason)
+                counts[state] += 1
+            applicable = len(rows) - counts["inapplicable"]
+            results[label] = dict(counts={s: counts[s] for s in STATES}, applicable=applicable,
+                                  coverage=counts["verified"] / applicable, assertions=claims,
+                                  probes=process["probes"] if "OffScreen" in host else None)
+    require(len(results) == 6, "Incomplete host matrix")
+    for row in rows:
+        states = {v["state"] for v in row["hosts"].values()} - {"inapplicable"}
+        row["verified"] = states == {"verified"}
+    interfaces = {}
+    for name, size in inventory["interfaces"].items():
+        members = [r for r in rows if r["interface"] == name]
+        require(len(members) == size, name)
+        passed = all(r["verified"] for r in members) if members else (
+            name == "CefSharp.IRegistration" and
+            all("registration.unregister" in r["assertions"] for r in results.values()))
+        interfaces[name] = dict(total=size, passed=passed, verified=sum(r["verified"] for r in members))
+    return dict(commit=official["commit"], version=inventory["version"], hosts=results, officialProbes=reference,
+                verifiedMembers=sum(r["verified"] for r in rows), verifiedInterfaces=sum(i["passed"] for i in interfaces.values()),
+                interfaces=interfaces, members=rows, gaps={k: len(gaps[k]) for k in ("direct", "unmatched", "unresolved")})
+
+
+def markdown(report):
+    lines = ["# API behavior coverage", "", report["commit"], "",
+             f'{report["verifiedMembers"]}/682 members and {report["verifiedInterfaces"]}/102 interfaces verified.', "",
+             "| Host | Verified | Partial | Missing | Pending | Inapplicable | Coverage |",
+             "|---|---:|---:|---:|---:|---:|---:|"]
+    for host, data in sorted(report["hosts"].items()):
+        values = " | ".join(str(data["counts"][s]) for s in STATES)
+        lines.append(f'| {host} | {values} | {data["coverage"]:.2%} |')
+    lines += ["", "## Runtime", ""]
+    lines.extend(f"- {count} {name}" for name, count in report["gaps"].items())
+    lines += ["", "## Interfaces", "", "| Declaration | Verified | Complete |", "|---|---:|---|"]
+    for name, item in sorted(report["interfaces"].items()):
+        lines.append(f'| {name} | {item["verified"]}/{item["total"]} | {item["passed"]} |')
+    return "\n".join(lines) + "\n"
+
+
+def main(root, commit):
+    comparison = compare(read(root / "shared-comparison.json")["runs"])
+    require(comparison["commit"] == commit, "Stale shared evidence")
+    sources = {}
+    for path in root.rglob("runtime-findings.json"):
+        gaps = read(path)
+        require(gaps["commit"] == commit and gaps["rid"] not in sources, path)
+        check(gaps, read(PROFILE / "runtime-method-gaps.json"))
+        sources[gaps["rid"]] = gaps, path.with_name("member-inventory.json")
+    require(set(sources) == {"win-x64", "linux-x64", "osx-arm64"}, "Missing Runtime evidence")
+    gaps, path = sources["win-x64"]
+    report = summarize(read(path), gaps, comparison["runs"])
+    (root / "behavior-coverage.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    (root / "behavior-coverage.md").write_text(markdown(report), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]), sys.argv[2])
