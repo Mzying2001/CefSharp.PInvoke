@@ -18,7 +18,6 @@
     "0x0600019a CefSharp.IBrowserHost::SetAutoResizeEnabled 20 Void (Boolean, CefSharp.Structs.Size, CefSharp.Structs.Size) genericArity=0",
     "0x0600019d CefSharp.IBrowserHost::ShowDevTools 20 Void (CefSharp.IWindowInfo, Int32, Int32) genericArity=0",
     "0x0600019f CefSharp.IBrowserHost::StopFinding 20 Void (Boolean) genericArity=0",
-    "0x060001a3 CefSharp.IBrowserHost::GetNavigationEntries 20 Void (CefSharp.INavigationEntryVisitor, Boolean) genericArity=0",
     "0x060001a9 CefSharp.IBrowserHost::CanExecuteChromeCommand 20 Boolean (Int32) genericArity=0",
     "0x060001aa CefSharp.IBrowserHost::ExecuteChromeCommand 20 Void (Int32, CefSharp.WindowOpenDisposition) genericArity=0",
     "0x060002eb CefSharp.IRequestContext::HasPreference 20 Boolean (String) genericArity=0",

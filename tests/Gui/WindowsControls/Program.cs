@@ -24,6 +24,22 @@ namespace CefSharp.PInvoke.WindowsControls
 {
     internal static partial class Program
     {
+        private sealed class FocusProbe : IRenderProcessMessageHandler
+        {
+            internal readonly TaskCompletionSource<bool> Seen = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public void OnContextCreated(IWebBrowser control, IBrowser browser, IFrame frame) { }
+            public void OnContextReleased(IWebBrowser control, IBrowser browser, IFrame frame) { }
+            public void OnUncaughtException(IWebBrowser control, IBrowser browser, IFrame frame, JavascriptException exception) { }
+            public void OnFocusedNodeChanged(IWebBrowser control, IBrowser browser, IFrame frame, IDomNode node)
+            {
+                if (node?["id"] == "focus-probe")
+                {
+                    Seen.TrySetResult(frame.IsMain && node.TagName == "INPUT" &&
+                        node.AttributeNames.Contains("id") && node.HasAttribute("id") && !node.HasAttribute("missing"));
+                }
+            }
+        }
+
         private const int Left = 0xDB3412;
         private const int Right = 0x2468BC;
 
@@ -86,6 +102,7 @@ namespace CefSharp.PInvoke.WindowsControls
         private static async Task VerifyAsync(Window window, string url, string output, IDictionary<string, object> report,
             bool officialJavascript, bool interactive, RelaunchHandler handler)
         {
+            CefSharpSettings.FocusedNodeChangedEnabled = true;
             CefSharpSettings.ConcurrentTaskExecution = true;
             CefSharpSettings.ShutdownOnExit = false;
             Cef.EnableWaitForBrowsersToClose();
@@ -111,6 +128,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 Require(Cef.GetExitCode() == CefSharp.Enums.ResultCode.NormalExit, "Successful initialization exit code");
             }
 
+            var childLoaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var painted = new TaskCompletionSource<uint>(TaskCreationOptions.RunContinuationsAsynchronously);
             var loaded = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
             var contextHandler = new ResourceFixture.ContextHandler();
@@ -122,9 +140,11 @@ namespace CefSharp.PInvoke.WindowsControls
             await ResourceFixture.RegisterAsync(url, firstContext, contextHandler);
             var requests = new RequestFixture(() => Cef.CurrentlyOnThread(CefThreadIds.TID_IO));
             var accessibility = new SharedOffScreen.ObjectContracts.Values();
+            var focus = new FocusProbe();
             using var browser = new InputBrowser(url)
             {
                 Width = 320, Height = 240, RequestContext = firstContext, RequestHandler = requests,
+                RenderProcessMessageHandler = focus,
                 AccessibilityHandler = accessibility
             };
             using var other = new ChromiumWebBrowser(url + "?second=1")
@@ -146,6 +166,10 @@ namespace CefSharp.PInvoke.WindowsControls
             };
             browser.FrameLoadEnd += (_, frame) =>
             {
+                if (!frame.Frame.IsMain && frame.Frame.Name == "script-frame")
+                {
+                    childLoaded.TrySetResult(Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
+                }
                 if (frame.Frame.IsMain && frame.Url == url) { loaded.TrySetResult(frame.HttpStatusCode); }
             };
             var views = new StackPanel { Orientation = Orientation.Horizontal };
@@ -197,6 +221,12 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(resolved.Success && resolved.Result is 42 && wrapped.Success && wrapped.Result is "wrapped" &&
                 !rejected.Success && rejected.Message == "Error: fixture-rejected" && timedOut.IsCanceled, "Promise evaluation, rejection and timeout");
             report["promise"] = new { direct = resolved.Result, wrapped = wrapped.Result, rejection = rejected.Message, timeoutCanceled = timedOut.IsCanceled };
+            Require(await childLoaded.Task.WaitAsync(TimeSpan.FromSeconds(5)), "child load event on UI thread");
+            await browser.EvaluateScriptAsync("const input = document.createElement('input'); input.id = 'focus-probe'; document.body.append(input); input.focus();");
+            Require(await focus.Seen.Task.WaitAsync(TimeSpan.FromSeconds(5)), "focused node attributes");
+            await browser.EvaluateScriptAsync("document.getElementById('focus-probe').remove()");
+            var history = await browser.GetBrowser().GetHost().GetNavigationEntriesAsync(true).WaitAsync(TimeSpan.FromSeconds(5));
+            Require(history.Count == 1 && history.Single().IsCurrent && history.Single().Url == url, "current navigation entry");
             using (var frame = browser.GetBrowser().GetFrameByName("script-frame"))
             {
                 Require(frame != null, "script iframe is available");
