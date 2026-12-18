@@ -1,8 +1,5 @@
 {
   "direct": [
-    "0x0600016c CefSharp.IBrowser::GetFrameIdentifiers 20 [System.Collections]System.Collections.Generic.List`1<String> () genericArity=0",
-    "0x0600016d CefSharp.IBrowser::GetFrameNames 20 [System.Collections]System.Collections.Generic.List`1<String> () genericArity=0",
-    "0x0600016f CefSharp.IBrowser::GetAllFrames 20 [System.Runtime]System.Collections.Generic.IReadOnlyCollection`1<CefSharp.IFrame> () genericArity=0",
     "0x06000170 CefSharp.IBrowserHost::AddWordToDictionary 20 Void (String) genericArity=0",
     "0x06000173 CefSharp.IBrowserHost::CloseDevTools 20 Void () genericArity=0",
     "0x0600017a CefSharp.IBrowserHost::DragTargetDragEnter 20 Void (CefSharp.IDragData, CefSharp.MouseEvent, CefSharp.Enums.DragOperationsMask) genericArity=0",

@@ -200,6 +200,22 @@ namespace CefSharp.PInvoke.WindowsControls
             using (var frame = browser.GetBrowser().GetFrameByName("script-frame"))
             {
                 Require(frame != null, "script iframe is available");
+                var owner = browser.GetBrowser();
+                var ids = owner.GetFrameIdentifiers();
+                var names = owner.GetFrameNames();
+                var frames = owner.GetAllFrames();
+                try
+                {
+                    using var found = owner.GetFrameByIdentifier(frame!.Identifier);
+                    Require(ids.Count == owner.GetFrameCount() && ids.Contains(frame.Identifier) &&
+                        names.Contains("script-frame") && found?.Name == frame.Name &&
+                        frames.Count == ids.Count && frames.All(item => ids.Contains(item.Identifier)) &&
+                        frames.Count(item => item.IsMain) == 1, "frame enumeration and lookup");
+                }
+                finally
+                {
+                    foreach (var item in frames) { item.Dispose(); }
+                }
                 var child = frame!.EvaluateScriptAsync("return window.scope;", scriptUrl: "https://fixture.invalid/child.js",
                     startLine: 10, useImmediatelyInvokedFuncExpression: true);
                 await Within(child, "iframe script evaluation");
