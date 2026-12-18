@@ -1,4 +1,5 @@
 {
+  "process": "Validate process ID, host, runtime, commit, image hashes and ordered assertions separately.",
   "rid": "Native runner and CEF distribution",
   "tfm": "Desktop controls use net8.0-windows. Console hosts use net8.0.",
   "backend": "Official desktop, replacement desktop or console",

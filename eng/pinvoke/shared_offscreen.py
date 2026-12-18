@@ -103,6 +103,20 @@ def check_capture(directory):
     return observations, full, clip, left, right
 
 
+EVENTS = ["CefSharp/0x060004ad:script-result", "CefSharp/0x060004aa:promise-result",
+          "CefSharp.OffScreen/0x14000008:loaded:CEF_UI", "CefSharp.OffScreen/0x0600008c:reload-result"]
+
+
+def validate_process(row):
+    process = row["process"]
+    if (process["rid"] != row["rid"] or process["commit"] != row["commit"]
+            or process["images"] != row["images"] or process["pid"] <= 0
+            or not process["runtime"].startswith(".NET 8.")
+            or process["host"] != "CefSharp.OffScreen.ChromiumWebBrowser"
+            or process["events"] != EVENTS):
+        raise ValueError("Invalid process or assertion evidence")
+
+
 def record_shared(directory, rid, backend, expected):
     observations, full, clip, left, right = check_capture(directory)
     images = json.loads((directory / "images.json").read_text(encoding="utf-8-sig"))
@@ -114,10 +128,12 @@ def record_shared(directory, rid, backend, expected):
                   apiHash=cef["distributions"][rid]["apiHash"], rid=rid, backend=backend, os=platform.platform(),
                   tfm="net8.0" if backend == "console" else "net8.0-windows", pageSha256=text_hash(PAGE),
                   images=images, expected=expected,
+                  process=json.loads((directory / "process.json").read_text(encoding="utf-8-sig")),
                   sources=source_hashes(),
                   observations=observations, pngSha256=[hashlib.sha256(path.read_bytes()).hexdigest() for path in (full, clip)],
                   pixels={"full": [320, 240, left.hex(), right.hex()], "clip": [64, 40, left.hex()]},
                   exitCode=0, forcedCleanup=False, remainingHelpers=0)
+    validate_process(report)
     (directory / "shared-offscreen.json").write_text(json.dumps(report, indent=2) + "\n")
     return report
 
@@ -132,6 +148,7 @@ def compare(reports, targets=TARGETS):
             or baseline["cefVersion"] != VERSIONS["cef"]["version"] or baseline["apiVersion"] != VERSIONS["cef"]["apiVersion"]):
         raise ValueError("Shared OffScreen inputs differ from this checkout")
     for (rid, backend), row in by_target.items():
+        validate_process(row)
         images = row.get("images", {})
         if (images != row.get("expected") or set(images) != {"control", "runtime", "business"}
                 or not all(isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) for value in images.values())

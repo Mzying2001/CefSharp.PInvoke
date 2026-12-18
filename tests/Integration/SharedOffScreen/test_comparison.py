@@ -27,6 +27,18 @@ class ComparisonTests(unittest.TestCase):
                                  control="3" * 64 if row["backend"] == "console" else checks.OFFICIAL_CONTROL)
             row["expected"] = row["images"].copy()
 
+            row["process"] = dict(rid=row["rid"], commit=row["commit"], images=row["images"].copy(),
+                                  pid=1, runtime=".NET 8.0", host="CefSharp.OffScreen.ChromiumWebBrowser",
+                                  events=checks.EVENTS.copy())
+
+    def test_invalid_evidence(self):
+        for key, value in (("commit", "stale"), ("rid", "wrong"), ("events", checks.EVENTS[:2]),
+                           ("events", ["CefSharp/0x060004ae:script-result", *checks.EVENTS[1:]])):
+            rows = copy.deepcopy(self.rows)
+            rows[0]["process"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                checks.compare(rows)
+
     def test_wrong_assemblies(self):
         for name in ("runtime", "control", "business"):
             for row in self.rows:
