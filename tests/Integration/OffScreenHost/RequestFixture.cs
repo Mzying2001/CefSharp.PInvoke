@@ -30,6 +30,21 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
         }
         if (!path.StartsWith("/request-", StringComparison.Ordinal)) { return null; }
         CheckThread();
+        if (path == "/request-delayed")
+        {
+            var frames = browser.GetAllFrames();
+            try
+            {
+                using var lookup = browser.GetFrameByIdentifier(frame.Identifier);
+                Require(browser.GetFrameIdentifiers().Contains(frame.Identifier) && lookup?.IsMain == true &&
+                    browser.GetFrameNames().Count == frames.Count && browser.GetFrameCount() == frames.Count,
+                    "Request callback frame snapshot");
+            }
+            finally
+            {
+                foreach (var item in frames) { item.Dispose(); }
+            }
+        }
         Require(request.IsReadOnly && browser.Identifier > 0 && frame.IsMain, "Request selector arguments");
         return new ResourceHandler(this);
     }

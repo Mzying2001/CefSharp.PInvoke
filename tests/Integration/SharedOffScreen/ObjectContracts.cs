@@ -4,6 +4,7 @@ using CefSharp.Internals;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Kind = CefSharp.Enums.ValueType;
@@ -48,6 +49,54 @@ namespace SharedOffScreen
             Check(counter.GetLog().Contains("Incremented") && counter.GetLog().Contains("Decremented"), "log");
             results.Add("counter.lifecycle");
             return results;
+        }
+
+        public static async Task FramesAsync(IBrowser browser, List<string> results)
+        {
+            var timeout = TimeSpan.FromSeconds(5);
+            using var main = browser.MainFrame;
+            using var child = browser.GetFrameByName("script-frame");
+            using var parent = child?.Parent;
+            using var found = browser.GetFrameByIdentifier(child?.Identifier ?? string.Empty);
+            var frames = browser.GetAllFrames();
+            try
+            {
+                var ids = browser.GetFrameIdentifiers();
+                Check(browser.IsValid && !browser.IsDisposed && browser.Identifier > 0 && !browser.IsPopup &&
+                    browser.HasDocument && browser.GetHost() != null && browser.IsSame(main.Browser), "browser state");
+                Check(main.IsMain && main.IsValid && main.Url.StartsWith("http://") && child != null &&
+                    !child.IsMain && child.Name == "script-frame" && child.IsValid && !child.IsDisposed &&
+                    parent?.Identifier == main.Identifier && found?.Identifier == child.Identifier, "frame identity");
+                Check(ids.Count == browser.GetFrameCount() && ids.Count >= 2 && ids.Distinct().Count() == ids.Count &&
+                    ids.OrderBy(id => id).SequenceEqual(frames.Select(frame => frame.Identifier).OrderBy(id => id)) &&
+                    browser.GetFrameNames().Contains(child.Name), "frame enumeration");
+                results.Add("browser.state");
+                results.Add("frame.identity");
+                results.Add("frame.enumeration");
+                var source = new TaskStringVisitor();
+                var text = new TaskStringVisitor();
+                child.GetSource(source);
+                child.GetText(text);
+                var html = await source.Task.WaitAsync(timeout);
+                Check(html.Contains("window.scope") && html == await child.GetSourceAsync().WaitAsync(timeout) &&
+                    await text.Task.WaitAsync(timeout) == await child.GetTextAsync().WaitAsync(timeout), "frame content");
+                results.Add("frame.content");
+                using var request = child.CreateRequest(true);
+                using var empty = child.CreateRequest(false);
+                Check(request.PostData != null && empty.PostData == null, "frame request initialization");
+                results.Add("frame.request");
+                child.ExecuteJavaScriptAsync("window.frameProbe = window.scope + '-probe'", "https://fixture.invalid/frame.js", 1);
+                var script = await child.EvaluateScriptAsync("window.frameProbe").WaitAsync(timeout);
+                Check(script.Success && script.Result is "child-probe", "frame script target");
+                results.Add("frame.script");
+                found.Dispose();
+                Check(found.IsDisposed && child.IsValid, "independent frame ownership");
+                results.Add("frame.disposal");
+            }
+            finally
+            {
+                foreach (var frame in frames) { frame.Dispose(); }
+            }
         }
 
         private sealed class Observer : IDevToolsMessageObserver

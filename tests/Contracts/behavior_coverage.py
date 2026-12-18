@@ -19,6 +19,14 @@ ASSERTIONS = {
     "value.Bool": ("0600031a",), "value.Double": ("0600031b",), "value.Int": ("0600031c",),
     "value.String": ("0600031d",), "value.Dictionary": ("0600031e",), "value.List": ("0600031f",),
     "value.disposed": ("17000113", "06000320"),
+    "browser.state": ("0600015a", "06000164", "17000079", "1700007d", "1700007e", "1700007f", "17000082"),
+    "frame.identity": ("06000169", "0600016a", "17000080", "170000d6", "170000d7", "170000d9",
+                       "170000da", "170000db", "170000dc", "170000dd"),
+    "frame.enumeration": ("0600016b", "0600016c", "0600016d", "0600016f"),
+    "frame.content": ("06000244", "06000245", "06000246", "06000247", "06000441"),
+    "frame.request": ("06000254",),
+    "frame.script": ("0600024a", "0600024b"),
+    "frame.disposal": ("170000de",),
 }
 TOKENS = {"0x" + token: assertion for assertion, values in ASSERTIONS.items() for token in values}
 STATES = ("verified", "partial", "missing", "pending", "inapplicable")
