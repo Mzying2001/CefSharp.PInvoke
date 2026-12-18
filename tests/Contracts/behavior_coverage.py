@@ -27,8 +27,18 @@ ASSERTIONS = {
     "frame.request": ("06000254",),
     "frame.script": ("0600024a", "0600024b"),
     "frame.disposal": ("170000de",),
+    "settings.lifetime": ("060001e5", "170000a4", "170000a5"),
 }
 TOKENS = {"0x" + token: assertion for assertion, values in ASSERTIONS.items() for token in values}
+OFFSCREEN = {
+    "frame.lifecycle": {"CefSharp.IFrameHandler::" + method for method in
+                        ("OnFrameCreated", "OnFrameAttached", "OnFrameDetached")},
+    "frame.navigation": {"CefSharp.IFrame::LoadRequest", "CefSharp.IFrame::CreateUrlRequest",
+                         "CefSharp.IBrowser::GoBack", "CefSharp.IBrowser::GoForward"},
+    "frame.edit": {"CefSharp.IFrame::" + method for method in ("SelectAll", "Delete", "Undo", "Redo")},
+    "page.display": {"CefSharp.IDisplayHandler::" + method for method in
+                     ("OnAddressChanged", "OnTitleChanged", "OnConsoleMessage", "OnLoadingProgressChange")},
+}
 STATES = ("verified", "partial", "missing", "pending", "inapplicable")
 
 
@@ -48,11 +58,19 @@ def classify(row, host, claims, direct, probes):
         require(event in claims, f"Missing {host} assertion {event}")
         require(len(row.get("accessors", [])) <= 1, "Incomplete accessor coverage")
         return "verified", event
-    if not desktop and row["name"] == "CefSharp.IDisplayHandler::OnTitleChanged":
-        if not probes["titleChanged"]:
-            return "missing", "Official fixture title callback absent"
-    if not desktop and row["name"] == "CefSharp.IBrowserSettings::DefaultFontSize":
-        return "partial", "Requested 23px, observed " + probes["defaultFontSize"]
+    if name == "CefSharp.IBrowserSettings" and len(row.get("accessors", [])) == 2:
+        require("settings.roundtrip" in claims, f"Missing {host} settings accessors")
+        if not desktop and row["name"] == "CefSharp.IBrowserSettings::DefaultFontSize":
+            return "partial", "Requested 23px, observed " + probes["defaultFontSize"]
+        if not desktop and row["name"].split("::")[-1] in ("WindowlessFrameRate", "ImageLoading", "WebGl", "LocalStorage"):
+            require("settings.effects" in claims, f"Missing {host} settings effects")
+            return "verified", "settings.roundtrip + settings.effects"
+        return "partial", "Defaults, getter, setter and copy checked. Native effect pending."
+    if not desktop:
+        for assertion, methods in OFFSCREEN.items():
+            if row["name"] in methods:
+                require(assertion in claims, f"Missing {host} assertion {assertion}")
+                return "verified", assertion
     return "pending", "Scenario mapping only" if row["cases"] else "No assertion linked"
 
 

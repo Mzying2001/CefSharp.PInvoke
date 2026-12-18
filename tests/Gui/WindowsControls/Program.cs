@@ -394,6 +394,7 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(await reload.Task, "retained WPF browser navigation");
 
             await VerifyOffScreenAsync(url, output, report);
+            await VerifySettingsAsync(url);
             await VerifyChildWindowAsync(window, url, report);
 
             var runtime = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == "CefSharp.Core.Runtime");
@@ -560,6 +561,29 @@ namespace CefSharp.PInvoke.WindowsControls
 
         private static Task VerifySharedOffScreenAsync(string url, string output) =>
             SharedOffScreen.BrowserScenario.RunAsync(url, output);
+
+        private static async Task VerifySettingsAsync(string url)
+        {
+            using var settings = new BrowserSettings { BackgroundColor = 0xff275c94, Javascript = CefState.Disabled };
+            using var control = new OffScreenBrowser(new Uri(new Uri(url), "/settings-page").AbsoluteUri,
+                automaticallyCreateBrowser: false) { Size = new System.Drawing.Size(128, 96) };
+            var loaded = control.WaitForInitialLoadAsync();
+            control.CreateBrowser(browserSettings: settings);
+            settings.BackgroundColor = 0xffabcdef;
+            settings.Javascript = CefState.Enabled;
+            Require((await loaded.WaitAsync(TimeSpan.FromSeconds(10))).Success && !settings.IsDisposed, "settings snapshot");
+            using var frame = control.GetBrowser().MainFrame;
+            var text = await frame.GetTextAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Require(text.Trim() == "disabled", "disabled inline JavaScript");
+            var timeout = Stopwatch.StartNew();
+            while (timeout.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                using var image = control.ScreenshotOrNull();
+                if (image != null && image.GetPixel(image.Width - 1, image.Height - 1).ToArgb() == unchecked((int)0xff275c94)) { return; }
+                await Task.Delay(50);
+            }
+            throw new InvalidOperationException("Browser settings background color was not preserved.");
+        }
 
         private static async Task VerifyOffScreenAsync(string url, string output, IDictionary<string, object> report)
         {

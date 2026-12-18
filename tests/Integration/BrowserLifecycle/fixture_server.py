@@ -23,7 +23,9 @@ class FixtureHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
         target = urlsplit(self.path)
         path = target.path
-        if path == "/frame-image":
+        if path == "/settings-page":
+            self.reply("<body>disabled<script>document.body.textContent='enabled'</script></body>", "text/html")
+        elif path == "/frame-image":
             with self.download_lock:
                 self.image_requests[target.query] = self.image_requests.get(target.query, 0) + 1
             self.reply('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>', "image/svg+xml")

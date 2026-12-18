@@ -21,6 +21,7 @@ namespace SharedOffScreen
         public static List<string> Managed()
         {
             var results = new List<string>();
+            VerifySettings(results);
             IBaseTimeConverter time = new BaseTimeConverter();
             var epoch = DateTime.FromFileTimeUtc(0);
             foreach (long micros in new long[] { -1000001, -1, 0, 1, 12345678901234567 })
@@ -49,6 +50,33 @@ namespace SharedOffScreen
             Check(counter.GetLog().Contains("Incremented") && counter.GetLog().Contains("Decremented"), "log");
             results.Add("counter.lifecycle");
             return results;
+        }
+
+        private static void VerifySettings(List<string> results)
+        {
+            using IBrowserSettings settings = new BrowserSettings();
+            using IBrowserSettings copy = new BrowserSettings(autoDispose: true);
+            Check(!settings.AutoDispose && copy.AutoDispose && !settings.IsDisposed, "settings lifetime");
+            var native = settings.UnWrap();
+            foreach (var property in typeof(IBrowserSettings).GetProperties())
+            {
+                if (!property.CanWrite) { continue; }
+                var type = property.PropertyType;
+                object initial = type == typeof(string) ? string.Empty : Activator.CreateInstance(type);
+                Check(Equals(initial, property.GetValue(settings)), property.Name + " default");
+                object value = type == typeof(string) ? "Fixture 测试" :
+                    type == typeof(uint) ? 0xff123456u : type == typeof(int) ? 19 : CefState.Disabled;
+                property.SetValue(settings, value);
+                Check(Equals(property.GetValue(native), value), property.Name + " write");
+                property.SetValue(copy, property.GetValue(settings));
+                property.SetValue(settings, initial);
+                Check(Equals(property.GetValue(copy), value) && Equals(property.GetValue(settings), initial),
+                    property.Name + " independent copy");
+            }
+            settings.Dispose();
+            Check(settings.IsDisposed && !copy.IsDisposed, "independent settings disposal");
+            results.Add("settings.lifetime");
+            results.Add("settings.roundtrip");
         }
 
         public static async Task FramesAsync(IBrowser browser, List<string> results)

@@ -41,9 +41,43 @@ namespace SharedOffScreen
                 request.RequestStatus == UrlRequestStatus.Success ? System.Text.Encoding.UTF8.GetString(Body.ToArray()) : request.RequestStatus.ToString());
         }
 
-        private sealed class Titles : CefSharp.Handler.DisplayHandler
+        private sealed class PageDisplay : CefSharp.Handler.DisplayHandler
         {
             internal volatile bool Seen;
+            internal volatile bool Address;
+            internal volatile bool ConsoleSeen;
+            internal volatile bool Progress;
+            internal volatile bool Tooltip;
+            internal volatile bool Status;
+
+            protected override void OnAddressChanged(IWebBrowser control, AddressChangedEventArgs args)
+            {
+                if (args.Address.EndsWith("?reload=1", StringComparison.Ordinal)) { Address = true; }
+            }
+
+            protected override bool OnConsoleMessage(IWebBrowser control, ConsoleMessageEventArgs args)
+            {
+                if (args.Message == "frame-console" && args.Source == "https://fixture.invalid/console.js" && args.Line == 1)
+                    ConsoleSeen = true;
+                return false;
+            }
+
+            protected override bool OnTooltipChanged(IWebBrowser control, ref string text)
+            {
+                if (text == "frame-tooltip") { Tooltip = true; }
+                return true;
+            }
+
+            protected override void OnStatusMessage(IWebBrowser control, StatusMessageEventArgs args)
+            {
+                if (args.Value?.EndsWith("/frame-link", StringComparison.Ordinal) == true) { Status = true; }
+            }
+
+            protected override void OnLoadingProgressChange(IWebBrowser control, IBrowser browser, double progress)
+            {
+                if (progress == 1) { Progress = true; }
+            }
+
             protected override void OnTitleChanged(IWebBrowser chromiumWebBrowser, TitleChangedEventArgs args)
             {
                 if (args.Title == "CEF OffScreen fixture") { Seen = true; }
@@ -61,7 +95,7 @@ namespace SharedOffScreen
             var initial = browser.WaitForInitialLoadAsync();
             var lifecycle = new Lifecycle();
             browser.FrameHandler = lifecycle;
-            var titles = new Titles();
+            var titles = new PageDisplay();
             browser.DisplayHandler = titles;
             using var settings = new BrowserSettings(autoDispose: true);
             var defaults = new System.Collections.Generic.SortedDictionary<string, object>(StringComparer.Ordinal);
@@ -89,7 +123,6 @@ namespace SharedOffScreen
             await ObjectContracts.RegistrationAsync(host, contracts);
             await SharedOffScreen.ObjectContracts.FramesAsync(browser.GetBrowser(), contracts);
             await values.VerifyAsync(host, contracts);
-            contracts.Sort(StringComparer.Ordinal);
             var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             void OnLoading(object sender, LoadingStateChangedEventArgs args)
             {
@@ -119,18 +152,18 @@ namespace SharedOffScreen
             };
             var font = await browser.EvaluateScriptAsync("getComputedStyle(document.body).fontSize");
             if (!font.Success || font.Result is not string) { throw new InvalidOperationException("CSS font probe failed"); }
-            string source;
-            try
+            using (var frame = browser.GetBrowser().MainFrame)
             {
-                using var frame = browser.GetBrowser().MainFrame;
                 var html = await frame.GetSourceAsync().WaitAsync(TimeSpan.FromSeconds(5));
-                source = html.Contains("fixtureResult") ? "fixture" : "missing";
+                if (!html.Contains("fixtureResult")) { throw new InvalidOperationException("Main frame source missing."); }
             }
-            catch (NotSupportedException) { source = nameof(NotSupportedException); }
+            await VerifyEditingAsync(browser, titles);
             var frameEvents = await VerifyFramesAsync(browser, url, lifecycle);
+            contracts.AddRange(new[] { "settings.effects", "frame.lifecycle", "frame.navigation", "frame.edit", "page.display" });
+            contracts.Sort(StringComparer.Ordinal);
             var process = new
             {
-                probes = new { frameEvents, defaults, defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = source },
+                probes = new { titles.Tooltip, titles.Status, frameEvents, defaults, defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = "fixture" },
                 contracts,
                 pid = Environment.ProcessId,
                 runtime = RuntimeInformation.FrameworkDescription,
@@ -149,6 +182,76 @@ namespace SharedOffScreen
             };
             File.WriteAllText(Path.Combine(output, "process.json"), JsonSerializer.Serialize(process));
             File.WriteAllText(Path.Combine(output, "images.json"), JsonSerializer.Serialize(hashes));
+        }
+
+        private static async Task VerifyEditingAsync(ChromiumWebBrowser control, PageDisplay display)
+        {
+            var browser = control.GetBrowser();
+            using var frame = browser.MainFrame;
+            // The official CEF console reports line 1 even when the requested start line is 7.
+            frame.ExecuteJavaScriptAsync("console.log('frame-console')", "https://fixture.invalid/console.js", 7);
+            var setup = await frame.EvaluateScriptAsync("""
+                const field = document.createElement('input');
+                field.id = 'edit-probe';
+                field.value = 'sample';
+                document.body.append(field);
+                field.focus();
+                const link = document.createElement('a');
+                link.href = '/frame-link';
+                link.title = 'frame-tooltip';
+                link.style = 'position:fixed;left:0;top:0;width:90px;height:50px;z-index:20';
+                document.body.append(link);
+                document.activeElement === field
+                """);
+            if (setup.Result is not true) { throw new InvalidOperationException("Editor focus failed."); }
+            async Task Expect(string expression)
+            {
+                for (int attempt = 0; attempt < 80; attempt++)
+                {
+                    if ((await frame.EvaluateScriptAsync(expression)).Result is true) { return; }
+                    await Task.Delay(25);
+                }
+                throw new InvalidOperationException("Editing or history check failed: " + expression);
+            }
+
+            frame.SelectAll();
+            await Expect("field.selectionStart === 0 && field.selectionEnd === 6");
+            frame.Delete();
+            await Expect("field.value === ''");
+            frame.Undo();
+            await Expect("field.value === 'sample'");
+            frame.Redo();
+            await Expect("field.value === ''");
+            await Cef.UIThreadTaskFactory.StartNew(() =>
+                browser.GetHost().SendMouseMoveEvent(new MouseEvent(20, 20, CefEventFlags.None), false));
+            for (int i = 0; i < 40 && (!display.Tooltip || !display.Status); i++) { await Task.Delay(25); }
+            if (!display.Seen || !display.Address || !display.ConsoleSeen || !display.Progress)
+                throw new InvalidOperationException($"Page callbacks: {display.Seen}, {display.Address}, {display.ConsoleSeen}, {display.Progress}");
+
+            var previous = frame.Url;
+            var next = previous + "&history=1";
+            if (!(await control.LoadUrlAsync(next).WaitAsync(TimeSpan.FromSeconds(10))).Success)
+                throw new InvalidOperationException("History navigation failed.");
+            async Task Navigate(Action move, string expected)
+            {
+                var arrived = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                void Changed(object sender, LoadingStateChangedEventArgs args)
+                {
+                    if (args.IsLoading) { return; }
+                    using var current = browser.MainFrame;
+                    if (current.Url == expected) { arrived.TrySetResult(true); }
+                }
+                control.LoadingStateChanged += Changed;
+                try
+                {
+                    move();
+                    await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                    await WaitForScriptContextAsync(control);
+                }
+                finally { control.LoadingStateChanged -= Changed; }
+            }
+            await Navigate(browser.GoBack, previous);
+            await Navigate(browser.GoForward, next);
         }
 
         private static async Task<string[]> VerifyFramesAsync(ChromiumWebBrowser control, string url, Lifecycle lifecycle)
@@ -197,13 +300,14 @@ namespace SharedOffScreen
                 if (await client.Done.Task.WaitAsync(TimeSpan.FromSeconds(10)) != "ready")
                     throw new InvalidOperationException("Frame URL request failed.");
                 using var request = target.CreateRequest(true);
-                request.Url = new Uri(new Uri(url), "/frame-post").AbsoluteUri;
+                string postUrl = new Uri(new Uri(url), "/frame-post").AbsoluteUri;
+                request.Url = postUrl;
                 request.Method = "POST";
                 request.PostData.AddData("value=frame", System.Text.Encoding.UTF8);
                 var posted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 void OnEnd(object sender, FrameLoadEndEventArgs args)
                 {
-                    if (args.Url == request.Url) { posted.TrySetResult(!args.Frame.IsMain && args.HttpStatusCode == 200); }
+                    if (args.Url == postUrl) { posted.TrySetResult(!args.Frame.IsMain && args.HttpStatusCode == 200); }
                 }
                 control.FrameLoadEnd += OnEnd;
                 try
@@ -219,7 +323,10 @@ namespace SharedOffScreen
                     """);
                 if (body.Result is not true) { throw new InvalidOperationException("Incorrect frame POST body."); }
                 await control.EvaluateScriptAsync("document.querySelectorAll('iframe[name=duplicate]').forEach(f => f.remove())");
-                for (int i = 0; i < 250 && (target.IsValid || browser.GetFrameNames().Contains("duplicate")); i++) { await Task.Delay(20); }
+                for (int i = 0; i < 250 && (target.IsValid || browser.GetFrameNames().Contains("duplicate")); i++)
+                {
+                    await Task.Delay(20);
+                }
                 if (target.IsValid || browser.GetFrameNames().Contains("duplicate"))
                     throw new InvalidOperationException($"Detached frame valid={target.IsValid}, names={string.Join(",", browser.GetFrameNames())}");
                 try

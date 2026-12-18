@@ -6,7 +6,7 @@ from runtime_findings import check
 
 class EvidenceTests(unittest.TestCase):
     def test_remove_assertion(self):
-        self.assertEqual(47, len(TOKENS))
+        self.assertEqual(50, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):
@@ -24,6 +24,17 @@ class EvidenceTests(unittest.TestCase):
                    accessors=["getter", "setter"])
         with self.assertRaisesRegex(ValueError, "accessor"):
             classify(row, "WPF", set(ASSERTIONS), set(), {})
+
+    def test_settings_require_both_accessors_and_effects(self):
+        row = dict(interface="CefSharp.IBrowserSettings", name="CefSharp.IBrowserSettings::ImageLoading",
+                   asset="ref/CefSharp.dll", token="0x17000099", accessors=["getter", "setter"], cases=[])
+        claims = ["settings.roundtrip"]
+        self.assertEqual("partial", classify(row, "WPF", claims, set(), {})[0])
+        with self.assertRaisesRegex(ValueError, "effects"):
+            classify(row, ".NET 8 OffScreen", claims, set(), {})
+        claims.append("settings.effects")
+        self.assertEqual("verified", classify(row, ".NET 8 OffScreen", claims, set(), {})[0])
+        self.assertEqual("pending", classify(dict(row, accessors=["getter"]), "WPF", claims, set(), {})[0])
 
     def test_unverified_is_not_inapplicable(self):
         row = dict(interface="CefSharp.IFrame", name="CefSharp.IFrame::Undo", asset="ref/CefSharp.dll",
