@@ -251,6 +251,7 @@ $report = [ordered]@{
     dispatch = $positive
     missingRuntime = $negative
 }
+Invoke-Dotnet run --project "$repoRoot/tools/ContractExtractor" -c Release -- --links $production "$run/member-links.json"
 $reportPath = Join-Path $run 'runtime-binding.json'
 $report | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $reportPath -Encoding utf8
 $coverage | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $run 'api-coverage.json') -Encoding utf8

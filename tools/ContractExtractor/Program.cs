@@ -10,6 +10,12 @@ namespace CefSharp.PInvoke.ContractExtractor
     {
         public static int Main(string[] args)
         {
+            if (args is ["--links", var folder, var output])
+            {
+                MemberLinks.Write(folder, output);
+                return 0;
+            }
+
             if (args is ["--common", var rid, var root, var commit, var report])
             {
                 return new CommonProbe().Inspect(rid, root, commit, report);
