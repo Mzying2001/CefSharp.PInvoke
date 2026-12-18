@@ -255,6 +255,8 @@ Invoke-Dotnet run --project "$repoRoot/tools/ContractExtractor" -c Release -- --
 $reportPath = Join-Path $run 'runtime-binding.json'
 $report | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $reportPath -Encoding utf8
 $coverage | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $run 'api-coverage.json') -Encoding utf8
+& $python -B "$repoRoot/tests/Contracts/member_inventory.py" $profileRoot $run
+if ($LASTEXITCODE) { throw "Member inventory failed on $Rid." }
 Write-Host "Dispatch and missing Runtime checks passed. Resolved $resolved of $($all.Count) references."
 Write-Host "Production Runtime resolves $productionResolved of $($productionReferences.Count) references."
 Write-Host $reportPath

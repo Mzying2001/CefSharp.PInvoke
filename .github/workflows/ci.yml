@@ -337,6 +337,7 @@ jobs:
           path: |
             artifacts/runtime/${{ matrix.rid }}/contracts/*/runtime-binding.json
             artifacts/runtime/${{ matrix.rid }}/contracts/*/api-coverage.json
+            artifacts/runtime/${{ matrix.rid }}/contracts/*/member-*.json
             artifacts/runtime/${{ matrix.rid }}/contracts/*/*/*.json
             artifacts/win-x64/controls/*/*results/*.json
             artifacts/win-x64/controls/*/*results/runtime.log
