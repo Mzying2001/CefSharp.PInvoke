@@ -1,0 +1,148 @@
+using CefSharp;
+using CefSharp.Callback;
+using CefSharp.Internals;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Kind = CefSharp.Enums.ValueType;
+
+namespace SharedOffScreen
+{
+    public static class ObjectContracts
+    {
+        private static void Check(bool valid, string name)
+        {
+            if (!valid) { throw new InvalidOperationException(name); }
+        }
+
+        public static List<string> Managed()
+        {
+            var results = new List<string>();
+            IBaseTimeConverter time = new BaseTimeConverter();
+            var epoch = DateTime.FromFileTimeUtc(0);
+            foreach (long micros in new long[] { -1000001, -1, 0, 1, 12345678901234567 })
+            {
+                var date = epoch.AddTicks(micros * 10);
+                Check(time.FromBaseTimeToDateTime(micros).ToUniversalTime() == date, "base time");
+                Check(time.FromDateTimeToBaseTime(date.AddTicks(Math.Sign(micros) * 9)) == micros, "microsecond precision");
+            }
+            Check(time.FromBaseTimeToDateTime(265046774400000000) == DateTime.MaxValue, "upper limit");
+            results.Add("time.roundtrip");
+            using IBrowserRefCounter counter = new BrowserRefCounter();
+            counter.EnableLogging();
+            counter.Increment(typeof(IWebBrowser));
+            counter.Increment(typeof(IBrowser));
+            Check(counter.Count == 2 && !counter.Decrement(typeof(IBrowser)), "two browsers");
+            counter.WaitForBrowsersToClose(1);
+            Check(counter.Count == 1, "timeout");
+            try
+            {
+                counter.WaitForBrowsersToClose(100, new CancellationToken(true));
+                throw new InvalidOperationException("Cancellation ignored");
+            }
+            catch (OperationCanceledException) { results.Add("counter.cancel"); }
+            Check(counter.Decrement(typeof(IWebBrowser)) && counter.Count == 0, "last browser");
+            counter.WaitForBrowsersToClose(100, CancellationToken.None);
+            Check(counter.GetLog().Contains("Incremented") && counter.GetLog().Contains("Decremented"), "log");
+            results.Add("counter.lifecycle");
+            return results;
+        }
+
+        private sealed class Observer : IDevToolsMessageObserver
+        {
+            internal IRegistration Registration;
+            internal int Id;
+            internal int Calls;
+            internal readonly TaskCompletionSource<bool> Received = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public void OnDevToolsMethodResult(IBrowser browser, int messageId, bool success, Stream result)
+            {
+                Interlocked.Increment(ref Calls);
+                if (messageId != Id) { return; }
+                Registration.Dispose();
+                Received.TrySetResult(success && Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
+            }
+
+            public bool OnDevToolsMessage(IBrowser browser, Stream message) => false;
+            public void OnDevToolsEvent(IBrowser browser, string method, Stream parameters) { }
+            public void OnDevToolsAgentAttached(IBrowser browser) { }
+            public void OnDevToolsAgentDetached(IBrowser browser) { }
+            public void Dispose() { }
+        }
+
+        public static async Task RegistrationAsync(IBrowserHost host, List<string> results)
+        {
+            using var observer = new Observer();
+            async Task Execute(Observer target)
+            {
+                await Cef.UIThreadTaskFactory.StartNew(() =>
+                {
+                    target.Registration = host.AddDevToolsMessageObserver(target);
+                    target.Id = host.GetNextDevToolsMessageId();
+                    Check(host.ExecuteDevToolsMethod(target.Id, "Runtime.evaluate", "{\"expression\":\"1+1\"}") == target.Id,
+                        "DevTools submission");
+                });
+                Check(await target.Received.Task.WaitAsync(TimeSpan.FromSeconds(5)), "method callback");
+                target.Registration.Dispose();
+            }
+            await Execute(observer);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            using var fence = new Observer();
+            await Execute(fence);
+            Check(observer.Calls == 1 && fence.Calls == 1, "registration after disposal");
+            results.Add("registration.unregister");
+        }
+
+        public sealed class Values : IAccessibilityHandler
+        {
+            private readonly TaskCompletionSource<IValue> received = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public void OnAccessibilityLocationChange(IValue value) => value.Dispose();
+            public void OnAccessibilityTreeChange(IValue value)
+            {
+                if (!received.TrySetResult(value)) { value.Dispose(); }
+            }
+
+            public async Task VerifyAsync(IBrowserHost host, List<string> results)
+            {
+                host.SetAccessibilityState(CefState.Enabled);
+                using var root = await received.Task.WaitAsync(TimeSpan.FromSeconds(8));
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                var kinds = new HashSet<Kind>();
+                Visit(root, kinds);
+                Check(kinds.Contains(Kind.Dictionary) && kinds.Contains(Kind.List), "nested accessibility values");
+                foreach (var kind in kinds) { results.Add("value." + kind); }
+                root.Dispose();
+                try { _ = root.Type; }
+                catch (ObjectDisposedException) { results.Add("value.disposed"); return; }
+                throw new InvalidOperationException("Value survived disposal");
+            }
+
+            private static void Visit(IValue value, HashSet<Kind> kinds)
+            {
+                using (value)
+                {
+                    kinds.Add(value.Type);
+                    switch (value.Type)
+                    {
+                        case Kind.Dictionary:
+                            var map = value.GetDictionary();
+                            if (map != null) { foreach (var child in map.Values) { Visit(child, kinds); } }
+                            break;
+                        case Kind.List:
+                            foreach (var child in value.GetList()) { Visit(child, kinds); }
+                            break;
+                        case Kind.Bool: Check(Equals(value.GetObject(), value.GetBool()), "bool"); break;
+                        case Kind.Double: Check(Equals(value.GetObject(), value.GetDouble()), "double"); break;
+                        case Kind.Int: Check(Equals(value.GetObject(), value.GetInt()), "int"); break;
+                        case Kind.String: Check(Equals(value.GetObject(), value.GetString()), "string"); break;
+                        case Kind.Null: Check(value.GetObject() == null, "null"); break;
+                    }
+                }
+            }
+        }
+    }
+}

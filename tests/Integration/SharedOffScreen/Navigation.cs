@@ -19,11 +19,18 @@ namespace SharedOffScreen
             {
                 Size = new Size(320, 240)
             };
+            var values = new ObjectContracts.Values();
+            browser.AccessibilityHandler = values;
             var initial = browser.WaitForInitialLoadAsync();
             browser.CreateBrowser();
             var response = await initial.WaitAsync(TimeSpan.FromSeconds(15));
             if (!response.Success) { throw new InvalidOperationException($"Navigation failed: {response.ErrorCode}"); }
             await WaitForScriptContextAsync(browser);
+            var contracts = ObjectContracts.Managed();
+            var host = browser.GetBrowser().GetHost();
+            await ObjectContracts.RegistrationAsync(host, contracts);
+            await values.VerifyAsync(host, contracts);
+            contracts.Sort(StringComparer.Ordinal);
             var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             void OnLoading(object sender, LoadingStateChangedEventArgs args)
             {
@@ -53,6 +60,7 @@ namespace SharedOffScreen
             };
             var process = new
             {
+                contracts,
                 pid = Environment.ProcessId,
                 runtime = RuntimeInformation.FrameworkDescription,
                 rid = RuntimeInformation.RuntimeIdentifier,

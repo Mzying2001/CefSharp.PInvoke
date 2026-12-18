@@ -229,6 +229,7 @@ namespace CefSharp.PInvoke.WindowsControls
             report["resources"] = await requests.Resources.VerifyAsync(
                 code => browser.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)),
                 () => browser.LoadUrlAsync(url + "?resource-navigation=1"));
+            await VerifySharedOffScreenAsync(url, output);
             var downloads = new DownloadFixture(url, output, () => Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
             browser.DownloadHandler = downloads;
             report["downloads"] = await downloads.VerifyAsync(StartDownload, ClickDownload);
@@ -296,7 +297,6 @@ namespace CefSharp.PInvoke.WindowsControls
             }
             report["keyboard"] = await VerifyInputAsync(browser);
             report["gui"] = await VerifyGuiAsync(window, browser, url, output, interactive, officialJavascript);
-            await VerifySharedOffScreenAsync(url, output);
             if (officialJavascript)
             {
                 await CloseOtherAsync();
