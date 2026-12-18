@@ -14,6 +14,33 @@ namespace SharedOffScreen
 {
     public static partial class BrowserScenario
     {
+        private sealed class Lifecycle : IFrameHandler
+        {
+            private readonly System.Collections.Concurrent.ConcurrentQueue<(string Id, string Action)> events = new();
+            public void OnFrameCreated(IWebBrowser control, IBrowser browser, IFrame frame) =>
+                events.Enqueue((frame.Identifier, "created"));
+            public void OnFrameAttached(IWebBrowser control, IBrowser browser, IFrame frame, bool reattached) =>
+                events.Enqueue((frame.Identifier, "attached"));
+            public void OnFrameDetached(IWebBrowser control, IBrowser browser, IFrame frame) =>
+                events.Enqueue((frame.Identifier, "detached"));
+            public void OnMainFrameChanged(IWebBrowser control, IBrowser browser, IFrame oldFrame, IFrame newFrame) =>
+                events.Enqueue((newFrame?.Identifier, "main"));
+
+            internal string[] Trace(string id) => events.Where(item => item.Id == id).Select(item => item.Action).ToArray();
+        }
+
+        private sealed class FrameClient : IUrlRequestClient
+        {
+            internal readonly TaskCompletionSource<string> Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal readonly MemoryStream Body = new();
+            public bool GetAuthCredentials(bool proxy, string host, int port, string realm, string scheme, IAuthCallback callback) => false;
+            public void OnDownloadData(IUrlRequest request, Stream data) => data.CopyTo(Body);
+            public void OnDownloadProgress(IUrlRequest request, long current, long total) { }
+            public void OnUploadProgress(IUrlRequest request, long current, long total) { }
+            public void OnRequestComplete(IUrlRequest request) => Done.TrySetResult(
+                request.RequestStatus == UrlRequestStatus.Success ? System.Text.Encoding.UTF8.GetString(Body.ToArray()) : request.RequestStatus.ToString());
+        }
+
         private sealed class Titles : CefSharp.Handler.DisplayHandler
         {
             internal volatile bool Seen;
@@ -32,6 +59,8 @@ namespace SharedOffScreen
             var values = new ObjectContracts.Values();
             browser.AccessibilityHandler = values;
             var initial = browser.WaitForInitialLoadAsync();
+            var lifecycle = new Lifecycle();
+            browser.FrameHandler = lifecycle;
             var titles = new Titles();
             browser.DisplayHandler = titles;
             using var settings = new BrowserSettings(autoDispose: true);
@@ -97,10 +126,10 @@ namespace SharedOffScreen
                 source = html.Contains("fixtureResult") ? "fixture" : "missing";
             }
             catch (NotSupportedException) { source = nameof(NotSupportedException); }
-            await VerifyFramesAsync(browser, url);
+            var frameEvents = await VerifyFramesAsync(browser, url, lifecycle);
             var process = new
             {
-                probes = new { defaults, defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = source },
+                probes = new { frameEvents, defaults, defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = source },
                 contracts,
                 pid = Environment.ProcessId,
                 runtime = RuntimeInformation.FrameworkDescription,
@@ -121,7 +150,7 @@ namespace SharedOffScreen
             File.WriteAllText(Path.Combine(output, "images.json"), JsonSerializer.Serialize(hashes));
         }
 
-        private static async Task VerifyFramesAsync(ChromiumWebBrowser control, string url)
+        private static async Task<string[]> VerifyFramesAsync(ChromiumWebBrowser control, string url, Lifecycle lifecycle)
         {
             var result = await control.EvaluateScriptAsPromiseAsync("""
                 const form = document.createElement('form');
@@ -152,6 +181,14 @@ namespace SharedOffScreen
                     throw new InvalidOperationException("Dynamic frame enumeration failed.");
                 }
                 using var target = browser.GetFrameByIdentifier(found.Identifier);
+                string id = target.Identifier;
+                var client = new FrameClient();
+                using var get = target.CreateRequest(false);
+                get.Url = new Uri(new Uri(url), "/frame-delay?client").AbsoluteUri;
+                get.Method = "GET";
+                using var operation = await Cef.UIThreadTaskFactory.StartNew(() => target.CreateUrlRequest(get, client));
+                if (await client.Done.Task.WaitAsync(TimeSpan.FromSeconds(10)) != "ready")
+                    throw new InvalidOperationException("Frame URL request failed.");
                 using var request = target.CreateRequest(true);
                 request.Url = new Uri(new Uri(url), "/frame-post").AbsoluteUri;
                 request.Method = "POST";
@@ -178,6 +215,16 @@ namespace SharedOffScreen
                 for (int i = 0; i < 250 && (target.IsValid || browser.GetFrameNames().Contains("duplicate")); i++) { await Task.Delay(20); }
                 if (target.IsValid || browser.GetFrameNames().Contains("duplicate"))
                     throw new InvalidOperationException($"Detached frame valid={target.IsValid}, names={string.Join(",", browser.GetFrameNames())}");
+                try
+                {
+                    await target.GetTextAsync().WaitAsync(TimeSpan.FromSeconds(2));
+                    throw new InvalidOperationException("Detached frame accepted a content request.");
+                }
+                catch (Exception error) when (error.GetType() == typeof(Exception)) { }
+                var trace = lifecycle.Trace(id);
+                if (!trace.SequenceEqual(new[] { "created", "attached", "detached" }))
+                    throw new InvalidOperationException("Frame lifecycle: " + string.Join(",", trace));
+                return trace;
             }
             finally
             {

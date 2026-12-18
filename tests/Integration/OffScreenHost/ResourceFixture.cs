@@ -28,6 +28,18 @@ internal sealed class ResourceFixture
             bool isNavigation, bool isDownload, string requestInitiator, ref bool disableDefaultHandling)
         {
             if (new Uri(request.Url).AbsolutePath != "/context-resource") { return null; }
+            var snapshot = browser.GetAllFrames();
+            try
+            {
+                using var found = browser.GetFrameByIdentifier(frame.Identifier);
+                Require(browser.GetHost() != null && found?.IsMain == true &&
+                    browser.GetFrameNames().Count == snapshot.Count && browser.GetFrameIdentifiers().Contains(frame.Identifier),
+                    "Request context browser frame view");
+            }
+            finally
+            {
+                foreach (var item in snapshot) { item.Dispose(); }
+            }
             disableDefaultHandling = true;
             return new ResourceSelection(new ByteArrayResourceHandler("text/plain", BodyBytes));
         }
