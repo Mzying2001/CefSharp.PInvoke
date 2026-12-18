@@ -33,6 +33,19 @@ namespace CefSharp.PInvoke.ContractExtractor
             }
         }
 
+        private static string? Classify(MethodInfo method)
+        {
+            var il = method.GetMethodBody()?.GetILAsByteArray();
+            if (il is [0x2a]) { return "empty"; }
+            if (il is [0x14 or 0x16, 0x2a]) { return "default"; }
+            if (il is [0x73, _, _, _, _, 0x7a] or [0x72, _, _, _, _, 0x73, _, _, _, _, 0x7a])
+            {
+                var constructor = method.Module.ResolveMethod(BitConverter.ToInt32(il, il.Length - 5));
+                return constructor?.DeclaringType?.FullName;
+            }
+            return null;
+        }
+
         internal static void Write(string folder, string output)
         {
             var links = new List<object>();
@@ -82,6 +95,7 @@ namespace CefSharp.PInvoke.ContractExtractor
                             var definition = contracts.GetMethodDefinition((MethodDefinitionHandle)MetadataTokens.Handle(declaration.MetadataToken));
                             links.Add(new { type = contract.FullName, name = declaration.Name,
                                 signature = SignatureNames.Format(definition.DecodeSignature(names, null)),
+                                behavior = file == "CefSharp.Core.Runtime" ? Classify(target) : null,
                                 implementation = $"{file}/{target.DeclaringType}::{target.Name}/0x{target.MetadataToken:x8}" });
                         }
                     }
