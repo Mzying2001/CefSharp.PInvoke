@@ -107,8 +107,22 @@ EVENTS = ["CefSharp/0x060004ad:script-result", "CefSharp/0x060004aa:promise-resu
           "CefSharp.OffScreen/0x14000008:loaded:CEF_UI", "CefSharp.OffScreen/0x0600008c:reload-result"]
 
 
+MANAGED = {"time.roundtrip", "counter.cancel", "counter.lifecycle", "registration.unregister"}
+VALUES = {"value." + kind for kind in ("Bool", "Dictionary", "Double", "Int", "List", "String", "disposed")}
+
+
+def validate_contracts(events, windowless=True):
+    required = MANAGED | VALUES if windowless else MANAGED
+    if len(events) != len(set(events)) or not required.issubset(events):
+        raise ValueError(f"Missing or duplicate object assertions: {required - set(events)}")
+
+
 def validate_process(row):
     process = row["process"]
+    validate_contracts(process["contracts"])
+    if "desktop" in process:
+        validate_contracts(process["desktop"]["WPF"])
+        validate_contracts(process["desktop"]["WinForms"], False)
     if (process["rid"] != row["rid"] or process["commit"] != row["commit"]
             or process["images"] != row["images"] or process["pid"] <= 0
             or not process["runtime"].startswith(".NET 8.")
@@ -133,6 +147,11 @@ def record_shared(directory, rid, backend, expected):
                   observations=observations, pngSha256=[hashlib.sha256(path.read_bytes()).hexdigest() for path in (full, clip)],
                   pixels={"full": [320, 240, left.hex(), right.hex()], "clip": [64, 40, left.hex()]},
                   exitCode=0, forcedCleanup=False, remainingHelpers=0)
+    if backend != "console" and (directory / "browser.json").exists():
+        desktop = json.loads((directory / "browser.json").read_text(encoding="utf-8-sig"))
+        if "wpfContracts" in desktop:
+            report["process"]["desktop"] = dict(WPF=desktop["wpfContracts"],
+                                                WinForms=desktop["gui"]["checks"]["formsContracts"])
     validate_process(report)
     (directory / "shared-offscreen.json").write_text(json.dumps(report, indent=2) + "\n")
     return report
@@ -149,6 +168,9 @@ def compare(reports, targets=TARGETS):
         raise ValueError("Shared OffScreen inputs differ from this checkout")
     for (rid, backend), row in by_target.items():
         validate_process(row)
+        if (row["process"]["contracts"] != baseline["process"]["contracts"]
+                or backend != "console" and row["process"].get("desktop") != baseline["process"].get("desktop")):
+            raise ValueError("Object assertions differ from official Windows")
         images = row.get("images", {})
         if (images != row.get("expected") or set(images) != {"control", "runtime", "business"}
                 or not all(isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) for value in images.values())

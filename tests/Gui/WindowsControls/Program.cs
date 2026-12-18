@@ -121,9 +121,11 @@ namespace CefSharp.PInvoke.WindowsControls
             await CookieFixture.SeedAsync(url, secondContext, "second");
             await ResourceFixture.RegisterAsync(url, firstContext, contextHandler);
             var requests = new RequestFixture(() => Cef.CurrentlyOnThread(CefThreadIds.TID_IO));
+            var accessibility = new SharedOffScreen.ObjectContracts.Values();
             using var browser = new InputBrowser(url)
             {
-                Width = 320, Height = 240, RequestContext = firstContext, RequestHandler = requests
+                Width = 320, Height = 240, RequestContext = firstContext, RequestHandler = requests,
+                AccessibilityHandler = accessibility
             };
             using var other = new ChromiumWebBrowser(url + "?second=1")
             {
@@ -153,6 +155,11 @@ namespace CefSharp.PInvoke.WindowsControls
             await Within(Task.WhenAll(painted.Task, loaded.Task), "official WPF navigation and OnPaint");
             Require(await loaded.Task == 200 && browser.IsBrowserInitialized, "navigation status and browser initialization");
             report["cefUiThread"] = await painted.Task;
+            var wpfContracts = SharedOffScreen.ObjectContracts.Managed();
+            await SharedOffScreen.ObjectContracts.RegistrationAsync(browser.GetBrowser().GetHost(), wpfContracts);
+            await accessibility.VerifyAsync(browser.GetBrowser().GetHost(), wpfContracts);
+            wpfContracts.Sort(StringComparer.Ordinal);
+            report["wpfContracts"] = wpfContracts;
             report["relaunch"] = await handler.VerifyAsync(output, officialJavascript, await painted.Task);
             Require((uint)report["cefUiThread"] != (uint)report["ownerThread"], "CEF UI thread must differ from the WPF STA");
             report["browserId"] = browser.GetBrowser().Identifier;

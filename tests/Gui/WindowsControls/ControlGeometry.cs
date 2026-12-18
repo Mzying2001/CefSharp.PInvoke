@@ -56,6 +56,8 @@ namespace CefSharp.PInvoke.WindowsControls
             await Within(loaded, "WinForms navigation");
             Require((await loaded).Success, "WinForms initial load");
             var host = forms.GetBrowser().GetHost();
+            var formsContracts = SharedOffScreen.ObjectContracts.Managed();
+            await SharedOffScreen.ObjectContracts.RegistrationAsync(host, formsContracts);
             var child = host.GetWindowHandle();
             Require(child != IntPtr.Zero && GetParent(child) == forms.Handle, "WinForms child HWND parent");
             await WaitForSizeAsync(child, form.ClientSize);
@@ -85,7 +87,7 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(!IsWindow(child), "WinForms child destroyed");
             return new
             {
-                checks = new { resized, restored, winForms = new { size.Width, size.Height, input = "w", closed = true }, browserPopups = true },
+                checks = new { formsContracts, resized, restored, winForms = new { size.Width, size.Height, input = "w", closed = true }, browserPopups = true },
                 dpi = 96 * scale, rendering = "WPF CPU OSR and WinForms HWND", webgl = renderer.Result,
                 wpfReview, formsReview
             };

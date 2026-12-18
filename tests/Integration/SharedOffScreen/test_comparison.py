@@ -29,10 +29,10 @@ class ComparisonTests(unittest.TestCase):
 
             row["process"] = dict(rid=row["rid"], commit=row["commit"], images=row["images"].copy(),
                                   pid=1, runtime=".NET 8.0", host="CefSharp.OffScreen.ChromiumWebBrowser",
-                                  events=checks.EVENTS.copy())
+                                  contracts=sorted(checks.MANAGED | checks.VALUES), events=checks.EVENTS.copy())
 
     def test_invalid_evidence(self):
-        for key, value in (("commit", "stale"), ("rid", "wrong"), ("events", checks.EVENTS[:2]),
+        for key, value in (("contracts", []), ("commit", "stale"), ("rid", "wrong"), ("events", checks.EVENTS[:2]),
                            ("events", ["CefSharp/0x060004ae:script-result", *checks.EVENTS[1:]])):
             rows = copy.deepcopy(self.rows)
             rows[0]["process"][key] = value

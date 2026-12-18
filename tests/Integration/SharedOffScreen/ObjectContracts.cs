@@ -112,6 +112,7 @@ namespace SharedOffScreen
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
                 var kinds = new HashSet<Kind>();
+                Check(root.GetObject() is IDictionary<string, object>, "dictionary conversion");
                 Visit(root, kinds);
                 Check(kinds.Contains(Kind.Dictionary) && kinds.Contains(Kind.List), "nested accessibility values");
                 foreach (var kind in kinds) { results.Add("value." + kind); }
@@ -137,7 +138,9 @@ namespace SharedOffScreen
                             break;
                         case Kind.Bool: Check(Equals(value.GetObject(), value.GetBool()), "bool"); break;
                         case Kind.Double: Check(Equals(value.GetObject(), value.GetDouble()), "double"); break;
-                        case Kind.Int: Check(Equals(value.GetObject(), value.GetInt()), "int"); break;
+                        case Kind.Int:
+                            Check(Equals(value.GetObject(), value.GetInt()) && value.GetDictionary() == null, "int and null dictionary");
+                            break;
                         case Kind.String: Check(Equals(value.GetObject(), value.GetString()), "string"); break;
                         case Kind.Null: Check(value.GetObject() == null, "null"); break;
                     }
