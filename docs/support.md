@@ -18,6 +18,12 @@ Direct [Windows comparisons](runtime-binding.md#acceptance) verify the applicati
 
 Compare the five `shared-offscreen.json` reports with `python -B eng/pinvoke/shared_offscreen.py compare <directory>`. The checks require matching business DLL and page hashes, the expected control and Runtime in each process, identical script results, decoded colors, geometry and clean shutdown. The [allowed differences](../tests/Integration/SharedOffScreen/platform-differences.json) cover platform details and PNG encoding.
 
+## Member-level evidence
+
+The CI behavior report tracks 682 direct members of 102 interfaces separately from the 19,160 reference metadata entries. A member counts globally when all applicable hosts have passing assertions. The report keeps lifecycle checks for interfaces without direct members, including `IRegistration`. Existing scenario mappings remain pending until backed by individual assertions. See [API behavior evidence](build-and-test.md#api-behavior-evidence) for reproduction.
+
+The shared checks exercise time conversion, reference counting and DevTools observer disposal. Windowless WPF and OffScreen also expose accessibility values, including nested dictionaries and lists. The native WinForms child window has no windowless accessibility handler. Frame source retrieval, title callbacks and browser font settings have separate probes. The report retains observed differences and incomplete settings checks.
+
 ## API comparisons
 
 The [verified member list](../contracts/158.0.70/verified-members.json) associates each Windows member with a comparison in `contracts.json`. `Contracts` validates member identities by assembly asset and metadata token and writes `api-coverage.json` alongside the production Runtime binding report. `WindowsControls` compares behavior in separate official and replacement processes and writes the evidence from the desktop session.

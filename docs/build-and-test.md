@@ -115,6 +115,12 @@ pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Abi
 
 On Windows, `Gui` and `WindowsControls` run the same automated checks. Choose `Gui` for interactive review.
 
+### API behavior evidence
+
+Run `Contracts` on each RID to produce `member-inventory.json`, `member-links.json` and `runtime-findings.json` beside `runtime-binding.json`. Each record identifies the reference asset and token. The inventory links decoded method signatures to implementations, call sites and candidate scenarios. Check direct exceptions and declaration differences against `runtime-method-gaps.json` and unresolved references against `runtime-gaps.json`. Review static candidates before classifying them as defects.
+
+The CI `compare-controls` job checks the official Windows baseline and five host runs, then publishes `behavior-coverage` as JSON and Markdown. For a local replay, extract the three `runtime-contracts-*` artifacts into separate folders under `artifacts/reports/contracts` and extract `source-comparison` into `artifacts/reports` at the same checkout. Run `python -B tests/Contracts/behavior_coverage.py artifacts/reports (git rev-parse HEAD)` in PowerShell. Run `python -B tests/Contracts/test_behavior_coverage.py` and `python -B tests/Integration/SharedOffScreen/test_comparison.py` for negative cases without starting CEF.
+
 ### Verification options
 
 | Option | Suite | When to use it |
