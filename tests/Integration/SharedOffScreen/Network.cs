@@ -40,7 +40,7 @@ namespace SharedOffScreen
                 Terminated.TrySetResult(Cef.CurrentlyOnThread(CefThreadIds.TID_UI) ? browser.Identifier : -1);
         }
 
-        private static async Task VerifyRendererAsync(string url)
+        private static async Task VerifyRendererAsync(string url, string sandboxOutput = null)
         {
             using var context = new RequestContext();
             var events = new RendererEvents();
@@ -52,12 +52,20 @@ namespace SharedOffScreen
             if (!events.Ready || !events.Document || !events.Browsed)
                 throw new InvalidOperationException($"Renderer events {events.Ready}/{events.Document}/{events.Browsed}");
             int id = browser.GetBrowser().Identifier;
-            using var tools = browser.GetDevToolsClient();
-            // Page.crash targets only this disposable browser's isolated renderer.
-            var crash = tools.ExecuteDevToolsMethodAsync("Page.crash");
+            bool sandbox = sandboxOutput != null;
+            using var tools = sandbox ? null : browser.GetDevToolsClient();
+            if (sandbox)
+            {
+                // The PID reported inside a renderer namespace cannot identify the child in the runner.
+                await File.WriteAllTextAsync(Path.Combine(sandboxOutput, "renderer-ready"), id.ToString());
+            }
+            else
+            {
+                var crash = tools.ExecuteDevToolsMethodAsync("Page.crash");
+                _ = crash.ContinueWith(task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            }
             if (await events.Terminated.Task.WaitAsync(TimeSpan.FromSeconds(10)) != id)
                 throw new InvalidOperationException("Unexpected renderer termination");
-            _ = crash.ContinueWith(task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted);
         }
 
         private sealed class CertificateHandler(string url, string thumbprint, bool accept) : RequestHandler

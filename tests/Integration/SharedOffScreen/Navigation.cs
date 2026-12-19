@@ -160,6 +160,9 @@ namespace SharedOffScreen
 
         public static async Task RunAsync(string url, string output)
         {
+            // Start the sandbox probe before any other renderer exists in the consumer process.
+            bool sandbox = OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("CEF_PINVOKE_TEST_SANDBOX") == "1";
+            if (sandbox) { await VerifyRendererAsync(url, output); }
             using var browser = new ChromiumWebBrowser(url, automaticallyCreateBrowser: false)
             {
                 Size = new Size(320, 240)
@@ -244,7 +247,7 @@ namespace SharedOffScreen
                     throw new InvalidOperationException($"Basic auth {allow} {client.AuthReleased} {result}");
             }
             await VerifyCertificatesAsync();
-            await VerifyRendererAsync(url);
+            if (!sandbox) { await VerifyRendererAsync(url); }
             contracts.Add("request.renderer");
             contracts.AddRange(new[] { "request.auth", "request.certificate", "request.upload", "settings.effects", "frame.lifecycle", "frame.navigation", "frame.edit", "page.display" });
             contracts.Sort(StringComparer.Ordinal);
