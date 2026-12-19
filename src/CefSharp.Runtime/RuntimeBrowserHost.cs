@@ -74,8 +74,16 @@ namespace CefSharp.Core
         private static cef_mouse_event_t Mouse(MouseEvent value) =>
             new() { x = value.X, y = value.Y, modifiers = (uint)value.Modifiers };
 
-        public void AddWordToDictionary(string word) => throw new NotSupportedException();
-        public void CloseDevTools() => throw new NotSupportedException();
+        public unsafe void AddWordToDictionary(string word) => Queue((host, self) =>
+        {
+            fixed (char* buffer = word)
+            {
+                var value = CefStrings.Borrow(buffer, word?.Length ?? 0);
+                host->add_word_to_dictionary_fn(self, (nint)(&value));
+            }
+        });
+        public unsafe void CloseDevTools() =>
+            Queue((host, self) => host->close_dev_tools_fn(self));
         public bool SendDevToolsMessage(string messageAsJson)
         {
             RequireDevToolsUiThread(nameof(SendDevToolsMessage));
@@ -124,20 +132,119 @@ namespace CefSharp.Core
         public void DragSourceEndedAt(int x, int y, DragOperationsMask operation) => throw new NotSupportedException();
         public void DragTargetDragLeave() => throw new NotSupportedException();
         public void DragSourceSystemDragEnded() => throw new NotSupportedException();
-        public void Find(string searchText, bool forward, bool matchCase, bool findNext) => throw new NotSupportedException();
-        public void Print() => throw new NotSupportedException();
-        public void PrintToPdf(string path, PdfPrintSettings settings, IPrintToPdfCallback callback) => throw new NotSupportedException();
-        public void ReplaceMisspelling(string word) => throw new NotSupportedException();
+        public unsafe void Find(string searchText, bool forward, bool matchCase, bool findNext) => Queue((host, self) =>
+        {
+            fixed (char* buffer = searchText)
+            {
+                var value = CefStrings.Borrow(buffer, searchText?.Length ?? 0);
+                host->find_fn(self, (nint)(&value), forward ? 1 : 0, matchCase ? 1 : 0, findNext ? 1 : 0);
+            }
+        });
+        public unsafe void Print() =>
+            Queue((host, self) => host->print_fn(self));
+        private delegate void PdfCallback(nint self, nint path, int ok);
+        private static readonly PdfCallback PdfFinished = OnPdfFinished;
+
+        private static unsafe void OnPdfFinished(nint self, nint path, int ok) =>
+            CefCallbackObject.Invoke<IPrintToPdfCallback, int>(self, "pdf finished", 0, callback =>
+            {
+                callback.OnPdfPrintFinished(CefStrings.Read((cef_string_utf16_t*)path), ok != 0);
+                return 0;
+            }, 0);
+
+        public unsafe void PrintToPdf(string path, PdfPrintSettings settings, IPrintToPdfCallback callback)
+        {
+            ArgumentNullException.ThrowIfNull(path);
+            settings ??= new PdfPrintSettings();
+            var options = new cef_pdf_print_settings_t
+            {
+                size = (nuint)sizeof(cef_pdf_print_settings_t),
+                landscape = settings.Landscape ? 1 : 0,
+                print_background = settings.PrintBackground ? 1 : 0,
+                scale = settings.Scale, paper_width = settings.PaperWidth, paper_height = settings.PaperHeight,
+                prefer_css_page_size = settings.PreferCssPageSize ? 1 : 0,
+                margin_type = (cef_pdf_print_margin_type_t)settings.MarginType,
+                margin_left = settings.MarginLeft, margin_top = settings.MarginTop,
+                margin_right = settings.MarginRight, margin_bottom = settings.MarginBottom,
+                display_header_footer = settings.DisplayHeaderFooter ? 1 : 0
+            };
+            string ranges = settings.PageRanges ?? "", header = settings.HeaderTemplate ?? "", footer = settings.FooterTemplate ?? "";
+            Read((host, self) =>
+            {
+                fixed (char* file = path, pages = ranges, top = header, bottom = footer)
+                {
+                    var destination = CefStrings.Borrow(file, path.Length);
+                    var native = options;
+                    native.page_ranges = CefStrings.Borrow(pages, ranges.Length);
+                    native.header_template = CefStrings.Borrow(top, header.Length);
+                    native.footer_template = CefStrings.Borrow(bottom, footer.Length);
+                    nint result = 0;
+                    if (callback != null)
+                    {
+                        result = CefCallbackObject.Create<cef_pdf_print_callback_t>(callback);
+                        ((cef_pdf_print_callback_t*)result)->on_pdf_print_finished = Marshal.GetFunctionPointerForDelegate(PdfFinished);
+                    }
+                    host->print_to_pdf_fn(self, (nint)(&destination), (nint)(&native), result);
+                    return 0;
+                }
+            });
+        }
+        public unsafe void ReplaceMisspelling(string word) => Queue((host, self) =>
+        {
+            fixed (char* buffer = word)
+            {
+                var value = CefStrings.Borrow(buffer, word?.Length ?? 0);
+                host->replace_misspelling_fn(self, (nint)(&value));
+            }
+        });
         public void RunFileDialog(CefFileDialogMode mode, string title, string defaultFilePath, IList<string> acceptFilters,
             IRunFileDialogCallback callback) => throw new NotSupportedException();
         public void SendExternalBeginFrame() => throw new NotSupportedException();
         public void SendTouchEvent(TouchEvent value) => throw new NotSupportedException();
         public unsafe void SetAccessibilityState(CefState state) =>
             Queue((host, self) => host->set_accessibility_state_fn(self, (cef_state_t)state));
-        public void SetAutoResizeEnabled(bool enabled, Size minSize, Size maxSize) => throw new NotSupportedException();
-        public void ShowDevTools(IWindowInfo windowInfo, int inspectElementAtX, int inspectElementAtY) => throw new NotSupportedException();
+        public unsafe void SetAutoResizeEnabled(bool enabled, Size minSize, Size maxSize) => Queue((host, self) =>
+        {
+            var min = new cef_size_t { width = minSize.Width, height = minSize.Height };
+            var max = new cef_size_t { width = maxSize.Width, height = maxSize.Height };
+            host->set_auto_resize_enabled_fn(self, enabled ? 1 : 0, (nint)(&min), (nint)(&max));
+        });
+        public unsafe void ShowDevTools(IWindowInfo windowInfo, int inspectElementAtX, int inspectElementAtY)
+        {
+            if (windowInfo == null)
+            {
+                windowInfo = new WindowInfo();
+#if CEF_WINDOWS
+                windowInfo.SetAsPopup(IntPtr.Zero, "DevTools");
+#endif
+            }
+            var configuration = new cef_window_info_t
+            {
+                size = (nuint)sizeof(cef_window_info_t),
+#if CEF_WINDOWS
+                parent_window = windowInfo.ParentWindowHandle, style = windowInfo.Style, ex_style = windowInfo.ExStyle,
+#endif
+                bounds = new cef_rect_t { x = windowInfo.X, y = windowInfo.Y, width = windowInfo.Width, height = windowInfo.Height },
+                runtime_style = (cef_runtime_style_t)windowInfo.RuntimeStyle
+            };
+            string title = windowInfo.WindowName ?? "";
+            Queue((host, self) =>
+            {
+                fixed (char* name = title)
+                {
+                    var window = configuration;
+#if CEF_WINDOWS
+                    window.window_name = CefStrings.Borrow(name, title.Length);
+#endif
+                    var settings = new cef_browser_settings_t { size = (nuint)sizeof(cef_browser_settings_t) };
+                    var point = new cef_point_t { x = inspectElementAtX, y = inspectElementAtY };
+                    host->show_dev_tools_fn(self, (nint)(&window), host->get_client_fn(self), (nint)(&settings), (nint)(&point));
+                }
+            });
+        }
         public unsafe void StartDownload(string url) => Queue((_, self) => CefBrowser.StartDownload(self, url ?? string.Empty));
-        public void StopFinding(bool clearSelection) => throw new NotSupportedException();
+        public unsafe void StopFinding(bool clearSelection) =>
+            Queue((host, self) => host->stop_finding_fn(self, clearSelection ? 1 : 0));
         private delegate int EntryCallback(nint self, nint entry, int current, int index, int total);
         private static readonly EntryCallback VisitEntry = (self, entry, current, index, total) =>
         {
@@ -176,8 +283,10 @@ namespace CefSharp.Core
                 CefStrings.TakeUserFree(native->get_title_fn(pointer)), (TransitionType)native->get_transition_type_fn(pointer),
                 CefStrings.TakeUserFree(native->get_url_fn(pointer)), native->has_post_data_fn(pointer) != 0, current, null);
         }
-        public bool CanExecuteChromeCommand(int commandId) => throw new NotSupportedException();
-        public void ExecuteChromeCommand(int commandId, WindowOpenDisposition disposition) => throw new NotSupportedException();
+        public unsafe bool CanExecuteChromeCommand(int commandId) =>
+            Read((host, self) => host->can_execute_chrome_command_fn(self, commandId) != 0);
+        public unsafe void ExecuteChromeCommand(int commandId, WindowOpenDisposition disposition) =>
+            Queue((host, self) => host->execute_chrome_command_fn(self, commandId, (cef_window_open_disposition_t)disposition));
 
         private async Task<T> QueryAsync<T>(Func<T> query)
         {

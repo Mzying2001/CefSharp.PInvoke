@@ -1,25 +1,14 @@
 {
   "direct": [
-    "0x06000170 CefSharp.IBrowserHost::AddWordToDictionary 20 Void (String) genericArity=0",
-    "0x06000173 CefSharp.IBrowserHost::CloseDevTools 20 Void () genericArity=0",
     "0x0600017a CefSharp.IBrowserHost::DragTargetDragEnter 20 Void (CefSharp.IDragData, CefSharp.MouseEvent, CefSharp.Enums.DragOperationsMask) genericArity=0",
     "0x0600017b CefSharp.IBrowserHost::DragTargetDragOver 20 Void (CefSharp.MouseEvent, CefSharp.Enums.DragOperationsMask) genericArity=0",
     "0x0600017c CefSharp.IBrowserHost::DragTargetDragDrop 20 Void (CefSharp.MouseEvent) genericArity=0",
     "0x0600017d CefSharp.IBrowserHost::DragSourceEndedAt 20 Void (Int32, Int32, CefSharp.Enums.DragOperationsMask) genericArity=0",
     "0x0600017e CefSharp.IBrowserHost::DragTargetDragLeave 20 Void () genericArity=0",
     "0x0600017f CefSharp.IBrowserHost::DragSourceSystemDragEnded 20 Void () genericArity=0",
-    "0x06000180 CefSharp.IBrowserHost::Find 20 Void (String, Boolean, Boolean, Boolean) genericArity=0",
-    "0x0600018c CefSharp.IBrowserHost::Print 20 Void () genericArity=0",
-    "0x0600018d CefSharp.IBrowserHost::PrintToPdf 20 Void (String, CefSharp.PdfPrintSettings, CefSharp.IPrintToPdfCallback) genericArity=0",
-    "0x0600018e CefSharp.IBrowserHost::ReplaceMisspelling 20 Void (String) genericArity=0",
     "0x0600018f CefSharp.IBrowserHost::RunFileDialog 20 Void (CefSharp.CefFileDialogMode, String, String, [System.Runtime]System.Collections.Generic.IList`1<String>, CefSharp.Callback.IRunFileDialogCallback) genericArity=0",
     "0x06000191 CefSharp.IBrowserHost::SendExternalBeginFrame 20 Void () genericArity=0",
-    "0x06000198 CefSharp.IBrowserHost::SendTouchEvent 20 Void (CefSharp.Structs.TouchEvent) genericArity=0",
-    "0x0600019a CefSharp.IBrowserHost::SetAutoResizeEnabled 20 Void (Boolean, CefSharp.Structs.Size, CefSharp.Structs.Size) genericArity=0",
-    "0x0600019d CefSharp.IBrowserHost::ShowDevTools 20 Void (CefSharp.IWindowInfo, Int32, Int32) genericArity=0",
-    "0x0600019f CefSharp.IBrowserHost::StopFinding 20 Void (Boolean) genericArity=0",
-    "0x060001a9 CefSharp.IBrowserHost::CanExecuteChromeCommand 20 Boolean (Int32) genericArity=0",
-    "0x060001aa CefSharp.IBrowserHost::ExecuteChromeCommand 20 Void (Int32, CefSharp.WindowOpenDisposition) genericArity=0"
+    "0x06000198 CefSharp.IBrowserHost::SendTouchEvent 20 Void (CefSharp.Structs.TouchEvent) genericArity=0"
   ],
   "unmatched": [
     "CefSharp.Core.BrowserSettings::Finalize Family 20 Void () genericArity=0",

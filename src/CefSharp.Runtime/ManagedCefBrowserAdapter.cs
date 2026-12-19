@@ -424,6 +424,11 @@ namespace CefSharp.Core
             return new CefPageCallbacks
             {
                 BeforePopup = BeforePopup,
+                FindResult = (native, id, count, rect, ordinal, final) =>
+                {
+                    if (!IsDisposed && FindBrowser(native) is IBrowser target)
+                        control.FindHandler?.OnFindResult(control, target, id, count, ToRect(rect), ordinal, final);
+                },
                 RenderViewReady = native =>
                 {
                     if (!IsDisposed && FindBrowser(native) is IBrowser browser)

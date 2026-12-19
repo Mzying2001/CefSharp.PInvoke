@@ -67,12 +67,14 @@ namespace Backend.Cef
             internal nint Load;
             internal nint Frame;
             internal nint Request;
+            internal nint Find;
             internal nint Display;
             internal nint Download;
             internal CefMessageHandler? Message;
 
             public void Dispose()
             {
+                if (Find != 0) { CefReference.Release(Find); }
                 if (Display != 0) { CefReference.Release(Display); }
                 if (Download != 0) { CefReference.Release(Download); }
                 if (Request != 0)
@@ -231,6 +233,12 @@ namespace Backend.Cef
                 }
                 if (handlers.Frame != 0) { client->get_frame_handler = GetFrameHandlerAddress; }
                 if (handlers.Request != 0) { client->get_request_handler = GetRequestHandlerAddress; }
+                if (page?.FindResult != null)
+                {
+                    handlers.Find = CefCallbackObject.Create<cef_find_handler_t>(page);
+                    ((cef_find_handler_t*)handlers.Find)->on_find_result = Marshal.GetFunctionPointerForDelegate(FindResult);
+                    client->get_find_handler = Marshal.GetFunctionPointerForDelegate(GetFind);
+                }
                 if (handlers.Display != 0) { client->get_display_handler = Marshal.GetFunctionPointerForDelegate(GetDisplayHandler); }
                 if (handlers.Download != 0) { client->get_download_handler = GetDownloadHandlerAddress; }
                 return CefReference.Take(pointer);
@@ -292,6 +300,20 @@ namespace Backend.Cef
                 CefReference.Release(browser);
             }
         }
+
+        private static readonly DisplayHandlerGetter GetFind = self =>
+            CefCallbackObject.Invoke<Handlers, nint>(self, "get_find_handler", 0, state => ReturnHandler(state.Find), 0);
+
+        private delegate void FindCallback(nint self, nint browser, int id, int count, nint rect, int ordinal, int final);
+        private static readonly FindCallback FindResult = (self, browser, id, count, rect, ordinal, final) =>
+        {
+            using var owned = CefReference.Take(browser);
+            CefCallbackObject.Invoke<CefPageCallbacks, int>(self, "find result", id, page =>
+            {
+                page.FindResult!(browser, id, count, rect == 0 ? default : *(cef_rect_t*)rect, ordinal, final != 0);
+                return 0;
+            }, 0);
+        };
 
         private delegate int PopupCallback(nint self, nint browser, nint frame, int id, nint url, nint name,
             cef_window_open_disposition_t disposition, int gesture, nint features, nint window, nint client,
