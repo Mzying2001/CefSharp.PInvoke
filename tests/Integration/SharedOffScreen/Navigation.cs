@@ -477,7 +477,7 @@ namespace SharedOffScreen
             finally { control.LoadError -= OnError; }
         }
 
-        public static async Task WaitForScriptContextAsync(ChromiumWebBrowser browser)
+        public static async Task WaitForScriptContextAsync(IWebBrowser browser)
         {
             // CEF load completion and the renderer context notification travel independently.
             var timer = System.Diagnostics.Stopwatch.StartNew();

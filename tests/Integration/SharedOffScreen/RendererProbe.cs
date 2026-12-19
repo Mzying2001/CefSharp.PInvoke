@@ -40,6 +40,7 @@ namespace SharedOffScreen
 
         public static async Task VerifyAsync(IWebBrowser control, List<string> results)
         {
+            await BrowserScenario.WaitForScriptContextAsync(control);
             var previous = control.RenderProcessMessageHandler;
             var probe = new RendererProbe();
             control.RenderProcessMessageHandler = probe;

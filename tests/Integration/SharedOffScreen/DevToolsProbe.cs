@@ -86,10 +86,12 @@ namespace SharedOffScreen
                     const frame = document.createElement('iframe');
                     frame.id = 'domain-probe';
                     frame.src = '/frame-delay?domain';
-                    document.body.append(frame);
-                    return location.href;
+                    return new Promise(resolve => {
+                        frame.onload = () => resolve(location.href);
+                        document.body.append(frame);
+                    });
                 })()
-                """, returnByValue: true).WaitAsync(Timeout);
+                """, returnByValue: true, awaitPromise: true).WaitAsync(Timeout);
             await console.Task.WaitAsync(Timeout);
             var frameId = await page.Task.WaitAsync(Timeout);
             if (response.Result.Value?.ToString() != tree.FrameTree.Frame.Url || string.IsNullOrEmpty(frameId) ||

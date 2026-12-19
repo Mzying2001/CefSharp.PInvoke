@@ -82,10 +82,12 @@ namespace SharedOffScreen
         {
             using var page = new ChromiumWebBrowser("fixture://example/test");
             var load = await page.WaitForInitialLoadAsync().WaitAsync(TimeSpan.FromSeconds(15));
+            if (!load.Success) { throw new InvalidOperationException($"Custom scheme load failed: {load.ErrorCode}"); }
+            await WaitForScriptContextAsync(page);
             var result = await page.EvaluateScriptAsync(
                 "document.cookie='probe=yes'; [location.origin, document.body.innerText, navigator.userAgent, typeof gc, document.cookie].join('|')",
                 TimeSpan.FromSeconds(5));
-            if (!load.Success || !result.Success || !Equals(result.Result, "fixture://example|scheme-page|CefFixture/1|function|probe=yes"))
+            if (!result.Success || !Equals(result.Result, "fixture://example|scheme-page|CefFixture/1|function|probe=yes"))
             {
                 throw new InvalidOperationException($"Custom scheme navigation: {load.ErrorCode} {result.Result} {result.Message}");
             }
