@@ -62,6 +62,7 @@ namespace Backend.Cef
     {
         private sealed class Handlers : IDisposable
         {
+            internal CefPageCallbacks? Callbacks;
             internal nint LifeSpan;
             internal nint Render;
             internal nint Load;
@@ -167,7 +168,7 @@ namespace Backend.Cef
                 throw new ArgumentOutOfRangeException(nameof(scaleFactor));
             }
 
-            var handlers = new Handlers { Message = message };
+            var handlers = new Handlers { Message = message, Callbacks = page };
             try
             {
                 handlers.LifeSpan = CefCallbackObject.Create<cef_life_span_handler_t>(new BrowserEvents(opened, closed, closing) { Page = page });
@@ -233,6 +234,7 @@ namespace Backend.Cef
                 }
                 if (handlers.Frame != 0) { client->get_frame_handler = GetFrameHandlerAddress; }
                 if (handlers.Request != 0) { client->get_request_handler = GetRequestHandlerAddress; }
+                if (page?.ContextMenu != null) { client->get_context_menu_handler = Marshal.GetFunctionPointerForDelegate(GetContextMenu); }
                 if (page?.FindResult != null)
                 {
                     handlers.Find = CefCallbackObject.Create<cef_find_handler_t>(page);
@@ -300,6 +302,9 @@ namespace Backend.Cef
                 CefReference.Release(browser);
             }
         }
+
+        private static readonly DisplayHandlerGetter GetContextMenu = self =>
+            CefCallbackObject.Invoke<Handlers, nint>(self, "get_context_menu_handler", 0, state => state.Callbacks!.ContextMenu!(), 0);
 
         private static readonly DisplayHandlerGetter GetFind = self =>
             CefCallbackObject.Invoke<Handlers, nint>(self, "get_find_handler", 0, state => ReturnHandler(state.Find), 0);

@@ -17,7 +17,7 @@ namespace CefSharp.Core
     /// <summary>Connects a CefSharp control to a CEF browser and its JavaScript bindings.</summary>
     /// <param name="control">The CefSharp control that receives browser callbacks.</param>
     /// <param name="offScreen">Whether the adapter can create a windowless browser.</param>
-    public sealed class ManagedCefBrowserAdapter(IWebBrowserInternal control, bool offScreen) : IBrowserAdapter
+    public sealed partial class ManagedCefBrowserAdapter(IWebBrowserInternal control, bool offScreen) : IBrowserAdapter
     {
         private RuntimeBrowser? mainBrowser;
         private readonly ConcurrentDictionary<int, RuntimeBrowser> browsers = new();
@@ -423,6 +423,7 @@ namespace CefSharp.Core
             string? tooltip = null;
             return new CefPageCallbacks
             {
+                ContextMenu = CreateContextMenuHandler,
                 BeforePopup = BeforePopup,
                 FindResult = (native, id, count, rect, ordinal, final) =>
                 {
