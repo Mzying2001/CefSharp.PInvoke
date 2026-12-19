@@ -20,17 +20,6 @@
     "0x0600019f CefSharp.IBrowserHost::StopFinding 20 Void (Boolean) genericArity=0",
     "0x060001a9 CefSharp.IBrowserHost::CanExecuteChromeCommand 20 Boolean (Int32) genericArity=0",
     "0x060001aa CefSharp.IBrowserHost::ExecuteChromeCommand 20 Void (Int32, CefSharp.WindowOpenDisposition) genericArity=0",
-    "0x060002eb CefSharp.IRequestContext::HasPreference 20 Boolean (String) genericArity=0",
-    "0x060002ec CefSharp.IRequestContext::GetPreference 20 Object (String) genericArity=0",
-    "0x060002ed CefSharp.IRequestContext::GetAllPreferences 20 [System.Runtime]System.Collections.Generic.IDictionary`2<String, Object> (Boolean) genericArity=0",
-    "0x060002ee CefSharp.IRequestContext::CanSetPreference 20 Boolean (String) genericArity=0",
-    "0x060002ef CefSharp.IRequestContext::SetPreference 20 Boolean (String, Object, String&) genericArity=0",
-    "0x060002f0 CefSharp.IRequestContext::AddPreferenceObserver 20 CefSharp.IRegistration (String, CefSharp.Callback.IPreferenceObserver) genericArity=0",
-    "0x060002f5 CefSharp.IRequestContext::ResolveHostAsync 20 [System.Runtime]System.Threading.Tasks.Task`1<CefSharp.ResolveCallbackResult> ([System.Runtime]System.Uri) genericArity=0",
-    "0x060002f6 CefSharp.IRequestContext::GetWebsiteSetting 20 Object (String, String, CefSharp.Enums.ContentSettingTypes) genericArity=0",
-    "0x060002f7 CefSharp.IRequestContext::SetWebsiteSetting 20 Void (String, String, CefSharp.Enums.ContentSettingTypes, Object) genericArity=0",
-    "0x060002f8 CefSharp.IRequestContext::GetContentSetting 20 CefSharp.Enums.ContentSettingValues (String, String, CefSharp.Enums.ContentSettingTypes) genericArity=0",
-    "0x060002f9 CefSharp.IRequestContext::SetContentSetting 20 Void (String, String, CefSharp.Enums.ContentSettingTypes, CefSharp.Enums.ContentSettingValues) genericArity=0",
     "0x0600036b CefSharp.IWindowInfo::SetAsPopup 20 Void (IntPtr, String) genericArity=0"
   ],
   "unmatched": [

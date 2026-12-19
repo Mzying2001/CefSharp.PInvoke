@@ -79,8 +79,86 @@ namespace SharedOffScreen
             results.Add("settings.roundtrip");
         }
 
+        private sealed class Completion : ICompletionCallback
+        {
+            internal readonly TaskCompletionSource<bool> Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public bool IsDisposed { get; private set; }
+            public void OnComplete() => Done.TrySetResult(true);
+            public void Dispose() => IsDisposed = true;
+        }
+
+        private sealed class PreferenceObserver : IPreferenceObserver
+        {
+            internal readonly List<string> Changes = new();
+            public void OnPreferenceChanged(string name)
+            {
+                Check(Cef.CurrentlyOnThread(CefThreadIds.TID_UI), "Preference observer thread");
+                Changes.Add(name);
+            }
+            public void Dispose() { }
+        }
+
+        private static async Task ContextAsync(IBrowser browser, List<string> results)
+        {
+            using var context = browser.GetHost().RequestContext;
+            using var shared = new RequestContext(context);
+            using var isolated = new RequestContext();
+            using var ready = await isolated.GetCookieManagerAsync();
+            using var sharedReady = await shared.GetCookieManagerAsync();
+            Check(context.IsSharingWith(shared) && !context.IsSharingWith(isolated), "Context isolation");
+            await Cef.UIThreadTaskFactory.StartNew(() =>
+            {
+                const string name = "intl.accept_languages";
+                Check(context.HasPreference(name) && context.CanSetPreference(name) && !context.HasPreference("fixture.absent"),
+                    "Preference availability");
+                var initial = context.GetPreference(name);
+                const string other = "de-DE";
+                Check(isolated.SetPreference(name, other, out _), "Explicit isolated preference");
+                Check(initial is string && context.GetAllPreferences(true).Count > 0, "Preference defaults");
+                Check(!context.SetPreference(name, 42, out string error) && !string.IsNullOrEmpty(error), "Preference type");
+                var observer = new PreferenceObserver();
+                using (context.AddPreferenceObserver(name, observer))
+                {
+                    Check(context.SetPreference(name, "fr-CA", out error), "Preference write " + error);
+                    Check(Equals(shared.GetPreference(name), "fr-CA") && Equals(other, isolated.GetPreference(name)) &&
+                        context.GetAllPreferences(false).Count > 0,
+                        $"Shared preference {initial}/{context.GetPreference(name)}/{shared.GetPreference(name)}/{other}/{isolated.GetPreference(name)}");
+                }
+                Check(!context.SetPreference(name, null, out error) && !string.IsNullOrEmpty(error), "Typed preference rejects null");
+                Check(context.SetPreference(name, initial, out error) && Equals(initial, context.GetPreference(name)), "Preference restore " + error);
+                Check(observer.Changes.SequenceEqual(new[] { name }), "Preference observer removal");
+                const string site = "https://fixture.invalid/";
+                const CefSharp.Enums.ContentSettingTypes type = CefSharp.Enums.ContentSettingTypes.Images;
+                var original = context.GetContentSetting(site, site, type);
+                isolated.SetContentSetting(site, site, type, original);
+                context.SetContentSetting(site, site, type, CefSharp.Enums.ContentSettingValues.Block);
+                Check(shared.GetContentSetting(site, site, type) == CefSharp.Enums.ContentSettingValues.Block &&
+                    isolated.GetContentSetting(site, site, type) == original, "Site isolation");
+                Check(Equals(context.GetWebsiteSetting(site, site, type), (int)CefSharp.Enums.ContentSettingValues.Block), "Website read");
+                context.SetWebsiteSetting(site, site, type, (int)original);
+                Check(context.GetContentSetting(site, site, type) == original, "Website write");
+                context.SetContentSetting(site, site, type, CefSharp.Enums.ContentSettingValues.Default);
+                Check(context.GetContentSetting(site, site, type) == original, "Website reset");
+            });
+            var resolved = await context.ResolveHostAsync(new Uri("http://localhost/")).WaitAsync(TimeSpan.FromSeconds(5));
+            Check(resolved.Result == CefErrorCode.None && resolved.ResolvedIpAddresses.Any(ip =>
+                System.Net.IPAddress.IsLoopback(System.Net.IPAddress.Parse(ip))), "Loopback resolution");
+            foreach (var operation in new Action<ICompletionCallback>[] { isolated.ClearHttpCache, isolated.CloseAllConnections,
+                isolated.ClearCertificateExceptions, isolated.ClearHttpAuthCredentials })
+            {
+                var callback = new Completion();
+                operation(callback);
+                await callback.Done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            results.Add("context.preferences");
+            results.Add("context.settings");
+            results.Add("context.resolve");
+            results.Add("context.cleanup");
+        }
+
         public static async Task FramesAsync(IBrowser browser, List<string> results)
         {
+            await ContextAsync(browser, results);
             var timeout = TimeSpan.FromSeconds(5);
             using var main = browser.MainFrame;
             using var child = browser.GetFrameByName("script-frame");
