@@ -133,7 +133,11 @@ catch (ApplicationException error) when (fail && called && error.Message == "fix
 {
     Console.WriteLine("Application exception propagated.");
 }
-if (!Cef.IsShutdown) { throw new InvalidOperationException("Missing shutdown."); }
+if (!Cef.IsShutdown || Cef.IOThreadTaskFactory != null || Cef.FileThreadTaskFactory != null ||
+    Cef.PostDelayedAction(CefThreadIds.TID_UI, () => { }, 0))
+{
+    throw new InvalidOperationException("Task dispatch survived shutdown.");
+}
 RejectRun();
 var loaded = AppDomain.CurrentDomain.GetAssemblies()
     .Where(a => a.GetName().Name?.StartsWith("CefSharp", StringComparison.Ordinal) == true)

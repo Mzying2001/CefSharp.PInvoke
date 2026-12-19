@@ -190,6 +190,7 @@ namespace SharedOffScreen
             var response = await initial.WaitAsync(TimeSpan.FromSeconds(15));
             if (!response.Success) { throw new InvalidOperationException($"Navigation failed: {response.ErrorCode}"); }
             await WaitForScriptContextAsync(browser);
+            await VerifyTasksAsync();
             await VerifyGlobalsAsync(browser, url);
             await VerifySchemeAsync();
             var contracts = ObjectContracts.Managed();

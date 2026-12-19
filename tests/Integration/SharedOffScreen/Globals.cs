@@ -7,6 +7,45 @@ namespace SharedOffScreen
 {
     public static partial class BrowserScenario
     {
+        internal static async Task VerifyTasksAsync()
+        {
+            var timeout = TimeSpan.FromSeconds(10);
+            foreach (var (factory, thread) in new[]
+            {
+                (Cef.UIThreadTaskFactory, CefThreadIds.TID_UI),
+                (Cef.IOThreadTaskFactory, CefThreadIds.TID_IO),
+                (Cef.FileThreadTaskFactory, CefThreadIds.TID_FILE_BACKGROUND)
+            })
+            {
+                var scheduler = (CefSharp.Internals.ITaskScheduler)factory.Scheduler;
+                await factory.StartNew(() =>
+                {
+                    if (!Cef.CurrentlyOnThread(thread)) { throw new InvalidOperationException($"Expected {thread}"); }
+                    var nested = new Task(() =>
+                    {
+                        if (!Cef.CurrentlyOnThread(thread)) { throw new InvalidOperationException("Inline thread"); }
+                    });
+                    nested.RunSynchronously(factory.Scheduler);
+                    scheduler.ExecuteTask(nested);
+                }).WaitAsync(timeout);
+                try
+                {
+                    await factory.StartNew(() => throw new ApplicationException("scheduled")).WaitAsync(timeout);
+                    throw new InvalidOperationException("Lost task exception.");
+                }
+                catch (ApplicationException e) when (e.Message == "scheduled") { }
+
+                var delayed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var timer = System.Diagnostics.Stopwatch.StartNew();
+                if (!Cef.PostDelayedAction(thread, () => delayed.TrySetResult(
+                    Cef.CurrentlyOnThread(thread) && timer.ElapsedMilliseconds >= 30), 50) ||
+                    !await delayed.Task.WaitAsync(timeout))
+                {
+                    throw new InvalidOperationException($"Delayed dispatch on {thread} failed.");
+                }
+            }
+        }
+
         private sealed class PageFactory : ISchemeHandlerFactory
         {
             public IResourceHandler Create(IBrowser browser, IFrame frame, string schemeName, IRequest request) =>
