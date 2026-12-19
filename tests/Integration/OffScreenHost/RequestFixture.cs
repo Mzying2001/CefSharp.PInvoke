@@ -9,6 +9,22 @@ using System.Threading.Tasks;
 
 internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
 {
+    private sealed class DenyCookies : ICookieAccessFilter
+    {
+        internal bool Sent, Saved;
+        public bool CanSendCookie(IWebBrowser control, IBrowser browser, IFrame frame, IRequest request, Cookie cookie)
+        {
+            Sent = cookie.Name == "outgoing";
+            return false;
+        }
+        public bool CanSaveCookie(IWebBrowser control, IBrowser browser, IFrame frame, IRequest request, IResponse response, Cookie cookie)
+        {
+            Saved = cookie.Name == "blocked";
+            return false;
+        }
+    }
+
+    private readonly DenyCookies filter = new();
     private readonly ConcurrentDictionary<string, UrlRequestStatus> completed = new ConcurrentDictionary<string, UrlRequestStatus>();
     private readonly ConcurrentDictionary<int, byte> threads = new ConcurrentDictionary<int, byte>();
     private readonly Func<bool>? currentThreadIsIo = onIo;
@@ -51,6 +67,14 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
 
     internal async Task<Dictionary<string, object>> VerifyAsync(Func<string, Task<JavascriptResponse>> evaluate)
     {
+        var filtered = await evaluate("""
+            document.cookie = 'outgoing=test; Path=/';
+            try {
+                const body = await (await fetch('/request-cookie', {cache:'no-store'})).text();
+                return body === 'none' && !document.cookie.includes('blocked=');
+            } finally { document.cookie = 'outgoing=; Max-Age=0; Path=/'; }
+            """);
+        Require(filtered.Success && filtered.Result is true && filter.Sent && filter.Saved, "Cookie access filter");
         var result = await evaluate("""
             const fetchText = async path => {
                 try { return await (await fetch(path, {cache:'no-store'})).text(); }
@@ -63,7 +87,7 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
             """);
         const string expected = "[\"redirected\",\"continued\",\"failed\",\"failed\",\"FILTER BODY\"]";
         Require(result.Success && result.Result as string == expected, "Request outcomes " + result.Result + " " + result.Message);
-        for (int i = 0; i < 100 && completed.Count < 4; ++i) { await Task.Delay(20); }
+        for (int i = 0; i < 100 && completed.Count < 5; ++i) { await Task.Delay(20); }
         Require(completed.TryGetValue("/request-final", out var redirect) && redirect == UrlRequestStatus.Success, "Redirect completion");
         Require(completed.TryGetValue("/request-delayed", out var resume) && resume == UrlRequestStatus.Success, "Continue completion");
         Require(completed.TryGetValue("/request-cancel", out var cancel) && cancel != UrlRequestStatus.Success, "Cancel completion");
@@ -90,6 +114,9 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
 
     private sealed class ResourceHandler(RequestFixture fixture) : ResourceRequestHandler
     {
+        protected override ICookieAccessFilter? GetCookieAccessFilter(IWebBrowser control, IBrowser browser, IFrame frame,
+            IRequest request) => Path(request) == "/request-cookie" ? fixture.filter : null;
+
         protected override CefReturnValue OnBeforeResourceLoad(IWebBrowser browserControl, IBrowser browser, IFrame frame,
             IRequest request, IRequestCallback callback)
         {

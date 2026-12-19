@@ -62,7 +62,7 @@ namespace CefSharp.PInvoke.WindowsControls
             {
                 try
                 {
-                    await VerifyAsync(window, url, output, report, args.Length > 2 && args[2] == "official-javascript", interactive, handler);
+                    await VerifyAsync(window, url, output, report, args.Length > 2 && args[2] == "official-javascript", interactive, handler, args.Last());
                     exit = 0;
                 }
                 catch (Exception error)
@@ -78,7 +78,8 @@ namespace CefSharp.PInvoke.WindowsControls
                             window.Close();
                             await app.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                             Trace.TraceInformation("Waiting for browser disposal on the initialization STA.");
-                            Cef.WaitForBrowsersToClose(10000);
+                            if (args.Last() is not ("--cookie-write" or "--cookie-read"))
+                                Cef.WaitForBrowsersToClose(10000);
                             Trace.TraceInformation("Starting CEF shutdown.");
                             Cef.Shutdown();
                             Require(handler.IsDisposed, "Release the browser process handler at shutdown");
@@ -100,7 +101,7 @@ namespace CefSharp.PInvoke.WindowsControls
         }
 
         private static async Task VerifyAsync(Window window, string url, string output, IDictionary<string, object> report,
-            bool officialJavascript, bool interactive, RelaunchHandler handler)
+            bool officialJavascript, bool interactive, RelaunchHandler handler, string mode)
         {
             CefSharpSettings.FocusedNodeChangedEnabled = true;
             CefSharpSettings.ConcurrentTaskExecution = true;
@@ -126,6 +127,12 @@ namespace CefSharp.PInvoke.WindowsControls
                     Require(duplicateRejected && Cef.IsInitialized == true, "Reject repeated initialization without losing the session");
                 }
                 Require(Cef.GetExitCode() == CefSharp.Enums.ResultCode.NormalExit, "Successful initialization exit code");
+            }
+
+            if (mode is "--cookie-write" or "--cookie-read")
+            {
+                await CookieFixture.VerifyRestartAsync(Path.Combine(output, "profile", "cookies"), mode == "--cookie-write");
+                return;
             }
 
             var childLoaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);

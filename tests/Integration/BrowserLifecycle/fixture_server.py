@@ -47,6 +47,13 @@ class FixtureHandler(SimpleHTTPRequestHandler):
         elif path == "/frame-delay":
             Event().wait(0.1)
             self.reply("ready")
+        elif path == "/request-cookie":
+            self.send_response(200)
+            self.send_header("Set-Cookie", "blocked=server; Path=/")
+            body = self.headers.get("Cookie", "none").encode()
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         elif path == "/cookie":
             self.reply(self.headers.get("Cookie", ""))
         elif path == "/request-redirect":

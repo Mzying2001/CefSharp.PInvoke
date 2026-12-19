@@ -63,6 +63,11 @@ try
                 throw new InvalidOperationException("Expected a CEF UI task.");
             }
         }).WaitAsync(TimeSpan.FromSeconds(10));
+        if (args.Contains("--cookie-write") || args.Contains("--cookie-read"))
+        {
+            await CookieFixture.VerifyRestartAsync(Path.Combine(output, "profile", "cookies"), args.Contains("--cookie-write"));
+            return;
+        }
         if (fail) { throw new ApplicationException("fixture failure"); }
         if (OperatingSystem.IsWindows())
         {

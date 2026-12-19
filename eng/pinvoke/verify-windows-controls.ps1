@@ -97,6 +97,22 @@ try {
         if (-not $port) { Start-Sleep -Milliseconds 100 }
     } until ($port)
 
+    foreach ($target in @($officialApp, $app)) {
+        $cookieOutput = Join-Path $run ("cookie-restart-" + (Split-Path $target -Leaf))
+        New-Item -ItemType Directory -Path $cookieOutput | Out-Null
+        foreach ($mode in '--cookie-write', '--cookie-read') {
+            $cookieArguments = @("http://127.0.0.1:$port/index.html", ('"{0}"' -f $cookieOutput))
+            if ($target -eq $officialApp) { $cookieArguments += 'official-javascript' }
+            $cookieArguments += $mode
+            $probe = Start-Process (Join-Path $target 'WindowsControls.exe') -WorkingDirectory $target -WindowStyle Hidden -ArgumentList $cookieArguments -PassThru
+            try {
+                if (!$probe.WaitForExit(30000) -or $probe.ExitCode -ne 0) { throw "Cookie probe $mode failed in '$cookieOutput'." }
+                Copy-Item "$cookieOutput/browser.json" "$cookieOutput/$mode.json"
+            }
+            finally { if (!$probe.HasExited) { $probe.Kill($true) } }
+        }
+    }
+
     $officialArguments = @("http://127.0.0.1:$port/index.html", ('"{0}"' -f $officialResults), 'official-javascript')
     if ($Interactive) {
         $officialArguments += 'interactive'

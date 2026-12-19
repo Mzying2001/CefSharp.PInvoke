@@ -1,4 +1,5 @@
 using CefSharp;
+using CefSharp.Enums;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -41,6 +42,7 @@ internal static class CookieFixture
         var deleted = new DeleteCallback();
         Require(manager.DeleteCookies(url, Name, deleted), "Cookie delete was rejected");
         Require(await Await(deleted.Result.Task) == 1, "Shared cookie deletion count");
+        await VerifyAttributesAsync(manager);
         var all = new Visitor();
         Require(manager.VisitAllCookies(all), "All-cookie visit was rejected");
         Require((await Await(all.Result.Task)).Length == 0, "Cookie remained after deletion");
@@ -53,6 +55,56 @@ internal static class CookieFixture
             ["first"] = firstHeader.Result, ["second"] = secondHeader.Result, ["shared"] = cookies[0],
             ["deleted"] = emptyHeader.Result, ["isolated"] = retainedHeader.Result, ["sharedIdentity"] = sharedIdentity
         };
+    }
+
+    private static async Task VerifyAttributesAsync(ICookieManager manager)
+    {
+        const string secure = "https://cookie.invalid/scoped/page";
+        var cookie = new Cookie
+        {
+            Name = "scoped", Value = "token", Path = "/scoped", HttpOnly = true,
+            Secure = true, SameSite = CookieSameSite.StrictMode, Expires = DateTime.UtcNow.AddDays(1)
+        };
+        await WriteAsync(manager, secure, cookie);
+        foreach (var url in new[] { "https://cookie.invalid/other", "http://cookie.invalid/scoped/page" })
+        {
+            var hidden = new Visitor();
+            Require(manager.VisitUrlCookies(url, true, hidden) && (await Await(hidden.Result.Task)).Length == 0, "Cookie scope");
+        }
+        var remove = new Visitor(true);
+        Require(manager.VisitUrlCookies(secure, true, remove) && (await Await(remove.Result.Task)).Length == 1 &&
+            remove.Last is { Secure: true, HttpOnly: true, SameSite: CookieSameSite.StrictMode, Path: "/scoped" } &&
+            remove.Last.Expires > DateTime.UtcNow, "Cookie attributes");
+        var cleared = new Visitor();
+        Require(manager.VisitUrlCookies(secure, true, cleared) && (await Await(cleared.Result.Task)).Length == 0, "Visitor deletion");
+        cookie.Expires = DateTime.UtcNow.AddDays(-1);
+        await WriteAsync(manager, secure, cookie);
+    }
+
+    private static async Task WriteAsync(ICookieManager manager, string url, Cookie cookie)
+    {
+        var callback = new SetCallback();
+        Require(manager.SetCookie(url, cookie, callback) && await Await(callback.Result.Task), "Set " + cookie.Name);
+    }
+
+    internal static async Task VerifyRestartAsync(string cachePath, bool write)
+    {
+        const string url = "https://restart.invalid/";
+        using var context = new RequestContext(new RequestContextSettings { CachePath = cachePath });
+        using var manager = await context.GetCookieManagerAsync();
+        if (write)
+        {
+            await WriteAsync(manager, url, new Cookie { Name = "persistent", Value = "yes", Path = "/", Expires = DateTime.UtcNow.AddDays(1) });
+            await WriteAsync(manager, url, new Cookie { Name = "session", Value = "temporary", Path = "/" });
+            var flush = new CompletionCallback();
+            Require(manager.FlushStore(flush) && await Await(flush.Result.Task), "Persistent cookie flush");
+        }
+        else
+        {
+            var visitor = new Visitor();
+            Require(manager.VisitUrlCookies(url, true, visitor), "Restart visit");
+            Require(await Await(visitor.Result.Task) is ["persistent=yes"], "Cookie persistence after restart");
+        }
     }
 
     private static async Task<T> Await<T>(Task<T> task)
@@ -93,13 +145,16 @@ internal static class CookieFixture
         public void OnComplete() => Result.TrySetResult(true);
     }
 
-    private sealed class Visitor : ICookieVisitor
+    private sealed class Visitor(bool remove = false) : ICookieVisitor
     {
+        internal Cookie? Last;
         private readonly List<string> cookies = new List<string>();
         internal readonly TaskCompletionSource<string[]> Result = new TaskCompletionSource<string[]>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public bool Visit(Cookie cookie, int count, int total, ref bool deleteCookie)
         {
+            Last = cookie;
+            deleteCookie = remove;
             cookies.Add(cookie.Name + "=" + cookie.Value);
             return true;
         }
