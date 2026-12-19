@@ -148,7 +148,13 @@ namespace CefSharp.Core
         public static bool IsShutdown { get; private set; }
 
         /// <summary>Gets a task factory that schedules work on the CEF UI thread.</summary>
-        public static TaskFactory UIThreadTaskFactory { get; } = new(new CefTaskScheduler());
+        public static TaskFactory UIThreadTaskFactory { get; private set; } = null!;
+
+        /// <summary>Gets the CEF IO thread task factory while initialized.</summary>
+        public static TaskFactory IOThreadTaskFactory { get; private set; } = null!;
+
+        /// <summary>Gets the CEF background file task factory while initialized.</summary>
+        public static TaskFactory FileThreadTaskFactory { get; private set; } = null!;
 
         /// <summary>Gets the browser session created during CEF initialization.</summary>
         /// <exception cref="InvalidOperationException">The session has yet to be created or has been cleared during shutdown.</exception>
@@ -295,6 +301,9 @@ namespace CefSharp.Core
                     }
                     application = app;
                     IsInitialized = true;
+                    UIThreadTaskFactory = new(new CefTaskScheduler(CefThreadIds.TID_UI));
+                    IOThreadTaskFactory = new(new CefTaskScheduler(CefThreadIds.TID_IO));
+                    FileThreadTaskFactory = new(new CefTaskScheduler(CefThreadIds.TID_FILE_BACKGROUND));
                     CefThread.Initialize(UIThreadTaskFactory, () => CurrentlyOnThread(CefThreadIds.TID_UI));
                     contextNotification = NotifyContextInitializedAsync(session, schemes);
                     Observe(contextNotification);
@@ -335,6 +344,16 @@ namespace CefSharp.Core
         /// <returns><see langword="true"/> if CEF is active and the caller is on that thread.</returns>
         public static bool CurrentlyOnThread(CefThreadIds threadId) =>
             IsInitialized == true && !IsShutdown && NativeMethods.cef_currently_on((cef_thread_id_t)threadId) != 0;
+
+        /// <summary>Queues an action on a CEF thread after the specified delay in milliseconds.</summary>
+        public static bool PostDelayedAction(CefThreadIds threadId, Action action, int delayInMs)
+        {
+            if (IsInitialized != true || stopping || IsShutdown) { return false; }
+            var posted = CefThreads.Post((cef_thread_id_t)threadId, action,
+                (thread, task) => NativeMethods.cef_post_delayed_task(thread, task, delayInMs));
+            Observe(posted);
+            return !posted.IsFaulted;
+        }
 
         /// <summary>Queues an action on the specified CEF thread.</summary>
         /// <param name="threadId">The destination CEF thread.</param>
@@ -415,6 +434,7 @@ namespace CefSharp.Core
                 IsShutdown = true;
                 Trace.TraceInformation("Stopping CefSharp task dispatch.");
                 CefThread.Shutdown();
+                UIThreadTaskFactory = IOThreadTaskFactory = FileThreadTaskFactory = null!;
                 session = null;
                 contextNotification = null;
                 var app = application;
@@ -458,12 +478,19 @@ namespace CefSharp.Core
             if (value->str != 0) { NativeMethods.cef_string_utf16_clear((nint)value); }
         }
 
-        private sealed class CefTaskScheduler : TaskScheduler
+        private sealed class CefTaskScheduler(CefThreadIds thread) : TaskScheduler, ITaskScheduler
         {
             protected override IEnumerable<Task> GetScheduledTasks() => Array.Empty<Task>();
-            protected override void QueueTask(Task task) => Observe(CefThreads.Post(cef_thread_id_t.TID_UI, () => TryExecuteTask(task)));
+            public void ExecuteTask(Task task) => TryExecuteTask(task);
+
+            protected override void QueueTask(Task task)
+            {
+                if (IsShutdown || IsInitialized != true) { throw new ObjectDisposedException(nameof(CefTaskScheduler)); }
+                Observe(CefThreads.Post((cef_thread_id_t)thread, () => ExecuteTask(task)));
+            }
+
             protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued) =>
-                !taskWasPreviouslyQueued && CurrentlyOnThread(CefThreadIds.TID_UI) && TryExecuteTask(task);
+                CurrentlyOnThread(thread) && TryExecuteTask(task);
         }
     }
 }

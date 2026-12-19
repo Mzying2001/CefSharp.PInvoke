@@ -13,16 +13,6 @@
         "impact": "Drag data creation"
       },
       {
-        "token": "0x0a00002f",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_IOThreadTaskFactory 00 [System.Runtime]System.Threading.Tasks.TaskFactory () genericArity=0",
-        "impact": "Additional task schedulers or delayed dispatch"
-      },
-      {
-        "token": "0x0a000030",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_FileThreadTaskFactory 00 [System.Runtime]System.Threading.Tasks.TaskFactory () genericArity=0",
-        "impact": "Additional task schedulers or delayed dispatch"
-      },
-      {
         "token": "0x0a000040",
         "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::Initialize 00 Boolean ([CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase, Boolean, [CefSharp]CefSharp.IApp) genericArity=0",
         "impact": "Custom application startup or message pump"
@@ -46,11 +36,6 @@
         "token": "0x0a000046",
         "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ExecuteProcess 00 Int32 () genericArity=0",
         "impact": "Custom application startup or message pump"
-      },
-      {
-        "token": "0x0a00005c",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::PostDelayedAction 00 Boolean ([CefSharp]CefSharp.CefThreadIds, [System.Runtime]System.Action, Int32) genericArity=0",
-        "impact": "Additional task schedulers or delayed dispatch"
       },
       {
         "token": "0x0a0000a8",
