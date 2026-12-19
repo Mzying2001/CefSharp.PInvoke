@@ -124,7 +124,7 @@ namespace CefSharp.Core
         /// <param name="callback">An optional callback invoked when the operation completes.</param>
         public virtual void ClearHttpAuthCredentials(ICompletionCallback? callback) => native.Use(self =>
         {
-            ((cef_request_context_t*)self)->clear_http_auth_credentials_fn(self, RuntimeCookieManager.Completion(callback));
+            ((cef_request_context_t*)self)->clear_http_auth_credentials_fn(self, RuntimeCookieManager.Completion(callback ?? new NoOpCompletionCallback()));
             return 0;
         });
 
@@ -179,84 +179,163 @@ namespace CefSharp.Core
             finally { CefClient.ReleaseRequestArguments(browser, frame, request); }
         };
 
-        /// <summary>Checks a named preference through the CefSharp compatibility interface.</summary>
+        /// <summary>Checks a named preference.</summary>
         /// <param name="name">The preference name.</param>
-        /// <returns>No value is returned.</returns>
-        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement request context preferences.</exception>
-        public virtual bool HasPreference(string name) => throw new NotSupportedException();
+        /// <returns>Whether the preference exists.</returns>
+        public virtual bool HasPreference(string name) => Preference(name, (p, key) =>
+            ((cef_preference_manager_t*)p)->has_preference_fn(p, key) != 0);
 
-        /// <summary>Reads a named preference through the CefSharp compatibility interface.</summary>
+        /// <summary>Reads a named preference.</summary>
         /// <param name="name">The preference name.</param>
-        /// <returns>No value is returned.</returns>
-        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement request context preferences.</exception>
-        public virtual object GetPreference(string name) => throw new NotSupportedException();
+        /// <returns>The current value, or null for an unknown preference.</returns>
+        public virtual object GetPreference(string name) => Preference(name, (p, key) =>
+            RuntimeValue.ConvertChild(((cef_preference_manager_t*)p)->get_preference_fn(p, key))!);
 
-        /// <summary>Reads the context preferences through the CefSharp compatibility interface.</summary>
+        /// <summary>Reads the context preferences.</summary>
         /// <param name="includeDefaults">Whether to include preferences with default values.</param>
-        /// <returns>No value is returned.</returns>
-        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement request context preferences.</exception>
-        public virtual IDictionary<string, object> GetAllPreferences(bool includeDefaults) => throw new NotSupportedException();
+        /// <returns>A snapshot of the context preferences.</returns>
+        public virtual IDictionary<string, object> GetAllPreferences(bool includeDefaults) => native.Use(p =>
+            RuntimeValue.ReadDictionary(((cef_preference_manager_t*)p)->get_all_preferences_fn(p, includeDefaults ? 1 : 0),
+                child => RuntimeValue.ConvertChild(child)!)!);
 
-        /// <summary>Checks whether a named preference is writable through the CefSharp compatibility interface.</summary>
+        /// <summary>Checks whether a named preference is writable.</summary>
         /// <param name="name">The preference name.</param>
-        /// <returns>No value is returned.</returns>
-        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement request context preferences.</exception>
-        public virtual bool CanSetPreference(string name) => throw new NotSupportedException();
+        /// <returns>Whether this preference can be changed.</returns>
+        public virtual bool CanSetPreference(string name) => Preference(name, (p, key) =>
+            ((cef_preference_manager_t*)p)->can_set_preference_fn(p, key) != 0);
 
-        /// <summary>Sets a named preference through the CefSharp compatibility interface.</summary>
+        /// <summary>Sets a named preference.</summary>
         /// <param name="name">The preference name.</param>
         /// <param name="value">The requested preference value.</param>
         /// <param name="errorMessage">The output slot for an error message.</param>
-        /// <returns>No value is returned.</returns>
-        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement request context preferences.</exception>
-        public virtual bool SetPreference(string name, object value, out string errorMessage) => throw new NotSupportedException();
+        /// <returns>Whether CEF accepted the value.</returns>
+        public virtual bool SetPreference(string name, object value, out string errorMessage)
+        {
+            string message = string.Empty;
+            bool result = Preference(name, (p, key) => DevToolsDictionary.WithValue(value, item =>
+            {
+                cef_string_utf16_t error = default;
+                int success = ((cef_preference_manager_t*)p)->set_preference_fn(p, key, item, (nint)(&error));
+                message = CefStrings.TakeOutput(&error);
+                return success != 0;
+            }));
+            errorMessage = message;
+            return result;
+        }
 
-        /// <summary>Registers for preference changes through the CefSharp compatibility interface.</summary>
+        /// <summary>Registers for preference changes.</summary>
         /// <param name="name">The preference name.</param>
-        /// <param name="observer">The observer that would receive preference changes.</param>
-        /// <returns>No registration is returned.</returns>
-        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement request context preferences.</exception>
-        public virtual IRegistration AddPreferenceObserver(string name, IPreferenceObserver observer) => throw new NotSupportedException();
+        /// <param name="observer">The observer receiving preference changes.</param>
+        /// <returns>Dispose the registration to stop observing.</returns>
+        public virtual IRegistration AddPreferenceObserver(string name, IPreferenceObserver observer) =>
+            Preference(name, (p, key) =>
+            {
+                ArgumentNullException.ThrowIfNull(observer);
+                nint callback = CefCallbackObject.Create<cef_preference_observer_t>(observer);
+                ((cef_preference_observer_t*)callback)->on_preference_changed = Marshal.GetFunctionPointerForDelegate(Changed);
+                nint registration = ((cef_preference_manager_t*)p)->add_preference_observer_fn(p, key, callback);
+                return new Registration(references, registration == 0 ? null : references.Own(registration));
+            });
 
-        /// <summary>Resolves an origin through the CefSharp compatibility interface.</summary>
-        /// <param name="origin">The origin whose host would be resolved.</param>
-        /// <returns>No task is returned.</returns>
-        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement host resolution through the request context.</exception>
-        public virtual Task<ResolveCallbackResult> ResolveHostAsync(Uri origin) => throw new NotSupportedException();
+        /// <summary>Resolves an origin.</summary>
+        /// <param name="origin">The origin whose host is resolved.</param>
+        /// <returns>The resolution status and addresses.</returns>
+        public virtual Task<ResolveCallbackResult> ResolveHostAsync(Uri origin) => native.Use(p =>
+            MessageHeaders.WithString(origin.AbsoluteUri, url =>
+            {
+                var result = new TaskResolveCallback();
+                nint callback = CefCallbackObject.Create<cef_resolve_callback_t>(result);
+                ((cef_resolve_callback_t*)callback)->on_resolve_completed = Marshal.GetFunctionPointerForDelegate(Resolved);
+                ((cef_request_context_t*)p)->resolve_host_fn(p, url, callback);
+                return result.Task;
+            }));
 
-        /// <summary>Reads a website setting through the CefSharp compatibility interface.</summary>
+        /// <summary>Reads a website setting.</summary>
         /// <param name="requestingUrl">The URL of the requesting page.</param>
         /// <param name="topLevelUrl">The URL of the top-level page.</param>
         /// <param name="contentType">The category of setting.</param>
-        /// <returns>No value is returned.</returns>
-        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement website settings.</exception>
-        public virtual object GetWebsiteSetting(string requestingUrl, string topLevelUrl, ContentSettingTypes contentType) => throw new NotSupportedException();
+        /// <returns>The website setting value.</returns>
+        public virtual object GetWebsiteSetting(string requestingUrl, string topLevelUrl, ContentSettingTypes contentType) =>
+            Site(requestingUrl, topLevelUrl, (p, url, top) => RuntimeValue.ConvertChild(
+                ((cef_request_context_t*)p)->get_website_setting_fn(p, url, top, (cef_content_setting_types_t)contentType))!);
 
-        /// <summary>Sets a website setting through the CefSharp compatibility interface.</summary>
+        /// <summary>Sets a website setting.</summary>
         /// <param name="requestingUrl">The URL of the requesting page.</param>
         /// <param name="topLevelUrl">The URL of the top-level page.</param>
         /// <param name="contentType">The category of setting.</param>
         /// <param name="value">The requested website setting value.</param>
-        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement website settings.</exception>
-        public virtual void SetWebsiteSetting(string requestingUrl, string topLevelUrl, ContentSettingTypes contentType, object value) => throw new NotSupportedException();
+        public virtual void SetWebsiteSetting(string requestingUrl, string topLevelUrl, ContentSettingTypes contentType, object value) =>
+            Site(requestingUrl, topLevelUrl, (p, url, top) => DevToolsDictionary.WithValue(value, item =>
+            {
+                ((cef_request_context_t*)p)->set_website_setting_fn(p, url, top, (cef_content_setting_types_t)contentType, item);
+                return 0;
+            }));
 
-        /// <summary>Reads a content setting through the CefSharp compatibility interface.</summary>
+        /// <summary>Reads a content setting.</summary>
         /// <param name="requestingUrl">The URL of the requesting page.</param>
         /// <param name="topLevelUrl">The URL of the top-level page.</param>
         /// <param name="contentType">The category of setting.</param>
-        /// <returns>No value is returned.</returns>
-        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement content settings.</exception>
+        /// <returns>The effective content setting.</returns>
         public virtual ContentSettingValues GetContentSetting(string requestingUrl, string topLevelUrl, ContentSettingTypes contentType) =>
-            throw new NotSupportedException();
+            Site(requestingUrl, topLevelUrl, (p, url, top) => (ContentSettingValues)
+                ((cef_request_context_t*)p)->get_content_setting_fn(p, url, top, (cef_content_setting_types_t)contentType));
 
-        /// <summary>Sets a content setting through the CefSharp compatibility interface.</summary>
+        /// <summary>Sets a content setting.</summary>
         /// <param name="requestingUrl">The URL of the requesting page.</param>
         /// <param name="topLevelUrl">The URL of the top-level page.</param>
         /// <param name="contentType">The category of setting.</param>
         /// <param name="value">The requested content setting value.</param>
-        /// <exception cref="NotSupportedException">The P/Invoke runtime does not implement content settings.</exception>
         public virtual void SetContentSetting(string requestingUrl, string topLevelUrl, ContentSettingTypes contentType, ContentSettingValues value) =>
-            throw new NotSupportedException();
+            Site(requestingUrl, topLevelUrl, (p, url, top) =>
+            {
+                ((cef_request_context_t*)p)->set_content_setting_fn(p, url, top, (cef_content_setting_types_t)contentType,
+                    (cef_content_setting_values_t)value);
+                return 0;
+            });
+
+        private T Preference<T>(string name, Func<nint, nint, T> action,
+            [System.Runtime.CompilerServices.CallerMemberName] string method = "") => native.Use(p =>
+        {
+            if (NativeMethods.cef_currently_on(cef_thread_id_t.TID_UI) == 0)
+                throw new Exception(method + " must be called on the CEF UI Thread.");
+            return MessageHeaders.WithString(name, key => action(p, key));
+        });
+
+        private T Site<T>(string requesting, string topLevel, Func<nint, nint, nint, T> action) => native.Use(p =>
+            MessageHeaders.WithString(requesting, url => MessageHeaders.WithString(topLevel, top => action(p, url, top))));
+
+        private sealed class Registration(CefContextReferences owner, CefReference? handle) : IRegistration
+        {
+            public void Dispose()
+            {
+                if (handle != null) { owner.Release(handle); }
+            }
+        }
+
+        private delegate void ChangeCallback(nint self, nint name);
+        private delegate void ResolveCallback(nint self, int status, nint addresses);
+
+        private static readonly ChangeCallback Changed = (self, name) =>
+            CefCallbackObject.Invoke<IPreferenceObserver, int>(self, "on_preference_changed", 0, observer =>
+            {
+                observer.OnPreferenceChanged(CefStrings.Read((cef_string_utf16_t*)name));
+                return 0;
+            }, 0);
+
+        private static readonly ResolveCallback Resolved = (self, status, addresses) =>
+            CefCallbackObject.Invoke<IResolveCallback, int>(self, "on_resolve_completed", 0, callback =>
+            {
+                var values = new List<string>();
+                nuint count = addresses == 0 ? 0 : NativeMethods.cef_string_list_size(addresses);
+                for (nuint i = 0; i < count; i++)
+                {
+                    cef_string_utf16_t address = default;
+                    if (NativeMethods.cef_string_list_value(addresses, i, (nint)(&address)) != 0)
+                        values.Add(CefStrings.TakeOutput(&address));
+                }
+                callback.OnResolveCompleted((CefErrorCode)status, values);
+                return 0;
+            }, 0);
 
         /// <summary>Releases this wrapper's reference to the CEF request context.</summary>
         public void Dispose()

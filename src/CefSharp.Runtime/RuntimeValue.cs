@@ -36,15 +36,18 @@ namespace CefSharp.Core
             _ => null
         };
 
-        private static object? ConvertChild(nint pointer)
+        internal static object? ConvertChild(nint pointer)
         {
+            if (pointer == 0) { return null; }
             using var child = new RuntimeValue(CefReference.Take(pointer));
             return child.GetObject();
         }
 
         private Dictionary<string, T>? Dictionary<T>(Func<nint, T> convert) => reference.Use(p =>
+            ReadDictionary(((cef_value_t*)p)->get_dictionary_fn(p), convert));
+
+        internal static Dictionary<string, T>? ReadDictionary<T>(nint dictionary, Func<nint, T> convert)
         {
-            var dictionary = ((cef_value_t*)p)->get_dictionary_fn(p);
             if (dictionary == 0) { return null; }
             using var owner = CefReference.Take(dictionary);
             var native = (cef_dictionary_value_t*)dictionary;
@@ -62,7 +65,7 @@ namespace CefSharp.Core
                 }
             }
             return result;
-        });
+        }
 
         private List<T> List<T>(Func<nint, T> convert) => reference.Use(p =>
         {

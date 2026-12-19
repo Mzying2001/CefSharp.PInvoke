@@ -67,6 +67,12 @@ namespace CefSharp.Core
             }
         }
 
+        internal static T WithValue<T>(object? value, Func<nint, T> consume)
+        {
+            using var item = CreateValue(value, Parents());
+            return item.Use(p => consume(Transfer(p)));
+        }
+
         private static CefReference CreateValue(object? value, HashSet<object> parents)
         {
             var item = CefReference.Take(NativeMethods.cef_value_create());
