@@ -235,6 +235,9 @@ namespace Backend.Cef
                 if (handlers.Frame != 0) { client->get_frame_handler = GetFrameHandlerAddress; }
                 if (handlers.Request != 0) { client->get_request_handler = GetRequestHandlerAddress; }
                 if (page?.ContextMenu != null) { client->get_context_menu_handler = Marshal.GetFunctionPointerForDelegate(GetContextMenu); }
+                if (page?.Dialog != null) { client->get_dialog_handler = Marshal.GetFunctionPointerForDelegate(GetDialog); }
+                if (page?.JsDialog != null) { client->get_jsdialog_handler = Marshal.GetFunctionPointerForDelegate(GetJsDialog); }
+                if (page?.Permission != null) { client->get_permission_handler = Marshal.GetFunctionPointerForDelegate(GetPermission); }
                 if (page?.FindResult != null)
                 {
                     handlers.Find = CefCallbackObject.Create<cef_find_handler_t>(page);
@@ -305,6 +308,15 @@ namespace Backend.Cef
 
         private static readonly DisplayHandlerGetter GetContextMenu = self =>
             CefCallbackObject.Invoke<Handlers, nint>(self, "get_context_menu_handler", 0, state => state.Callbacks!.ContextMenu!(), 0);
+
+        private static readonly DisplayHandlerGetter GetDialog = self =>
+            CefCallbackObject.Invoke<Handlers, nint>(self, "get_dialog_handler", 0, state => state.Callbacks!.Dialog!(), 0);
+
+        private static readonly DisplayHandlerGetter GetJsDialog = self =>
+            CefCallbackObject.Invoke<Handlers, nint>(self, "get_jsdialog_handler", 0, state => state.Callbacks!.JsDialog!(), 0);
+
+        private static readonly DisplayHandlerGetter GetPermission = self =>
+            CefCallbackObject.Invoke<Handlers, nint>(self, "get_permission_handler", 0, state => state.Callbacks!.Permission!(), 0);
 
         private static readonly DisplayHandlerGetter GetFind = self =>
             CefCallbackObject.Invoke<Handlers, nint>(self, "get_find_handler", 0, state => ReturnHandler(state.Find), 0);

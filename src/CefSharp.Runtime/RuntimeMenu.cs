@@ -249,7 +249,7 @@ namespace CefSharp.Core
         public ContextMenuEditState EditStateFlags => (ContextMenuEditState)Params->get_edit_state_flags_fn(Self);
         public bool IsCustomMenu => Params->is_custom_menu_fn(Self) != 0;
     }
- 
+
     internal abstract class RuntimeContinuation(nint pointer) : IDisposable
     {
         private CefReference? reference = CefReference.Take(pointer);

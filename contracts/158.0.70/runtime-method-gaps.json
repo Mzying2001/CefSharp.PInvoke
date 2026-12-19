@@ -6,7 +6,6 @@
     "0x0600017d CefSharp.IBrowserHost::DragSourceEndedAt 20 Void (Int32, Int32, CefSharp.Enums.DragOperationsMask) genericArity=0",
     "0x0600017e CefSharp.IBrowserHost::DragTargetDragLeave 20 Void () genericArity=0",
     "0x0600017f CefSharp.IBrowserHost::DragSourceSystemDragEnded 20 Void () genericArity=0",
-    "0x0600018f CefSharp.IBrowserHost::RunFileDialog 20 Void (CefSharp.CefFileDialogMode, String, String, [System.Runtime]System.Collections.Generic.IList`1<String>, CefSharp.Callback.IRunFileDialogCallback) genericArity=0",
     "0x06000191 CefSharp.IBrowserHost::SendExternalBeginFrame 20 Void () genericArity=0",
     "0x06000198 CefSharp.IBrowserHost::SendTouchEvent 20 Void (CefSharp.Structs.TouchEvent) genericArity=0"
   ],

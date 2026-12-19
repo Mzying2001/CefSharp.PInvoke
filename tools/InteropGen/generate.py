@@ -36,6 +36,9 @@ RECORDS = (
     "cef_find_handler_t", "cef_pdf_print_callback_t", "cef_pdf_print_settings_t",
     "cef_context_menu_handler_t", "cef_context_menu_params_t", "cef_menu_model_t",
     "cef_run_context_menu_callback_t", "cef_image_t",
+    "cef_dialog_handler_t", "cef_file_dialog_callback_t", "cef_run_file_dialog_callback_t",
+    "cef_jsdialog_handler_t", "cef_jsdialog_callback_t", "cef_permission_handler_t",
+    "cef_media_access_callback_t", "cef_permission_prompt_callback_t",
     "cef_sslinfo_t", "cef_x509_certificate_t", "cef_binary_value_t", "cef_select_client_certificate_callback_t",
 )
 FUNCTIONS = (

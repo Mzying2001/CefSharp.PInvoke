@@ -10,6 +10,9 @@ namespace Backend.Cef
         internal Func<nint, nint, string, string, int, bool, nint, nint, nint, nint, bool>? BeforePopup;
         internal Action<nint, int, int, cef_rect_t, int, bool>? FindResult;
         internal Func<nint>? ContextMenu;
+        internal Func<nint>? Dialog;
+        internal Func<nint>? JsDialog;
+        internal Func<nint>? Permission;
         internal Action<nint>? RenderViewReady;
         internal Action<nint>? DocumentAvailable;
         internal Func<nint, nint, string, int, bool, bool>? OpenFromTab;

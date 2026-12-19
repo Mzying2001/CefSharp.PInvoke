@@ -424,6 +424,9 @@ namespace CefSharp.Core
             return new CefPageCallbacks
             {
                 ContextMenu = CreateContextMenuHandler,
+                Dialog = CreateDialogHandler,
+                JsDialog = CreateJsDialogHandler,
+                Permission = CreatePermissionHandler,
                 BeforePopup = BeforePopup,
                 FindResult = (native, id, count, rect, ordinal, final) =>
                 {

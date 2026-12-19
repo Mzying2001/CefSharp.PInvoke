@@ -197,8 +197,6 @@ namespace CefSharp.Core
                 host->replace_misspelling_fn(self, (nint)(&value));
             }
         });
-        public void RunFileDialog(CefFileDialogMode mode, string title, string defaultFilePath, IList<string> acceptFilters,
-            IRunFileDialogCallback callback) => throw new NotSupportedException();
         public void SendExternalBeginFrame() => throw new NotSupportedException();
         public void SendTouchEvent(TouchEvent value) => throw new NotSupportedException();
         public unsafe void SetAccessibilityState(CefState state) =>
