@@ -244,6 +244,8 @@ namespace SharedOffScreen
                     throw new InvalidOperationException($"Basic auth {allow} {client.AuthReleased} {result}");
             }
             await VerifyCertificatesAsync();
+            await VerifyRendererAsync(url);
+            contracts.Add("request.renderer");
             contracts.AddRange(new[] { "request.auth", "request.certificate", "request.upload", "settings.effects", "frame.lifecycle", "frame.navigation", "frame.edit", "page.display" });
             contracts.Sort(StringComparer.Ordinal);
             var process = new

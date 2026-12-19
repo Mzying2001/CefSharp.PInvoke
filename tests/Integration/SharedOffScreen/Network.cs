@@ -1,5 +1,6 @@
 using CefSharp;
 using CefSharp.Handler;
+using CefSharp.DevTools;
 using CefSharp.OffScreen;
 using System;
 using System.IO;
@@ -16,6 +17,49 @@ namespace SharedOffScreen
 {
     public static partial class BrowserScenario
     {
+        private sealed class RendererEvents : RequestHandler
+        {
+            internal readonly TaskCompletionSource<int> Terminated = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal bool Ready, Document, Browsed;
+
+            protected override void OnRenderViewReady(IWebBrowser control, IBrowser browser) =>
+                Ready = Cef.CurrentlyOnThread(CefThreadIds.TID_UI);
+
+            protected override void OnDocumentAvailableInMainFrame(IWebBrowser control, IBrowser browser) =>
+                Document = browser.HasDocument && browser.GetHost() != null;
+
+            protected override bool OnBeforeBrowse(IWebBrowser control, IBrowser browser, IFrame frame, IRequest request,
+                bool userGesture, bool redirect)
+            {
+                Browsed = frame.IsMain && request.IsReadOnly && browser.GetHost() != null;
+                return false;
+            }
+
+            protected override void OnRenderProcessTerminated(IWebBrowser control, IBrowser browser, CefTerminationStatus status,
+                int errorCode, string errorMessage) =>
+                Terminated.TrySetResult(Cef.CurrentlyOnThread(CefThreadIds.TID_UI) ? browser.Identifier : -1);
+        }
+
+        private static async Task VerifyRendererAsync(string url)
+        {
+            using var context = new RequestContext();
+            var events = new RendererEvents();
+            using var browser = new ChromiumWebBrowser(url, requestContext: context, automaticallyCreateBrowser: false);
+            browser.RequestHandler = events;
+            var ready = browser.WaitForInitialLoadAsync();
+            browser.CreateBrowser();
+            await ready.WaitAsync(TimeSpan.FromSeconds(10));
+            if (!events.Ready || !events.Document || !events.Browsed)
+                throw new InvalidOperationException($"Renderer events {events.Ready}/{events.Document}/{events.Browsed}");
+            int id = browser.GetBrowser().Identifier;
+            using var tools = browser.GetDevToolsClient();
+            // Page.crash targets only this disposable browser's isolated renderer.
+            var crash = tools.ExecuteDevToolsMethodAsync("Page.crash");
+            if (await events.Terminated.Task.WaitAsync(TimeSpan.FromSeconds(10)) != id)
+                throw new InvalidOperationException("Unexpected renderer termination");
+            _ = crash.ContinueWith(task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        }
+
         private sealed class CertificateHandler(string url, string thumbprint, bool accept) : RequestHandler
         {
             internal readonly TaskCompletionSource<bool> Decision = new(TaskCreationOptions.RunContinuationsAsynchronously);

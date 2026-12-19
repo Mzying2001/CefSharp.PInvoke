@@ -52,7 +52,13 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
             try
             {
                 using var lookup = browser.GetFrameByIdentifier(frame.Identifier);
-                Require(browser.GetFrameIdentifiers().Contains(frame.Identifier) && lookup?.IsMain == true &&
+                try
+                {
+                    request.Method = "POST";
+                    throw new InvalidOperationException("Read-only request accepted a write");
+                }
+                catch (NotSupportedException) { }
+                Require(browser.GetHost() != null && browser.GetFrameIdentifiers().Contains(frame.Identifier) && lookup?.IsMain == true &&
                     browser.GetFrameNames().Count == frames.Count && browser.GetFrameCount() == frames.Count,
                     "Request callback frame snapshot");
             }

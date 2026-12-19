@@ -35,6 +35,8 @@ ASSERTIONS = {
 }
 TOKENS = {"0x" + token: assertion for assertion, values in ASSERTIONS.items() for token in values}
 OFFSCREEN = {
+    "request.renderer": {"CefSharp.IRequestHandler::" + method for method in
+                         ("OnRenderViewReady", "OnDocumentAvailableInMainFrame", "OnRenderProcessTerminated", "OnBeforeBrowse")},
     "request.auth": {"CefSharp.IAuthCallback::Continue", "CefSharp.IAuthCallback::Cancel",
                      "CefSharp.IAuthCallback::IsDisposed", "CefSharp.IUrlRequestClient::GetAuthCredentials"},
     "request.certificate": {"CefSharp.IRequestHandler::OnCertificateError", "CefSharp.ISslInfo::CertStatus",

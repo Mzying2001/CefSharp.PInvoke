@@ -151,6 +151,7 @@ namespace CefSharp.PInvoke.WindowsControls
             using var browser = new InputBrowser(url)
             {
                 Width = 320, Height = 240, RequestContext = firstContext, RequestHandler = requests,
+                ResourceRequestHandlerFactory = new ResourceFixture.Factory(),
                 RenderProcessMessageHandler = focus,
                 AccessibilityHandler = accessibility
             };

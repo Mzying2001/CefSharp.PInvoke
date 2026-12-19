@@ -17,6 +17,19 @@ internal sealed class ResourceFixture
     private readonly TestResource navigation = new TestResource(defer: true);
     private readonly TestResource closing = new TestResource(defer: true);
 
+    internal sealed class Factory : IResourceRequestHandlerFactory
+    {
+        public bool HasHandlers => true;
+        public IResourceRequestHandler? GetResourceRequestHandler(IWebBrowser control, IBrowser browser, IFrame frame,
+            IRequest request, bool navigation, bool download, string initiator, ref bool disable)
+        {
+            string path = new Uri(request.Url).AbsolutePath;
+            if (path is not ("/resource-known" or "/factory-resource")) { return null; }
+            disable = true;
+            return new ResourceSelection(new ByteArrayResourceHandler("text/plain", Encoding.UTF8.GetBytes("factory")));
+        }
+    }
+
     internal sealed class ContextHandler : RequestContextHandler
     {
         internal readonly TaskCompletionSource<bool> Initialized = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -27,6 +40,8 @@ internal sealed class ResourceFixture
         protected override IResourceRequestHandler? GetResourceRequestHandler(IBrowser browser, IFrame frame, IRequest request,
             bool isNavigation, bool isDownload, string requestInitiator, ref bool disableDefaultHandling)
         {
+            if (new Uri(request.Url).AbsolutePath is "/resource-known" or "/factory-resource")
+                return new ResourceSelection(new ByteArrayResourceHandler("text/plain", Encoding.UTF8.GetBytes("unexpected context")));
             if (new Uri(request.Url).AbsolutePath != "/context-resource") { return null; }
             var snapshot = browser.GetAllFrames();
             try
@@ -48,7 +63,12 @@ internal sealed class ResourceFixture
     internal sealed class SchemeFactory : ISchemeHandlerFactory
     {
         public IResourceHandler? Create(IBrowser browser, IFrame frame, string schemeName, IRequest request) =>
-            new Uri(request.Url).AbsolutePath == "/scheme-resource" ? new TestResource(known: true) : null;
+            new Uri(request.Url).AbsolutePath switch
+            {
+                "/scheme-resource" => new TestResource(known: true),
+                "/context-resource" or "/resource-known" => new ByteArrayResourceHandler("text/plain", Encoding.UTF8.GetBytes("unexpected scheme")),
+                _ => null
+            };
     }
 
     internal static async Task RegisterAsync(string url, IRequestContext context, ContextHandler handler)
@@ -61,6 +81,7 @@ internal sealed class ResourceFixture
     internal IResourceRequestHandler Select(string path) => new ResourceSelection(path switch
     {
         "/resource-unknown" => unknown,
+        "/resource-range" => new TestResource(known: true),
         "/resource-known" => new TestResource(known: true),
         "/resource-failure" => new TestResource(fail: true),
         "/resource-legacy" => new TestResource(legacy: true),
@@ -89,12 +110,16 @@ internal sealed class ResourceFixture
         const string expected = "[\"" + Body + "\",\"" + Body + "\",\"" + Body + "\",\"failed\",\"" + Body + "\",\"" + Body + "\"]";
         Require(response.Success && response.Result as string == expected, "Resource responses " + response.Result + " " + response.Message);
         Require(unknown.Reads >= 3, "Resource was not delivered in multiple reads");
+        var selected = await evaluate("return await (await fetch('/factory-resource')).text();");
+        Require(selected.Result as string == "factory", "Control factory priority: " + selected.Result);
+        var range = await evaluate("return await (await fetch('/resource-range', {headers:{Range:'bytes=4-'}})).text();");
+        Require(range.Success && range.Result as string == "two-three", "Resource skip: " + range.Result);
         await StartPending(evaluate, navigation, "/resource-navigation", abortOnPageHide: true);
         await navigate();
         await VerifyCancelled(navigation);
         return new Dictionary<string, object>
         {
-            ["body"] = expected, ["backpressure"] = true, ["navigationCancelled"] = true
+            ["body"] = expected, ["range"] = range.Result!, ["factory"] = selected.Result!, ["backpressure"] = true, ["navigationCancelled"] = true
         };
     }
 
@@ -175,19 +200,30 @@ internal sealed class ResourceFixture
 
         public void GetResponseHeaders(IResponse response, out long responseLength, out string? redirectUrl)
         {
+            Require(!response.IsReadOnly, "Mutable resource response");
             response.StatusCode = 200;
+            response.StatusText = "OK";
             response.MimeType = "text/plain";
             response.Charset = "utf-8";
             response.SetHeaderByName("Cache-Control", "no-store", true);
+            Require(response.GetHeaderByName("Cache-Control") == "no-store" && response.StatusText == "OK" &&
+                response.MimeType == "text/plain" && response.Charset == "utf-8", "Resource response fields");
             responseLength = known ? BodyBytes.Length : -1;
             redirectUrl = null;
         }
 
         public bool Skip(long bytesToSkip, out long bytesSkipped, IResourceSkipCallback callback)
         {
-            bytesSkipped = Math.Min(bytesToSkip, BodyBytes.Length - cursor);
-            cursor += (int)bytesSkipped;
-            return bytesSkipped > 0;
+            long count = Math.Min(bytesToSkip, BodyBytes.Length - cursor);
+            cursor += (int)count;
+            bytesSkipped = 0;
+            if (count <= 0) { return false; }
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(20);
+                using (callback) { callback.Continue(count); }
+            });
+            return true;
         }
 
         public bool Read(Stream dataOut, out int bytesRead, IResourceReadCallback callback)

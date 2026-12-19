@@ -24,7 +24,7 @@ namespace OffScreenHost
             var requests = new RequestFixture(() => Cef.CurrentlyOnThread(CefThreadIds.TID_IO));
             using var browser = new ChromiumWebBrowser(url, requestContext: firstContext, automaticallyCreateBrowser: false)
             {
-                RequestHandler = requests
+                RequestHandler = requests, ResourceRequestHandlerFactory = new ResourceFixture.Factory()
             };
             binding.Configure(browser.JavascriptObjectRepository, origins: new[] { origin });
             await StartAsync(browser);
