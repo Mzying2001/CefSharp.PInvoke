@@ -98,6 +98,19 @@ try {
     } until ($port)
 
     foreach ($target in @($officialApp, $app)) {
+        $provider = if ($target -eq $officialApp) { 'official' } else { 'replacement' }
+        # The official Runtime pumps after RunMessageLoop returns and hits a native breakpoint on shutdown.
+        $modes = if ($provider -eq 'official') { @('external') } else { @('native', 'external') }
+        foreach ($mode in $modes) {
+            $loopOutput = Join-Path $run "loop-$provider-$mode"
+            New-Item -ItemType Directory -Path $loopOutput | Out-Null
+            $loopArguments = @('loop', $mode, $provider, ('"{0}"' -f $loopOutput))
+            $probe = Start-Process (Join-Path $target 'WindowsControls.exe') -WorkingDirectory $target -WindowStyle Hidden -ArgumentList $loopArguments -PassThru
+            try {
+                if (!$probe.WaitForExit(45000) -or $probe.ExitCode -ne 0) { throw "Message loop probe failed in '$loopOutput'." }
+            }
+            finally { if (!$probe.HasExited) { $probe.Kill($true) } }
+        }
         $cookieOutput = Join-Path $run ("cookie-restart-" + (Split-Path $target -Leaf))
         New-Item -ItemType Directory -Path $cookieOutput | Out-Null
         foreach ($mode in '--cookie-write', '--cookie-read') {

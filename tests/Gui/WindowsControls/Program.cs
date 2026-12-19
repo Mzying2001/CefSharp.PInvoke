@@ -46,6 +46,7 @@ namespace CefSharp.PInvoke.WindowsControls
         [STAThread]
         private static int Main(string[] args)
         {
+            if (args[0] == "loop") { return RunLoop(args); }
             if (args[0] == "relaunch") { return RunSecondInstance(args); }
             string url = args[0];
             string output = args[1];
