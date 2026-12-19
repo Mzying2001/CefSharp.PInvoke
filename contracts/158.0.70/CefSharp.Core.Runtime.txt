@@ -155,6 +155,43 @@ CefSharp.Core.CefSettingsBase::set_UncaughtExceptionStackSize Public 20 Void (In
 CefSharp.Core.CefSettingsBase::set_UserAgent Public 20 Void (String) genericArity=0
 CefSharp.Core.CefSettingsBase::set_UserAgentProduct Public 20 Void (String) genericArity=0
 CefSharp.Core.CefSettingsBase::set_WindowlessRenderingEnabled Public 20 Void (Boolean) genericArity=0
+CefSharp.Core.DragData::AddFile Public 20 Void (String, String) genericArity=0
+CefSharp.Core.DragData::ClearFilenames Public 20 Void () genericArity=0
+CefSharp.Core.DragData::Clone Public 20 [CefSharp]CefSharp.IDragData () genericArity=0
+CefSharp.Core.DragData::Create Public 00 [CefSharp]CefSharp.IDragData () genericArity=0
+CefSharp.Core.DragData::Dispose Family 20 Void (Boolean) genericArity=0
+CefSharp.Core.DragData::Dispose Public 20 Void () genericArity=0
+CefSharp.Core.DragData::Finalize Family 20 Void () genericArity=0
+CefSharp.Core.DragData::GetFileContents Public 20 Int64 ([System.Runtime]System.IO.Stream) genericArity=0
+CefSharp.Core.DragData::ResetFileContents Public 20 Void () genericArity=0
+CefSharp.Core.DragData::get_FileName Public 20 String () genericArity=0
+CefSharp.Core.DragData::get_FileNames Public 20 [System.Runtime]System.Collections.Generic.IList`1<String> () genericArity=0
+CefSharp.Core.DragData::get_FilePaths Public 20 [System.Runtime]System.Collections.Generic.IList`1<String> () genericArity=0
+CefSharp.Core.DragData::get_FragmentBaseUrl Public 20 String () genericArity=0
+CefSharp.Core.DragData::get_FragmentHtml Public 20 String () genericArity=0
+CefSharp.Core.DragData::get_FragmentText Public 20 String () genericArity=0
+CefSharp.Core.DragData::get_HasImage Public 20 Boolean () genericArity=0
+CefSharp.Core.DragData::get_Image Public 20 [CefSharp]CefSharp.IImage () genericArity=0
+CefSharp.Core.DragData::get_ImageHotspot Public 20 [CefSharp]CefSharp.Structs.Point () genericArity=0
+CefSharp.Core.DragData::get_IsDisposed Public 20 Boolean () genericArity=0
+CefSharp.Core.DragData::get_IsFile Public 20 Boolean () genericArity=0
+CefSharp.Core.DragData::get_IsFragment Public 20 Boolean () genericArity=0
+CefSharp.Core.DragData::get_IsLink Public 20 Boolean () genericArity=0
+CefSharp.Core.DragData::get_IsReadOnly Public 20 Boolean () genericArity=0
+CefSharp.Core.DragData::get_LinkMetaData Public 20 String () genericArity=0
+CefSharp.Core.DragData::get_LinkTitle Public 20 String () genericArity=0
+CefSharp.Core.DragData::get_LinkUrl Public 20 String () genericArity=0
+CefSharp.Core.DragData::set_FileName Public 20 Void (String) genericArity=0
+CefSharp.Core.DragData::set_FragmentBaseUrl Public 20 Void (String) genericArity=0
+CefSharp.Core.DragData::set_FragmentHtml Public 20 Void (String) genericArity=0
+CefSharp.Core.DragData::set_FragmentText Public 20 Void (String) genericArity=0
+CefSharp.Core.DragData::set_IsFile Public 20 Void (Boolean) genericArity=0
+CefSharp.Core.DragData::set_IsFragment Public 20 Void (Boolean) genericArity=0
+CefSharp.Core.DragData::set_IsLink Public 20 Void (Boolean) genericArity=0
+CefSharp.Core.DragData::set_IsReadOnly Public 20 Void (Boolean) genericArity=0
+CefSharp.Core.DragData::set_LinkMetaData Public 20 Void (String) genericArity=0
+CefSharp.Core.DragData::set_LinkTitle Public 20 Void (String) genericArity=0
+CefSharp.Core.DragData::set_LinkUrl Public 20 Void (String) genericArity=0
 CefSharp.Core.ManagedCefBrowserAdapter::.ctor Public 20 Void ([CefSharp]CefSharp.Internals.IWebBrowserInternal, Boolean) genericArity=0
 CefSharp.Core.ManagedCefBrowserAdapter::CreateBrowser Public 20 Void ([CefSharp]CefSharp.IWindowInfo, [CefSharp]CefSharp.IBrowserSettings, [CefSharp]CefSharp.IRequestContext, String) genericArity=0
 CefSharp.Core.ManagedCefBrowserAdapter::Dispose Public 20 Void () genericArity=0
@@ -309,6 +346,7 @@ reference CefSharp, Version=158.0.70.0, Culture=neutral, PublicKeyToken=40c4b6fc
 type CefSharp.Core.BrowserSettings Public, BeforeFieldInit
 type CefSharp.Core.Cef Public, Abstract, Sealed, BeforeFieldInit
 type CefSharp.Core.CefSettingsBase Public, Sealed, BeforeFieldInit
+type CefSharp.Core.DragData Public, BeforeFieldInit
 type CefSharp.Core.ManagedCefBrowserAdapter Public, Sealed, BeforeFieldInit
 type CefSharp.Core.NativeMethodWrapper Public, Abstract, Sealed, BeforeFieldInit
 type CefSharp.Core.PostData Public, BeforeFieldInit

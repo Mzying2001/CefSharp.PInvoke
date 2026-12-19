@@ -39,9 +39,11 @@ RECORDS = (
     "cef_dialog_handler_t", "cef_file_dialog_callback_t", "cef_run_file_dialog_callback_t",
     "cef_jsdialog_handler_t", "cef_jsdialog_callback_t", "cef_permission_handler_t",
     "cef_media_access_callback_t", "cef_permission_prompt_callback_t",
+    "cef_drag_data_t", "cef_drag_handler_t", "cef_draggable_region_t", "cef_write_handler_t",
     "cef_sslinfo_t", "cef_x509_certificate_t", "cef_binary_value_t", "cef_select_client_certificate_callback_t",
 )
 FUNCTIONS = (
+    "cef_drag_data_create", "cef_stream_writer_create_for_handler",
     "cef_api_hash", "cef_api_version", "cef_version_info", "cef_execute_process",
     "cef_initialize", "cef_get_exit_code", "cef_shutdown", "cef_do_message_loop_work",
     "cef_run_message_loop", "cef_quit_message_loop", "cef_currently_on", "cef_post_task",

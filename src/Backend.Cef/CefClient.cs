@@ -118,6 +118,8 @@ namespace Backend.Cef
 
         private sealed class Paint
         {
+            internal Func<nint, int, int, int, bool>? StartDrag;
+            internal Action<int>? DragCursor;
             internal Action<bool, nint>? Accessibility;
             internal readonly cef_rect_t Bounds;
             internal readonly Action<CefPaintFrame>? Deliver;
@@ -180,9 +182,11 @@ namespace Backend.Cef
                 if (windowless)
                 {
                     var bounds = new cef_rect_t { width = width, height = height };
-                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint, borrowedPaint, scaleFactor, popup, viewport, screenPoint, imeRangeChanged) { Accessibility = accessibility });
+                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint, borrowedPaint, scaleFactor, popup, viewport, screenPoint, imeRangeChanged) { Accessibility = accessibility, StartDrag = page?.StartDrag, DragCursor = page?.DragCursor });
                     var render = (cef_render_handler_t*)handlers.Render;
                     if (accessibility != null) { render->get_accessibility_handler = AccessibilityAddress; }
+                    if (page?.StartDrag != null) { render->start_dragging = Marshal.GetFunctionPointerForDelegate(StartDragging); }
+                    if (page?.DragCursor != null) { render->update_drag_cursor = Marshal.GetFunctionPointerForDelegate(UpdateDrag); }
                     render->get_view_rect = GetViewRectAddress;
                     if (scaleFactor.HasValue || viewport != null)
                     {
@@ -238,6 +242,7 @@ namespace Backend.Cef
                 if (page?.Dialog != null) { client->get_dialog_handler = Marshal.GetFunctionPointerForDelegate(GetDialog); }
                 if (page?.JsDialog != null) { client->get_jsdialog_handler = Marshal.GetFunctionPointerForDelegate(GetJsDialog); }
                 if (page?.Permission != null) { client->get_permission_handler = Marshal.GetFunctionPointerForDelegate(GetPermission); }
+                if (page?.Drag != null) { client->get_drag_handler = Marshal.GetFunctionPointerForDelegate(GetDrag); }
                 if (page?.FindResult != null)
                 {
                     handlers.Find = CefCallbackObject.Create<cef_find_handler_t>(page);
@@ -318,8 +323,28 @@ namespace Backend.Cef
         private static readonly DisplayHandlerGetter GetPermission = self =>
             CefCallbackObject.Invoke<Handlers, nint>(self, "get_permission_handler", 0, state => state.Callbacks!.Permission!(), 0);
 
+        private static readonly DisplayHandlerGetter GetDrag = self =>
+            CefCallbackObject.Invoke<Handlers, nint>(self, "get_drag_handler", 0, state => state.Callbacks!.Drag!(), 0);
+
         private static readonly DisplayHandlerGetter GetFind = self =>
             CefCallbackObject.Invoke<Handlers, nint>(self, "get_find_handler", 0, state => ReturnHandler(state.Find), 0);
+
+        private delegate int StartDragCallback(nint self, nint browser, nint data, int mask, int x, int y);
+        private static readonly StartDragCallback StartDragging = (self, browser, data, mask, x, y) =>
+        {
+            using var owned = CefReference.Take(browser);
+            using var payload = CefReference.Take(data);
+            return CefCallbackObject.Invoke<Paint, int>(self, "start dragging", browser,
+                state => state.StartDrag!(data, mask, x, y) ? 1 : 0, 0);
+        };
+
+        private delegate void DragCursorCallback(nint self, nint browser, int mask);
+        private static readonly DragCursorCallback UpdateDrag = (self, browser, mask) =>
+        {
+            using var owned = CefReference.Take(browser);
+            CefCallbackObject.Invoke<Paint, int>(self, "drag cursor", browser,
+                state => { state.DragCursor!(mask); return 0; }, 0);
+        };
 
         private delegate void FindCallback(nint self, nint browser, int id, int count, nint rect, int ordinal, int final);
         private static readonly FindCallback FindResult = (self, browser, id, count, rect, ordinal, final) =>

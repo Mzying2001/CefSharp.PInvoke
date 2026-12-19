@@ -126,12 +126,6 @@ namespace CefSharp.Core
 
         public IRegistration AddDevToolsMessageObserver(IDevToolsMessageObserver observer) =>
             QueryAsync(() => new RuntimeDevToolsRegistration(browser, this, observer)).GetAwaiter().GetResult();
-        public void DragTargetDragEnter(IDragData data, MouseEvent mouseEvent, DragOperationsMask allowedOps) => throw new NotSupportedException();
-        public void DragTargetDragOver(MouseEvent mouseEvent, DragOperationsMask allowedOps) => throw new NotSupportedException();
-        public void DragTargetDragDrop(MouseEvent mouseEvent) => throw new NotSupportedException();
-        public void DragSourceEndedAt(int x, int y, DragOperationsMask operation) => throw new NotSupportedException();
-        public void DragTargetDragLeave() => throw new NotSupportedException();
-        public void DragSourceSystemDragEnded() => throw new NotSupportedException();
         public unsafe void Find(string searchText, bool forward, bool matchCase, bool findNext) => Queue((host, self) =>
         {
             fixed (char* buffer = searchText)

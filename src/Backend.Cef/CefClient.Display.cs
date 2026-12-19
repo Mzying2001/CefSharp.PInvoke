@@ -13,6 +13,9 @@ namespace Backend.Cef
         internal Func<nint>? Dialog;
         internal Func<nint>? JsDialog;
         internal Func<nint>? Permission;
+        internal Func<nint, int, int, int, bool>? StartDrag;
+        internal Action<int>? DragCursor;
+        internal Func<nint>? Drag;
         internal Action<nint>? RenderViewReady;
         internal Action<nint>? DocumentAvailable;
         internal Func<nint, nint, string, int, bool, bool>? OpenFromTab;

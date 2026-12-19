@@ -427,6 +427,18 @@ namespace CefSharp.Core
                 Dialog = CreateDialogHandler,
                 JsDialog = CreateJsDialogHandler,
                 Permission = CreatePermissionHandler,
+                Drag = CreateDragHandler,
+                StartDrag = (data, mask, x, y) =>
+                {
+                    if (IsDisposed || control is not IRenderWebBrowser view) { return false; }
+                    CefReference.AddRef(data);
+                    using var payload = new DragData(data);
+                    return view.StartDragging(payload, (DragOperationsMask)mask, x, y);
+                },
+                DragCursor = mask =>
+                {
+                    if (!IsDisposed && control is IRenderWebBrowser view) { view.UpdateDragCursor((DragOperationsMask)mask); }
+                },
                 BeforePopup = BeforePopup,
                 FindResult = (native, id, count, rect, ordinal, final) =>
                 {
