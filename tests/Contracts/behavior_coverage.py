@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 
+import devtools_coverage
 from member_inventory import read, require
 from runtime_findings import check
 
@@ -202,7 +203,9 @@ def main(root, commit):
     gaps, path = sources["win-x64"]
     report = summarize(read(path), gaps, comparison["runs"])
     (root / "behavior-coverage.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    (root / "behavior-coverage.md").write_text(markdown(report), encoding="utf-8")
+    domains = devtools_coverage.compare_domains(PROFILE, report)
+    (root / "behavior-coverage.devtools.json").write_text(json.dumps(domains, indent=2), encoding="utf-8")
+    (root / "behavior-coverage.md").write_text(markdown(report) + "\n" + devtools_coverage.markdown(domains), encoding="utf-8")
 
 
 if __name__ == "__main__":

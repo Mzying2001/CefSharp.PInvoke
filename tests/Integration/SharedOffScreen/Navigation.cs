@@ -239,6 +239,7 @@ namespace SharedOffScreen
                 var html = await frame.GetSourceAsync().WaitAsync(TimeSpan.FromSeconds(5));
                 if (!html.Contains("fixtureResult")) { throw new InvalidOperationException("Main frame source missing."); }
             }
+            await DevToolsProbe.VerifyDomainsAsync(browser.GetBrowser(), contracts);
             await VerifyEditingAsync(browser, titles);
             var frameEvents = await VerifyFramesAsync(browser, url, lifecycle);
             foreach (bool allow in new[] { false, true })

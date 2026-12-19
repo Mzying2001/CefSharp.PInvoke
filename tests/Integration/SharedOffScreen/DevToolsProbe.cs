@@ -40,6 +40,69 @@ namespace SharedOffScreen
         public void OnDevToolsMethodResult(IBrowser browser, int id, bool success, Stream result) { }
         public void Dispose() { }
 
+        internal static async Task VerifyDomainsAsync(IBrowser browser, List<string> results)
+        {
+            using var tools = browser.GetDevToolsClient();
+            var console = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            tools.Runtime.ConsoleAPICalled += (_, e) =>
+            {
+                if (e.Args.FirstOrDefault()?.Value?.ToString() == "fixture-domain") { console.TrySetResult(true); }
+            };
+            var page = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var network = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var dom = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var target = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            tools.Page.FrameAttached += (_, e) => page.TrySetResult(e.FrameId);
+            tools.Network.RequestWillBeSent += (_, e) =>
+            {
+                if (e.Request.Url.EndsWith("/frame-delay?domain")) { network.TrySetResult(e.FrameId); }
+            };
+            tools.DOM.AttributeModified += (_, e) =>
+            {
+                if (e.Name == "data-domain" && e.Value == "verified") { dom.TrySetResult(e.NodeId); }
+            };
+            tools.Target.TargetCreated += (_, e) =>
+            {
+                if (e.TargetInfo.Type == "page") { target.TrySetResult(e.TargetInfo.TargetId); }
+            };
+            await tools.Runtime.EnableAsync().WaitAsync(Timeout);
+            await tools.Page.EnableAsync().WaitAsync(Timeout);
+            await tools.Network.EnableAsync().WaitAsync(Timeout);
+            await tools.DOM.EnableAsync().WaitAsync(Timeout);
+            await tools.Target.SetDiscoverTargetsAsync(true).WaitAsync(Timeout);
+            var targets = await tools.Target.GetTargetsAsync().WaitAsync(Timeout);
+            var id = await target.Task.WaitAsync(Timeout);
+            if (!targets.TargetInfos.Any(t => t.TargetId == id)) { throw new InvalidOperationException("Target discovery"); }
+            await tools.Target.SetDiscoverTargetsAsync(false).WaitAsync(Timeout);
+            var tree = await tools.Page.GetFrameTreeAsync().WaitAsync(Timeout);
+            var document = await tools.DOM.GetDocumentAsync().WaitAsync(Timeout);
+            var body = await tools.DOM.QuerySelectorAsync(document.Root.NodeId, "body").WaitAsync(Timeout);
+            await tools.DOM.SetAttributeValueAsync(body.NodeId, "data-domain", "verified").WaitAsync(Timeout);
+            if (body.NodeId <= 0 || await dom.Task.WaitAsync(Timeout) != body.NodeId)
+                throw new InvalidOperationException("DOM attribute event");
+            var response = await tools.Runtime.EvaluateAsync("""
+                (() => {
+                    console.log('fixture-domain');
+                    const frame = document.createElement('iframe');
+                    frame.id = 'domain-probe';
+                    frame.src = '/frame-delay?domain';
+                    document.body.append(frame);
+                    return location.href;
+                })()
+                """, returnByValue: true).WaitAsync(Timeout);
+            await console.Task.WaitAsync(Timeout);
+            var frameId = await page.Task.WaitAsync(Timeout);
+            if (response.Result.Value?.ToString() != tree.FrameTree.Frame.Url || string.IsNullOrEmpty(frameId) ||
+                await network.Task.WaitAsync(Timeout) != frameId)
+                throw new InvalidOperationException("Page, Network and Runtime disagree on the target frame");
+            await tools.Runtime.EvaluateAsync("document.getElementById('domain-probe').remove(); document.body.removeAttribute('data-domain')").WaitAsync(Timeout);
+            await tools.DOM.DisableAsync().WaitAsync(Timeout);
+            await tools.Page.DisableAsync().WaitAsync(Timeout);
+            await tools.Network.DisableAsync().WaitAsync(Timeout);
+            await tools.Runtime.DisableAsync().WaitAsync(Timeout);
+            results.Add("devtools.domains");
+        }
+
         internal static async Task VerifyAsync(IBrowser browser, List<string> results)
         {
             using var observer = new DevToolsProbe();

@@ -1,5 +1,7 @@
 import unittest
 
+from devtools_coverage import compare_domains
+
 from behavior_coverage import ASSERTIONS, PROFILE, TOKENS, classify, read
 from runtime_findings import check
 
@@ -11,6 +13,16 @@ class EvidenceTests(unittest.TestCase):
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):
                 classify(row, "WPF", set(ASSERTIONS) - {assertion}, set(), {})
+
+    def test_domain_coverage_requires_protocol_evidence(self):
+        report = dict(commit="test", hosts={"win-x64 Desktop OffScreen": dict(assertions=["devtools.events"])})
+        with self.assertRaisesRegex(ValueError, "Desktop OffScreen"):
+            compare_domains(PROFILE, report)
+        report["hosts"]["win-x64 Desktop OffScreen"]["assertions"].append("devtools.domains")
+        domains = compare_domains(PROFILE, report)["domains"]
+        self.assertEqual(13240, sum(map(len, domains.values())))
+        self.assertTrue(all(row["protocol"] == "pending" for row in domains["WebAuthn"]))
+        self.assertEqual({"pending", "observed"}, {row["protocol"] for row in domains["Page"]})
 
     def test_unregistered_or_stale(self):
         expected = read(PROFILE / "runtime-method-gaps.json")
