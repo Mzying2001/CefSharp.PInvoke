@@ -18,12 +18,15 @@ namespace CefSharp.Core
     public static partial class Cef
     {
         // Pump only shutdown callbacks while the desktop message loop is blocked.
-        private sealed class OwnerThread
+        private sealed class OwnerThread(bool pump)
         {
             private readonly MacMessageLoop? appKit = MacMessageLoop.Current;
             private readonly Thread thread = Thread.CurrentThread;
             private readonly SynchronizationContext? context = SynchronizationContext.Current;
             private readonly BlockingCollection<Action> queue = new();
+
+            internal bool OwnsLoop => pump;
+            internal bool LoopExited { get; set; }
 
             internal void VerifyAccess()
             {
@@ -52,6 +55,22 @@ namespace CefSharp.Core
                     stop.GetAwaiter().GetResult();
                     return;
                 }
+                if (pump)
+                {
+                    // UI tasks and owner callbacks share this thread until native shutdown.
+                    bool stopped = false;
+                    while (!stop.IsCompleted)
+                    {
+                        if (queue.TryTake(out var pending, 1))
+                        {
+                            pending();
+                            stopped = true;
+                        }
+                        if (!stopped) { NativeMethods.cef_do_message_loop_work(); }
+                    }
+                    stop.GetAwaiter().GetResult();
+                    return;
+                }
                 _ = stop.ContinueWith(_ => queue.Add(static () => { }), CancellationToken.None,
                     TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 while (!stop.IsCompleted) { queue.Take()(); }
@@ -65,6 +84,7 @@ namespace CefSharp.Core
         private static BrowserSession? session;
         private static IApp? application;
         private static bool stopping;
+        private static bool processExecuted;
         private static int hostStarted;
         private static Task? contextNotification;
 
@@ -196,7 +216,7 @@ namespace CefSharp.Core
         /// <exception cref="ArgumentNullException">The settings are null.</exception>
         /// <exception cref="NotSupportedException">The message pump settings do not match the host platform.</exception>
         public static bool Initialize(CefSettingsBase settings, bool performDependencyCheck) =>
-            Initialize(settings, performDependencyCheck, null);
+            Initialize(settings, performDependencyCheck, (IBrowserProcessHandler?)null);
 
         /// <summary>Initializes CEF with an optional handler for browser process callbacks on the CEF UI thread.</summary>
         /// <param name="settings">The CEF settings.</param>
@@ -205,6 +225,49 @@ namespace CefSharp.Core
         /// <returns>False if CEF requests early exit or fails to initialize. Check <see cref="GetExitCode"/> for the reason.</returns>
         public static bool Initialize(CefSettingsBase settings, bool performDependencyCheck, IBrowserProcessHandler? browserProcessHandler) =>
             InitializeCore(settings, performDependencyCheck, new DefaultApp(browserProcessHandler, settings?.CefCustomSchemes));
+
+        /// <summary>Initializes CEF with application-defined process callbacks.</summary>
+        public static bool Initialize(CefSettingsBase settings, bool performDependencyCheck, IApp? cefApp) =>
+            InitializeCore(settings, performDependencyCheck, cefApp);
+
+        /// <summary>Runs a child process or returns -1 for the browser process.</summary>
+        public static int ExecuteProcess()
+        {
+            int result = CefProcess.ExecuteProcess(installation: CefSettingsBase.InstallationDirectory);
+            processExecuted = result == CefProcess.BrowserProcess;
+            return result;
+        }
+
+        private static void RequireMessageLoop()
+        {
+            if (session == null || owner?.OwnsLoop != true || owner.LoopExited)
+            {
+                throw new InvalidOperationException("An initialized single-threaded CEF message loop is required.");
+            }
+            owner.VerifyAccess();
+        }
+
+        /// <summary>Runs CEF's message loop on the initialization thread until quit.</summary>
+        public static void RunMessageLoop()
+        {
+            RequireMessageLoop();
+            NativeMethods.cef_run_message_loop();
+            owner!.LoopExited = true;
+        }
+
+        /// <summary>Requests that the current CEF message loop exit.</summary>
+        public static void QuitMessageLoop()
+        {
+            RequireMessageLoop();
+            NativeMethods.cef_quit_message_loop();
+        }
+
+        /// <summary>Processes pending CEF work on the initialization thread.</summary>
+        public static void DoMessageLoopWork()
+        {
+            RequireMessageLoop();
+            NativeMethods.cef_do_message_loop_work();
+        }
 
         private static unsafe bool InitializeCore(CefSettingsBase? settings, bool performDependencyCheck, IApp? app)
         {
@@ -215,15 +278,18 @@ namespace CefSharp.Core
             {
                 throw new PlatformNotSupportedException("macOS initialization requires the AppKit main loop.");
             }
-            if (settings.MultiThreadedMessageLoop == mac || settings.ExternalMessagePump != mac)
+            if (mac && (settings.MultiThreadedMessageLoop || !settings.ExternalMessagePump))
             {
-                throw new NotSupportedException(mac ? "AppKit requires the external message pump." :
-                    "Windows and Linux require CEF's multithreaded message loop.");
+                throw new NotSupportedException("AppKit requires the external message pump.");
+            }
+            if (!mac && settings.ExternalMessagePump && (settings.MultiThreadedMessageLoop || browserProcessHandler == null))
+            {
+                throw new ArgumentException("External pumping requires a single-threaded loop and a browser process handler.", nameof(settings));
             }
             lock (Gate)
             {
                 if (owner != null) { throw new InvalidOperationException("CEF initialization has already been attempted."); }
-                var dispatcher = new OwnerThread();
+                var dispatcher = new OwnerThread(!mac && !settings.MultiThreadedMessageLoop);
                 string installation = CefSettingsBase.InstallationDirectory;
 #if CEF_WINDOWS
                 nint sandbox = WindowsSandbox.GetInfo();
@@ -257,8 +323,8 @@ namespace CefSharp.Core
                 var native = new cef_settings_t
                 {
                     no_sandbox = noSandbox ? 1 : 0,
-                    multi_threaded_message_loop = mac ? 0 : 1,
-                    external_message_pump = mac ? 1 : 0,
+                    multi_threaded_message_loop = settings.MultiThreadedMessageLoop ? 1 : 0,
+                    external_message_pump = settings.ExternalMessagePump ? 1 : 0,
                     windowless_rendering_enabled = settings.WindowlessRenderingEnabled ? 1 : 0,
                     command_line_args_disabled = settings.CommandLineArgsDisabled ? 1 : 0,
                     persist_session_cookies = settings.PersistSessionCookies ? 1 : 0,
@@ -292,7 +358,10 @@ namespace CefSharp.Core
                         {
                             using var registrar = new SchemeRegistrar(pointer, registered);
                             app.OnRegisterCustomSchemes(registrar);
-                        });
+                        },
+                        schedule: settings.ExternalMessagePump && browserProcessHandler != null
+                            ? browserProcessHandler.OnScheduleMessagePumpWork : null,
+                        processExecuted: processExecuted);
                     if (session == null)
                     {
                         IsInitialized = false;
@@ -429,8 +498,16 @@ namespace CefSharp.Core
             try
             {
                 PreShutdown();
-                var stop = session.StopAsync(TimeSpan.FromSeconds(30));
-                dispatcher.Wait(stop);
+                if (dispatcher.LoopExited)
+                {
+                    session.StopAfterLoop();
+                }
+                else
+                {
+                    var stop = session.StopAsync(TimeSpan.FromSeconds(30));
+                    dispatcher.Wait(stop);
+                }
+                IsInitialized = false;
                 IsShutdown = true;
                 Trace.TraceInformation("Stopping CefSharp task dispatch.");
                 CefThread.Shutdown();

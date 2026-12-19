@@ -122,6 +122,8 @@ namespace Backend.Cef
 
         internal Task CloseBrowserAsync(int id) => shutdown.CloseBrowserAsync(id);
 
+        internal void StopAfterLoop() => shutdown.StopAfterLoop();
+
         internal Task StopAsync(TimeSpan timeout) => shutdown.StopAsync(timeout);
     }
 

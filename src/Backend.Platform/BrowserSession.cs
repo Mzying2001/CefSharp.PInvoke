@@ -39,17 +39,18 @@ namespace Backend.Platform
         internal static unsafe BrowserSession? TryInitialize(string root, ref cef_settings_t settings, CefHostCallbacks host,
             IReadOnlyDictionary<string, string?>? switches, nint sandbox, Func<IReadOnlyDictionary<string, string>, string, bool>? relaunch,
             MacMessageLoop? macLoop = null, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes = null,
-            Action<nint, Dictionary<string, cef_scheme_options_t>>? register = null)
+            Action<nint, Dictionary<string, cef_scheme_options_t>>? register = null, Action<long>? schedule = null,
+            bool processExecuted = false)
         {
             CefLibrary.Load(root);
             var ready = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var app = CefApplication.CreateForBrowser(ready, switches, macLoop == null ? null : macLoop.Schedule, schemes, relaunch, register);
+            using var app = CefApplication.CreateForBrowser(ready, switches, macLoop == null ? schedule : macLoop.Schedule, schemes, relaunch, register);
             var startup = new CefMainArgs();
             CefSession? session = null;
             try
             {
                 var args = startup.Arguments;
-                if (sandbox != 0 && NativeMethods.cef_execute_process((nint)(&args), 0, sandbox) != -1)
+                if (!processExecuted && sandbox != 0 && NativeMethods.cef_execute_process((nint)(&args), 0, sandbox) != -1)
                 {
                     throw new InvalidOperationException("CEF subprocess attempted to initialize the browser.");
                 }
@@ -191,6 +192,8 @@ namespace Backend.Platform
             scripts.EvaluateAsync(Post, browserId, null, frame, script, scriptUrl, startLine, timeout, useIife);
 
         internal Task CloseBrowserAsync(int id) => session.CloseBrowserAsync(id);
+        internal void StopAfterLoop() => session.StopAfterLoop();
+
         internal Task StopAsync(TimeSpan timeout) => session.StopAsync(timeout);
 
         internal Task Post(Action action) => session.Post(Interlocked.Increment(ref nextRequest), cef_thread_id_t.TID_UI, action);

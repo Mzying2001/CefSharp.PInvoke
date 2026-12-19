@@ -25,12 +25,7 @@
   "unmatched": [
     "CefSharp.Core.BrowserSettings::Finalize Family 20 Void () genericArity=0",
     "CefSharp.Core.Cef::.ctor Public 20 Void () genericArity=0",
-    "CefSharp.Core.Cef::DoMessageLoopWork Public 00 Void () genericArity=0",
-    "CefSharp.Core.Cef::ExecuteProcess Public 00 Int32 () genericArity=0",
     "CefSharp.Core.Cef::GetGlobalCookieManager Public 00 [CefSharp]CefSharp.ICookieManager () genericArity=0",
-    "CefSharp.Core.Cef::Initialize Public 00 Boolean (CefSharp.Core.CefSettingsBase, Boolean, [CefSharp]CefSharp.IApp) genericArity=0",
-    "CefSharp.Core.Cef::QuitMessageLoop Public 00 Void () genericArity=0",
-    "CefSharp.Core.Cef::RunMessageLoop Public 00 Void () genericArity=0",
     "CefSharp.Core.Cef::set_FileThreadTaskFactory Public 00 Void ([System.Runtime]System.Threading.Tasks.TaskFactory) genericArity=0",
     "CefSharp.Core.Cef::set_IOThreadTaskFactory Public 00 Void ([System.Runtime]System.Threading.Tasks.TaskFactory) genericArity=0",
     "CefSharp.Core.Cef::set_UIThreadTaskFactory Public 00 Void ([System.Runtime]System.Threading.Tasks.TaskFactory) genericArity=0",
