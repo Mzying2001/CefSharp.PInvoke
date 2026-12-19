@@ -54,6 +54,8 @@ namespace SharedOffScreen
 
         public static void ConfigureGlobals(CefSettingsBase settings)
         {
+            settings.UncaughtExceptionStackSize = 8;
+            CefSharpSettings.FocusedNodeChangedEnabled = true;
             settings.UserAgentProduct = "Fixture/1";
             settings.UserAgent = "CefFixture/1";
             settings.AcceptLanguageList = "en-US,en";

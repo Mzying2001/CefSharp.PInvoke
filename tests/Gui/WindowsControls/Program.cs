@@ -117,7 +117,6 @@ namespace CefSharp.PInvoke.WindowsControls
             Cef.EnableWaitForBrowsersToClose();
             using (var settings = new CefSettings
             {
-                UncaughtExceptionStackSize = 8,
                 RootCachePath = Path.Combine(output, "profile"),
                 LogFile = Path.Combine(output, "cef.log")
             })
@@ -200,6 +199,7 @@ namespace CefSharp.PInvoke.WindowsControls
             var wpfContracts = SharedOffScreen.ObjectContracts.Managed();
             await SharedOffScreen.ObjectContracts.RegistrationAsync(browser.GetBrowser().GetHost(), wpfContracts);
             await SharedOffScreen.ObjectContracts.FramesAsync(browser.GetBrowser(), wpfContracts);
+            await SharedOffScreen.RendererProbe.VerifyAsync(browser, wpfContracts);
             await accessibility.VerifyAsync(browser.GetBrowser().GetHost(), wpfContracts);
             wpfContracts.Sort(StringComparer.Ordinal);
             report["wpfContracts"] = wpfContracts;

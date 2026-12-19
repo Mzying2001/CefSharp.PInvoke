@@ -13,6 +13,7 @@ from shared_offscreen import compare, validate_contracts, VERSIONS
 
 PROFILE = ROOT / "contracts" / VERSIONS["contractProfile"]
 ASSERTIONS = {
+    "renderer.context": ("06000139", "0600013a", "0600013b", "0600013c"),
     "process.tasks": ("060005e0",),
     "process.schemes": ("06000158", "0600030e"),
     "time.roundtrip": ("060005a9", "060005aa"),

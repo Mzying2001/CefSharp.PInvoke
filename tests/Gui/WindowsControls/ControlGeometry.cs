@@ -59,6 +59,7 @@ namespace CefSharp.PInvoke.WindowsControls
             var formsContracts = SharedOffScreen.ObjectContracts.Managed();
             await SharedOffScreen.ObjectContracts.RegistrationAsync(host, formsContracts);
             await SharedOffScreen.ObjectContracts.FramesAsync(forms.GetBrowser(), formsContracts);
+            await SharedOffScreen.RendererProbe.VerifyAsync(forms, formsContracts);
             var child = host.GetWindowHandle();
             Require(child != IntPtr.Zero && GetParent(child) == forms.Handle, "WinForms child HWND parent");
             await WaitForSizeAsync(child, form.ClientSize);
