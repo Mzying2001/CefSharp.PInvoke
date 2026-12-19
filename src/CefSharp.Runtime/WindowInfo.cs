@@ -88,9 +88,14 @@ namespace CefSharp.Core
         /// <summary>Requests a native popup window through the CefSharp compatibility interface.</summary>
         /// <param name="parentHandle">The requested parent window handle.</param>
         /// <param name="windowName">The requested popup title.</param>
-        /// <exception cref="NotSupportedException">The Windows P/Invoke Runtime supports child windows and windowless browsers.</exception>
-        public virtual void SetAsPopup(IntPtr parentHandle, string windowName) =>
-            throw new NotSupportedException("The Windows Runtime supports child HWNDs and windowless browsers.");
+        public virtual void SetAsPopup(IntPtr parentHandle, string windowName)
+        {
+            if (!OperatingSystem.IsWindows()) { throw new PlatformNotSupportedException(); }
+            Style = 0x16cf0000; // Visible overlapped window with child and sibling clipping.
+            ParentWindowHandle = parentHandle;
+            WindowName = windowName;
+            X = Y = Width = Height = int.MinValue; // CW_USEDEFAULT
+        }
 
         /// <summary>Configures the browser for windowless rendering.</summary>
         /// <param name="parentHandle">The native parent window handle supplied to CEF.</param>

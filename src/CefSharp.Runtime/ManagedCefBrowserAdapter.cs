@@ -333,11 +333,97 @@ namespace CefSharp.Core
             }
         }
 
+        private sealed record PopupFeatures(int? X, int? Y, int? Width, int? Height, bool IsPopup) : IPopupFeatures;
+
+        private unsafe bool BeforePopup(nint browser, nint frame, string url, string name, int disposition,
+            bool gesture, nint features, nint window, nint options, nint noScript)
+        {
+            if (IsDisposed || FindBrowser(browser) is not RuntimeBrowser target) { return true; }
+            if (control.LifeSpanHandler is not ILifeSpanHandler handler) { return false; }
+            var f = (cef_popup_features_t*)features;
+            var popup = new PopupFeatures(f->xSet != 0 ? f->x : null, f->ySet != 0 ? f->y : null,
+                f->widthSet != 0 ? f->width : null, f->heightSet != 0 ? f->height : null, f->isPopup != 0);
+            var info = (cef_window_info_t*)window;
+            using var configuration = new WindowInfo
+            {
+#if CEF_WINDOWS
+                ParentWindowHandle = info->parent_window, Style = info->style, ExStyle = info->ex_style,
+                WindowName = CefStrings.Read(&info->window_name),
+#endif
+                X = info->bounds.x, Y = info->bounds.y, Width = info->bounds.width, Height = info->bounds.height,
+                RuntimeStyle = (CefRuntimeStyle)info->runtime_style,
+                WindowlessRenderingEnabled = info->windowless_rendering_enabled != 0
+            };
+            var native = (cef_browser_settings_t*)options;
+            using var settings = new BrowserSettings
+            {
+                DefaultFontSize = native->default_font_size,
+                DefaultFixedFontSize = native->default_fixed_font_size,
+                MinimumFontSize = native->minimum_font_size,
+                MinimumLogicalFontSize = native->minimum_logical_font_size,
+                RemoteFonts = (CefState)native->remote_fonts,
+                Javascript = (CefState)native->javascript,
+                JavascriptCloseWindows = (CefState)native->javascript_close_windows,
+                JavascriptAccessClipboard = (CefState)native->javascript_access_clipboard,
+                JavascriptDomPaste = (CefState)native->javascript_dom_paste,
+                ImageLoading = (CefState)native->image_loading,
+                ImageShrinkStandaloneToFit = (CefState)native->image_shrink_standalone_to_fit,
+                TextAreaResize = (CefState)native->text_area_resize,
+                TabToLinks = (CefState)native->tab_to_links,
+                LocalStorage = (CefState)native->local_storage,
+                Databases = (CefState)native->databases_deprecated,
+                WebGl = (CefState)native->webgl,
+                ChromeStatusBubble = (CefState)native->chrome_status_bubble,
+                ChromeZoomBubble = (CefState)native->chrome_zoom_bubble,
+                BackgroundColor = native->background_color,
+                WindowlessFrameRate = native->windowless_frame_rate,
+            };
+            using var current = new RuntimeFrame(target, CefReference.Retain(frame));
+            bool isolated = noScript != 0 && *(int*)noScript != 0;
+            if (handler.OnBeforePopup(control, target, current, url, name, (WindowOpenDisposition)disposition,
+                gesture, popup, configuration, settings, ref isolated, out var replacement)) { return true; }
+            if (replacement != null) { return true; }
+            if (noScript != 0) { *(int*)noScript = isolated ? 1 : 0; }
+#if CEF_WINDOWS
+            info->parent_window = configuration.ParentWindowHandle;
+            info->style = configuration.Style;
+            info->ex_style = configuration.ExStyle;
+            if (configuration.WindowName != CefStrings.Read(&info->window_name))
+                CefStrings.CopyTo(configuration.WindowName, &info->window_name);
+#endif
+            info->bounds = new cef_rect_t { x = configuration.X, y = configuration.Y,
+                width = configuration.Width, height = configuration.Height };
+            info->runtime_style = (cef_runtime_style_t)configuration.RuntimeStyle;
+            info->windowless_rendering_enabled = configuration.WindowlessRenderingEnabled ? 1 : 0;
+            native->default_font_size = settings.DefaultFontSize;
+            native->default_fixed_font_size = settings.DefaultFixedFontSize;
+            native->minimum_font_size = settings.MinimumFontSize;
+            native->minimum_logical_font_size = settings.MinimumLogicalFontSize;
+            native->remote_fonts = (cef_state_t)settings.RemoteFonts;
+            native->javascript = (cef_state_t)settings.Javascript;
+            native->javascript_close_windows = (cef_state_t)settings.JavascriptCloseWindows;
+            native->javascript_access_clipboard = (cef_state_t)settings.JavascriptAccessClipboard;
+            native->javascript_dom_paste = (cef_state_t)settings.JavascriptDomPaste;
+            native->image_loading = (cef_state_t)settings.ImageLoading;
+            native->image_shrink_standalone_to_fit = (cef_state_t)settings.ImageShrinkStandaloneToFit;
+            native->text_area_resize = (cef_state_t)settings.TextAreaResize;
+            native->tab_to_links = (cef_state_t)settings.TabToLinks;
+            native->local_storage = (cef_state_t)settings.LocalStorage;
+            native->databases_deprecated = (cef_state_t)settings.Databases;
+            native->webgl = (cef_state_t)settings.WebGl;
+            native->chrome_status_bubble = (cef_state_t)settings.ChromeStatusBubble;
+            native->chrome_zoom_bubble = (cef_state_t)settings.ChromeZoomBubble;
+            native->background_color = settings.BackgroundColor;
+            native->windowless_frame_rate = settings.WindowlessFrameRate;
+            return false;
+        }
+
         private CefPageCallbacks PageCallbacks()
         {
             string? tooltip = null;
             return new CefPageCallbacks
             {
+                BeforePopup = BeforePopup,
                 RenderViewReady = native =>
                 {
                     if (!IsDisposed && FindBrowser(native) is IBrowser browser)

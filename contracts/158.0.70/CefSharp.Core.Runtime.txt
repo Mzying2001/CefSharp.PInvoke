@@ -166,8 +166,10 @@ CefSharp.Core.ManagedCefBrowserAdapter::get_JavascriptCallbackFactory Public 20 
 CefSharp.Core.ManagedCefBrowserAdapter::get_JavascriptObjectRepository Public 20 [CefSharp]CefSharp.Internals.IJavascriptObjectRepositoryInternal () genericArity=0
 CefSharp.Core.ManagedCefBrowserAdapter::get_MethodRunnerQueue Public 20 [CefSharp]CefSharp.Internals.IMethodRunnerQueue () genericArity=0
 CefSharp.Core.NativeMethodWrapper::IsFocused Public 00 Boolean (IntPtr) genericArity=0
+CefSharp.Core.NativeMethodWrapper::LoadCursorFromLibCef Public 00 IntPtr (Int32) genericArity=0
 CefSharp.Core.NativeMethodWrapper::MemoryCopy Public 00 Void (IntPtr, IntPtr, Int32) genericArity=0
 CefSharp.Core.NativeMethodWrapper::RemoveExNoActivateStyle Public 00 Void (IntPtr) genericArity=0
+CefSharp.Core.NativeMethodWrapper::SetWindowParent Public 00 Void (IntPtr, IntPtr) genericArity=0
 CefSharp.Core.NativeMethodWrapper::SetWindowPosition Public 00 Void (IntPtr, Int32, Int32, Int32, Int32) genericArity=0
 CefSharp.Core.PostData::.ctor Public 20 Void () genericArity=0
 CefSharp.Core.PostData::AddElement Public 20 Boolean ([CefSharp]CefSharp.IPostDataElement) genericArity=0

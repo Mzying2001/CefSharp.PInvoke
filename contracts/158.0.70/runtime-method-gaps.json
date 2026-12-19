@@ -19,8 +19,7 @@
     "0x0600019d CefSharp.IBrowserHost::ShowDevTools 20 Void (CefSharp.IWindowInfo, Int32, Int32) genericArity=0",
     "0x0600019f CefSharp.IBrowserHost::StopFinding 20 Void (Boolean) genericArity=0",
     "0x060001a9 CefSharp.IBrowserHost::CanExecuteChromeCommand 20 Boolean (Int32) genericArity=0",
-    "0x060001aa CefSharp.IBrowserHost::ExecuteChromeCommand 20 Void (Int32, CefSharp.WindowOpenDisposition) genericArity=0",
-    "0x0600036b CefSharp.IWindowInfo::SetAsPopup 20 Void (IntPtr, String) genericArity=0"
+    "0x060001aa CefSharp.IBrowserHost::ExecuteChromeCommand 20 Void (Int32, CefSharp.WindowOpenDisposition) genericArity=0"
   ],
   "unmatched": [
     "CefSharp.Core.BrowserSettings::Finalize Family 20 Void () genericArity=0",
@@ -71,8 +70,6 @@
     "CefSharp.Core.ManagedCefBrowserAdapter::Dispose Family 20 Void (Boolean) genericArity=0",
     "CefSharp.Core.ManagedCefBrowserAdapter::Finalize Family 20 Void () genericArity=0",
     "CefSharp.Core.NativeMethodWrapper::.ctor Public 20 Void () genericArity=0",
-    "CefSharp.Core.NativeMethodWrapper::LoadCursorFromLibCef Public 00 IntPtr (Int32) genericArity=0",
-    "CefSharp.Core.NativeMethodWrapper::SetWindowParent Public 00 Void (IntPtr, IntPtr) genericArity=0",
     "CefSharp.Core.PopupFeatures::Dispose Family 20 Void (Boolean) genericArity=0",
     "CefSharp.Core.PopupFeatures::Dispose Public 20 Void () genericArity=0",
     "CefSharp.Core.PopupFeatures::Finalize Family 20 Void () genericArity=0",

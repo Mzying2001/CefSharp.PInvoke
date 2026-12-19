@@ -100,6 +100,7 @@ namespace Backend.Cef
 
         private sealed class BrowserEvents
         {
+            internal CefPageCallbacks? Page;
             internal readonly Action<nint> Opened;
             internal readonly Action<nint> Closed;
             internal readonly Func<int, bool>? Closing;
@@ -167,8 +168,9 @@ namespace Backend.Cef
             var handlers = new Handlers { Message = message };
             try
             {
-                handlers.LifeSpan = CefCallbackObject.Create<cef_life_span_handler_t>(new BrowserEvents(opened, closed, closing));
+                handlers.LifeSpan = CefCallbackObject.Create<cef_life_span_handler_t>(new BrowserEvents(opened, closed, closing) { Page = page });
                 var life = (cef_life_span_handler_t*)handlers.LifeSpan;
+                if (page?.BeforePopup != null) { life->on_before_popup = Marshal.GetFunctionPointerForDelegate(BeforePopup); }
                 life->on_after_created = AfterCreatedAddress;
                 life->on_before_close = BeforeCloseAddress;
                 if (closing != null) { life->do_close = DoCloseAddress; }
@@ -290,6 +292,21 @@ namespace Backend.Cef
                 CefReference.Release(browser);
             }
         }
+
+        private delegate int PopupCallback(nint self, nint browser, nint frame, int id, nint url, nint name,
+            cef_window_open_disposition_t disposition, int gesture, nint features, nint window, nint client,
+            nint settings, nint extra, nint noScript);
+
+        private static readonly PopupCallback BeforePopup = (self, browser, frame, _, url, name, disposition,
+            gesture, features, window, _, settings, _, noScript) =>
+        {
+            using var ownedBrowser = CefReference.Take(browser);
+            using var ownedFrame = CefReference.Take(frame);
+            return CefCallbackObject.Invoke<BrowserEvents, int>(self, "before popup", browser, events =>
+                events.Page!.BeforePopup!(browser, frame, CefStrings.Read((cef_string_utf16_t*)url),
+                    CefStrings.Read((cef_string_utf16_t*)name), (int)disposition, gesture != 0,
+                    features, window, settings, noScript) ? 1 : 0, 1);
+        };
 
         private static int DoClose(nint self, nint browser)
         {

@@ -32,7 +32,7 @@ RECORDS = (
     "cef_callback_t", "cef_resource_request_handler_t", "cef_cookie_access_filter_t", "cef_response_filter_t",
     "cef_resource_read_callback_t", "cef_resource_skip_callback_t",
     "cef_download_handler_t", "cef_download_item_t", "cef_before_download_callback_t", "cef_download_item_callback_t",
-    "cef_value_t", "cef_accessibility_handler_t",
+    "cef_value_t", "cef_accessibility_handler_t", "cef_popup_features_t",
     "cef_sslinfo_t", "cef_x509_certificate_t", "cef_binary_value_t", "cef_select_client_certificate_callback_t",
 )
 FUNCTIONS = (

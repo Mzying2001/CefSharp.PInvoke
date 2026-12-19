@@ -59,6 +59,36 @@ namespace CefSharp.Core
         private static extern int SetWindowLongW(IntPtr window, int index, int value);
 #endif
 
+        /// <summary>Changes the native parent of a child window.</summary>
+        public static void SetWindowParent(IntPtr child, IntPtr newParent)
+        {
+#if CEF_WINDOWS
+            SetParent(child, newParent);
+#else
+            throw new PlatformNotSupportedException();
+#endif
+        }
+
+        /// <summary>Gets a shared cursor from the loaded CEF module.</summary>
+        public static IntPtr LoadCursorFromLibCef(int resourceIdentifier)
+        {
+#if CEF_WINDOWS
+            var module = GetModuleHandleW("libcef.dll");
+            return module == 0 ? 0 : LoadCursorW(module, unchecked((ushort)resourceIdentifier));
+#else
+            throw new PlatformNotSupportedException();
+#endif
+        }
+
+#if CEF_WINDOWS
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetParent(IntPtr child, IntPtr parent);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        private static extern IntPtr GetModuleHandleW(string name);
+        [DllImport("user32.dll", ExactSpelling = true)]
+        private static extern IntPtr LoadCursorW(IntPtr module, IntPtr resource);
+#endif
+
         /// <summary>Moves and resizes a window without activating it or changing its Z order.</summary>
         /// <param name="window">The window handle.</param>
         /// <param name="x">The new left coordinate in pixels.</param>

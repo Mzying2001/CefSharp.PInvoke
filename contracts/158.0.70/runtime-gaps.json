@@ -16,16 +16,6 @@
         "token": "0x0a0000a8",
         "signature": "[CefSharp.Core.Runtime]CefSharp.Core.DragData::Create 00 [CefSharp]CefSharp.IDragData () genericArity=0",
         "impact": "Drag data creation"
-      },
-      {
-        "token": "0x0a0000bd",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.NativeMethodWrapper::SetWindowParent 00 Void (IntPtr, IntPtr) genericArity=0",
-        "impact": "Native window parenting or cursor loading"
-      },
-      {
-        "token": "0x0a0000bf",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.NativeMethodWrapper::LoadCursorFromLibCef 00 IntPtr (Int32) genericArity=0",
-        "impact": "Native window parenting or cursor loading"
       }
     ]
   }
