@@ -32,6 +32,8 @@ internal static class CookieFixture
         var hidden = new Visitor();
         Require(manager.VisitUrlCookies(url, false, hidden), "HttpOnly exclusion visit was rejected");
         Require((await Await(hidden.Result.Task)).Length == 0, "HttpOnly cookie was visible");
+        await VerifyContextRequestAsync(url, shared, Name + "=first");
+        await VerifyContextRequestAsync(url, second, Name + "=second");
         var firstHeader = await readFirst();
         var secondHeader = await readSecond();
         Require(firstHeader.Success && firstHeader.Result as string == Name + "=first", "First browser cookie");
@@ -55,6 +57,32 @@ internal static class CookieFixture
             ["first"] = firstHeader.Result, ["second"] = secondHeader.Result, ["shared"] = cookies[0],
             ["deleted"] = emptyHeader.Result, ["isolated"] = retainedHeader.Result, ["sharedIdentity"] = sharedIdentity
         };
+    }
+
+    private sealed class CookieClient : IUrlRequestClient
+    {
+        private readonly System.IO.MemoryStream body = new();
+        internal readonly TaskCompletionSource<string> Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool GetAuthCredentials(bool proxy, string host, int port, string realm, string scheme, IAuthCallback callback) => false;
+        public void OnDownloadData(IUrlRequest request, System.IO.Stream data) => data.CopyTo(body);
+        public void OnDownloadProgress(IUrlRequest request, long current, long total) { }
+        public void OnUploadProgress(IUrlRequest request, long current, long total) { }
+        public void OnRequestComplete(IUrlRequest request)
+        {
+            Done.TrySetResult(request.RequestStatus == UrlRequestStatus.Success ?
+                System.Text.Encoding.UTF8.GetString(body.ToArray()) : request.RequestStatus.ToString());
+            body.Dispose();
+        }
+    }
+
+    private static async Task VerifyContextRequestAsync(string url, IRequestContext context, string expected)
+    {
+        using var request = new Request { Url = new Uri(new Uri(url), "/cookie").AbsoluteUri, Method = "GET",
+            Flags = UrlRequestFlags.AllowStoredCredentials | UrlRequestFlags.SkipCache };
+        var client = new CookieClient();
+        using var operation = await Cef.UIThreadTaskFactory.StartNew(() => new UrlRequest(request, client, context));
+        var result = await Await(client.Done.Task);
+        Require(result == expected, "URL request context: " + result);
     }
 
     private static async Task VerifyAttributesAsync(ICookieManager manager)

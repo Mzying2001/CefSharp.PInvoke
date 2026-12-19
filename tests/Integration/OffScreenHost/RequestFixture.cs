@@ -52,12 +52,8 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
             try
             {
                 using var lookup = browser.GetFrameByIdentifier(frame.Identifier);
-                try
-                {
-                    request.Method = "POST";
-                    throw new InvalidOperationException("Read-only request accepted a write");
-                }
-                catch (NotSupportedException) { }
+                CheckReadOnly(() => request.Method = "POST");
+                CheckReadOnly(() => request.Headers.Add("X-Test", "value"));
                 Require(browser.GetHost() != null && browser.GetFrameIdentifiers().Contains(frame.Identifier) && lookup?.IsMain == true &&
                     browser.GetFrameNames().Count == frames.Count && browser.GetFrameCount() == frames.Count,
                     "Request callback frame snapshot");
@@ -106,6 +102,13 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
         };
     }
 
+    private static void CheckReadOnly(Action write)
+    {
+        try { write(); }
+        catch (NotSupportedException) { return; }
+        throw new InvalidOperationException("Read-only HTTP message accepted a write.");
+    }
+
     private void CheckThread()
     {
         Require(currentThreadIsIo?.Invoke() != false, "Request callback was not on CEF IO");
@@ -149,6 +152,8 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
         {
             fixture.CheckThread();
             Require(request.IsReadOnly && response.IsReadOnly, "Redirect response must be read-only");
+            CheckReadOnly(() => response.StatusCode = 200);
+            CheckReadOnly(() => response.Headers.Clear());
         }
 
         protected override void OnResourceLoadComplete(IWebBrowser browserControl, IBrowser browser, IFrame frame,

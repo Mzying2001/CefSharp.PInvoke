@@ -53,8 +53,8 @@ namespace SharedOffScreen
             {
                 Completions++;
                 ResponseValid = !request.ResponseWasCached && request.Response is { StatusCode: 200, IsReadOnly: true };
-                Done.TrySetResult(
-                request.RequestStatus == UrlRequestStatus.Success ? System.Text.Encoding.UTF8.GetString(Body.ToArray()) : request.RequestStatus.ToString());
+                Done.TrySetResult(request.RequestStatus == UrlRequestStatus.Success ?
+                    System.Text.Encoding.UTF8.GetString(Body.ToArray()) : request.RequestStatus.ToString());
             }
         }
 
