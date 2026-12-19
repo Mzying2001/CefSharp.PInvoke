@@ -62,7 +62,7 @@ namespace CefSharp.Core
         /// <summary>Gets a snapshot of the request headers or replaces the header collection.</summary>
         public virtual NameValueCollection Headers
         {
-            get => Read((value, self) => MessageHeaders.Read(map => value->get_header_map_fn(self, map)));
+            get => Read((value, self) => MessageHeaders.Read(map => value->get_header_map_fn(self, map), value->is_read_only_fn(self) != 0));
             set => Write((request, self) => MessageHeaders.Write(value, map => request->set_header_map_fn(self, map)));
         }
 
@@ -175,7 +175,7 @@ namespace CefSharp.Core
         }
         public NameValueCollection Headers
         {
-            get => Read((value, self) => MessageHeaders.Read(map => value->get_header_map_fn(self, map)));
+            get => Read((value, self) => MessageHeaders.Read(map => value->get_header_map_fn(self, map), value->is_read_only_fn(self) != 0));
             set => Write((response, self) => MessageHeaders.Write(value, map => response->set_header_map_fn(self, map)));
         }
         public string? GetHeaderByName(string name) => Read((response, self) =>
@@ -190,7 +190,7 @@ namespace CefSharp.Core
         private T Read<T>(ResponseReader<T> read) => native.Use(self => read((cef_response_t*)self, self));
         private void Write(ResponseWriter write) => Read((response, self) =>
         {
-            if (response->is_read_only_fn(self) != 0) { throw new InvalidOperationException("Response is read-only."); }
+            if (response->is_read_only_fn(self) != 0) { throw new NotSupportedException("IResponse is read-only and cannot be modified. Check IResponse.IsReadOnly to guard against this exception."); }
             write(response, self);
             return 0;
         });
@@ -210,13 +210,13 @@ namespace CefSharp.Core
         internal static void WithString(string? value, Action<nint> invoke) =>
             WithString(value, text => { invoke(text); return 0; });
 
-        internal static NameValueCollection Read(Action<nint> fill)
+        internal static NameValueCollection Read(Action<nint> fill, bool readOnly)
         {
             nint map = NativeMethods.cef_string_multimap_alloc();
             try
             {
                 fill(map);
-                var headers = new NameValueCollection();
+                var headers = new Internals.HeaderNameValueCollection();
                 nuint count = NativeMethods.cef_string_multimap_size(map);
                 for (nuint i = 0; i < count; i++)
                 {
@@ -225,6 +225,7 @@ namespace CefSharp.Core
                     NativeMethods.cef_string_multimap_value(map, i, (nint)(&value));
                     headers.Add(CefStrings.TakeOutput(&key), CefStrings.TakeOutput(&value));
                 }
+                if (readOnly) { headers.SetReadOnly(); }
                 return headers;
             }
             finally { NativeMethods.cef_string_multimap_free(map); }
