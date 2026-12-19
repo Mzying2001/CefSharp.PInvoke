@@ -443,6 +443,20 @@ namespace BrowserLifecycle
             int other = await cef.CreateOffScreenBrowserAsync(otherUrl, binding: otherBinding).WaitAsync(Timeout);
             await RequireNavigationAsync(otherNavigation);
             await GetRendererAsync(other);
+            var firstTools = new CefDevToolsSession((_, _) => { });
+            var secondTools = new CefDevToolsSession((_, _) => { });
+            Task<string> InspectAsync(int id, string expression) =>
+                cef.ExecuteDevToolsMethodAsync(id == browserId ? firstTools : secondTools, id, "Runtime.evaluate",
+                    JsonSerializer.Serialize(new { expression, awaitPromise = true, returnByValue = true }),
+                    Timeout, CancellationToken.None);
+            async Task CheckLocationAsync(int id, string search)
+            {
+                using var result = JsonDocument.Parse(await InspectAsync(id, "location.search"));
+                Require(result.RootElement.GetProperty("result").GetProperty("value").GetString() == search,
+                    "DevTools returned a location from the wrong document.");
+            }
+            var locations = Task.WhenAll(CheckLocationAsync(browserId, "?navigation=new-document"),
+                CheckLocationAsync(other, "?instance=second"));
             var isolated = await Task.WhenAll(Enumerable.Range(0, 6).SelectMany(index => new[]
             {
                 cef.EvaluateAsync(browserId, $"location.search + ':{index}'", Timeout, false),
@@ -454,6 +468,10 @@ namespace BrowserLifecycle
                 Require(isolated[i].Success && Equals(isolated[i].Result, $"{query}:{i / 2}"),
                     "A concurrent script response crossed browser or request identities.");
             }
+            await locations.WaitAsync(Timeout);
+            var closingCommand = InspectAsync(other, "new Promise(() => {})");
+            await CheckLocationAsync(other, "?instance=second");
+            Require(!closingCommand.IsCompleted, "Expected a pending DevTools command before close.");
             using var closeCallback = await BindCallbackAsync(other, otherBinding);
             var closing = closeCallback.ExecuteAsync(null, new object?[] { "wait" });
             Require(cef.PendingScriptCount == 1, "Expected one pending script before closing the second browser.");
@@ -463,6 +481,8 @@ namespace BrowserLifecycle
                 "Both browsers must have a pending script before close.");
             await cef.CloseBrowserAsync(other).WaitAsync(Timeout);
             await RequireCanceledAsync(closing, "Browser close");
+            await RequireCanceledAsync(closingCommand, "DevTools browser close");
+            await CheckLocationAsync(browserId, "?navigation=new-document");
             Require(!closeCallback.CanExecute, "The closed browser left a live JavaScript callback.");
             Require(!survivor.IsCompleted && cef.PendingScriptCount == 1, "Close canceled another browser's request.");
             var released = await cef.EvaluateAsync(browserId, "window.finishScript(42); true", Timeout, false);
@@ -489,6 +509,7 @@ namespace BrowserLifecycle
             var evaluated = await cef.EvaluateWhenReadyAsync(browserId, "window.fixtureResult.count",
                 Timeout, false, Timeout, CancellationToken.None);
             Require(evaluated.Success && evaluated.Result is 42, "The replacement renderer did not evaluate JavaScript.");
+            await CheckLocationAsync(browserId, "?renderer=restarted");
             using var rebound = await BindCallbackAsync(browserId, binding);
             retiredCallback.Dispose();
             var reply = await rebound.ExecuteAsync(Timeout, new object?[] { "restarted" }).WaitAsync(Timeout);
@@ -499,6 +520,7 @@ namespace BrowserLifecycle
                 timeoutCanceled = timed.IsCanceled, callerCanceled = canceled.IsCanceled, closeCanceled = closing.IsCanceled,
                 terminationCanceled = pending.IsCanceled, promiseTimedOut = endless.IsCanceled,
                 promiseNavigationCanceled = navigating.IsCanceled, returned = evaluated.Result, pending = cef.PendingScriptCount,
+                devToolsCloseCanceled = closingCommand.IsCanceled, devToolsAfterRestart = true,
                 callbackAfterRestart = reply.Result, callbackCanceledOnClose = closing.IsCanceled
             });
             return replacement;
