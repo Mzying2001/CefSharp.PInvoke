@@ -92,6 +92,29 @@ OFFSCREEN = {
     "page.display": {"CefSharp.IDisplayHandler::" + method for method in
                      ("OnAddressChanged", "OnTitleChanged", "OnConsoleMessage", "OnLoadingProgressChange")},
 }
+WINDOWS = {
+    "popup.lifecycle": {"CefSharp.ILifeSpanHandler::OnBeforePopup", "CefSharp.ILifeSpanHandler::OnAfterCreated",
+                        "CefSharp.ILifeSpanHandler::OnBeforeClose", "CefSharp.IPopupFeatures::Width",
+                        "CefSharp.IPopupFeatures::Height", "CefSharp.IPopupFeatures::IsPopup"},
+    "host.search": {"CefSharp.IBrowserHost::Find", "CefSharp.IFindHandler::OnFindResult",
+                    "CefSharp.IBrowserHost::PrintToPdf", "CefSharp.IPrintToPdfCallback::OnPdfPrintFinished"},
+    "host.tools": {"CefSharp.IBrowserHost::" + method for method in ("ShowDevTools", "CloseDevTools", "HasDevTools")},
+    "input.keyboard": {"CefSharp.IKeyboardHandler::OnPreKeyEvent"},
+    "input.touch": {"CefSharp.IBrowserHost::SendTouchEvent"},
+    "audio.capture": {"CefSharp.IAudioHandler::" + method for method in
+                      ("GetAudioParameters", "OnAudioStreamStarted", "OnAudioStreamPacket", "OnAudioStreamStopped")},
+    "drag.target": {"CefSharp.IBrowserHost::DragTarget" + method for method in
+                    ("DragEnter", "DragOver", "DragLeave", "DragDrop")},
+    "dialog.file": {"CefSharp.IBrowserHost::RunFileDialog", "CefSharp.IDialogHandler::OnFileDialog",
+                    "CefSharp.IFileDialogCallback::Continue", "CefSharp.IFileDialogCallback::Cancel",
+                    "CefSharp.Callback.IRunFileDialogCallback::OnFileDialogDismissed"},
+    "dialog.script": {"CefSharp.IJsDialogHandler::OnJSDialog"},
+    "menu.custom": ({"CefSharp.IContextMenuHandler::OnBeforeContextMenu", "CefSharp.IContextMenuHandler::RunContextMenu",
+                     "CefSharp.IRunContextMenuCallback::Cancel"} |
+                    {"CefSharp.IMenuModel::" + method for method in ("AddCheckItem", "GetCommandIdAt", "Count", "GetLabel",
+                                                                   "SetChecked", "IsCheckedAt", "SetAccelerator", "GetAcceleratorAt")}),
+    "permission.media": {"CefSharp.IPermissionHandler::OnRequestMediaAccessPermission", "CefSharp.IMediaAccessCallback::Cancel"},
+}
 STATES = ("verified", "partial", "missing", "pending", "inapplicable")
 
 
@@ -127,7 +150,12 @@ def classify(row, host, claims, direct, probes):
             require("settings.effects" in claims, f"Missing {host} settings effects")
             return "verified", "settings.roundtrip + settings.effects"
         return "partial", "Defaults, getter, setter and copy checked. Native effect pending."
-    if not desktop:
+    if desktop:
+        for assertion, methods in WINDOWS.items():
+            if (host == "WPF" or assertion == "popup.lifecycle") and row["name"] in methods:
+                require(assertion in claims, f"Missing {host} assertion {assertion}")
+                return "verified", assertion
+    else:
         for assertion, methods in OFFSCREEN.items():
             if row["name"] in methods:
                 require(assertion in claims, f"Missing {host} assertion {assertion}")

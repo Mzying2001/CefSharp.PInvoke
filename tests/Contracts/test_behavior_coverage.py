@@ -31,6 +31,14 @@ class EvidenceTests(unittest.TestCase):
                 with self.subTest(key=key), self.assertRaises(ValueError):
                     check({**expected, key: change}, expected)
 
+    def test_touch_evidence_is_host_specific(self):
+        row = dict(interface="CefSharp.IBrowserHost", asset="ref/CefSharp.dll", token="0x06000198",
+                   name="CefSharp.IBrowserHost::SendTouchEvent", cases=[])
+        with self.assertRaisesRegex(ValueError, "input.touch"):
+            classify(row, "WPF", [], set(), {})
+        for host in ("WinForms", ".NET 8 OffScreen"):
+            self.assertEqual("pending", classify(row, host, ["input.touch"], set(), {})[0])
+
     def test_desktop_callbacks_require_evidence(self):
         row = dict(interface="CefSharp.IBrowserProcessHandler", asset="ref/CefSharp.dll",
                    token="0x06000108", name="CefSharp.IBrowserProcessHandler::OnScheduleMessagePumpWork", cases=[])

@@ -81,6 +81,8 @@ namespace CefSharp.PInvoke.WindowsControls
                 form.ClientSize = new Size(400, 300);
                 await WaitForSizeAsync(child, form.ClientSize);
             });
+            formsContracts.Add("popup.lifecycle");
+            formsContracts.Sort(StringComparer.Ordinal);
             var formsReview = interactive
                 ? await ReviewAsync(forms, form.Handle, step => form.Text = Prompt("WinForms", form.Handle) + step)
                 : null;

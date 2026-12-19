@@ -211,7 +211,6 @@ namespace CefSharp.PInvoke.WindowsControls
             await SharedOffScreen.ObjectContracts.FramesAsync(browser.GetBrowser(), wpfContracts);
             await SharedOffScreen.BindingProbe.VerifyAsync(browser, browser.GetBrowser(), wpfContracts);
             await accessibility.VerifyAsync(browser.GetBrowser().GetHost(), wpfContracts);
-            wpfContracts.Sort(StringComparer.Ordinal);
             report["wpfContracts"] = wpfContracts;
             report["relaunch"] = await handler.VerifyAsync(output, officialJavascript, await painted.Task);
             Require((uint)report["cefUiThread"] != (uint)report["ownerThread"], "CEF UI thread must differ from the WPF STA");
@@ -389,6 +388,9 @@ namespace CefSharp.PInvoke.WindowsControls
             await VerifyAudioAsync(browser, audio);
             report["gui"] = await VerifyGuiAsync(window, browser, url, output, interactive, officialJavascript);
             await VerifyToolsWindowAsync(other);
+            wpfContracts.AddRange(new[] { "popup.lifecycle", "host.search", "host.tools", "input.keyboard",
+                "input.touch", "audio.capture", "drag.target", "dialog.file", "dialog.script", "menu.custom", "permission.media" });
+            wpfContracts.Sort(StringComparer.Ordinal);
             if (officialJavascript)
             {
                 await CloseOtherAsync();
