@@ -137,7 +137,7 @@ namespace CefSharp.Core
         private T Read<T>(RequestReader<T> read) => native.Use(self => read((cef_request_t*)self, self));
         private void Write(RequestWriter write) => Read((request, self) =>
         {
-            if (request->is_read_only_fn(self) != 0) { throw new InvalidOperationException("Request is read-only."); }
+            if (request->is_read_only_fn(self) != 0) { throw new NotSupportedException("IRequest is read-only and cannot be modified. Check IRequest.IsReadOnly to guard against this exception."); }
             write(request, self);
             return 0;
         });

@@ -10,6 +10,9 @@ namespace CefSharp.Core
     {
         private readonly CefReference native;
 
+        private readonly object gate = new();
+        private List<IPostDataElement>? elements;
+
         /// <summary>Creates an empty CEF request body.</summary>
         public PostData() : this(NativeMethods.cef_post_data_create()) { }
         internal PostData(nint owned) => native = CefReference.Take(owned);
@@ -32,8 +35,15 @@ namespace CefSharp.Core
         /// <returns>A new element owned by the caller.</returns>
         public virtual IPostDataElement CreatePostDataElement() => new PostDataElement();
 
-        /// <summary>Gets a snapshot of the elements exposed by CEF. Dispose the returned element wrappers after use.</summary>
-        public virtual IList<IPostDataElement> Elements => native.Use(p =>
+        /// <summary>Gets a read-only view of the elements owned by this wrapper.</summary>
+        public virtual IList<IPostDataElement> Elements
+        {
+            get { lock (gate) { return GetElements().AsReadOnly(); } }
+        }
+
+        private List<IPostDataElement> GetElements() => native.Use(p => elements ??= ReadElements(p));
+
+        private static List<IPostDataElement> ReadElements(nint p)
         {
             var data = (cef_post_data_t*)p;
             nuint count = data->get_element_count_fn(p);
@@ -42,22 +52,57 @@ namespace CefSharp.Core
             var result = new List<IPostDataElement>();
             for (int i = 0; i < (int)count; i++) { result.Add(new PostDataElement(elements[i])); }
             return result;
-        });
+        }
+
+        private void CheckWritable()
+        {
+            if (IsReadOnly) { throw new Exception("This IPostDataWrapper is readonly and cannot be modified."); }
+        }
 
         /// <summary>Adds a CEF element to the request body.</summary>
         /// <param name="element">The element to add.</param>
         /// <returns><see langword="true"/> if CEF added the element.</returns>
-        public virtual bool AddElement(IPostDataElement element) => native.Use(p =>
-            ((cef_post_data_t*)p)->add_element_fn(p, ((PostDataElement)element.UnWrap()).Transfer()) != 0);
+        public virtual bool AddElement(IPostDataElement element)
+        {
+            lock (gate)
+            {
+                CheckWritable();
+                var items = GetElements();
+                if (items.Contains(element)) { return false; }
+                var wrapper = (PostDataElement)element.UnWrap();
+                if (!native.Use(p => ((cef_post_data_t*)p)->add_element_fn(p, wrapper.Transfer()) != 0)) { return false; }
+                items.Add(element);
+                return true;
+            }
+        }
 
         /// <summary>Removes a CEF element from the request body.</summary>
         /// <param name="element">The element to remove.</param>
         /// <returns><see langword="true"/> if CEF removed the element.</returns>
-        public virtual bool RemoveElement(IPostDataElement element) => native.Use(p =>
-            ((cef_post_data_t*)p)->remove_element_fn(p, ((PostDataElement)element.UnWrap()).Transfer()) != 0);
+        public virtual bool RemoveElement(IPostDataElement element)
+        {
+            lock (gate)
+            {
+                CheckWritable();
+                var items = GetElements();
+                if (!items.Contains(element)) { return false; }
+                var wrapper = (PostDataElement)element.UnWrap();
+                if (!native.Use(p => ((cef_post_data_t*)p)->remove_element_fn(p, wrapper.Transfer()) != 0)) { return false; }
+                items.Remove(element);
+                return true;
+            }
+        }
 
         /// <summary>Removes all elements from the request body.</summary>
-        public virtual void RemoveElements() => native.Use(p => { ((cef_post_data_t*)p)->remove_elements_fn(p); return 0; });
+        public virtual void RemoveElements()
+        {
+            lock (gate)
+            {
+                CheckWritable();
+                // CefSharp clears the native upload but retains the materialized managed view.
+                native.Use(p => { ((cef_post_data_t*)p)->remove_elements_fn(p); return 0; });
+            }
+        }
 
         /// <summary>Releases this wrapper's native request body reference.</summary>
         public void Dispose()
@@ -68,7 +113,20 @@ namespace CefSharp.Core
 
         /// <summary>Releases resources held by this wrapper.</summary>
         /// <param name="disposing">Whether disposal was explicitly requested.</param>
-        protected virtual void Dispose(bool disposing) => native.Dispose();
+        protected virtual void Dispose(bool disposing)
+        {
+            List<IPostDataElement>? owned;
+            lock (gate)
+            {
+                native.Dispose();
+                owned = elements;
+                elements = null;
+            }
+            if (owned != null)
+            {
+                foreach (var item in owned) { item.Dispose(); }
+            }
+        }
     }
 
     /// <summary>Represents an empty, file-backed or byte-backed element of a CEF request body.</summary>
