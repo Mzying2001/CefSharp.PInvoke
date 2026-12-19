@@ -23,21 +23,6 @@
         "impact": "Additional task schedulers or delayed dispatch"
       },
       {
-        "token": "0x0a000039",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_ChromiumVersion 00 String () genericArity=0",
-        "impact": "Optional Cef utility or diagnostic call"
-      },
-      {
-        "token": "0x0a00003b",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ApiHash 00 String (Int32, Int32) genericArity=0",
-        "impact": "Optional Cef utility or diagnostic call"
-      },
-      {
-        "token": "0x0a00003c",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ParseUrl 00 [CefSharp]CefSharp.UrlParts (String) genericArity=0",
-        "impact": "Optional Cef utility or diagnostic call"
-      },
-      {
         "token": "0x0a000040",
         "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::Initialize 00 Boolean ([CefSharp.Core.Runtime]CefSharp.Core.CefSettingsBase, Boolean, [CefSharp]CefSharp.IApp) genericArity=0",
         "impact": "Custom application startup or message pump"
@@ -63,59 +48,9 @@
         "impact": "Custom application startup or message pump"
       },
       {
-        "token": "0x0a000047",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::AddCrossOriginWhitelistEntry 00 Boolean (String, String, String, Boolean) genericArity=0",
-        "impact": "Cross-origin whitelist changes"
-      },
-      {
-        "token": "0x0a000048",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::RemoveCrossOriginWhitelistEntry 00 Boolean (String, String, String, Boolean) genericArity=0",
-        "impact": "Cross-origin whitelist changes"
-      },
-      {
-        "token": "0x0a000049",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ClearCrossOriginWhitelist 00 Boolean () genericArity=0",
-        "impact": "Cross-origin whitelist changes"
-      },
-      {
-        "token": "0x0a000054",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::ColorSetARGB 00 UInt32 (UInt32, UInt32, UInt32, UInt32) genericArity=0",
-        "impact": "Optional Cef utility or diagnostic call"
-      },
-      {
-        "token": "0x0a000055",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::get_CrashReportingEnabled 00 Boolean () genericArity=0",
-        "impact": "Optional Cef utility or diagnostic call"
-      },
-      {
-        "token": "0x0a000056",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::SetCrashKeyValue 00 Void (String, String) genericArity=0",
-        "impact": "Optional Cef utility or diagnostic call"
-      },
-      {
-        "token": "0x0a000057",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::GetMinLogLevel 00 Int32 () genericArity=0",
-        "impact": "Optional Cef utility or diagnostic call"
-      },
-      {
-        "token": "0x0a000058",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::GetMimeType 00 String (String) genericArity=0",
-        "impact": "Optional Cef utility or diagnostic call"
-      },
-      {
         "token": "0x0a00005c",
         "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::PostDelayedAction 00 Boolean ([CefSharp]CefSharp.CefThreadIds, [System.Runtime]System.Action, Int32) genericArity=0",
         "impact": "Additional task schedulers or delayed dispatch"
-      },
-      {
-        "token": "0x0a00005e",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::IsWindows10OrGreaterEx 00 Boolean () genericArity=0",
-        "impact": "Optional Cef utility or diagnostic call"
-      },
-      {
-        "token": "0x0a000060",
-        "signature": "[CefSharp.Core.Runtime]CefSharp.Core.Cef::MapChromeCommandNameToId 00 Int32 (String) genericArity=0",
-        "impact": "Optional Cef utility or diagnostic call"
       },
       {
         "token": "0x0a000064",

@@ -14,7 +14,7 @@ using System.Collections.Concurrent;
 namespace CefSharp.Core
 {
     /// <summary>Manages the CEF runtime, its thread dispatch and its process-wide browser resources.</summary>
-    public static class Cef
+    public static partial class Cef
     {
         // Pump only shutdown callbacks while the desktop message loop is blocked.
         private sealed class OwnerThread

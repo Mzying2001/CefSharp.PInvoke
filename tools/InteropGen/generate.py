@@ -15,7 +15,7 @@ TARGETS = {
 }
 RECORDS = (
     "cef_base_ref_counted_t", "cef_base_scoped_t", "cef_string_utf16_t",
-    "cef_main_args_t", "cef_settings_t", "cef_app_t", "cef_task_t", "cef_task_runner_t",
+    "cef_urlparts_t", "cef_main_args_t", "cef_settings_t", "cef_app_t", "cef_task_t", "cef_task_runner_t",
     "cef_rect_t", "cef_window_info_t", "cef_browser_settings_t", "cef_browser_t",
     "cef_browser_host_t", "cef_frame_t", "cef_client_t", "cef_life_span_handler_t",
     "cef_frame_handler_t", "cef_request_handler_t",
@@ -41,7 +41,10 @@ FUNCTIONS = (
     "cef_post_delayed_task", "cef_task_runner_get_for_current_thread", "cef_task_runner_get_for_thread",
     "cef_browser_host_create_browser_sync", "cef_process_message_create",
     "cef_dictionary_value_create", "cef_list_value_create", "cef_value_create",
-    "cef_parse_json",
+    "cef_parse_json", "cef_parse_url", "cef_get_mime_type", "cef_get_min_log_level",
+    "cef_id_for_command_id_name", "cef_crash_reporting_enabled", "cef_set_crash_key_value",
+    "cef_add_cross_origin_whitelist_entry", "cef_remove_cross_origin_whitelist_entry",
+    "cef_clear_cross_origin_whitelist",
     "cef_v8_value_create_function", "cef_v8_value_create_object",
     "cef_v8_value_create_null", "cef_v8_value_create_bool", "cef_v8_value_create_int",
     "cef_v8_value_create_double", "cef_v8_value_create_string", "cef_v8_value_create_date",
