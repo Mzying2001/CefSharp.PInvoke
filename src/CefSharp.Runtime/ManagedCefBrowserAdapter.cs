@@ -107,6 +107,11 @@ namespace CefSharp.Core
                 Closed = Close,
                 Page = PageCallbacks(),
                 FrameEvent = FrameChanged,
+                RendererTerminated = (native, status, code, error) =>
+                {
+                    if (!IsDisposed && FindBrowser(native) is IBrowser browser)
+                        control.RequestHandler?.OnRenderProcessTerminated(control, browser, (CefTerminationStatus)status, code, error);
+                },
                 AddressChanged = (native, url) =>
                 {
                     if (!IsDisposed && native != 0 && MainBrowser(CefBrowser.Identifier(native)) is IBrowser target)
@@ -333,6 +338,23 @@ namespace CefSharp.Core
             string? tooltip = null;
             return new CefPageCallbacks
             {
+                RenderViewReady = native =>
+                {
+                    if (!IsDisposed && FindBrowser(native) is IBrowser browser)
+                        control.RequestHandler?.OnRenderViewReady(control, browser);
+                },
+                DocumentAvailable = native =>
+                {
+                    if (!IsDisposed && FindBrowser(native) is IBrowser browser)
+                        control.RequestHandler?.OnDocumentAvailableInMainFrame(control, browser);
+                },
+                OpenFromTab = (native, pointer, url, disposition, gesture) =>
+                {
+                    if (IsDisposed || FindBrowser(native) is not IBrowser browser || control.RequestHandler is not IRequestHandler handler)
+                        return false;
+                    using var frame = pointer == 0 ? null : new RuntimeFrame(browser, CefReference.Retain(pointer));
+                    return handler.OnOpenUrlFromTab(control, browser, frame, url, (WindowOpenDisposition)disposition, gesture);
+                },
                 CertificateError = (native, error, url, info, callback) =>
                     DispatchRequest(native, new RequestContinuation(callback), (handler, browser, reply) =>
                         handler.OnCertificateError(control, browser, (CefErrorCode)error, url, new RuntimeSslInfo(info), reply)),

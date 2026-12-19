@@ -6,6 +6,9 @@ namespace Backend.Cef
 {
     internal sealed class CefPageCallbacks
     {
+        internal Action<nint>? RenderViewReady;
+        internal Action<nint>? DocumentAvailable;
+        internal Func<nint, nint, string, int, bool, bool>? OpenFromTab;
         internal Func<nint, int, string, nint, nint, bool>? CertificateError;
         internal Func<nint, bool, string, int, nuint, nint, nint, bool>? SelectCertificate;
         internal Func<nint, string, bool, string, int, string, string, nint, bool>? Credentials;

@@ -38,6 +38,9 @@ namespace Backend.Cef
         {
             nint pointer = CefCallbackObject.Create<cef_request_handler_t>(new RequestCallbacks(callback, resource, beforeBrowse, page));
             var handler = (cef_request_handler_t*)pointer;
+            if (page?.RenderViewReady != null) { handler->on_render_view_ready = Marshal.GetFunctionPointerForDelegate(RenderReadyEntry); }
+            if (page?.DocumentAvailable != null) { handler->on_document_available_in_main_frame = Marshal.GetFunctionPointerForDelegate(DocumentEntry); }
+            if (page?.OpenFromTab != null) { handler->on_open_urlfrom_tab = Marshal.GetFunctionPointerForDelegate(OpenFromTabEntry); }
             if (page?.CertificateError != null) { handler->on_certificate_error = Marshal.GetFunctionPointerForDelegate(CertificateEntry); }
             if (page?.SelectCertificate != null) { handler->on_select_client_certificate = Marshal.GetFunctionPointerForDelegate(SelectEntry); }
             if (page?.Credentials != null) { handler->get_auth_credentials = Marshal.GetFunctionPointerForDelegate(CredentialsEntry); }
@@ -77,6 +80,38 @@ namespace Backend.Cef
                     state => state.BeforeBrowse!(browser, frame, request, gesture != 0, redirect != 0) ? 1 : 0, 0);
             }
             finally { ReleaseRequestArguments(browser, frame, request); }
+        };
+
+        private delegate void BrowserNotification(nint self, nint browser);
+        private delegate int OpenFromTabCallback(nint self, nint browser, nint frame, nint url, int disposition, int gesture);
+
+        private static readonly BrowserNotification RenderReadyEntry = (self, browser) => NotifyPage(self, browser, true);
+        private static readonly BrowserNotification DocumentEntry = (self, browser) => NotifyPage(self, browser, false);
+
+        private static void NotifyPage(nint self, nint browser, bool ready)
+        {
+            try
+            {
+                CefCallbackObject.Invoke<RequestCallbacks, int>(self, ready ? "on_render_view_ready" : "on_document_available_in_main_frame",
+                    browser, state =>
+                    {
+                        var page = state.Page!;
+                        (ready ? page.RenderViewReady : page.DocumentAvailable)?.Invoke(browser);
+                        return 0;
+                    }, 0);
+            }
+            finally { CefReference.Release(browser); }
+        }
+
+        private static readonly OpenFromTabCallback OpenFromTabEntry = (self, browser, frame, url, disposition, gesture) =>
+        {
+            try
+            {
+                return CefCallbackObject.Invoke<RequestCallbacks, int>(self, "on_open_urlfrom_tab", browser,
+                    state => state.Page!.OpenFromTab!(browser, frame, CefStrings.Read((cef_string_utf16_t*)url),
+                        disposition, gesture != 0) ? 1 : 0, 0);
+            }
+            finally { ReleaseRequestArguments(browser, frame, 0); }
         };
 
         private delegate int CertificateCallback(nint self, nint browser, int error, nint url, nint info, nint callback);
