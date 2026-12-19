@@ -13,6 +13,7 @@ namespace CefSharp.Core
         public unsafe void DragTargetDragEnter(IDragData data, MouseEvent mouseEvent, DragOperationsMask allowedOps)
         {
             if (data is not DragData payload) { throw new ArgumentException("Expected CEF drag data.", nameof(data)); }
+            payload.ResetFileContents();
             payload.Use(p => Read((host, self) =>
             {
                 var mouse = Mouse(mouseEvent);
