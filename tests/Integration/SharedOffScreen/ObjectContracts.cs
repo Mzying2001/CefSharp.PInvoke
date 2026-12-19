@@ -25,17 +25,18 @@ namespace SharedOffScreen
                 data.FileName = "payload.txt";
                 data.IsFile = data.IsLink = data.IsFragment = true;
                 Check(data.FileName == "payload.txt" && data.IsFile && data.IsLink && data.IsFragment, "drag snapshot");
-                data.LinkMetaData = "example";
+                const string metadata = "text/plain:example.txt:https://example.test/drag";
                 data.FragmentBaseUrl = "https://example.test/";
                 data.FragmentText = "Drag 内容";
                 data.FragmentHtml = "<b>Drag</b>";
                 data.LinkUrl = "https://example.test/drag";
                 data.LinkTitle = "Drag";
+                data.LinkMetaData = metadata;
                 data.AddFile(Path.Combine(Path.GetTempPath(), "fixture.txt"), "fixture.txt");
                 using var copy = data.Clone();
                 data.ClearFilenames();
-                Check(copy.LinkMetaData == "example" && copy.FragmentBaseUrl == "https://example.test/" &&
-                    copy.Image == null && copy.ImageHotspot.X == 0 && copy.ImageHotspot.Y == 0, "drag metadata");
+                Check(copy.LinkMetaData == metadata && copy.FragmentBaseUrl == "https://example.test/" &&
+                    copy.Image == null && copy.ImageHotspot.X == 0 && copy.ImageHotspot.Y == 0, $"drag metadata {copy.LinkMetaData} / {copy.FragmentBaseUrl} / {copy.HasImage} / {copy.ImageHotspot.X},{copy.ImageHotspot.Y}");
                 Check(!copy.IsDisposed && copy.GetFileContents(null) == 0, "drag without file contents");
                 Check(copy.FragmentText == "Drag 内容" && copy.FragmentHtml == "<b>Drag</b>" &&
                     copy.LinkUrl == "https://example.test/drag" && copy.LinkTitle == "Drag" &&
