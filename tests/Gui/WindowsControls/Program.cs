@@ -654,6 +654,11 @@ namespace CefSharp.PInvoke.WindowsControls
                 WindowStyle = childVisible
             });
             using var settings = new WindowInfo { RuntimeStyle = CefRuntimeStyle.Alloy };
+            settings.SetAsPopup(parent.Handle, "Popup 标题");
+            Require(settings.Style == 0x16cf0000 && settings.ParentWindowHandle == parent.Handle &&
+                settings.WindowName == "Popup 标题" && settings.X == int.MinValue && settings.Y == int.MinValue &&
+                settings.Width == int.MinValue && settings.Height == int.MinValue, "popup defaults");
+            Require(NativeMethodWrapper.LoadCursorFromLibCef(9999) == IntPtr.Zero, "unknown cursor");
             settings.SetAsChild(parent.Handle);
             using var browser = new OffScreenBrowser(url + "?hwnd=1", automaticallyCreateBrowser: false);
             var close = new ChildCloseHandler();
@@ -665,6 +670,11 @@ namespace CefSharp.PInvoke.WindowsControls
             var native = browser.GetBrowser();
             IntPtr child = native.GetHost().GetWindowHandle();
             Require(child != IntPtr.Zero && IsWindow(child) && GetParent(child) == parent.Handle, "CEF attached a real child HWND");
+            IntPtr owner = new WindowInteropHelper(window).Handle;
+            NativeMethodWrapper.SetWindowParent(child, owner);
+            Require(GetParent(child) == owner, "reparent browser HWND");
+            NativeMethodWrapper.SetWindowParent(child, parent.Handle);
+            Require(GetParent(child) == parent.Handle, "restore browser HWND");
             NativeMethodWrapper.SetWindowPosition(child, 0, 0, 180, 140);
             Require(GetClientRect(child, out var bounds) && bounds.Right - bounds.Left == 180 && bounds.Bottom - bounds.Top == 140,
                 "CEF child HWND resized");

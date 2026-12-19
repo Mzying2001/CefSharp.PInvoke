@@ -46,6 +46,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 await ClickBrowserAsync(control);
                 await Within(events.First.Task, "window.open popup");
                 var first = await events.First.Task;
+                Require(events.SawFeatures, "window.open popup features");
                 Require(control.GetBrowser().Identifier == main.Identifier, "window.open replaced the control browser");
                 await WaitForPopupPageAsync(first, url + "?popup=first");
 
@@ -130,6 +131,19 @@ namespace CefSharp.PInvoke.WindowsControls
             internal ConcurrentDictionary<int, IBrowser> Open { get; } = new();
             internal TaskCompletionSource<IBrowser> First { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
             internal TaskCompletionSource<IBrowser> Second { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            internal bool SawFeatures { get; private set; }
+
+            protected override bool OnBeforePopup(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame,
+                string targetUrl, string targetFrameName, WindowOpenDisposition disposition, bool userGesture,
+                IPopupFeatures popupFeatures, IWindowInfo windowInfo, IBrowserSettings browserSettings,
+                ref bool noJavascriptAccess, out IWebBrowser newBrowser)
+            {
+                newBrowser = null!;
+                if (targetUrl.EndsWith("?popup=first", StringComparison.Ordinal))
+                    SawFeatures = popupFeatures.IsPopup && popupFeatures.Width == 420 && popupFeatures.Height == 320;
+                return false;
+            }
 
             protected override void OnAfterCreated(IWebBrowser chromiumWebBrowser, IBrowser browser)
             {
