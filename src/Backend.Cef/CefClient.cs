@@ -243,6 +243,9 @@ namespace Backend.Cef
                 if (page?.JsDialog != null) { client->get_jsdialog_handler = Marshal.GetFunctionPointerForDelegate(GetJsDialog); }
                 if (page?.Permission != null) { client->get_permission_handler = Marshal.GetFunctionPointerForDelegate(GetPermission); }
                 if (page?.Drag != null) { client->get_drag_handler = Marshal.GetFunctionPointerForDelegate(GetDrag); }
+                if (page?.Focus != null) { client->get_focus_handler = Marshal.GetFunctionPointerForDelegate(GetFocus); }
+                if (page?.Keyboard != null) { client->get_keyboard_handler = Marshal.GetFunctionPointerForDelegate(GetKeyboard); }
+                if (page?.Audio != null) { client->get_audio_handler = Marshal.GetFunctionPointerForDelegate(GetAudio); }
                 if (page?.FindResult != null)
                 {
                     handlers.Find = CefCallbackObject.Create<cef_find_handler_t>(page);
@@ -325,6 +328,15 @@ namespace Backend.Cef
 
         private static readonly DisplayHandlerGetter GetDrag = self =>
             CefCallbackObject.Invoke<Handlers, nint>(self, "get_drag_handler", 0, state => state.Callbacks!.Drag!(), 0);
+
+        private static readonly DisplayHandlerGetter GetFocus = self =>
+            CefCallbackObject.Invoke<Handlers, nint>(self, "get_focus_handler", 0, state => state.Callbacks!.Focus!(), 0);
+
+        private static readonly DisplayHandlerGetter GetKeyboard = self =>
+            CefCallbackObject.Invoke<Handlers, nint>(self, "get_keyboard_handler", 0, state => state.Callbacks!.Keyboard!(), 0);
+
+        private static readonly DisplayHandlerGetter GetAudio = self =>
+            CefCallbackObject.Invoke<Handlers, nint>(self, "get_audio_handler", 0, state => state.Callbacks!.Audio!(), 0);
 
         private static readonly DisplayHandlerGetter GetFind = self =>
             CefCallbackObject.Invoke<Handlers, nint>(self, "get_find_handler", 0, state => ReturnHandler(state.Find), 0);

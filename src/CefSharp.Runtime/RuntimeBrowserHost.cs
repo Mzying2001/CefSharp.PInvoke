@@ -192,7 +192,16 @@ namespace CefSharp.Core
             }
         });
         public void SendExternalBeginFrame() => throw new NotSupportedException();
-        public void SendTouchEvent(TouchEvent value) => throw new NotSupportedException();
+        public unsafe void SendTouchEvent(TouchEvent value) => Queue((host, self) =>
+        {
+            var touch = new cef_touch_event_t
+            {
+                id = value.Id, x = value.X, y = value.Y, radius_x = value.RadiusX, radius_y = value.RadiusY,
+                rotation_angle = value.RotationAngle, pressure = value.Pressure, modifiers = (uint)value.Modifiers,
+                type = (cef_touch_event_type_t)value.Type, pointer_type = (cef_pointer_type_t)value.PointerType
+            };
+            host->send_touch_event_fn(self, (nint)(&touch));
+        });
         public unsafe void SetAccessibilityState(CefState state) =>
             Queue((host, self) => host->set_accessibility_state_fn(self, (cef_state_t)state));
         public unsafe void SetAutoResizeEnabled(bool enabled, Size minSize, Size maxSize) => Queue((host, self) =>

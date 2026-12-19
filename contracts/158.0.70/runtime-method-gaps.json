@@ -1,7 +1,6 @@
 {
   "direct": [
-    "0x06000191 CefSharp.IBrowserHost::SendExternalBeginFrame 20 Void () genericArity=0",
-    "0x06000198 CefSharp.IBrowserHost::SendTouchEvent 20 Void (CefSharp.Structs.TouchEvent) genericArity=0"
+    "0x06000191 CefSharp.IBrowserHost::SendExternalBeginFrame 20 Void () genericArity=0"
   ],
   "unmatched": [
     "CefSharp.Core.BrowserSettings::Finalize Family 20 Void () genericArity=0",

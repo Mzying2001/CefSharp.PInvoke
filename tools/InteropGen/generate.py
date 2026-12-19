@@ -40,6 +40,8 @@ RECORDS = (
     "cef_jsdialog_handler_t", "cef_jsdialog_callback_t", "cef_permission_handler_t",
     "cef_media_access_callback_t", "cef_permission_prompt_callback_t",
     "cef_drag_data_t", "cef_drag_handler_t", "cef_draggable_region_t", "cef_write_handler_t",
+    "cef_focus_handler_t", "cef_keyboard_handler_t", "cef_touch_event_t",
+    "cef_audio_handler_t", "cef_audio_parameters_t",
     "cef_sslinfo_t", "cef_x509_certificate_t", "cef_binary_value_t", "cef_select_client_certificate_callback_t",
 )
 FUNCTIONS = (

@@ -439,6 +439,9 @@ namespace CefSharp.Core
                 {
                     if (!IsDisposed && control is IRenderWebBrowser view) { view.UpdateDragCursor((DragOperationsMask)mask); }
                 },
+                Focus = CreateFocusHandler,
+                Keyboard = CreateKeyboardHandler,
+                Audio = CreateAudioHandler,
                 BeforePopup = BeforePopup,
                 FindResult = (native, id, count, rect, ordinal, final) =>
                 {
