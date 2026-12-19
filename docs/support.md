@@ -30,6 +30,8 @@ The [verified member list](../contracts/158.0.70/verified-members.json) associat
 
 | Behavior | Windows WPF | .NET 8 OffScreen |
 | --- | --- | --- |
+| Global APIs | CEF URL parsing, MIME mappings, version and hash queries, logging, crash keys, command IDs and cross-origin exceptions | The shared fixture checks these calls and the UI, IO and background file schedulers. A loopback fetch without a CORS response header remains blocked in both Windows implementations. |
+| Startup and schemes | Application callbacks, external pumping and replacement native loop shutdown | The shared fixture loads a custom scheme page and checks its origin, user agent, JavaScript flags and cookie. The console host owns its pump. |
 | Process relaunch | Synchronous and asynchronous early exit, `Cef.GetExitCode()`, context initialization and relaunch callbacks on the CEF UI thread | Hosting returns the original CEF exit code on early exit. |
 | Keyboard and IME | WPF text cursor on editor hover, both `SendKeyEvent` overloads, set, commit, cancel and finish composition, and character bounds on a focused editor | No desktop input surface |
 | Script and binding | Scalar and nested results, async Promise and object invocation, callbacks and their lifetimes | The console host verifies the binding API, pending Promises, callback lifetime, navigation, timeouts and denied origins. |

@@ -20,7 +20,11 @@ The shared OffScreen scenario is compiled once against the .NET 8 control. CI pa
 
 The Runtime and the standalone browser fixtures share one browser session per process. Each browser has its own native client and callbacks. Closing a browser cancels its pending scripts while scripts in other browsers can still complete. Shutdown drains the CEF UI queue after the last close callback and releases the request contexts on the initialization thread.
 
-Windows and Linux use the multithreaded CEF message loop. The Linux helper path defaults to `Backend.Subprocess` beside the application. macOS uses an external message pump on the AppKit main thread and resolves the framework and role helpers inside the app bundle. Only Windows accepts child windows.
+Windows and Linux default to the multithreaded CEF message loop. With a single-threaded loop, call `RunMessageLoop` on the initialization thread and close browsers and finish pending work before `QuitMessageLoop`. Call `Shutdown` on that thread after the loop returns. Chromium cannot be pumped again once the loop exits. For external pumping, provide a browser process handler and call `DoMessageLoopWork` regularly on the initialization thread, including when no scheduling request arrives.
+
+Register custom schemes before initialization with `CefSettingsBase.RegisterScheme`. A supplied `IApp` controls native scheme registration through its temporary registrar. Accepted schemes and flags propagate to child processes. Settings factories are installed on the global request context before the context notification. Runtime factory registration selects handlers for existing schemes.
+
+The Linux helper path defaults to `Backend.Subprocess` beside the application. macOS uses an external message pump on the AppKit main thread and resolves the framework and role helpers inside the app bundle. Only Windows accepts child windows.
 
 Register JavaScript objects with `Register(name, value, options)`. Calls are asynchronous. Browser and document lifetime determine when the renderer can still invoke a callback. The Windows controls fixture compares returned values, rejected promises and navigation behavior in separate processes.
 
