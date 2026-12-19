@@ -197,9 +197,15 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(await loaded.Task == 200 && browser.IsBrowserInitialized, "navigation status and browser initialization");
             report["cefUiThread"] = await painted.Task;
             var wpfContracts = SharedOffScreen.ObjectContracts.Managed();
-            await SharedOffScreen.ObjectContracts.RegistrationAsync(browser.GetBrowser().GetHost(), wpfContracts);
-            await SharedOffScreen.ObjectContracts.FramesAsync(browser.GetBrowser(), wpfContracts);
             await SharedOffScreen.RendererProbe.VerifyAsync(browser, wpfContracts);
+            await browser.EvaluateScriptAsync("setTimeout(function fixtureThrow(){ throw new Error('fixture-uncaught'); }, 0)");
+            var uncaught = await focus.Error.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            report["uncaught"] = uncaught;
+            Require(uncaught.Message == "Uncaught Error: fixture-uncaught" &&
+                uncaught.StackTrace.Single() is { FunctionName: "fixtureThrow", LineNumber: 1, ColumnNumber: 43, SourceName: "about:blank" },
+                "uncaught JavaScript stack");
+            await SharedOffScreen.ObjectContracts.RegistrationAsync(browser.GetBrowser(), wpfContracts);
+            await SharedOffScreen.ObjectContracts.FramesAsync(browser.GetBrowser(), wpfContracts);
             await SharedOffScreen.BindingProbe.VerifyAsync(browser, browser.GetBrowser(), wpfContracts);
             await accessibility.VerifyAsync(browser.GetBrowser().GetHost(), wpfContracts);
             wpfContracts.Sort(StringComparer.Ordinal);
@@ -245,12 +251,6 @@ namespace CefSharp.PInvoke.WindowsControls
             await browser.EvaluateScriptAsync("const input = document.createElement('input'); input.id = 'focus-probe'; document.body.append(input); input.focus();");
             Require(await focus.Seen.Task.WaitAsync(TimeSpan.FromSeconds(5)), "focused node attributes");
             await browser.EvaluateScriptAsync("document.getElementById('focus-probe').remove()");
-            await browser.EvaluateScriptAsync("setTimeout(function fixtureThrow(){ throw new Error('fixture-uncaught'); }, 0)");
-            var uncaught = await focus.Error.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            report["uncaught"] = uncaught;
-            Require(uncaught.Message == "Uncaught Error: fixture-uncaught" &&
-                uncaught.StackTrace.Single() is { FunctionName: "fixtureThrow", LineNumber: 1, ColumnNumber: 43, SourceName: "about:blank" },
-                "uncaught JavaScript stack");
             var history = await browser.GetBrowser().GetHost().GetNavigationEntriesAsync(true).WaitAsync(TimeSpan.FromSeconds(5));
             Require(history.Count == 1 && history.Single().IsCurrent && history.Single().Url == url, "current navigation entry");
             using (var frame = browser.GetBrowser().GetFrameByName("script-frame"))

@@ -6,7 +6,7 @@ from runtime_findings import check
 
 class EvidenceTests(unittest.TestCase):
     def test_remove_assertion(self):
-        self.assertEqual(104, len(TOKENS))
+        self.assertEqual(108, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):
@@ -25,6 +25,14 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "process.schedule"):
             classify(row, "WPF", [], set(), {})
         self.assertEqual("pending", classify(row, ".NET 8 OffScreen", [], set(), {})[0])
+
+    def test_devtools_client_requires_core_asset(self):
+        row = dict(interface="CefSharp.DevTools.IDevToolsClient", asset="ref/CefSharp.Core.dll", token="0x06000173",
+                   name="CefSharp.DevTools.IDevToolsClient::ExecuteDevToolsMethodAsync", cases=[])
+        with self.assertRaisesRegex(ValueError, "devtools.events"):
+            classify(row, "WinForms", [], set(), {})
+        self.assertEqual("verified", classify(row, "WinForms", ["devtools.events"], set(), {})[0])
+        self.assertEqual("pending", classify(dict(row, asset="ref/CefSharp.dll"), "WinForms", ["devtools.events"], set(), {})[0])
 
     def test_binding_event_needs_unsubscribe(self):
         row = dict(interface="CefSharp.IJavascriptObjectRepository", asset="ref/CefSharp.dll", token="0x14000007",

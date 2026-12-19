@@ -17,6 +17,8 @@ ASSERTIONS = {
                            "14000007", "14000008", "14000009", "06000533", "06000534", "06000535", "0600055d",
                            "060005bb", "060005bc", "060005bf", "060005c0", "060005c1", "170001f0", "060005c4", "1400000d"),
     "binding.callback": ("06000028", "06000029", "1700000d", "1700000e", "1700000f", "060005ba", "0600055e"),
+    "devtools.events": ("0600076b", "0600076d", "0600076e"),
+    "registration.unregister": ("0600076c",),
     "renderer.context": ("06000139", "0600013a", "0600013b", "0600013c"),
     "process.tasks": ("060005e0",),
     "process.schemes": ("06000158", "0600030e"),
@@ -41,7 +43,9 @@ ASSERTIONS = {
     "settings.lifetime": ("060001e5", "170000a4", "170000a5"),
 }
 TOKENS = {"0x" + token: assertion for assertion, values in ASSERTIONS.items() for token in values}
+CLIENT = {"0x06000171", "0x06000172", "0x06000173", "0x14000004", "0x14000005"}
 ACCESSORS = {
+    "0x14000004": ["0x0600016d", "0x0600016e"], "0x14000005": ["0x0600016f", "0x06000170"],
     "0x170000e3": ["0x06000261", "0x06000262"], "0x170001f0": ["0x060005bd", "0x060005be"],
     "0x14000007": ["0x06000268", "0x06000269"], "0x14000008": ["0x0600026a", "0x0600026b"],
     "0x14000009": ["0x0600026c", "0x0600026d"], "0x1400000d": ["0x060005c2", "0x060005c3"],
@@ -88,8 +92,9 @@ def classify(row, host, claims, direct, probes):
         return "inapplicable", "Control-specific declaration in " + row["asset"]
     if row["token"] in direct and row["asset"].endswith("/CefSharp.dll"):
         return "missing", "Unconditional NotSupportedException in primary implementation"
-    if row["asset"].endswith("/CefSharp.dll") and row["token"] in TOKENS:
-        event = TOKENS[row["token"]]
+    client = name == "CefSharp.DevTools.IDevToolsClient" and row["asset"].endswith("/CefSharp.Core.dll")
+    if (client and row["token"] in CLIENT) or (row["asset"].endswith("/CefSharp.dll") and row["token"] in TOKENS):
+        event = "devtools.events" if client else TOKENS[row["token"]]
         require(event in claims, f"Missing {host} assertion {event}")
         expected = ACCESSORS.get(row["token"])
         require(row.get("accessors") == expected if expected else len(row.get("accessors", [])) <= 1,

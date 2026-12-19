@@ -227,8 +227,11 @@ namespace SharedOffScreen
             public void Dispose() { }
         }
 
-        public static async Task RegistrationAsync(IBrowserHost host, List<string> results)
+        public static async Task RegistrationAsync(IBrowser browser, List<string> results)
         {
+            // Only the observer present at first attachment receives that notification.
+            await DevToolsProbe.VerifyAsync(browser, results);
+            var host = browser.GetHost();
             using var observer = new Observer();
             async Task Execute(Observer target)
             {

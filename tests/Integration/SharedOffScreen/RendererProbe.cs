@@ -9,7 +9,7 @@ namespace SharedOffScreen
     {
         private readonly TaskCompletionSource<string> created = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource<string> released = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource<bool> failed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<string> failed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource<bool> focused = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void OnContextCreated(IWebBrowser control, IBrowser browser, IFrame frame)
@@ -34,7 +34,8 @@ namespace SharedOffScreen
         {
             if (exception.Message == "Uncaught Error: child-uncaught")
                 failed.TrySetResult(created.Task.IsCompletedSuccessfully && frame.Identifier == created.Task.Result && Cef.CurrentlyOnThread(CefThreadIds.TID_UI) &&
-                    exception.StackTrace is [{ FunctionName: "childThrow", LineNumber: 1, ColumnNumber: > 0 }]);
+                    exception.StackTrace is [{ FunctionName: "childThrow", LineNumber: 1, ColumnNumber: > 0 }, ..]
+                    ? "ok" : System.Text.Json.JsonSerializer.Serialize(exception));
         }
 
         public static async Task VerifyAsync(IWebBrowser control, List<string> results)
@@ -58,8 +59,10 @@ namespace SharedOffScreen
                         return true;
                     })()
                     """, timeout);
-                if (!setup.Success || !await probe.focused.Task.WaitAsync(timeout) || !await probe.failed.Task.WaitAsync(timeout))
-                    throw new InvalidOperationException("Renderer focus or child exception mismatch " + setup.Message);
+                if (!setup.Success || !await probe.focused.Task.WaitAsync(timeout))
+                    throw new InvalidOperationException("Renderer focus mismatch " + setup.Message);
+                var error = await probe.failed.Task.WaitAsync(timeout);
+                if (error != "ok") { throw new InvalidOperationException("Child exception mismatch " + error); }
                 await control.EvaluateScriptAsync("document.querySelector('iframe[name=context-probe]').srcdoc = 'next'", timeout);
                 if (await probe.released.Task.WaitAsync(timeout) != await probe.created.Task.WaitAsync(timeout))
                     throw new InvalidOperationException("Released a different frame");

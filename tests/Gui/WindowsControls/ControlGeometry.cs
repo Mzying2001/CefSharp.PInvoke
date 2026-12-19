@@ -57,9 +57,9 @@ namespace CefSharp.PInvoke.WindowsControls
             Require((await loaded).Success, "WinForms initial load");
             var host = forms.GetBrowser().GetHost();
             var formsContracts = SharedOffScreen.ObjectContracts.Managed();
-            await SharedOffScreen.ObjectContracts.RegistrationAsync(host, formsContracts);
-            await SharedOffScreen.ObjectContracts.FramesAsync(forms.GetBrowser(), formsContracts);
             await SharedOffScreen.RendererProbe.VerifyAsync(forms, formsContracts);
+            await SharedOffScreen.ObjectContracts.RegistrationAsync(forms.GetBrowser(), formsContracts);
+            await SharedOffScreen.ObjectContracts.FramesAsync(forms.GetBrowser(), formsContracts);
             await SharedOffScreen.BindingProbe.VerifyAsync(forms, forms.GetBrowser(), formsContracts);
             var child = host.GetWindowHandle();
             Require(child != IntPtr.Zero && GetParent(child) == forms.Handle, "WinForms child HWND parent");

@@ -200,9 +200,9 @@ namespace SharedOffScreen
             {
                 throw new InvalidOperationException($"Browser settings lifetime or frame rate mismatch: {settings.IsDisposed}, {rate}");
             }
-            await ObjectContracts.RegistrationAsync(host, contracts);
-            await SharedOffScreen.ObjectContracts.FramesAsync(browser.GetBrowser(), contracts);
             await SharedOffScreen.RendererProbe.VerifyAsync(browser, contracts);
+            await ObjectContracts.RegistrationAsync(browser.GetBrowser(), contracts);
+            await SharedOffScreen.ObjectContracts.FramesAsync(browser.GetBrowser(), contracts);
             await SharedOffScreen.BindingProbe.VerifyAsync(browser, browser.GetBrowser(), contracts);
             await values.VerifyAsync(host, contracts);
             var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
