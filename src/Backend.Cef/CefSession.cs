@@ -18,7 +18,7 @@ namespace Backend.Cef
             shutdown = new CefShutdown(host.DispatchToOwner, ContextReferences.Dispose, host.HelperPids, afterShutdown);
         }
 
-        private CefReference CreateClient(CefBrowserCallbacks callbacks, CefMessageHandler? message) =>
+        internal CefReference CreateClient(CefBrowserCallbacks callbacks, CefMessageHandler? message) =>
             CefClient.Create(browser =>
             {
                 shutdown.BrowserOpened(browser);

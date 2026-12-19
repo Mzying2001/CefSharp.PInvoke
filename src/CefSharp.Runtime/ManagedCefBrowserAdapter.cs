@@ -99,6 +99,18 @@ namespace CefSharp.Core
                 browserSettings.FantasyFontFamily,
                 browserSettings.DefaultEncoding);
             var session = Cef.Session;
+            var callbacks = CreateCallbacks(session, windowless, viewport);
+            string url = string.IsNullOrWhiteSpace(address) ? "about:blank" : address;
+            binding.Initialize(url);
+            Cef.Observe(session.CreateAsync(window, settings, url,
+                windowInfo.WindowName, callbacks, ready => Trace.TraceInformation("CEF renderer {0} for browser {1}.", ready.ProcessId, ready.BrowserId),
+                error => Trace.TraceError(error.Message),
+                ContextAvailable, ContextChanged, binding,
+                RequestContext.Acquire(requestContext), fonts: fonts));
+        }
+
+        private CefBrowserCallbacks CreateCallbacks(BrowserSession session, bool windowless, IRenderWebBrowser? viewport)
+        {
             var callbacks = new CefBrowserCallbacks(1, 1)
             {
                 Opened = identifier => Open(session, identifier),
@@ -165,16 +177,25 @@ namespace CefSharp.Core
                     if (change.Visible is bool visible) { viewport.OnPopupShow(visible); }
                 };
             }
-            string url = string.IsNullOrWhiteSpace(address) ? "about:blank" : address;
+            return callbacks;
+        }
+
+        private void ContextAvailable(int id, string frameId, bool available)
+        {
+            if (!IsDisposed && MainBrowser(id) != null) { control.SetCanExecuteJavascriptOnMainFrame(frameId, available); }
+        }
+
+        private nint CreatePopupClient(string url, bool windowless)
+        {
+            var session = Cef.Session;
             binding.Initialize(url);
-            Cef.Observe(session.CreateAsync(window, settings, url,
-                windowInfo.WindowName, callbacks, ready => Trace.TraceInformation("CEF renderer {0} for browser {1}.", ready.ProcessId, ready.BrowserId),
-                error => Trace.TraceError(error.Message),
-                (id, frameId, available) =>
-                {
-                    if (!IsDisposed && MainBrowser(id) != null) { control.SetCanExecuteJavascriptOnMainFrame(frameId, available); }
-                }, ContextChanged, binding,
-                RequestContext.Acquire(requestContext), fonts: fonts));
+            var callbacks = CreateCallbacks(session, windowless, control as IRenderWebBrowser);
+            using var client = session.CreatePopupClient(callbacks, ContextAvailable, ContextChanged, binding);
+            return client.Use(pointer =>
+            {
+                CefReference.AddRef(pointer);
+                return pointer;
+            });
         }
 
         private unsafe bool CursorChanged(nint native, nint cursor, int value, nint info)
@@ -263,7 +284,7 @@ namespace CefSharp.Core
         /// <param name="created">The browser that CEF created.</param>
         public void OnAfterBrowserCreated(IBrowser created)
         {
-            if (!created.IsPopup) { control.OnAfterBrowserCreated(created); }
+            if (MainBrowser(created.Identifier) != null) { control.OnAfterBrowserCreated(created); }
             control.LifeSpanHandler?.OnAfterCreated(control, created);
         }
 
@@ -282,7 +303,7 @@ namespace CefSharp.Core
             var created = new RuntimeBrowser(session, identifier);
             BrowserRefCounter.Instance.Increment(control.GetType());
             browsers[identifier] = created;
-            if (!created.IsPopup)
+            if (!created.IsPopup || (control.HasParent && mainBrowser == null))
             {
                 binding.Repository.IsBrowserInitialized = true;
                 Volatile.Write(ref mainBrowser, created);
@@ -336,7 +357,7 @@ namespace CefSharp.Core
         private sealed record PopupFeatures(int? X, int? Y, int? Width, int? Height, bool IsPopup) : IPopupFeatures;
 
         private unsafe bool BeforePopup(nint browser, nint frame, string url, string name, int disposition,
-            bool gesture, nint features, nint window, nint options, nint noScript)
+            bool gesture, nint features, nint window, nint options, nint noScript, nint client)
         {
             if (IsDisposed || FindBrowser(browser) is not RuntimeBrowser target) { return true; }
             if (control.LifeSpanHandler is not ILifeSpanHandler handler) { return false; }
@@ -382,7 +403,15 @@ namespace CefSharp.Core
             bool isolated = noScript != 0 && *(int*)noScript != 0;
             if (handler.OnBeforePopup(control, target, current, url, name, (WindowOpenDisposition)disposition,
                 gesture, popup, configuration, settings, ref isolated, out var replacement)) { return true; }
-            if (replacement != null) { return true; }
+            ManagedCefBrowserAdapter? destination = null;
+            if (replacement != null)
+            {
+                if (client == 0 || replacement is not IWebBrowserInternal view || ReferenceEquals(view, control) ||
+                    view.BrowserAdapter is not ManagedCefBrowserAdapter adapter || adapter.IsDisposed ||
+                    adapter.mainBrowser != null || (configuration.WindowlessRenderingEnabled && view is not IRenderWebBrowser))
+                    return true;
+                destination = adapter;
+            }
             if (noScript != 0) { *(int*)noScript = isolated ? 1 : 0; }
 #if CEF_WINDOWS
             info->parent_window = configuration.ParentWindowHandle;
@@ -415,6 +444,12 @@ namespace CefSharp.Core
             native->chrome_zoom_bubble = (cef_state_t)settings.ChromeZoomBubble;
             native->background_color = settings.BackgroundColor;
             native->windowless_frame_rate = settings.WindowlessFrameRate;
+            if (destination != null)
+            {
+                var view = (IWebBrowserInternal)replacement!;
+                view.HasParent = true;
+                *(nint*)client = destination.CreatePopupClient(url, configuration.WindowlessRenderingEnabled);
+            }
             return false;
         }
 

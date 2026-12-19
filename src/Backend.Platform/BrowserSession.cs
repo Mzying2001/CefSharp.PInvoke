@@ -118,57 +118,9 @@ namespace Backend.Platform
                     CefStrings.CopyTo(fonts.FantasyFontFamily, &settings.fantasy_font_family);
                     CefStrings.CopyTo(fonts.DefaultEncoding, &settings.default_encoding);
                 }
-                var opened = callbacks.Opened;
-                callbacks.Opened = id =>
-                {
-                    scripts.OpenBrowser(id);
-                    if (binding != null)
-                    {
-                        scripts.AttachBinding(id, binding, Post, frame => session.GetBrowser(id).GetFrame(frame));
-                    }
-                    opened?.Invoke(id);
-                };
-                var closed = callbacks.Closed;
-                callbacks.Closed = id =>
-                {
-                    scripts.CloseBrowser(id, mainContextChanged);
-                    closed?.Invoke(id);
-                };
-                var connection = callbacks.FrameConnection;
-                callbacks.FrameConnection = (browser, frame, attached) =>
-                {
-                    scripts.OnFrameConnection(browser, frame, attached, mainContextChanged);
-                    connection?.Invoke(browser, frame, attached);
-                };
-                var terminated = callbacks.RendererTerminated;
-                callbacks.RendererTerminated = (browser, status, code, error) =>
-                {
-                    scripts.OnRendererTerminated(browser, status, code, error, mainContextChanged);
-                    terminated?.Invoke(browser, status, code, error);
-                };
+                var message = Connect(callbacks, rendererReady, rendererError, mainContextChanged, onContext, binding);
                 using var extraInfo = binding?.Settings.CreateExtraInfo();
-                return session.CreateBrowser(ref window, ref settings, url, callbacks, (browser, frame, source, message) =>
-                {
-                    try
-                    {
-                        if (!RendererReadyMessage.TryReadFromRenderer(browser, frame, source, message, out int pid))
-                        {
-                            return scripts.OnMessage(browser, frame, source, message, mainContextChanged, onContext, callbacks.Page);
-                        }
-                        if (pid == Environment.ProcessId)
-                        {
-                            throw new InvalidOperationException("The CEF renderer handshake has an invalid frame or renderer process.");
-                        }
-                        rendererReady(new RendererReady(CefBrowser.Identifier(browser), RendererReadyMessage.FrameIdentifier(frame)!, pid));
-                    }
-                    catch (InvalidOperationException error)
-                    {
-                        var failure = new InvalidOperationException($"CEF renderer at '{helperPath}' ({NativeMethods.Rid}): {error.Message}", error);
-                        scripts.RejectRenderer(CefBrowser.Identifier(browser), failure);
-                        rendererError(failure);
-                    }
-                    return true;
-                }, extraInfo, requestContext);
+                return session.CreateBrowser(ref window, ref settings, url, callbacks, message, extraInfo, requestContext);
             }
             finally
             {
@@ -184,6 +136,67 @@ namespace Backend.Platform
                     NativeMethods.cef_string_utf16_clear((nint)(&settings.default_encoding));
                 }
             }
+        }
+
+        internal CefReference CreatePopupClient(CefBrowserCallbacks callbacks, Action<int, string, bool> mainContextChanged,
+            Action<nint, nint, bool> onContext, ScriptBinding binding) =>
+            session.CreateClient(callbacks, Connect(callbacks, _ => { }, error => System.Diagnostics.Trace.TraceError(error.Message),
+                mainContextChanged, onContext, binding));
+
+        private CefMessageHandler Connect(CefBrowserCallbacks callbacks, Action<RendererReady> rendererReady,
+            Action<Exception> rendererError, Action<int, string, bool>? mainContextChanged,
+            Action<nint, nint, bool>? onContext, ScriptBinding? binding)
+        {
+            var opened = callbacks.Opened;
+            callbacks.Opened = id =>
+            {
+                scripts.OpenBrowser(id);
+                if (binding != null)
+                {
+                    scripts.AttachBinding(id, binding, Post, frame => session.GetBrowser(id).GetFrame(frame));
+                }
+                opened?.Invoke(id);
+            };
+            var closed = callbacks.Closed;
+            callbacks.Closed = id =>
+            {
+                scripts.CloseBrowser(id, mainContextChanged);
+                closed?.Invoke(id);
+            };
+            var connection = callbacks.FrameConnection;
+            callbacks.FrameConnection = (browser, frame, attached) =>
+            {
+                scripts.OnFrameConnection(browser, frame, attached, mainContextChanged);
+                connection?.Invoke(browser, frame, attached);
+            };
+            var terminated = callbacks.RendererTerminated;
+            callbacks.RendererTerminated = (browser, status, code, error) =>
+            {
+                scripts.OnRendererTerminated(browser, status, code, error, mainContextChanged);
+                terminated?.Invoke(browser, status, code, error);
+            };
+            return (browser, frame, source, message) =>
+            {
+                try
+                {
+                    if (!RendererReadyMessage.TryReadFromRenderer(browser, frame, source, message, out int pid))
+                    {
+                        return scripts.OnMessage(browser, frame, source, message, mainContextChanged, onContext, callbacks.Page);
+                    }
+                    if (pid == Environment.ProcessId)
+                    {
+                        throw new InvalidOperationException("The CEF renderer handshake has an invalid frame or renderer process.");
+                    }
+                    rendererReady(new RendererReady(CefBrowser.Identifier(browser), RendererReadyMessage.FrameIdentifier(frame)!, pid));
+                }
+                catch (InvalidOperationException error)
+                {
+                    var failure = new InvalidOperationException($"CEF renderer at '{helperPath}' ({NativeMethods.Rid}): {error.Message}", error);
+                    scripts.RejectRenderer(CefBrowser.Identifier(browser), failure);
+                    rendererError(failure);
+                }
+                return true;
+            };
         }
 
         internal CefBrowser GetBrowser(int id) => session.GetBrowser(id);

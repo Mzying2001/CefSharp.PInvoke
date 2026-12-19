@@ -384,7 +384,7 @@ namespace Backend.Cef
             return CefCallbackObject.Invoke<BrowserEvents, int>(self, "before popup", browser, events =>
                 events.Page!.BeforePopup!(browser, frame, CefStrings.Read((cef_string_utf16_t*)url),
                     CefStrings.Read((cef_string_utf16_t*)name), (int)disposition, gesture != 0,
-                    features, window, settings, noScript) ? 1 : 0, 1);
+                    features, window, settings, noScript, client) ? 1 : 0, 1);
         };
 
         private static int DoClose(nint self, nint browser)

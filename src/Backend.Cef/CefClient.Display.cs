@@ -7,7 +7,7 @@ namespace Backend.Cef
     internal sealed class CefPageCallbacks
     {
         internal Action<nint, nint, string, (string Function, int Line, int Column, string Source)[]>? UncaughtException;
-        internal Func<nint, nint, string, string, int, bool, nint, nint, nint, nint, bool>? BeforePopup;
+        internal Func<nint, nint, string, string, int, bool, nint, nint, nint, nint, nint, bool>? BeforePopup;
         internal Action<nint, int, int, cef_rect_t, int, bool>? FindResult;
         internal Func<nint>? ContextMenu;
         internal Func<nint>? Dialog;
