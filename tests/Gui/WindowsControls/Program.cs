@@ -242,6 +242,7 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(await focus.Seen.Task.WaitAsync(TimeSpan.FromSeconds(5)), "focused node attributes");
             await browser.EvaluateScriptAsync("document.getElementById('focus-probe').remove()");
             await VerifyFindAndPrintAsync(browser, output);
+            await VerifyInteractionsAsync(browser);
             var history = await browser.GetBrowser().GetHost().GetNavigationEntriesAsync(true).WaitAsync(TimeSpan.FromSeconds(5));
             Require(history.Count == 1 && history.Single().IsCurrent && history.Single().Url == url, "current navigation entry");
             using (var frame = browser.GetBrowser().GetFrameByName("script-frame"))
