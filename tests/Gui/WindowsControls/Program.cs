@@ -157,11 +157,13 @@ namespace CefSharp.PInvoke.WindowsControls
             var requests = new RequestFixture(() => Cef.CurrentlyOnThread(CefThreadIds.TID_IO));
             var accessibility = new SharedOffScreen.ObjectContracts.Values();
             var focus = new FocusProbe();
+            using var audio = new AudioProbe();
             using var browser = new InputBrowser(url)
             {
                 Width = 320, Height = 240, RequestContext = firstContext, RequestHandler = requests,
                 ResourceRequestHandlerFactory = new ResourceFixture.Factory(),
                 RenderProcessMessageHandler = focus,
+                AudioHandler = audio,
                 AccessibilityHandler = accessibility
             };
             using var other = new ChromiumWebBrowser(url + "?second=1")
@@ -383,6 +385,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 });
             }
             report["keyboard"] = await VerifyInputAsync(browser);
+            await VerifyAudioAsync(browser, audio);
             report["gui"] = await VerifyGuiAsync(window, browser, url, output, interactive, officialJavascript);
             if (officialJavascript)
             {

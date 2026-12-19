@@ -58,6 +58,45 @@ namespace CefSharp.PInvoke.WindowsControls
             throw new InvalidOperationException($"Expected '{expected}', got '{state.Result}'. {state.Message}");
         }
 
+        private sealed class KeyInterceptor : IKeyboardHandler
+        {
+            internal TaskCompletionSource<bool> Intercepted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public bool OnPreKeyEvent(IWebBrowser view, IBrowser browser, KeyType type, int code, int native,
+                CefEventFlags modifiers, bool system, ref bool shortcut)
+            {
+                if (type != KeyType.RawKeyDown || code != 'K') { return false; }
+                shortcut = true;
+                Intercepted.TrySetResult(!system);
+                return true;
+            }
+
+            public bool OnKeyEvent(IWebBrowser view, IBrowser browser, KeyType type, int code, int native,
+                CefEventFlags modifiers, bool system) => false;
+        }
+
+        private static async Task VerifyTouchAsync(IWebBrowser browser, IBrowserHost host)
+        {
+            await browser.EvaluateScriptAsync(@"window.touchProbe = [];
+                document.addEventListener('pointerdown', e => {
+                    e.preventDefault();
+                    touchProbe.push(e.pointerType, e.clientX, e.clientY);
+                }, { once: true, passive: false });");
+            var touch = new CefSharp.Structs.TouchEvent
+            {
+                Id = 0, X = 35, Y = 25, RadiusX = 2, RadiusY = 2, Pressure = 1, Type = CefSharp.Enums.TouchEventType.Pressed,
+                PointerType = CefSharp.Enums.PointerType.Touch
+            };
+            await Task.Delay(150);
+            await Cef.UIThreadTaskFactory.StartNew(() => host.SendTouchEvent(touch));
+            await Task.Delay(100);
+            touch.Type = CefSharp.Enums.TouchEventType.Released;
+            await Cef.UIThreadTaskFactory.StartNew(() => host.SendTouchEvent(touch));
+            var observed = await browser.EvaluateScriptAsPromiseAsync(@"
+                for (let i = 0; i < 100 && !touchProbe.length; i++) await new Promise(r => setTimeout(r, 20));
+                return touchProbe.join(',');");
+            Require(Equals(observed.Result, "touch,35,25"), $"touch coordinates {observed.Result} {observed.Message}");
+        }
+
         private static async Task<object> VerifyInputAsync(InputBrowser browser)
         {
             var host = browser.GetBrowser().GetHost();
@@ -67,6 +106,17 @@ namespace CefSharp.PInvoke.WindowsControls
             host.SendMouseMoveEvent(new MouseEvent(270, 120, CefEventFlags.None), false);
             host.SendMouseMoveEvent(new MouseEvent(30, 20, CefEventFlags.None), false);
             await Within(browser.TextCursor.Task, "WPF text cursor on editor hover");
+            var previous = browser.KeyboardHandler;
+            var keys = new KeyInterceptor();
+            browser.KeyboardHandler = keys;
+            try
+            {
+                host.SendKeyEvent(0x100, 'K', 0x250001);
+                Require(await keys.Intercepted.Task.WaitAsync(TimeSpan.FromSeconds(5)), "intercept keyboard shortcut");
+                host.SendKeyEvent(0x101, 'K', unchecked((int)0xc0250001));
+            }
+            finally { browser.KeyboardHandler = previous; }
+            await VerifyTouchAsync(browser, host);
             host.SendKeyEvent(0x100, 'A', 0x1e0001);
             host.SendKeyEvent(0x102, 'a', 0x1e0001);
             host.SendKeyEvent(0x101, 'A', unchecked((int)0xc01e0001));

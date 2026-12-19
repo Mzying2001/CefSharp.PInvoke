@@ -36,6 +36,60 @@ namespace CefSharp.PInvoke.WindowsControls
             }
         }
 
+        private sealed class AudioProbe : IAudioHandler
+        {
+            internal TaskCompletionSource<bool> Samples { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal TaskCompletionSource<bool> Stopped { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            private int requestedRate;
+            private int channels;
+
+            public bool GetAudioParameters(IWebBrowser view, IBrowser browser, ref CefSharp.Structs.AudioParameters parameters)
+            {
+                requestedRate = parameters.SampleRate;
+                return true;
+            }
+
+            public void OnAudioStreamStarted(IWebBrowser view, IBrowser browser, CefSharp.Structs.AudioParameters parameters, int count)
+            {
+                if (requestedRate <= 0 || parameters.SampleRate != requestedRate || parameters.FramesPerBuffer <= 0 || count <= 0)
+                    Samples.TrySetResult(false);
+                channels = count;
+            }
+
+            public void OnAudioStreamPacket(IWebBrowser view, IBrowser browser, IntPtr data, int frames, long pts)
+            {
+                if (Samples.Task.IsCompleted) { return; }
+                if (channels <= 0 || frames <= 0 || data == IntPtr.Zero) { Samples.TrySetResult(false); return; }
+                var values = new float[frames];
+                System.Runtime.InteropServices.Marshal.Copy(System.Runtime.InteropServices.Marshal.ReadIntPtr(data), values, 0, frames);
+                if (Array.Exists(values, x => !float.IsFinite(x) || Math.Abs(x) > 1)) { Samples.TrySetResult(false); }
+                else if (Array.Exists(values, x => Math.Abs(x) > 0.001f)) { Samples.TrySetResult(true); }
+            }
+
+            public void OnAudioStreamStopped(IWebBrowser view, IBrowser browser) => Stopped.TrySetResult(true);
+            public void OnAudioStreamError(IWebBrowser view, IBrowser browser, string message) =>
+                Samples.TrySetException(new InvalidOperationException(message));
+            public void Dispose() { }
+        }
+
+        private static async Task VerifyAudioAsync(IWebBrowser browser, AudioProbe audio)
+        {
+            var start = await browser.EvaluateScriptAsync(@"(() => {
+                window.probeAudio = new AudioContext();
+                const tone = probeAudio.createOscillator();
+                const gain = probeAudio.createGain();
+                gain.gain.value = 0.1;
+                tone.connect(gain).connect(probeAudio.destination);
+                tone.start();
+                probeAudio.resume();
+                return true;
+            })()");
+            Require(start.Result is true, "start audio fixture");
+            try { Require(await audio.Samples.Task.WaitAsync(TimeSpan.FromSeconds(8)), "audio parameters and samples"); }
+            finally { await browser.EvaluateScriptAsync("probeAudio.close(); true"); }
+            await Within(audio.Stopped.Task, "audio stop");
+        }
+
         private sealed class Interactions : IJsDialogHandler, IDialogHandler, IRunFileDialogCallback, IContextMenuHandler
         {
             internal TaskCompletionSource<bool> Cancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
