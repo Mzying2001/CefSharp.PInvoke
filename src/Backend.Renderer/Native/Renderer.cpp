@@ -93,6 +93,7 @@ int pid() {
 struct Binding {
     Text config = u"[true,\"\",[0]]";
     std::map<Text,Text> cache;
+    bool focusedNodeChanged = false;
     int live = 0;
 };
 struct World {
@@ -173,6 +174,9 @@ void CEF_CALLBACK created(Handler*, Browser* browser, cef_dictionary_value_t* ex
     Text field = u"Backend.ScriptBinding";
     auto name = borrow(field);
     if (extra && extra->has_key(extra, &name)) binding.config = json(extra->get_value(extra, &name));
+    Text focusField = u"Backend.FocusedNodeChanged";
+    auto focus = borrow(focusField);
+    if (extra && extra->has_key(extra, &focus)) binding.focusedNodeChanged = extra->get_bool(extra, &focus) != 0;
     release(extra);
     release(browser);
 }
@@ -216,6 +220,41 @@ void CEF_CALLBACK opened(Handler*, Browser* browser, Frame* frame, Context* cont
         release(factory);
     }
     release(context);
+    release(frame);
+    release(browser);
+}
+void CEF_CALLBACK focused(Handler*, Browser* browser, Frame* frame, cef_domnode_t* node) {
+    auto binding = bindings.find(browser->get_identifier(browser));
+    if (binding != bindings.end() && binding->second.focusedNodeChanged && frame) {
+        auto key = address(browser, frame);
+        auto world = worlds.find(key);
+        if (world != worlds.end() && world->second.receive) {
+            // Mirror ScriptMessageKind.FocusedNode. notify skips the payload's first slot.
+            auto payload = cef_list_value_create();
+            auto attributes = cef_string_map_alloc();
+            Text tag;
+            if (node && node->is_element(node)) {
+                tag = take(node->get_element_tag_name(node));
+                node->get_element_attributes(node, attributes);
+            }
+            auto count = cef_string_map_size(attributes);
+            payload->set_size(payload, 2 + 2 * count);
+            put(payload, 1, tag);
+            for (size_t i = 0; i < count; ++i) {
+                cef_string_t name{}, value{};
+                cef_string_map_key(attributes, i, &name);
+                cef_string_map_value(attributes, i, &value);
+                payload->set_string(payload, 2 + 2 * i, &name);
+                payload->set_string(payload, 3 + 2 * i, &value);
+                cef_string_clear(&name);
+                cef_string_clear(&value);
+            }
+            cef_string_map_free(attributes);
+            notify(frame, key, world->second.generation, 13, payload);
+            release(payload);
+        }
+    }
+    release(node);
     release(frame);
     release(browser);
 }
@@ -296,6 +335,7 @@ Handler* CEF_CALLBACK renderer(cef_app_t*) {
     handler->on_browser_created = created;
     handler->on_browser_destroyed = destroyed;
     handler->on_context_created = opened;
+    handler->on_focused_node_changed = focused;
     handler->on_context_released = closed;
     handler->on_process_message_received = received;
     return handler;
