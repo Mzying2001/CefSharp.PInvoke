@@ -4,7 +4,6 @@ using CefSharp.Callback;
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 namespace CefSharp.Core
 {
@@ -94,20 +93,6 @@ namespace CefSharp.Core
     public sealed partial class ManagedCefBrowserAdapter
     {
         private static unsafe string Text(nint value) => CefStrings.Read((cef_string_utf16_t*)value);
-
-        private static int DispatchInteraction(nint self, nint browser, string name,
-            Func<IWebBrowser, RuntimeBrowser, bool> dispatch, RuntimeContinuation? continuation = null)
-        {
-            using var owned = CefReference.Take(browser);
-            int handled = CefCallbackObject.Invoke<Interaction, int>(self, name, browser, state =>
-            {
-                var adapter = state.Adapter;
-                return !adapter.IsDisposed && adapter.FindBrowser(browser) is RuntimeBrowser target &&
-                    dispatch(adapter.Control, target) ? 1 : 0;
-            }, 0);
-            if (handled == 0) { continuation?.Dispose(); }
-            return handled;
-        }
 
         private unsafe nint CreateDialogHandler()
         {

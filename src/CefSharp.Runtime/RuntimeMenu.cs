@@ -4,7 +4,6 @@ using CefSharp.Enums;
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 namespace CefSharp.Core
 {
@@ -250,25 +249,6 @@ namespace CefSharp.Core
         public bool IsCustomMenu => Params->is_custom_menu_fn(Self) != 0;
     }
 
-    internal abstract class RuntimeContinuation(nint pointer) : IDisposable
-    {
-        private CefReference? reference = CefReference.Take(pointer);
-        public bool IsDisposed => Volatile.Read(ref reference) == null;
-        public void Dispose()
-        {
-            Interlocked.Exchange(ref reference, null)?.Dispose();
-            GC.SuppressFinalize(this);
-        }
-        ~RuntimeContinuation() => Dispose();
-
-        protected void Complete(Action<nint> action)
-        {
-            using var owned = Interlocked.Exchange(ref reference, null);
-            owned?.Use(p => { action(p); return 0; });
-            GC.SuppressFinalize(this);
-        }
-    }
-
     internal sealed unsafe class MenuContinuation(nint pointer) : RuntimeContinuation(pointer), IRunContextMenuCallback
     {
         public void Continue(CefMenuCommand commandId, CefEventFlags eventFlags) =>
@@ -278,8 +258,6 @@ namespace CefSharp.Core
 
     public sealed partial class ManagedCefBrowserAdapter
     {
-        private sealed record Interaction(ManagedCefBrowserAdapter Adapter);
-
         private unsafe nint CreateContextMenuHandler()
         {
             if (IsDisposed || control.MenuHandler == null) { return 0; }
@@ -320,6 +298,7 @@ namespace CefSharp.Core
                 var view = adapter.Control;
                 if (adapter.IsDisposed || adapter.FindBrowser(browser) is not RuntimeBrowser target ||
                     view.MenuHandler is not IContextMenuHandler handler) { return 0; }
+                continuation?.Attach(target);
                 using var current = new RuntimeFrame(target, CefReference.Retain(frame));
                 if (args == null) { handler.OnContextMenuDismissed(view, target, current); }
                 else if (command.HasValue)
@@ -333,7 +312,5 @@ namespace CefSharp.Core
             if (result == 0) { continuation?.Dispose(); }
             return result;
         }
-
-        private IWebBrowser Control => control;
     }
 }
