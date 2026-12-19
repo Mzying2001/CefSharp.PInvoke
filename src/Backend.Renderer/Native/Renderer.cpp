@@ -223,6 +223,32 @@ void CEF_CALLBACK opened(Handler*, Browser* browser, Frame* frame, Context* cont
     release(frame);
     release(browser);
 }
+void CEF_CALLBACK uncaught(Handler*, Browser* browser, Frame* frame, Context* context,
+                           cef_v8_exception_t* error, cef_v8_stack_trace_t* trace) {
+    auto key = address(browser, frame);
+    auto world = worlds.find(key);
+    if (world != worlds.end() && context->is_same(context, retain(world->second.context))) {
+        auto payload = cef_list_value_create();
+        int count = trace ? trace->get_frame_count(trace) : 0;
+        payload->set_size(payload, 2 + 4 * count);
+        put(payload, 1, take(error->get_message(error)));
+        for (int i = 0; i < count; ++i) {
+            auto item = trace->get_frame(trace, i);
+            put(payload, 2 + 4 * i, take(item->get_function_name(item)));
+            payload->set_int(payload, 3 + 4 * i, item->get_line_number(item));
+            payload->set_int(payload, 4 + 4 * i, item->get_column(item));
+            put(payload, 5 + 4 * i, take(item->get_script_name_or_source_url(item)));
+            release(item);
+        }
+        notify(frame, key, world->second.generation, 14, payload);
+        release(payload);
+    }
+    release(trace);
+    release(error);
+    release(context);
+    release(frame);
+    release(browser);
+}
 void CEF_CALLBACK focused(Handler*, Browser* browser, Frame* frame, cef_domnode_t* node) {
     auto binding = bindings.find(browser->get_identifier(browser));
     if (binding != bindings.end() && binding->second.focusedNodeChanged && frame) {
@@ -335,6 +361,7 @@ Handler* CEF_CALLBACK renderer(cef_app_t*) {
     handler->on_browser_created = created;
     handler->on_browser_destroyed = destroyed;
     handler->on_context_created = opened;
+    handler->on_uncaught_exception = uncaught;
     handler->on_focused_node_changed = focused;
     handler->on_context_released = closed;
     handler->on_process_message_received = received;

@@ -364,6 +364,20 @@ namespace CefSharp.Core
                 Credentials = (native, origin, proxy, host, port, realm, scheme, callback) =>
                     DispatchRequest(native, new UrlRequest.Authentication(CefReference.Retain(callback)), (handler, browser, reply) =>
                         handler.GetAuthCredentials(control, browser, origin, proxy, host, port, realm, scheme, reply)),
+                UncaughtException = (native, pointer, message, stack) =>
+                {
+                    if (IsDisposed || FindBrowser(native) is not IBrowser target) { return; }
+                    using var frame = new RuntimeFrame(target, CefReference.Retain(pointer));
+                    control.RenderProcessMessageHandler?.OnUncaughtException(control, target, frame, new JavascriptException
+                    {
+                        Message = message,
+                        StackTrace = Array.ConvertAll(stack, entry => new JavascriptStackFrame
+                        {
+                            FunctionName = entry.Function, LineNumber = entry.Line,
+                            ColumnNumber = entry.Column, SourceName = entry.Source
+                        })
+                    });
+                },
                 FocusedNode = (native, pointer, tag, attributes) =>
                 {
                     if (IsDisposed || !CefSharpSettings.FocusedNodeChangedEnabled ||

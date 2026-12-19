@@ -268,16 +268,29 @@ namespace Backend.Platform
             CefThreads.Require(cef_thread_id_t.TID_UI);
             return ScriptMessage.TryRead(browser, frame, message, (kind, context, list) =>
             {
+                if (kind is ScriptMessageKind.FocusedNode or ScriptMessageKind.UncaughtException)
+                {
+                    lock (gate)
+                    {
+                        if (!browsers.TryGetValue(context.BrowserId, out var owner) ||
+                            !owner.Frames.TryGetValue(context.FrameId, out var generation) ||
+                            generation != context.Generation) { return; }
+                    }
+                }
                 switch (kind)
                 {
+                    case ScriptMessageKind.UncaughtException when list.Count > ScriptMessage.HeaderSize &&
+                        (list.Count - ScriptMessage.HeaderSize - 1) % 4 == 0:
+                        int offset = ScriptMessage.HeaderSize + 1;
+                        var stack = new (string, int, int, string)[(list.Count - offset) / 4];
+                        for (int i = 0; i < stack.Length; i++, offset += 4)
+                        {
+                            stack[i] = (list.String(offset), list.Int(offset + 1), list.Int(offset + 2), list.String(offset + 3));
+                        }
+                        page?.UncaughtException?.Invoke(browser, frame, list.String(ScriptMessage.HeaderSize), stack);
+                        break;
                     case ScriptMessageKind.FocusedNode when list.Count > ScriptMessage.HeaderSize &&
                         (list.Count - ScriptMessage.HeaderSize) % 2 == 1:
-                        lock (gate)
-                        {
-                            if (!browsers.TryGetValue(context.BrowserId, out var owner) ||
-                                !owner.Frames.TryGetValue(context.FrameId, out var generation) ||
-                                generation != context.Generation) { break; }
-                        }
                         var attributes = new Dictionary<string, string>();
                         for (int i = ScriptMessage.HeaderSize + 1; i < list.Count; i += 2)
                         {
