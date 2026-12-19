@@ -6,7 +6,7 @@ from runtime_findings import check
 
 class EvidenceTests(unittest.TestCase):
     def test_remove_assertion(self):
-        self.assertEqual(68, len(TOKENS))
+        self.assertEqual(71, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):
@@ -18,6 +18,13 @@ class EvidenceTests(unittest.TestCase):
             for change in (expected[key][1:], [*expected[key], "unknown gap"]):
                 with self.subTest(key=key), self.assertRaises(ValueError):
                     check({**expected, key: change}, expected)
+
+    def test_desktop_callbacks_require_evidence(self):
+        row = dict(interface="CefSharp.IBrowserProcessHandler", asset="ref/CefSharp.dll",
+                   token="0x06000108", name="CefSharp.IBrowserProcessHandler::OnScheduleMessagePumpWork", cases=[])
+        with self.assertRaisesRegex(ValueError, "process.schedule"):
+            classify(row, "WPF", [], set(), {})
+        self.assertEqual("pending", classify(row, ".NET 8 OffScreen", [], set(), {})[0])
 
     def test_incomplete_property(self):
         row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token="0x17000113",

@@ -76,6 +76,8 @@ namespace CefSharp.PInvoke.WindowsControls
                 Require(dispatched && handler.ContextThread == owner && app.RegistrationThread == owner, "Loop callback thread");
                 Cef.Shutdown();
                 Require(handler.IsDisposed && Cef.IsShutdown, "Loop shutdown");
+                File.WriteAllText(Path.Combine(output, "loop.json"), System.Text.Json.JsonSerializer.Serialize(
+                    new { external, scheduled = handler.Schedules > 0, initialized = true, shutdown = Cef.IsShutdown }));
                 return 0;
             }
             catch (Exception error)

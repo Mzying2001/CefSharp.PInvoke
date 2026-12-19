@@ -251,6 +251,8 @@ namespace SharedOffScreen
             }
             await VerifyCertificatesAsync();
             if (!sandbox) { await VerifyRendererAsync(url); }
+            contracts.Add("process.tasks");
+            contracts.Add("process.schemes");
             contracts.Add("request.renderer");
             contracts.AddRange(new[] { "request.auth", "request.certificate", "request.upload", "settings.effects", "frame.lifecycle", "frame.navigation", "frame.edit", "page.display" });
             contracts.Sort(StringComparer.Ordinal);

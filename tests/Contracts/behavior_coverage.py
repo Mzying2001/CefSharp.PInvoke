@@ -13,6 +13,8 @@ from shared_offscreen import compare, validate_contracts, VERSIONS
 
 PROFILE = ROOT / "contracts" / VERSIONS["contractProfile"]
 ASSERTIONS = {
+    "process.tasks": ("060005e0",),
+    "process.schemes": ("06000158", "0600030e"),
     "time.roundtrip": ("060005a9", "060005aa"),
     "counter.lifecycle": ("060005b3", "060005b4", "170001ef", "060005b6", "060005b7", "060005b8"),
     "counter.cancel": ("060005b9",),
@@ -81,6 +83,11 @@ def classify(row, host, claims, direct, probes):
         require(event in claims, f"Missing {host} assertion {event}")
         require(len(row.get("accessors", [])) <= 1, "Incomplete accessor coverage")
         return "verified", event
+    callback = {"0x17000078": "process.context", "0x06000107": "process.context",
+                "0x06000108": "process.schedule", "0x06000109": "process.relaunch"}.get(row["token"])
+    if callback and row["asset"].endswith("/CefSharp.dll") and host != ".NET 8 OffScreen":
+        require(callback in claims, f"Missing {host} assertion {callback}")
+        return "verified", callback
     if name == "CefSharp.IBrowserSettings" and len(row.get("accessors", [])) == 2:
         require("settings.roundtrip" in claims, f"Missing {host} settings accessors")
         if not desktop and row["name"] == "CefSharp.IBrowserSettings::DefaultFontSize":
@@ -117,6 +124,11 @@ def summarize(inventory, gaps, runs):
             hosts.update({k: process["desktop"][k] for k in ("WPF", "WinForms")})
         for host, claims in hosts.items():
             validate_contracts(claims, host != "WinForms")
+            # All controls in the desktop fixture share one CEF process and task schedulers.
+            if desktop:
+                require(process["callbacks"] == official["process"]["callbacks"], "Process callbacks differ")
+                shared = [event for event in process["contracts"] if event.startswith("process.")]
+                claims = sorted(set(claims) | set(shared) | set(process["callbacks"]))
             label = run["rid"] + " " + host
             counts = Counter()
             for row in rows:

@@ -150,6 +150,13 @@ def record_shared(directory, rid, backend, expected):
     if backend != "console" and (directory / "browser.json").exists():
         desktop = json.loads((directory / "browser.json").read_text(encoding="utf-8-sig"))
         if "wpfContracts" in desktop:
+            provider = "official" if backend == "official" else "replacement"
+            loop = directory.parent / f"loop-{provider}-external" / "loop.json"
+            if json.loads(loop.read_text()) != dict(external=True, scheduled=True, initialized=True, shutdown=True):
+                raise ValueError("Incomplete application callback evidence")
+            if desktop["relaunch"] != {"sync": 24, "async": 24}:
+                raise ValueError("Unexpected relaunch exit codes")
+            report["process"]["callbacks"] = ["process.context", "process.schedule", "process.relaunch"]
             report["process"]["desktop"] = dict(WPF=desktop["wpfContracts"],
                                                 WinForms=desktop["gui"]["checks"]["formsContracts"])
     validate_process(report)
