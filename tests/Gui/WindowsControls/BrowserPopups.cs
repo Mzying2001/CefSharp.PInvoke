@@ -80,6 +80,21 @@ namespace CefSharp.PInvoke.WindowsControls
                 Require(second.IsValid && control.GetBrowser().Identifier == main.Identifier,
                     "closing the first popup invalidated another browser");
                 await ClosePopupAsync(second, events);
+                await control.EvaluateScriptAsync("popupFixture.lastChild.onclick = () => window.open('?popup=cancel'); true");
+                await ClickBrowserAsync(control);
+                await Within(events.Cancelled.Task, "cancel script popup");
+                using var destination = new OffScreen.ChromiumWebBrowser("about:blank", automaticallyCreateBrowser: false);
+                var redirected = new PopupLifeSpanHandler();
+                destination.LifeSpanHandler = redirected;
+                events.Destination = destination;
+                await control.EvaluateScriptAsync("popupFixture.lastChild.onclick = () => window.open('?popup=redirect'); true");
+                await ClickBrowserAsync(control);
+                await Within(redirected.First.Task, "popup in separate control");
+                var adopted = await redirected.First.Task;
+                await WaitForPopupPageAsync(adopted, url + "?popup=redirect");
+                Require(destination.GetBrowser().Identifier == adopted.Identifier && events.Open.IsEmpty,
+                    "popup routed to the selected control");
+                await ClosePopupAsync(adopted, redirected);
                 Require(control.GetBrowser().Identifier == main.Identifier && control.Address == address &&
                     (await control.EvaluateScriptAsync("popupFixture.remove(); true")).Result is true,
                     "closing the popups left the main page unusable");
@@ -132,6 +147,8 @@ namespace CefSharp.PInvoke.WindowsControls
             internal TaskCompletionSource<IBrowser> First { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
             internal TaskCompletionSource<IBrowser> Second { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+            internal IWebBrowser? Destination { get; set; }
+            internal TaskCompletionSource<bool> Cancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
             internal bool SawFeatures { get; private set; }
 
             protected override bool OnBeforePopup(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame,
@@ -140,6 +157,16 @@ namespace CefSharp.PInvoke.WindowsControls
                 ref bool noJavascriptAccess, out IWebBrowser newBrowser)
             {
                 newBrowser = null!;
+                if (targetUrl.EndsWith("?popup=cancel", StringComparison.Ordinal))
+                {
+                    Cancelled.TrySetResult(true);
+                    return true;
+                }
+                if (targetUrl.EndsWith("?popup=redirect", StringComparison.Ordinal))
+                {
+                    windowInfo.SetAsWindowless(IntPtr.Zero);
+                    newBrowser = Destination!;
+                }
                 if (targetUrl.EndsWith("?popup=first", StringComparison.Ordinal))
                     SawFeatures = popupFeatures.IsPopup && popupFeatures.Width == 420 && popupFeatures.Height == 320;
                 return false;
