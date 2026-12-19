@@ -13,6 +13,10 @@ from shared_offscreen import compare, validate_contracts, VERSIONS
 
 PROFILE = ROOT / "contracts" / VERSIONS["contractProfile"]
 ASSERTIONS = {
+    "binding.repository": ("06000263", "06000264", "06000265", "06000267", "170000e2", "170000e3", "170000e4",
+                           "14000007", "14000008", "14000009", "06000533", "06000534", "06000535", "0600055d",
+                           "060005bb", "060005bc", "060005bf", "060005c0", "060005c1", "170001f0", "060005c4", "1400000d"),
+    "binding.callback": ("06000028", "06000029", "1700000d", "1700000e", "1700000f", "060005ba", "0600055e"),
     "renderer.context": ("06000139", "0600013a", "0600013b", "0600013c"),
     "process.tasks": ("060005e0",),
     "process.schemes": ("06000158", "0600030e"),
@@ -37,6 +41,11 @@ ASSERTIONS = {
     "settings.lifetime": ("060001e5", "170000a4", "170000a5"),
 }
 TOKENS = {"0x" + token: assertion for assertion, values in ASSERTIONS.items() for token in values}
+ACCESSORS = {
+    "0x170000e3": ["0x06000261", "0x06000262"], "0x170001f0": ["0x060005bd", "0x060005be"],
+    "0x14000007": ["0x06000268", "0x06000269"], "0x14000008": ["0x0600026a", "0x0600026b"],
+    "0x14000009": ["0x0600026c", "0x0600026d"], "0x1400000d": ["0x060005c2", "0x060005c3"],
+}
 OFFSCREEN = {
     "request.renderer": {"CefSharp.IRequestHandler::" + method for method in
                          ("OnRenderViewReady", "OnDocumentAvailableInMainFrame", "OnRenderProcessTerminated", "OnBeforeBrowse")},
@@ -82,7 +91,9 @@ def classify(row, host, claims, direct, probes):
     if row["asset"].endswith("/CefSharp.dll") and row["token"] in TOKENS:
         event = TOKENS[row["token"]]
         require(event in claims, f"Missing {host} assertion {event}")
-        require(len(row.get("accessors", [])) <= 1, "Incomplete accessor coverage")
+        expected = ACCESSORS.get(row["token"])
+        require(row.get("accessors") == expected if expected else len(row.get("accessors", [])) <= 1,
+                "Incomplete accessor coverage")
         return "verified", event
     callback = {"0x17000078": "process.context", "0x06000107": "process.context",
                 "0x06000108": "process.schedule", "0x06000109": "process.relaunch"}.get(row["token"])

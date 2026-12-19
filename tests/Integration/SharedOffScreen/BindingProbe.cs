@@ -1,0 +1,111 @@
+using CefSharp;
+using CefSharp.Event;
+using CefSharp.Internals;
+using CefSharp.JavascriptBinding;
+using CefSharp.ModelBinding;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace SharedOffScreen
+{
+    public sealed class BindingProbe : IAsyncMethodInterceptor, IBinder, IJavascriptNameConverter
+    {
+        private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(6);
+        private sealed class Service
+        {
+            public int Read(int value) => value + 1;
+            public int Read(int first, int second) => first + second;
+            public Task<int> Fetch(int value) => Task.FromResult(value * 2);
+        }
+
+        public string ConvertToJavascript(MemberInfo member) => "js" + member.Name;
+        public string ConvertReturnedObjectPropertyAndFieldToNameJavascript(MemberInfo member) => "out" + member.Name;
+        public object Bind(object source, Type target) => target == typeof(int) ? Convert.ToInt32(source) : source;
+        public object Intercept(Func<object[], object> run, object[] args, string name) => (int)run(args) + 10;
+        public async Task<object> InterceptAsync(Func<object[], object> run, object[] args, string name) =>
+            await (Task<int>)run(args) + 20;
+
+        public static async Task VerifyAsync(IWebBrowser control, IBrowser browser, List<string> results)
+        {
+            const string url = "https://fixture.invalid/";
+            using IJavascriptObjectRepositoryInternal repository = new JavascriptObjectRepository();
+            var probe = new BindingProbe();
+            repository.NameConverter = probe;
+            repository.IsBrowserInitialized = true;
+            if (repository.NameConverter != probe || !repository.IsBrowserInitialized || repository.Settings == null ||
+                repository.HasBoundObjects) { throw new InvalidOperationException("Initial binding state"); }
+            var options = new BindingOptions { MethodInterceptor = probe, Binder = probe };
+            int resolved = 0;
+            void Resolve(object sender, JavascriptBindingEventArgs e)
+            {
+                resolved++;
+                if (e.ObjectName == "service") { repository.Register("service", new Service(), options); }
+            }
+            repository.ResolveObject += Resolve;
+            var service = repository.GetObjects(url, new List<string> { "service" }).Single();
+            repository.ResolveObject -= Resolve;
+            if (!repository.HasBoundObjects || !repository.IsBound("service") ||
+                repository.GetLegacyBoundObjects(url).Single().Id != service.Id || resolved != 1 ||
+                service.Methods.Count(m => m.JavascriptName == "jsRead") != 2)
+                throw new InvalidOperationException("Resolution, overloads or name conversion");
+
+            var single = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var batch = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void Bound(object sender, JavascriptBindingCompleteEventArgs e) =>
+                single.TrySetResult(e.ObjectName == "service" && Thread.CurrentThread.IsThreadPoolThread);
+            void Multiple(object sender, JavascriptBindingMultipleCompleteEventArgs e) =>
+                batch.TrySetResult(e.ObjectNames.Single() == "service" && Thread.CurrentThread.IsThreadPoolThread);
+            repository.ObjectBoundInJavascript += Bound;
+            repository.ObjectsBoundInJavascript += Multiple;
+            repository.ObjectsBound(new() { Tuple.Create("service", false, false) });
+            if (!await single.Task.WaitAsync(Timeout) || !await batch.Task.WaitAsync(Timeout))
+                throw new InvalidOperationException("Binding notifications");
+            repository.ObjectBoundInJavascript -= Bound;
+            repository.ObjectsBoundInJavascript -= Multiple;
+
+            var sync = repository.TryCallMethod(service.Id, "jsRead", new object[] { "4" });
+            var asyncCall = await repository.TryCallMethodAsync(service.Id, "jsFetch", new object[] { "4" }).WaitAsync(Timeout);
+            if (!sync.Success || sync.ReturnValue is not 15 || !asyncCall.Success || asyncCall.ReturnValue is not 28)
+                throw new InvalidOperationException($"Interception {sync.Exception} {sync.ReturnValue} {asyncCall.Exception} {asyncCall.ReturnValue}");
+            using IMethodRunnerQueue runner = new MethodRunnerQueue(repository);
+            var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void Complete(object sender, MethodInvocationCompleteArgs e) =>
+                done.TrySetResult(e.Result.Success && e.Result.CallbackId == 19 && e.Result.Result is 16);
+            runner.MethodInvocationComplete += Complete;
+            runner.Enqueue(new MethodInvocation(1, "frame", service.Id, "jsRead", 19) { Parameters = { "5" } });
+            if (!await done.Task.WaitAsync(Timeout)) { throw new InvalidOperationException("Method queue result"); }
+            runner.MethodInvocationComplete -= Complete;
+            if (!repository.UnRegister("service") || repository.UnRegister("service") ||
+                repository.TryCallMethod(service.Id, "jsRead", new object[] { 1 }).Success)
+                throw new InvalidOperationException("Stale service");
+            repository.Register("again", new Service(), options);
+            repository.UnRegisterAll();
+            if (repository.HasBoundObjects || repository.IsBound("again")) { throw new InvalidOperationException("Unregister all"); }
+            results.Add("binding.repository");
+
+            var function = await control.EvaluateScriptAsync("value => typeof value === 'object' ? value.Child.Count : value + 1", Timeout);
+            using var callback = (IJavascriptCallback)function.Result;
+            long identity = callback.Id;
+            if (callback.IsDisposed || !callback.CanExecute || callback.Id != identity ||
+                (await callback.ExecuteAsync(40).WaitAsync(Timeout)).Result is not 41 ||
+                (await callback.ExecuteWithTimeoutAsync(Timeout, 41).WaitAsync(Timeout)).Result is not 42)
+                throw new InvalidOperationException("Callback identity or return value");
+            using var main = browser.MainFrame;
+            var factory = ((IWebBrowserInternal)control).BrowserAdapter.JavascriptCallbackFactory;
+            using var proxy = factory.Create(new JavascriptCallback
+            {
+                BrowserId = browser.Identifier, FrameId = main.Identifier, Id = identity
+            });
+            var nested = await proxy.ExecuteAsync(new { Child = new { Count = 43 } }).WaitAsync(Timeout);
+            if (proxy.Id != identity || !nested.Success || nested.Result is not 43)
+                throw new InvalidOperationException("Callback factory or nested property conversion " + nested.Message);
+            callback.Dispose();
+            if (!callback.IsDisposed || callback.CanExecute) { throw new InvalidOperationException("Disposed callback"); }
+            results.Add("binding.callback");
+        }
+    }
+}

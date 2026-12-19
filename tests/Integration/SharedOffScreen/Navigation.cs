@@ -203,6 +203,7 @@ namespace SharedOffScreen
             await ObjectContracts.RegistrationAsync(host, contracts);
             await SharedOffScreen.ObjectContracts.FramesAsync(browser.GetBrowser(), contracts);
             await SharedOffScreen.RendererProbe.VerifyAsync(browser, contracts);
+            await SharedOffScreen.BindingProbe.VerifyAsync(browser, browser.GetBrowser(), contracts);
             await values.VerifyAsync(host, contracts);
             var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             void OnLoading(object sender, LoadingStateChangedEventArgs args)

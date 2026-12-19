@@ -200,6 +200,7 @@ namespace CefSharp.PInvoke.WindowsControls
             await SharedOffScreen.ObjectContracts.RegistrationAsync(browser.GetBrowser().GetHost(), wpfContracts);
             await SharedOffScreen.ObjectContracts.FramesAsync(browser.GetBrowser(), wpfContracts);
             await SharedOffScreen.RendererProbe.VerifyAsync(browser, wpfContracts);
+            await SharedOffScreen.BindingProbe.VerifyAsync(browser, browser.GetBrowser(), wpfContracts);
             await accessibility.VerifyAsync(browser.GetBrowser().GetHost(), wpfContracts);
             wpfContracts.Sort(StringComparer.Ordinal);
             report["wpfContracts"] = wpfContracts;
