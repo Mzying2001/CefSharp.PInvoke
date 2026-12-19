@@ -160,7 +160,7 @@ namespace SharedOffScreen
 
         public static async Task RunAsync(string url, string output)
         {
-            // Start the sandbox probe before any other renderer exists in the consumer process.
+            // Start the sandbox probe before opening any other browser in the consumer process.
             bool sandbox = OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("CEF_PINVOKE_TEST_SANDBOX") == "1";
             if (sandbox) { await VerifyRendererAsync(url, output); }
             using var browser = new ChromiumWebBrowser(url, automaticallyCreateBrowser: false)

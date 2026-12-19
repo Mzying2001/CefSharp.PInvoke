@@ -124,23 +124,31 @@ def process_tree(root):
     return report
 
 
-def terminate_fixture_renderer(browser, install):
-    # The consumer opens only the disposable probe browser before signalling readiness.
-    helpers = [row for row in process_tree(browser.pid) if row["role"] == "renderer" and
-               row["executable"] == str(install / "Backend.Subprocess") and len(row["sandbox"]["pids"]) > 1]
-    if len(helpers) != 1:
-        raise RuntimeError(f"Expected one sandboxed probe renderer, got {helpers}")
-    target = helpers[0]
-    fd = os.pidfd_open(target["pid"])
-    try:
-        if browser.poll() is not None or not any(row["pid"] == target["pid"] and
-                row["startTicks"] == target["startTicks"] and row["executable"] == target["executable"] and
-                row["role"] == "renderer" for row in process_tree(browser.pid)):
-            raise RuntimeError("Probe renderer exited before the termination check")
-        signal.pidfd_send_signal(fd, signal.SIGKILL)
-    finally:
-        os.close(fd)
-    return target["pid"]
+def terminate_fixture_renderers(browser, install):
+    # Chromium can start spares alongside the only open browser. Snapshot its
+    # sandboxed helpers once so replacements started after the crash survive.
+    def candidates():
+        return {(row["pid"], row["startTicks"]) for row in process_tree(browser.pid)
+                if row["role"] == "renderer" and row["executable"] == str(install / "Backend.Subprocess")
+                and len(row["sandbox"]["pids"]) > 1 and row["sandbox"]["seccomp"] == 2
+                and row["sandbox"]["noNewPrivs"] == 1}
+
+    terminated = []
+    for pid, started in sorted(candidates()):
+        try:
+            fd = os.pidfd_open(pid)
+            try:
+                if browser.poll() is None and (pid, started) in candidates():
+                    signal.pidfd_send_signal(fd, signal.SIGKILL)
+                    terminated.append(pid)
+            finally:
+                os.close(fd)
+        except ProcessLookupError:
+            # Spare renderers can disappear before the snapshot is processed.
+            continue
+    if not terminated:
+        raise RuntimeError("No live sandboxed probe renderer")
+    return terminated
 
 
 def case(run, install, url, name, mode, display, switches, experimental=False, cycles=3, working_directory=None, environment=None, require_sandbox=False):
@@ -172,9 +180,9 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
             expects_browser = mode in ("dedicated-helper", "same-entry", "scaled", "sandboxed", "popup", "custom-scheme", "script-lifecycle")
             wait_limit = 180 if mode == "repeated" else 45
             while mode != "stress" and browser.poll() is None and not ready.is_file() and time.monotonic() - start < wait_limit:
-                if (mode == "offscreen" and require_sandbox and "terminatedProbe" not in report and
+                if (mode == "offscreen" and require_sandbox and "terminatedProbePids" not in report and
                         (directory / "renderer-ready").is_file()):
-                    report["terminatedProbe"] = terminate_fixture_renderer(browser, install)
+                    report["terminatedProbePids"] = terminate_fixture_renderers(browser, install)
                 if experimental:
                     observed.update((row["pid"], row) for row in process_tree(browser.pid) if row["executable"])
                 time.sleep(0.1)
