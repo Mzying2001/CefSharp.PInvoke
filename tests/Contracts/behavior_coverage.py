@@ -31,6 +31,13 @@ ASSERTIONS = {
 }
 TOKENS = {"0x" + token: assertion for assertion, values in ASSERTIONS.items() for token in values}
 OFFSCREEN = {
+    "request.upload": ({"CefSharp.IPostData::" + method for method in
+                        ("AddElement", "RemoveElement", "RemoveElements", "CreatePostDataElement",
+                         "HasExcludedElements", "Elements", "IsReadOnly")} |
+                       {"CefSharp.IPostDataElement::" + method for method in
+                        ("Bytes", "File", "SetToEmpty", "Type", "IsReadOnly")} |
+                       {"CefSharp.IRequest::" + method for method in
+                        ("InitializePostData", "GetHeaderByName", "SetHeaderByName", "Headers")}),
     "frame.lifecycle": {"CefSharp.IFrameHandler::" + method for method in
                         ("OnFrameCreated", "OnFrameAttached", "OnFrameDetached")},
     "frame.navigation": {"CefSharp.IFrame::LoadRequest", "CefSharp.IFrame::CreateUrlRequest",

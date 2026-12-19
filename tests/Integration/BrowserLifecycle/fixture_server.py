@@ -15,6 +15,9 @@ class FixtureHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
+        if self.path == "/upload" and 0 < length <= 1024:
+            self.reply(self.headers.get("X-Multi", "") + ":" + self.rfile.read(length).decode("utf-8"))
+            return
         if self.path != "/frame-post" or not 0 < length <= 1024:
             self.send_error(400)
             return

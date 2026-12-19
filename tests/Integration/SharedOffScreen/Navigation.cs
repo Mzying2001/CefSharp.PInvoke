@@ -41,6 +41,60 @@ namespace SharedOffScreen
                 request.RequestStatus == UrlRequestStatus.Success ? System.Text.Encoding.UTF8.GetString(Body.ToArray()) : request.RequestStatus.ToString());
         }
 
+        private static async Task VerifyUploadsAsync(IFrame frame, string url)
+        {
+            const string payload = "field=测试+%20";
+            var bytes = System.Text.Encoding.UTF8.GetBytes(payload);
+            var path = Path.GetTempFileName();
+            try
+            {
+                await File.WriteAllBytesAsync(path, bytes);
+                foreach (bool file in new[] { false, true })
+                {
+                    using var request = frame.CreateRequest(false);
+                    request.Url = new Uri(new Uri(url), "/upload").AbsoluteUri;
+                    request.Method = "POST";
+                    request.Headers = new System.Collections.Specialized.NameValueCollection
+                    {
+                        { "X-Multi", "one" }, { "X-Multi", "two" }
+                    };
+                    if (request.IsReadOnly || request.Headers.GetValues("X-Multi")?.Length != 2)
+                        throw new InvalidOperationException("Repeated request headers: " + request.Headers["X-Multi"]);
+                    request.SetHeaderByName("X-Multi", "final", true);
+                    request.SetHeaderByName("X-Multi", "ignored", false);
+                    if (request.GetHeaderByName("x-multi") != "final")
+                        throw new InvalidOperationException("Header overwrite");
+                    request.InitializePostData();
+                    var data = request.PostData;
+                    using var element = data.CreatePostDataElement();
+                    element.Bytes = bytes;
+                    if (data.HasExcludedElements || data.IsReadOnly || element.IsReadOnly ||
+                        !element.Bytes.SequenceEqual(bytes) || !data.AddElement(element) || !data.RemoveElement(element))
+                        throw new InvalidOperationException("POST element round trip");
+                    element.SetToEmpty();
+                    if (element.Type != PostDataElementType.Empty || !data.AddElement(element))
+                        throw new InvalidOperationException("Empty POST element");
+                    data.RemoveElements();
+                    // CefSharp retains its managed list after clearing the native body.
+                    if (data.Elements.Count != 1 || !data.Elements.IsReadOnly || data.AddElement(element))
+                        throw new InvalidOperationException("Cleared POST view");
+                    using var upload = data.CreatePostDataElement();
+                    if (file) { upload.File = path; }
+                    else { upload.Bytes = bytes; }
+                    if (!data.AddElement(upload)) { throw new InvalidOperationException("Attach POST"); }
+                    var copy = data.Elements.Last();
+                    if (file ? copy.File != path : !copy.Bytes.SequenceEqual(bytes))
+                        throw new InvalidOperationException("POST snapshot");
+                    var client = new FrameClient();
+                    using var operation = await Cef.UIThreadTaskFactory.StartNew(() => frame.CreateUrlRequest(request, client));
+                    var received = await client.Done.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                    if (received != "final:" + payload)
+                        throw new InvalidOperationException($"Upload file={file}: {received}");
+                }
+            }
+            finally { File.Delete(path); }
+        }
+
         private sealed class PageDisplay : CefSharp.Handler.DisplayHandler
         {
             internal volatile bool Seen;
@@ -159,7 +213,7 @@ namespace SharedOffScreen
             }
             await VerifyEditingAsync(browser, titles);
             var frameEvents = await VerifyFramesAsync(browser, url, lifecycle);
-            contracts.AddRange(new[] { "settings.effects", "frame.lifecycle", "frame.navigation", "frame.edit", "page.display" });
+            contracts.AddRange(new[] { "request.upload", "settings.effects", "frame.lifecycle", "frame.navigation", "frame.edit", "page.display" });
             contracts.Sort(StringComparer.Ordinal);
             var process = new
             {
@@ -299,6 +353,7 @@ namespace SharedOffScreen
                 using var operation = await Cef.UIThreadTaskFactory.StartNew(() => target.CreateUrlRequest(get, client));
                 if (await client.Done.Task.WaitAsync(TimeSpan.FromSeconds(10)) != "ready")
                     throw new InvalidOperationException("Frame URL request failed.");
+                await VerifyUploadsAsync(target, url);
                 using var request = target.CreateRequest(true);
                 string postUrl = new Uri(new Uri(url), "/frame-post").AbsoluteUri;
                 request.Url = postUrl;
