@@ -6,6 +6,9 @@ namespace Backend.Cef
 {
     internal sealed class CefPageCallbacks
     {
+        internal Func<nint, int, string, nint, nint, bool>? CertificateError;
+        internal Func<nint, bool, string, int, nuint, nint, nint, bool>? SelectCertificate;
+        internal Func<nint, string, bool, string, int, string, string, nint, bool>? Credentials;
         internal Action<nint, nint, string, System.Collections.Generic.Dictionary<string, string>>? FocusedNode;
         internal Action<nint, nint, int>? Start;
         internal Action<nint, nint, int, string?, string>? Complete;

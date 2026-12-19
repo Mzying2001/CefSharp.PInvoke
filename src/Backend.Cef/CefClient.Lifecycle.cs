@@ -25,18 +25,22 @@ namespace Backend.Cef
         }
 
         private sealed class RequestCallbacks(Action<nint, cef_termination_status_t, int, string>? terminated,
-            CefGetResourceRequestHandler? resource, CefBeforeBrowse? beforeBrowse)
+            CefGetResourceRequestHandler? resource, CefBeforeBrowse? beforeBrowse, CefPageCallbacks? page)
         {
             internal Action<nint, cef_termination_status_t, int, string>? Terminated { get; } = terminated;
             internal CefGetResourceRequestHandler? Resource { get; } = resource;
+            internal CefPageCallbacks? Page { get; } = page;
             internal CefBeforeBrowse? BeforeBrowse { get; } = beforeBrowse;
         }
 
         private static nint CreateRequestHandler(Action<nint, cef_termination_status_t, int, string>? callback,
-            CefGetResourceRequestHandler? resource, CefBeforeBrowse? beforeBrowse)
+            CefGetResourceRequestHandler? resource, CefBeforeBrowse? beforeBrowse, CefPageCallbacks? page)
         {
-            nint pointer = CefCallbackObject.Create<cef_request_handler_t>(new RequestCallbacks(callback, resource, beforeBrowse));
+            nint pointer = CefCallbackObject.Create<cef_request_handler_t>(new RequestCallbacks(callback, resource, beforeBrowse, page));
             var handler = (cef_request_handler_t*)pointer;
+            if (page?.CertificateError != null) { handler->on_certificate_error = Marshal.GetFunctionPointerForDelegate(CertificateEntry); }
+            if (page?.SelectCertificate != null) { handler->on_select_client_certificate = Marshal.GetFunctionPointerForDelegate(SelectEntry); }
+            if (page?.Credentials != null) { handler->get_auth_credentials = Marshal.GetFunctionPointerForDelegate(CredentialsEntry); }
             if (callback != null) { handler->on_render_process_terminated = RendererTerminatedAddress; }
             if (resource != null) { handler->get_resource_request_handler = Marshal.GetFunctionPointerForDelegate(ResourceHandlerEntry); }
             if (beforeBrowse != null) { handler->on_before_browse = Marshal.GetFunctionPointerForDelegate(BeforeBrowseEntry); }
@@ -73,6 +77,47 @@ namespace Backend.Cef
                     state => state.BeforeBrowse!(browser, frame, request, gesture != 0, redirect != 0) ? 1 : 0, 0);
             }
             finally { ReleaseRequestArguments(browser, frame, request); }
+        };
+
+        private delegate int CertificateCallback(nint self, nint browser, int error, nint url, nint info, nint callback);
+        private delegate int SelectCallback(nint self, nint browser, int proxy, nint host, int port, nuint count, nint certificates, nint callback);
+        private delegate int CredentialsCallback(nint self, nint browser, nint origin, int proxy, nint host, int port, nint realm, nint scheme, nint callback);
+
+        private static readonly CertificateCallback CertificateEntry = (self, browser, error, url, info, callback) =>
+        {
+            try
+            {
+                return CefCallbackObject.Invoke<RequestCallbacks, int>(self, "on_certificate_error", browser,
+                    state => state.Page!.CertificateError!(browser, error, CefStrings.Read((cef_string_utf16_t*)url), info, callback) ? 1 : 0, 0);
+            }
+            finally { ReleaseRequestArguments(browser, info, callback); }
+        };
+
+        private static readonly SelectCallback SelectEntry = (self, browser, proxy, host, port, count, certificates, callback) =>
+        {
+            try
+            {
+                return CefCallbackObject.Invoke<RequestCallbacks, int>(self, "on_select_client_certificate", browser,
+                    state => state.Page!.SelectCertificate!(browser, proxy != 0, CefStrings.Read((cef_string_utf16_t*)host),
+                        port, count, certificates, callback) ? 1 : 0, 0);
+            }
+            finally
+            {
+                for (nuint i = 0; i < count; ++i) { CefReference.Release(((nint*)certificates)[i]); }
+                ReleaseRequestArguments(browser, 0, callback);
+            }
+        };
+
+        private static readonly CredentialsCallback CredentialsEntry = (self, browser, origin, proxy, host, port, realm, scheme, callback) =>
+        {
+            try
+            {
+                return CefCallbackObject.Invoke<RequestCallbacks, int>(self, "get_auth_credentials", browser,
+                    state => state.Page!.Credentials!(browser, CefStrings.Read((cef_string_utf16_t*)origin), proxy != 0,
+                        CefStrings.Read((cef_string_utf16_t*)host), port, CefStrings.Read((cef_string_utf16_t*)realm),
+                        CefStrings.Read((cef_string_utf16_t*)scheme), callback) ? 1 : 0, 0);
+            }
+            finally { ReleaseRequestArguments(browser, 0, callback); }
         };
 
         internal static void ReleaseRequestArguments(nint browser, nint frame, nint request)

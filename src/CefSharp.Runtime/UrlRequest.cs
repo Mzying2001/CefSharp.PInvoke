@@ -134,7 +134,7 @@ namespace CefSharp.Core
             return handled;
         };
 
-        private sealed class Authentication(CefReference callback) : IAuthCallback
+        internal sealed class Authentication(CefReference callback) : IAuthCallback
         {
             public bool IsDisposed => callback.IsDisposed;
             public void Dispose() => callback.Dispose();

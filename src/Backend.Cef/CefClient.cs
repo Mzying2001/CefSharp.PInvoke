@@ -207,7 +207,7 @@ namespace Backend.Cef
                 }
                 if (rendererTerminated != null || resourceRequestHandler != null || beforeBrowse != null)
                 {
-                    handlers.Request = CreateRequestHandler(rendererTerminated, resourceRequestHandler, beforeBrowse);
+                    handlers.Request = CreateRequestHandler(rendererTerminated, resourceRequestHandler, beforeBrowse, page);
                 }
                 if (cursorChange != null || page != null)
                 {

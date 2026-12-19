@@ -223,6 +223,19 @@ namespace CefSharp.Core
         private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 
 #endif
+        private bool DispatchRequest<T>(nint native, T callback, Func<IRequestHandler, IBrowser, T, bool> dispatch)
+            where T : IDisposable
+        {
+            bool handled = false;
+            try
+            {
+                handled = !IsDisposed && control.RequestHandler is IRequestHandler handler &&
+                    FindBrowser(native) is IBrowser browser && dispatch(handler, browser, callback);
+                return handled;
+            }
+            finally { if (!handled) { callback.Dispose(); } }
+        }
+
         private IBrowser? FindBrowser(nint native) => native == 0 ? null : GetBrowser(CefBrowser.Identifier(native));
 
         private nint SelectResource(nint native, nint frame, nint request, bool navigation, bool download, string initiator,
@@ -320,6 +333,15 @@ namespace CefSharp.Core
             string? tooltip = null;
             return new CefPageCallbacks
             {
+                CertificateError = (native, error, url, info, callback) =>
+                    DispatchRequest(native, new RequestContinuation(callback), (handler, browser, reply) =>
+                        handler.OnCertificateError(control, browser, (CefErrorCode)error, url, new RuntimeSslInfo(info), reply)),
+                SelectCertificate = (native, proxy, host, port, count, list, callback) =>
+                    DispatchRequest(native, new ClientCertificateChoice(callback, count, list), (handler, browser, reply) =>
+                        handler.OnSelectClientCertificate(control, browser, proxy, host, port, reply.Choices, reply)),
+                Credentials = (native, origin, proxy, host, port, realm, scheme, callback) =>
+                    DispatchRequest(native, new UrlRequest.Authentication(CefReference.Retain(callback)), (handler, browser, reply) =>
+                        handler.GetAuthCredentials(control, browser, origin, proxy, host, port, realm, scheme, reply)),
                 FocusedNode = (native, pointer, tag, attributes) =>
                 {
                     if (IsDisposed || !CefSharpSettings.FocusedNodeChangedEnabled ||
