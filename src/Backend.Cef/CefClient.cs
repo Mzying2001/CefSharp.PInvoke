@@ -298,8 +298,11 @@ namespace Backend.Cef
             nint settings, nint extra, nint noScript);
 
         private static readonly PopupCallback BeforePopup = (self, browser, frame, _, url, name, disposition,
-            gesture, features, window, _, settings, _, noScript) =>
+            gesture, features, window, client, settings, extra, noScript) =>
         {
+            // The bridge transfers a reference for each non-null input, including in/out pointers.
+            using var originalClient = client != 0 && *(nint*)client != 0 ? CefReference.Take(*(nint*)client) : null;
+            using var originalExtra = extra != 0 && *(nint*)extra != 0 ? CefReference.Take(*(nint*)extra) : null;
             using var ownedBrowser = CefReference.Take(browser);
             using var ownedFrame = CefReference.Take(frame);
             return CefCallbackObject.Invoke<BrowserEvents, int>(self, "before popup", browser, events =>
