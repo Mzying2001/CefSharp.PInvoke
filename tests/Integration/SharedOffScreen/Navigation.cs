@@ -33,12 +33,29 @@ namespace SharedOffScreen
         {
             internal readonly TaskCompletionSource<string> Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
             internal readonly MemoryStream Body = new();
-            public bool GetAuthCredentials(bool proxy, string host, int port, string realm, string scheme, IAuthCallback callback) => false;
+            internal bool? Authorize;
+            internal bool AuthReleased;
+            public bool GetAuthCredentials(bool proxy, string host, int port, string realm, string scheme, IAuthCallback callback)
+            {
+                if (!Authorize.HasValue || proxy || host != "127.0.0.1" || realm != "loopback") { return false; }
+                if (Authorize.Value) { callback.Continue("user", "pass"); }
+                else { callback.Cancel(); }
+                AuthReleased = callback.IsDisposed;
+                return true;
+            }
             public void OnDownloadData(IUrlRequest request, Stream data) => data.CopyTo(Body);
-            public void OnDownloadProgress(IUrlRequest request, long current, long total) { }
-            public void OnUploadProgress(IUrlRequest request, long current, long total) { }
-            public void OnRequestComplete(IUrlRequest request) => Done.TrySetResult(
+            internal long Downloaded, Uploaded;
+            internal int Completions;
+            internal bool ResponseValid;
+            public void OnDownloadProgress(IUrlRequest request, long current, long total) => Downloaded = current;
+            public void OnUploadProgress(IUrlRequest request, long current, long total) => Uploaded = current;
+            public void OnRequestComplete(IUrlRequest request)
+            {
+                Completions++;
+                ResponseValid = !request.ResponseWasCached && request.Response is { StatusCode: 200, IsReadOnly: true };
+                Done.TrySetResult(
                 request.RequestStatus == UrlRequestStatus.Success ? System.Text.Encoding.UTF8.GetString(Body.ToArray()) : request.RequestStatus.ToString());
+            }
         }
 
         private static async Task VerifyUploadsAsync(IFrame frame, string url)
@@ -54,6 +71,7 @@ namespace SharedOffScreen
                     using var request = frame.CreateRequest(false);
                     request.Url = new Uri(new Uri(url), "/upload").AbsoluteUri;
                     request.Method = "POST";
+                    request.Flags = UrlRequestFlags.ReportUploadProgress;
                     request.Headers = new System.Collections.Specialized.NameValueCollection
                     {
                         { "X-Multi", "one" }, { "X-Multi", "two" }
@@ -86,8 +104,10 @@ namespace SharedOffScreen
                     if (file ? copy.File != path : !copy.Bytes.SequenceEqual(bytes))
                         throw new InvalidOperationException("POST snapshot");
                     var client = new FrameClient();
-                    using var operation = await Cef.UIThreadTaskFactory.StartNew(() => frame.CreateUrlRequest(request, client));
+                    using var operation = await Cef.UIThreadTaskFactory.StartNew(() => file ? frame.CreateUrlRequest(request, client) : new UrlRequest(request, client));
                     var received = await client.Done.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                    if (client.Completions != 1 || !client.ResponseValid || client.Downloaded != client.Body.Length || client.Uploaded != bytes.Length)
+                        throw new InvalidOperationException($"Progress {file} {client.Uploaded}/{client.Downloaded} {client.ResponseValid} {received}");
                     if (received != "final:" + payload)
                         throw new InvalidOperationException($"Upload file={file}: {received}");
                 }
@@ -213,7 +233,18 @@ namespace SharedOffScreen
             }
             await VerifyEditingAsync(browser, titles);
             var frameEvents = await VerifyFramesAsync(browser, url, lifecycle);
-            contracts.AddRange(new[] { "request.upload", "settings.effects", "frame.lifecycle", "frame.navigation", "frame.edit", "page.display" });
+            foreach (bool allow in new[] { false, true })
+            {
+                using var request = new Request { Url = new Uri(new Uri(url), "/basic-auth").AbsoluteUri,
+                    Method = "GET", Flags = UrlRequestFlags.AllowStoredCredentials | UrlRequestFlags.SkipCache };
+                var client = new FrameClient { Authorize = allow };
+                using var operation = await Cef.UIThreadTaskFactory.StartNew(() => new UrlRequest(request, client));
+                string result = await client.Done.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                if (!client.AuthReleased || client.Completions != 1 || (result == "authenticated") != allow)
+                    throw new InvalidOperationException($"Basic auth {allow} {client.AuthReleased} {result}");
+            }
+            await VerifyCertificatesAsync();
+            contracts.AddRange(new[] { "request.auth", "request.certificate", "request.upload", "settings.effects", "frame.lifecycle", "frame.navigation", "frame.edit", "page.display" });
             contracts.Sort(StringComparer.Ordinal);
             var process = new
             {

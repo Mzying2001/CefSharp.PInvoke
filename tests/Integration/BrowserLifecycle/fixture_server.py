@@ -26,7 +26,15 @@ class FixtureHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
         target = urlsplit(self.path)
         path = target.path
-        if path == "/settings-page":
+        if path == "/basic-auth":
+            if self.headers.get("Authorization") == "Basic dXNlcjpwYXNz":
+                self.reply("authenticated")
+            else:
+                self.send_response(401)
+                self.send_header("WWW-Authenticate", 'Basic realm="loopback"')
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+        elif path == "/settings-page":
             self.reply("<body>disabled<script>document.body.textContent='enabled'</script></body>", "text/html")
         elif path == "/frame-image":
             with self.download_lock:

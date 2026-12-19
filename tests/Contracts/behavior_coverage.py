@@ -31,7 +31,17 @@ ASSERTIONS = {
 }
 TOKENS = {"0x" + token: assertion for assertion, values in ASSERTIONS.items() for token in values}
 OFFSCREEN = {
-    "request.upload": ({"CefSharp.IPostData::" + method for method in
+    "request.auth": {"CefSharp.IAuthCallback::Continue", "CefSharp.IAuthCallback::Cancel",
+                     "CefSharp.IAuthCallback::IsDisposed", "CefSharp.IUrlRequestClient::GetAuthCredentials"},
+    "request.certificate": {"CefSharp.IRequestHandler::OnCertificateError", "CefSharp.ISslInfo::CertStatus",
+                            "CefSharp.ISslInfo::X509Certificate", "CefSharp.IRequestCallback::Continue",
+                            "CefSharp.IRequestCallback::Cancel", "CefSharp.IRequestCallback::IsDisposed",
+                            "CefSharp.ISelectClientCertificateCallback::IsDisposed"},
+    "request.upload": ({"CefSharp.IUrlRequest::" + method for method in
+                        ("Response", "RequestStatus", "ResponseWasCached")} |
+                       {"CefSharp.IUrlRequestClient::" + method for method in
+                        ("OnUploadProgress", "OnDownloadProgress", "OnDownloadData", "OnRequestComplete")} |
+                       {"CefSharp.IPostData::" + method for method in
                         ("AddElement", "RemoveElement", "RemoveElements", "CreatePostDataElement",
                          "HasExcludedElements", "Elements", "IsReadOnly")} |
                        {"CefSharp.IPostDataElement::" + method for method in
