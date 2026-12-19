@@ -72,6 +72,7 @@ namespace CefSharp.PInvoke.PackageConsumer
                 settings.RootCachePath = Path.Combine(output, "profile");
                 settings.LogFile = Path.Combine(output, "cef.log");
 #if CONSOLE_HOST
+                SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
                 var code = Hosting.OffScreenHost.Run(settings, async () =>
                 {
                     RunBrowser();

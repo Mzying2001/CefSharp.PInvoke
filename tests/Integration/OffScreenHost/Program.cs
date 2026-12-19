@@ -37,6 +37,7 @@ if (OperatingSystem.IsLinux() && args.Contains("--managed"))
     settings.CefCommandLineArgs.Add("no-zygote");
 }
 
+SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
 if (args.Contains("--relaunch"))
 {
     return Host.Run(settings, () => throw new InvalidOperationException("Relaunch entered application code."));

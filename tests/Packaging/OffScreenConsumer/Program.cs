@@ -15,6 +15,7 @@ Trace.Listeners.Add(new TextWriterTraceListener(Console.Error));
 Trace.AutoFlush = true;
 if (url == "deployment-probe") { return LoadedModules.Probe(directory); }
 using var settings = LoadedModules.Settings(directory);
+SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
 return CefSharp.PInvoke.Hosting.OffScreenHost.Run(settings, async () =>
 {
     await SharedOffScreen.BrowserScenario.RunAsync(url, directory);

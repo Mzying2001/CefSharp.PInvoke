@@ -117,6 +117,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 {
                     settings.BrowserSubprocessPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CefSharp.BrowserSubprocess.exe");
                 }
+                SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
                 Require(Cef.Initialize(settings, true, handler), "Cef.Initialize");
                 if (!officialJavascript)
                 {
