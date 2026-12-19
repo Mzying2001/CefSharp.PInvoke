@@ -125,6 +125,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 {
                     settings.BrowserSubprocessPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CefSharp.BrowserSubprocess.exe");
                 }
+                settings.CefCommandLineArgs.Add("use-fake-device-for-media-stream");
                 SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
                 Require(Cef.Initialize(settings, true, handler), "Cef.Initialize");
                 if (!officialJavascript)
@@ -244,7 +245,7 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(await focus.Seen.Task.WaitAsync(TimeSpan.FromSeconds(5)), "focused node attributes");
             await browser.EvaluateScriptAsync("document.getElementById('focus-probe').remove()");
             await VerifyFindAndPrintAsync(browser, output);
-            await VerifyInteractionsAsync(browser);
+            await VerifyInteractionsAsync(browser, output);
             var history = await browser.GetBrowser().GetHost().GetNavigationEntriesAsync(true).WaitAsync(TimeSpan.FromSeconds(5));
             Require(history.Count == 1 && history.Single().IsCurrent && history.Single().Url == url, "current navigation entry");
             using (var frame = browser.GetBrowser().GetFrameByName("script-frame"))
@@ -387,6 +388,7 @@ namespace CefSharp.PInvoke.WindowsControls
             report["keyboard"] = await VerifyInputAsync(browser);
             await VerifyAudioAsync(browser, audio);
             report["gui"] = await VerifyGuiAsync(window, browser, url, output, interactive, officialJavascript);
+            await VerifyToolsWindowAsync(other);
             if (officialJavascript)
             {
                 await CloseOtherAsync();

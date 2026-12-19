@@ -9,6 +9,32 @@ namespace CefSharp.PInvoke.WindowsControls
 {
     internal static partial class Program
     {
+        private static async Task VerifyToolsWindowAsync(IWebBrowser view)
+        {
+            var host = view.GetBrowser().GetHost();
+            var previous = view.LifeSpanHandler;
+            var events = new PopupLifeSpanHandler();
+            view.LifeSpanHandler = events;
+            try
+            {
+                await Cef.UIThreadTaskFactory.StartNew(() => host.ShowDevTools(null, 5, 5));
+                await Within(events.First.Task, "native DevTools popup");
+                var tools = await events.First.Task;
+                Require(await Cef.UIThreadTaskFactory.StartNew(() => host.HasDevTools) &&
+                    IsWindow(tools.GetHost().GetWindowHandle()), "DevTools native handle");
+                host.CloseDevTools();
+                var timeout = Stopwatch.StartNew();
+                while (!events.Open.IsEmpty && timeout.Elapsed < TimeSpan.FromSeconds(10)) { await Task.Delay(30); }
+                Require(events.Open.IsEmpty && !await Cef.UIThreadTaskFactory.StartNew(() => host.HasDevTools),
+                    "DevTools closed and detached");
+            }
+            finally
+            {
+                view.LifeSpanHandler = previous;
+                foreach (var popup in events.Open.Values) { popup.CloseBrowser(true); }
+            }
+        }
+
         private static async Task VerifyPopupIsolationAsync(IWebBrowser control, string url, Func<Task> resize)
         {
             var main = control.GetBrowser();
