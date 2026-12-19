@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Concurrent;
@@ -62,7 +63,7 @@ namespace CefSharp.Core
         private static readonly HashSet<IDisposable> Disposables = new();
         private static OwnerThread? owner;
         private static BrowserSession? session;
-        private static IBrowserProcessHandler? processHandler;
+        private static IApp? application;
         private static bool stopping;
         private static int hostStarted;
         private static Task? contextNotification;
@@ -196,8 +197,12 @@ namespace CefSharp.Core
         /// <param name="performDependencyCheck">Whether to validate the installation before loading CEF.</param>
         /// <param name="browserProcessHandler">The handler to dispose when initialization fails or CEF shuts down.</param>
         /// <returns>False if CEF requests early exit or fails to initialize. Check <see cref="GetExitCode"/> for the reason.</returns>
-        public static unsafe bool Initialize(CefSettingsBase settings, bool performDependencyCheck, IBrowserProcessHandler? browserProcessHandler)
+        public static bool Initialize(CefSettingsBase settings, bool performDependencyCheck, IBrowserProcessHandler? browserProcessHandler) =>
+            InitializeCore(settings, performDependencyCheck, new DefaultApp(browserProcessHandler, settings?.CefCustomSchemes));
+
+        private static unsafe bool InitializeCore(CefSettingsBase? settings, bool performDependencyCheck, IApp? app)
         {
+            var browserProcessHandler = app?.BrowserProcessHandler;
             if (settings == null) { throw new ArgumentNullException(nameof(settings)); }
             bool mac = OperatingSystem.IsMacOS();
             if (mac && MacMessageLoop.Current == null)
@@ -251,6 +256,7 @@ namespace CefSharp.Core
                     windowless_rendering_enabled = settings.WindowlessRenderingEnabled ? 1 : 0,
                     command_line_args_disabled = settings.CommandLineArgsDisabled ? 1 : 0,
                     persist_session_cookies = settings.PersistSessionCookies ? 1 : 0,
+                    cookieable_schemes_exclude_defaults = settings.CookieableSchemesExcludeDefaults ? 1 : 0,
                     background_color = settings.BackgroundColor,
                     uncaught_exception_stack_size = settings.UncaughtExceptionStackSize,
                     remote_debugging_port = settings.RemoteDebuggingPort,
@@ -265,20 +271,32 @@ namespace CefSharp.Core
                     Copy(settings.CachePath, &native.cache_path);
                     Copy(settings.LogFile, &native.log_file);
                     Copy(settings.Locale, &native.locale);
+                    Copy(settings.JavascriptFlags, &native.javascript_flags);
+                    Copy(settings.UserAgentProduct, &native.user_agent_product);
+                    Copy(settings.UserAgent, &native.user_agent);
+                    Copy(settings.AcceptLanguageList, &native.accept_language_list);
+                    Copy(settings.CookieableSchemesList, &native.cookieable_schemes_list);
+                    Copy(settings.ChromePolicyId, &native.chrome_policy_id);
+                    var schemes = settings.CefCustomSchemes.ToArray();
                     session = BrowserSession.TryInitialize(installation, ref native,
                         new CefHostCallbacks(dispatcher.Post, () => Array.Empty<int>(), 0, 0, null),
                         new Dictionary<string, string?>(settings.CefCommandLineArgs), sandbox,
-                        browserProcessHandler == null ? null : browserProcessHandler.OnAlreadyRunningAppRelaunch, MacMessageLoop.Current);
+                        browserProcessHandler == null ? null : browserProcessHandler.OnAlreadyRunningAppRelaunch, MacMessageLoop.Current,
+                        register: app == null ? null : (pointer, registered) =>
+                        {
+                            using var registrar = new SchemeRegistrar(pointer, registered);
+                            app.OnRegisterCustomSchemes(registrar);
+                        });
                     if (session == null)
                     {
                         IsInitialized = false;
                         GlobalContextInitialized.SetResult(false);
                         return false;
                     }
-                    processHandler = browserProcessHandler;
+                    application = app;
                     IsInitialized = true;
                     CefThread.Initialize(UIThreadTaskFactory, () => CurrentlyOnThread(CefThreadIds.TID_UI));
-                    contextNotification = NotifyContextInitializedAsync(session);
+                    contextNotification = NotifyContextInitializedAsync(session, schemes);
                     Observe(contextNotification);
                     return true;
                 }
@@ -296,9 +314,15 @@ namespace CefSharp.Core
                     Clear(&native.cache_path);
                     Clear(&native.log_file);
                     Clear(&native.locale);
+                    Clear(&native.javascript_flags);
+                    Clear(&native.user_agent_product);
+                    Clear(&native.user_agent);
+                    Clear(&native.accept_language_list);
+                    Clear(&native.cookieable_schemes_list);
+                    Clear(&native.chrome_policy_id);
                     Clear(&native.resources_dir_path);
                     Clear(&native.locales_dir_path);
-                    if (session == null) { browserProcessHandler?.Dispose(); }
+                    if (session == null) { (app as IDisposable)?.Dispose(); }
                 }
             }
         }
@@ -393,9 +417,9 @@ namespace CefSharp.Core
                 CefThread.Shutdown();
                 session = null;
                 contextNotification = null;
-                var handler = processHandler;
-                processHandler = null;
-                handler?.Dispose();
+                var app = application;
+                application = null;
+                (app as IDisposable)?.Dispose();
                 Trace.TraceInformation("CEF Shutdown on native thread {0}; callback roots: {1}.", CefThreads.ThreadId, CefCallbackObject.LiveCount);
             }
             finally { stopping = false; }
@@ -408,13 +432,19 @@ namespace CefSharp.Core
             completed => Trace.TraceError("CEF operation failed: {0}", completed.Exception),
             CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 
-        private static async Task NotifyContextInitializedAsync(BrowserSession started)
+        private static async Task NotifyContextInitializedAsync(BrowserSession started, CefCustomScheme[] schemes)
         {
             await started.Ready.ConfigureAwait(false);
             await started.Post(() =>
             {
+                foreach (var scheme in schemes)
+                {
+                    if (scheme.SchemeHandlerFactory == null) { continue; }
+                    using var context = GetGlobalRequestContext();
+                    context?.RegisterSchemeHandlerFactory(scheme.SchemeName, scheme.DomainName ?? string.Empty, scheme.SchemeHandlerFactory);
+                }
                 GlobalContextInitialized.SetResult(true);
-                processHandler?.OnContextInitialized();
+                application?.BrowserProcessHandler?.OnContextInitialized();
             }).ConfigureAwait(false);
         }
 

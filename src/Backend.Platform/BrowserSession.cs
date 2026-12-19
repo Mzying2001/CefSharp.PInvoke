@@ -38,11 +38,12 @@ namespace Backend.Platform
 
         internal static unsafe BrowserSession? TryInitialize(string root, ref cef_settings_t settings, CefHostCallbacks host,
             IReadOnlyDictionary<string, string?>? switches, nint sandbox, Func<IReadOnlyDictionary<string, string>, string, bool>? relaunch,
-            MacMessageLoop? macLoop = null, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes = null)
+            MacMessageLoop? macLoop = null, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes = null,
+            Action<nint, Dictionary<string, cef_scheme_options_t>>? register = null)
         {
             CefLibrary.Load(root);
             var ready = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var app = CefApplication.CreateForBrowser(ready, switches, macLoop == null ? null : macLoop.Schedule, schemes, relaunch);
+            using var app = CefApplication.CreateForBrowser(ready, switches, macLoop == null ? null : macLoop.Schedule, schemes, relaunch, register);
             var startup = new CefMainArgs();
             CefSession? session = null;
             try
