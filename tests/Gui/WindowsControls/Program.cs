@@ -27,9 +27,16 @@ namespace CefSharp.PInvoke.WindowsControls
         private sealed class FocusProbe : IRenderProcessMessageHandler
         {
             internal readonly TaskCompletionSource<bool> Seen = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal readonly TaskCompletionSource<JavascriptException> Error = new(TaskCreationOptions.RunContinuationsAsynchronously);
             public void OnContextCreated(IWebBrowser control, IBrowser browser, IFrame frame) { }
             public void OnContextReleased(IWebBrowser control, IBrowser browser, IFrame frame) { }
-            public void OnUncaughtException(IWebBrowser control, IBrowser browser, IFrame frame, JavascriptException exception) { }
+            public void OnUncaughtException(IWebBrowser control, IBrowser browser, IFrame frame, JavascriptException exception)
+            {
+                if (frame.IsMain && exception.Message.Contains("fixture-uncaught") && Cef.CurrentlyOnThread(CefThreadIds.TID_UI))
+                {
+                    Error.TrySetResult(exception);
+                }
+            }
             public void OnFocusedNodeChanged(IWebBrowser control, IBrowser browser, IFrame frame, IDomNode node)
             {
                 if (node?["id"] == "focus-probe")
@@ -110,6 +117,7 @@ namespace CefSharp.PInvoke.WindowsControls
             Cef.EnableWaitForBrowsersToClose();
             using (var settings = new CefSettings
             {
+                UncaughtExceptionStackSize = 8,
                 RootCachePath = Path.Combine(output, "profile"),
                 LogFile = Path.Combine(output, "cef.log")
             })
@@ -236,6 +244,12 @@ namespace CefSharp.PInvoke.WindowsControls
             await browser.EvaluateScriptAsync("const input = document.createElement('input'); input.id = 'focus-probe'; document.body.append(input); input.focus();");
             Require(await focus.Seen.Task.WaitAsync(TimeSpan.FromSeconds(5)), "focused node attributes");
             await browser.EvaluateScriptAsync("document.getElementById('focus-probe').remove()");
+            await browser.EvaluateScriptAsync("setTimeout(function fixtureThrow(){ throw new Error('fixture-uncaught'); }, 0)");
+            var uncaught = await focus.Error.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            report["uncaught"] = uncaught;
+            Require(uncaught.Message == "Uncaught Error: fixture-uncaught" &&
+                uncaught.StackTrace.Single() is { FunctionName: "fixtureThrow", LineNumber: 1, ColumnNumber: 43, SourceName: "about:blank" },
+                "uncaught JavaScript stack");
             var history = await browser.GetBrowser().GetHost().GetNavigationEntriesAsync(true).WaitAsync(TimeSpan.FromSeconds(5));
             Require(history.Count == 1 && history.Single().IsCurrent && history.Single().Url == url, "current navigation entry");
             using (var frame = browser.GetBrowser().GetFrameByName("script-frame"))
