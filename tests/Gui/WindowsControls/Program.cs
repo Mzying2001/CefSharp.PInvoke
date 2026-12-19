@@ -241,6 +241,7 @@ namespace CefSharp.PInvoke.WindowsControls
             await browser.EvaluateScriptAsync("const input = document.createElement('input'); input.id = 'focus-probe'; document.body.append(input); input.focus();");
             Require(await focus.Seen.Task.WaitAsync(TimeSpan.FromSeconds(5)), "focused node attributes");
             await browser.EvaluateScriptAsync("document.getElementById('focus-probe').remove()");
+            await VerifyFindAndPrintAsync(browser, output);
             var history = await browser.GetBrowser().GetHost().GetNavigationEntriesAsync(true).WaitAsync(TimeSpan.FromSeconds(5));
             Require(history.Count == 1 && history.Single().IsCurrent && history.Single().Url == url, "current navigation entry");
             using (var frame = browser.GetBrowser().GetFrameByName("script-frame"))
@@ -644,6 +645,50 @@ namespace CefSharp.PInvoke.WindowsControls
             bitmap.Width == width && bitmap.Height == height &&
             (bitmap.GetPixel(width / 4, height / 2).ToArgb() & 0xFFFFFF) == Left &&
             (bitmap.GetPixel(width * 3 / 4, height / 2).ToArgb() & 0xFFFFFF) == Right;
+
+        private sealed class FindResults : IFindHandler
+        {
+            internal TaskCompletionSource<int> Final { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public void OnFindResult(IWebBrowser control, IBrowser browser, int identifier, int count,
+                CefSharp.Structs.Rect selectionRect, int activeMatchOrdinal, bool finalUpdate)
+            {
+                if (finalUpdate) { Final.TrySetResult(count); }
+            }
+        }
+
+        private static async Task VerifyFindAndPrintAsync(IWebBrowser browser, string output)
+        {
+            var host = browser.GetBrowser().GetHost();
+            var previous = browser.FindHandler;
+            var results = new FindResults();
+            browser.FindHandler = results;
+            try
+            {
+                await browser.EvaluateScriptAsync(@"(() => {
+                    const text = document.createElement('div');
+                    text.id = 'find-probe';
+                    text.style = 'position:fixed;top:0;background:white;color:black';
+                    text.textContent = 'needleOne needleOne needleone';
+                    document.body.append(text);
+                })()");
+                host.Find("needleOne", true, true, false);
+                Require(await results.Final.Task.WaitAsync(TimeSpan.FromSeconds(10)) == 2, "case sensitive matches");
+                host.StopFinding(true);
+                string path = Path.Combine(output, "search.pdf");
+                Require(await browser.PrintToPdfAsync(path, new PdfPrintSettings { PageRanges = "1" })
+                    .WaitAsync(TimeSpan.FromSeconds(15)), "PDF callback");
+                string pdf = System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(path));
+                Require(pdf.StartsWith("%PDF-", StringComparison.Ordinal) &&
+                    System.Text.RegularExpressions.Regex.Matches(pdf, @"/Type\s*/Page\b").Count == 1 &&
+                    pdf.Contains("/Contents"), "single PDF page with content");
+            }
+            finally
+            {
+                browser.FindHandler = previous;
+                await browser.EvaluateScriptAsync("document.getElementById('find-probe')?.remove()");
+            }
+        }
 
         private static async Task VerifyChildWindowAsync(Window window, string url, IDictionary<string, object> report)
         {
