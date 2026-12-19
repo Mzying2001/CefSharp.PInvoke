@@ -8,7 +8,7 @@ from runtime_findings import check
 
 class EvidenceTests(unittest.TestCase):
     def test_remove_assertion(self):
-        self.assertEqual(108, len(TOKENS))
+        self.assertEqual(129, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):

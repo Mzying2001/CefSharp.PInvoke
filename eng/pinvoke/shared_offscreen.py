@@ -107,7 +107,7 @@ EVENTS = ["CefSharp/0x060004ad:script-result", "CefSharp/0x060004aa:promise-resu
           "CefSharp.OffScreen/0x14000008:loaded:CEF_UI", "CefSharp.OffScreen/0x0600008c:reload-result"]
 
 
-MANAGED = {"time.roundtrip", "counter.cancel", "counter.lifecycle", "registration.unregister"}
+MANAGED = {"drag.payload", "time.roundtrip", "counter.cancel", "counter.lifecycle", "registration.unregister"}
 VALUES = {"value." + kind for kind in ("Bool", "Dictionary", "Double", "Int", "List", "String", "disposed")}
 
 

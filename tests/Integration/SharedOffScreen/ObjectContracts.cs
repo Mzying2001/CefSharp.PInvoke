@@ -18,10 +18,40 @@ namespace SharedOffScreen
             if (!valid) { throw new InvalidOperationException(name); }
         }
 
+        private static void VerifyDragData(List<string> results)
+        {
+            using (var data = DragData.Create())
+            {
+                data.FileName = "payload.txt";
+                data.IsFile = data.IsLink = data.IsFragment = true;
+                Check(data.FileName == "payload.txt" && data.IsFile && data.IsLink && data.IsFragment, "drag snapshot");
+                data.LinkMetaData = "example";
+                data.FragmentBaseUrl = "https://example.test/";
+                data.FragmentText = "Drag 内容";
+                data.FragmentHtml = "<b>Drag</b>";
+                data.LinkUrl = "https://example.test/drag";
+                data.LinkTitle = "Drag";
+                data.AddFile(Path.Combine(Path.GetTempPath(), "fixture.txt"), "fixture.txt");
+                using var copy = data.Clone();
+                data.ClearFilenames();
+                Check(copy.LinkMetaData == "example" && copy.FragmentBaseUrl == "https://example.test/" &&
+                    copy.Image == null && copy.ImageHotspot.X == 0 && copy.ImageHotspot.Y == 0, "drag metadata");
+                Check(!copy.IsDisposed && copy.GetFileContents(null) == 0, "drag without file contents");
+                Check(copy.FragmentText == "Drag 内容" && copy.FragmentHtml == "<b>Drag</b>" &&
+                    copy.LinkUrl == "https://example.test/drag" && copy.LinkTitle == "Drag" &&
+                    copy.FileNames.Count == 1 && copy.FilePaths.Count == 1 && data.FileNames.Count == 0 &&
+                    !copy.IsReadOnly && !copy.HasImage, "drag payload clone and file isolation");
+                copy.Dispose();
+                Check(copy.IsDisposed, "drag disposal");
+            }
+            results.Add("drag.payload");
+        }
+
         public static List<string> Managed()
         {
             var results = new List<string>();
             VerifySettings(results);
+            VerifyDragData(results);
             IBaseTimeConverter time = new BaseTimeConverter();
             var epoch = DateTime.FromFileTimeUtc(0);
             foreach (long micros in new long[] { -1000001, -1, 0, 1, 12345678901234567 })

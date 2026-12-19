@@ -10,20 +10,6 @@ namespace CefSharp.PInvoke.WindowsControls
     {
         private static async Task VerifyInteractionsAsync(IWebBrowser browser)
         {
-            using (var data = DragData.Create())
-            {
-                data.FragmentText = "Drag 内容";
-                data.FragmentHtml = "<b>Drag</b>";
-                data.LinkUrl = "https://example.test/drag";
-                data.LinkTitle = "Drag";
-                data.AddFile(@"C:\Temp\fixture.txt", "fixture.txt");
-                using var copy = data.Clone();
-                data.ClearFilenames();
-                Require(copy.FragmentText == "Drag 内容" && copy.FragmentHtml == "<b>Drag</b>" &&
-                    copy.LinkUrl == "https://example.test/drag" && copy.LinkTitle == "Drag" &&
-                    copy.FileNames.Count == 1 && copy.FilePaths.Count == 1 && data.FileNames.Count == 0 &&
-                    !copy.IsReadOnly && !copy.HasImage, "drag payload clone and file isolation");
-            }
             var previous = (browser.MenuHandler, browser.JsDialogHandler, browser.DialogHandler);
             var probe = new Interactions();
             browser.MenuHandler = probe;
