@@ -223,6 +223,7 @@ $surface = Join-Path $run 'surface'
 New-Item -ItemType Directory -Path $surface | Out-Null
 Copy-Item -LiteralPath $productionRuntime -Destination $surface
 Invoke-Dotnet run --project "$repoRoot/tools/ContractExtractor" -c Release -- --surface $surface
+Invoke-Dotnet run --project "$repoRoot/tools/ContractExtractor" -c Release --no-build -- --runtime-contract "$inputRoot/official-$runtimeName" $productionRuntime "$run/runtime-differences.txt"
 if (Compare-Object (Get-Content "$profileRoot/CefSharp.Core.Runtime.txt") (Get-Content "$surface/CefSharp.Core.Runtime.txt") -CaseSensitive) {
     throw "Unexpected Runtime API on $Rid. See $surface."
 }

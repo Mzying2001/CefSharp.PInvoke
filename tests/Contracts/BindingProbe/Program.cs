@@ -46,6 +46,7 @@ namespace CefSharp.PInvoke.BindingProbe
                         var core = Assembly.Load("CefSharp.Core");
                         report["coreTypes"] = core.GetTypes().Length;
                         report["derivedTypes"] = VerifyDerivedTypes(core);
+                        VerifyDirectRuntime();
                         VerifyHostDefaults();
                         if (OperatingSystem.IsWindows())
                         {
@@ -125,6 +126,42 @@ namespace CefSharp.PInvoke.BindingProbe
             try { window.SetAsChild(IntPtr.Zero); }
             catch (PlatformNotSupportedException) { return; }
             throw new InvalidOperationException("A non-Windows host accepted a child window.");
+        }
+
+        private sealed class DerivedSettings : Core.RequestContextSettings
+        {
+            internal bool Released { get; private set; }
+
+            protected override void Dispose(bool disposing)
+            {
+                Released = disposing;
+                base.Dispose(disposing);
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void VerifyDirectRuntime()
+        {
+            _ = new Core.Cef();
+            _ = new Core.NativeMethodWrapper();
+            using var settings = new Core.CefSettingsBase();
+            Core.RequestContextSettings context = new DerivedSettings();
+            context.Dispose();
+            if (!((DerivedSettings)context).Released) { throw new InvalidOperationException("Dispose did not dispatch."); }
+
+            Func<ICookieManager> cookies = Core.Cef.GetGlobalCookieManager;
+            Func<IRequestContext, IRequestContextHandler, IRequestContext> share = Core.RequestContext.CreateContext;
+            foreach (var type in new[] { typeof(Core.DragData), typeof(Core.PostData), typeof(Core.PostDataElement),
+                typeof(Core.Request), typeof(Core.RequestContext), typeof(Core.UrlRequest) })
+            {
+                if (type.BaseType != typeof(Internals.CefWrapper)) { throw new TypeLoadException(type.FullName); }
+            }
+            if (!typeof(IPopupFeatures).IsAssignableFrom(typeof(Core.PopupFeatures)))
+            {
+                throw new TypeLoadException(nameof(Core.PopupFeatures));
+            }
+            GC.KeepAlive(cookies);
+            GC.KeepAlive(share);
         }
 
         private static string[] VerifyDerivedTypes(Assembly core)
