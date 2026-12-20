@@ -413,10 +413,16 @@ namespace SharedOffScreen
             public void Dispose() { }
         }
 
-        public static async Task RegistrationAsync(IBrowser browser, List<string> results)
+        public static async Task RegistrationAsync(IWebBrowser control, List<string> results)
         {
+            var browser = control.GetBrowser();
             // Only the observer present at first attachment receives that notification.
             await DevToolsProbe.VerifyAsync(browser, results);
+            var size = await control.GetContentSizeAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            var layout = await control.EvaluateScriptAsync("[document.documentElement.scrollWidth,document.documentElement.scrollHeight].join(',')");
+            if (size.Width <= 0 || size.Height <= 0 || layout.Result?.ToString() != $"{size.Width},{size.Height}")
+                throw new InvalidOperationException($"Content size {size.Width},{size.Height} vs {layout.Result}");
+            results.Add("control.size");
             var host = browser.GetHost();
             using var observer = new Observer();
             async Task Execute(Observer target)

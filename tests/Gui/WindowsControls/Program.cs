@@ -208,7 +208,7 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(uncaught.Message == "Uncaught Error: fixture-uncaught" &&
                 uncaught.StackTrace.Single() is { FunctionName: "fixtureThrow", LineNumber: 1, ColumnNumber: 43, SourceName: "about:blank" },
                 "uncaught JavaScript stack");
-            await SharedOffScreen.ObjectContracts.RegistrationAsync(browser.GetBrowser(), wpfContracts);
+            await SharedOffScreen.ObjectContracts.RegistrationAsync(browser, wpfContracts);
             await SharedOffScreen.ObjectContracts.FramesAsync(browser.GetBrowser(), wpfContracts);
             await SharedOffScreen.BindingProbe.VerifyAsync(browser, browser.GetBrowser(), wpfContracts);
             await accessibility.VerifyAsync(browser.GetBrowser().GetHost(), wpfContracts);

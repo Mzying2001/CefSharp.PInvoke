@@ -1,5 +1,6 @@
 using CefSharp;
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -27,7 +28,8 @@ namespace SharedOffScreen
         public void OnFocusedNodeChanged(IWebBrowser control, IBrowser browser, IFrame frame, IDomNode node)
         {
             if (node?["id"] == "context-input")
-                focused.TrySetResult(frame.IsMain && node.TagName == "INPUT" && Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
+                focused.TrySetResult(frame.IsMain && node.TagName == "INPUT" && node.HasAttribute("id") &&
+                    node.AttributeNames.Contains("id") && !node.HasAttribute("missing") && Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
         }
 
         public void OnUncaughtException(IWebBrowser control, IBrowser browser, IFrame frame, JavascriptException exception)
@@ -47,6 +49,8 @@ namespace SharedOffScreen
             var timeout = TimeSpan.FromSeconds(6);
             try
             {
+                if (!ReferenceEquals(control.RenderProcessMessageHandler, probe))
+                    throw new InvalidOperationException("Renderer handler assignment");
                 var setup = await control.EvaluateScriptAsync("""
                     (() => {
                         const input = document.createElement('input');
@@ -68,10 +72,13 @@ namespace SharedOffScreen
                 if (await probe.released.Task.WaitAsync(timeout) != await probe.created.Task.WaitAsync(timeout))
                     throw new InvalidOperationException("Released a different frame");
                 results.Add("renderer.context");
+                results.Add("renderer.node");
             }
             finally
             {
                 control.RenderProcessMessageHandler = previous;
+                if (!ReferenceEquals(control.RenderProcessMessageHandler, previous))
+                    throw new InvalidOperationException("Renderer handler restore");
                 await control.EvaluateScriptAsync("document.querySelector('iframe[name=context-probe]')?.remove(); document.getElementById('context-input')?.remove()", timeout);
             }
         }

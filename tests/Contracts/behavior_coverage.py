@@ -53,6 +53,12 @@ ASSERTIONS = {
                        "170000da", "170000db", "170000dc", "170000dd"),
     "frame.enumeration": ("0600016b", "0600016c", "0600016d", "0600016f"),
     "frame.content": ("06000244", "06000245", "06000246", "06000247", "06000441"),
+    "control.handlers": ("17000118", "06000132", "06000133", "06000134", "06000135"),
+    "renderer.node": ("17000121", "0600021a", "170000c2", "170000c3", "170000c4"),
+    "control.size": ("0600034d",),
+    "control.navigation": ("060001f2", "060001f3", "060001f4", "170000a9", "170000aa", "17000127",
+                           "14000004", "14000005", "14000006"),
+    "frame.load": ("06000249",),
     "host.mode": ("17000086",),
     "host.history": ("060001a3", "060001a4", "06000440"),
     "host.zoom": ("06000183", "06000184", "0600019c"),
@@ -73,7 +79,12 @@ ASSERTIONS = {
 }
 TOKENS = {"0x" + token: assertion for assertion, values in ASSERTIONS.items() for token in values}
 CLIENT = {"0x06000171", "0x06000172", "0x06000173", "0x14000004", "0x14000005"}
+CLIENT_ACCESSORS = {
+    "0x14000004": ["0x0600016d", "0x0600016e"], "0x14000005": ["0x0600016f", "0x06000170"],
+}
 ACCESSORS = {
+    "0x17000118": ["0x0600032c", "0x0600032d"],
+    "0x17000121": ["0x0600033e", "0x0600033f"],
     "0x170000ff": ["0x060002da", "0x060002db"],
     "0x170000f3": ["0x060002c5", "0x060002c6"],
     "0x170000f6": ["0x060002ca", "0x060002cb"],
@@ -91,7 +102,8 @@ ACCESSORS = {
     "0x170000d2": ["0x06000230", "0x06000231"],
     "0x170000d3": ["0x06000232", "0x06000233"],
     "0x170000d4": ["0x06000234", "0x06000235"],
-    "0x14000004": ["0x0600016d", "0x0600016e"], "0x14000005": ["0x0600016f", "0x06000170"],
+    "0x14000004": ["0x060001ec", "0x060001ed"], "0x14000005": ["0x060001ee", "0x060001ef"],
+    "0x14000006": ["0x060001f0", "0x060001f1"],
     "0x170000e3": ["0x06000261", "0x06000262"], "0x170001f0": ["0x060005bd", "0x060005be"],
     "0x14000007": ["0x06000268", "0x06000269"], "0x14000008": ["0x0600026a", "0x0600026b"],
     "0x14000009": ["0x0600026c", "0x0600026d"], "0x1400000d": ["0x060005c2", "0x060005c3"],
@@ -195,7 +207,7 @@ def classify(row, host, claims, direct, probes):
     if (client and row["token"] in CLIENT) or (row["asset"].endswith("/CefSharp.dll") and row["token"] in TOKENS):
         event = "devtools.events" if client else TOKENS[row["token"]]
         require(event in claims, f"Missing {host} assertion {event}")
-        expected = ACCESSORS.get(row["token"])
+        expected = (CLIENT_ACCESSORS if client else ACCESSORS).get(row["token"])
         require(row.get("accessors") == expected if expected else len(row.get("accessors", [])) <= 1,
                 "Incomplete accessor coverage")
         return "verified", event

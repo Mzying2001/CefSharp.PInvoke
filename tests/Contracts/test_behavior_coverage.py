@@ -95,8 +95,16 @@ class EvidenceTests(unittest.TestCase):
         row["accessors"].append("0x060001a6")
         self.assertEqual(("verified", "host.rate"), classify(row, "WPF", {"host.rate"}, set(), {}))
 
+    def test_event_tokens_are_local_to_assembly(self):
+        row = dict(interface="CefSharp.DevTools.IDevToolsClient", asset="ref/CefSharp.Core.dll", token="0x14000004",
+                   accessors=["0x0600016d", "0x0600016e"])
+        self.assertEqual(("verified", "devtools.events"), classify(row, "WPF", {"devtools.events"}, set(), {}))
+        row.update(interface="CefSharp.IChromiumWebBrowserBase", asset="ref/CefSharp.dll")
+        with self.assertRaisesRegex(ValueError, "accessor"):
+            classify(row, "WPF", {"control.navigation"}, set(), {})
+
     def test_remove_assertion(self):
-        self.assertEqual(199, len(TOKENS))
+        self.assertEqual(220, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):

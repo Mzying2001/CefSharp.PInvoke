@@ -102,7 +102,7 @@ namespace CefSharp.PInvoke.WindowsControls
             var formsContracts = SharedOffScreen.ObjectContracts.Managed();
             await SharedOffScreen.ObjectContracts.ControlAsync(forms, url, formsContracts, windowless: false);
             await SharedOffScreen.RendererProbe.VerifyAsync(forms, formsContracts);
-            await SharedOffScreen.ObjectContracts.RegistrationAsync(forms.GetBrowser(), formsContracts);
+            await SharedOffScreen.ObjectContracts.RegistrationAsync(forms, formsContracts);
             await SharedOffScreen.ObjectContracts.FramesAsync(forms.GetBrowser(), formsContracts);
             await SharedOffScreen.BindingProbe.VerifyAsync(forms, forms.GetBrowser(), formsContracts);
             var child = host.GetWindowHandle();

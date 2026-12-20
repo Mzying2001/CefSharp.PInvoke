@@ -369,7 +369,7 @@ namespace SharedOffScreen
                 throw new InvalidOperationException($"Browser settings lifetime or frame rate mismatch: {settings.IsDisposed}, {rate}");
             }
             await SharedOffScreen.RendererProbe.VerifyAsync(browser, contracts);
-            await ObjectContracts.RegistrationAsync(browser.GetBrowser(), contracts);
+            await ObjectContracts.RegistrationAsync(browser, contracts);
             await SharedOffScreen.ObjectContracts.FramesAsync(browser.GetBrowser(), contracts);
             await SharedOffScreen.BindingProbe.VerifyAsync(browser, browser.GetBrowser(), contracts);
             await values.VerifyAsync(host, contracts);
@@ -513,6 +513,37 @@ namespace SharedOffScreen
             throw new TimeoutException("Browser remained valid after forced close.");
         }
 
+        private sealed class LoadingProbe(IWebBrowser view, string target, string cancelled) : ILoadHandler
+        {
+            internal bool Started, Finished, Loading, Idle, Aborted;
+            private bool Matches(IWebBrowser control) =>
+                ReferenceEquals(view, control) && Cef.CurrentlyOnThread(CefThreadIds.TID_UI);
+
+            public void OnLoadingStateChange(IWebBrowser control, LoadingStateChangedEventArgs args)
+            {
+                if (!Matches(control)) { return; }
+                if (args.IsLoading) { Loading = true; }
+                else if (Loading) { Idle = true; }
+            }
+
+            public void OnFrameLoadStart(IWebBrowser control, FrameLoadStartEventArgs args)
+            {
+                if (Matches(control) && args.Frame.IsMain && args.Url == target) { Started = true; }
+            }
+
+            public void OnFrameLoadEnd(IWebBrowser control, FrameLoadEndEventArgs args)
+            {
+                if (Started && Matches(control) && args.Frame.IsMain && args.Url == target && args.HttpStatusCode == 200)
+                    Finished = true;
+            }
+
+            public void OnLoadError(IWebBrowser control, LoadErrorEventArgs args)
+            {
+                if (Matches(control) && args.Frame.IsMain && args.FailedUrl == cancelled && args.ErrorCode == CefErrorCode.Aborted)
+                    Aborted = true;
+            }
+        }
+
         public static async Task VerifyNavigationAsync(IWebBrowser control, string previous, System.Collections.Generic.List<string> contracts)
         {
             var browser = control.GetBrowser();
@@ -522,6 +553,17 @@ namespace SharedOffScreen
                 throw new InvalidOperationException("Focused frame does not identify the loaded main document.");
             contracts.Add("browser.focused");
             var next = previous + "?history=1";
+            async Task CheckHistoryAsync(bool back, bool forward)
+            {
+                for (int attempt = 0; attempt < 100; attempt++)
+                {
+                    if (!control.IsLoading && control.CanGoBack == back && control.CanGoForward == forward &&
+                        control.CanExecuteJavascriptInMainFrame) { return; }
+                    await Task.Delay(20);
+                }
+                throw new InvalidOperationException("Control history or script state did not settle.");
+            }
+            await CheckHistoryAsync(false, false);
             async Task Navigate(Action move, string expected, bool cancel = false)
             {
                 var arrived = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -564,7 +606,10 @@ namespace SharedOffScreen
             if (browser.CanGoBack || browser.CanGoForward) { throw new InvalidOperationException("Initial history"); }
             await Navigate(() => main.LoadUrl(next), next);
             if (!browser.CanGoBack || browser.CanGoForward) { throw new InvalidOperationException("New history"); }
+            contracts.Add("frame.load");
+            await CheckHistoryAsync(true, false);
             await Navigate(browser.GoBack, previous);
+            await CheckHistoryAsync(false, true);
             contracts.Add("browser.back");
             if (browser.CanGoBack || !browser.CanGoForward) { throw new InvalidOperationException("Back history"); }
             await Navigate(browser.GoForward, next);
@@ -582,8 +627,42 @@ namespace SharedOffScreen
             contracts.Add("browser.reload");
             string slow = new Uri(new Uri(previous), "/frame-delay?cancel").AbsoluteUri;
             using var active = browser.MainFrame;
-            await Navigate(() => active.LoadUrl(slow), slow, true);
-            contracts.Add("browser.stop");
+            var handler = new LoadingProbe(control, next, slow);
+            var original = control.LoadHandler;
+            control.LoadHandler = handler;
+            try
+            {
+                if (!ReferenceEquals(control.LoadHandler, handler)) throw new InvalidOperationException("Load handler assignment");
+                await Navigate(() => active.LoadUrl(slow), slow, true);
+                contracts.Add("browser.stop");
+                var pending = control.WaitForNavigationAsync(TimeSpan.FromSeconds(10), default);
+                var ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                void Ended(object sender, FrameLoadEndEventArgs args)
+                {
+                    if (args.Frame.IsMain && args.Frame.Url == next)
+                        ended.TrySetResult(args.HttpStatusCode == 200 && args.Browser.Identifier == browser.Identifier);
+                }
+                control.FrameLoadEnd += Ended;
+                try
+                {
+                    control.LoadUrl(next);
+                    var observed = await pending.WaitAsync(TimeSpan.FromSeconds(12));
+                    if (!observed.Success || observed.HttpStatusCode != 200 || observed.ErrorCode != CefErrorCode.None ||
+                        !await ended.Task.WaitAsync(TimeSpan.FromSeconds(5)))
+                        throw new InvalidOperationException("Control navigation completion");
+                }
+                finally { control.FrameLoadEnd -= Ended; }
+                var restored = await control.LoadUrlAsync(previous).WaitAsync(TimeSpan.FromSeconds(10));
+                if (!restored.Success || restored.HttpStatusCode != 200 || restored.ErrorCode != CefErrorCode.None)
+                    throw new InvalidOperationException("Control navigation restore");
+                await WaitForScriptContextAsync(control);
+                if (!handler.Finished || !handler.Idle || !handler.Aborted)
+                    throw new InvalidOperationException($"Load callbacks {handler.Started}/{handler.Finished}/{handler.Loading}/{handler.Idle}/{handler.Aborted}");
+            }
+            finally { control.LoadHandler = original; }
+            if (!ReferenceEquals(control.LoadHandler, original)) throw new InvalidOperationException("Load handler restore");
+            contracts.Add("control.handlers");
+            contracts.Add("control.navigation");
             contracts.Add("browser.loading");
         }
 
