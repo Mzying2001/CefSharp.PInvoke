@@ -212,6 +212,26 @@ def classify(row, host, claims, direct, probes):
     return "pending", "Scenario mapping only" if row["cases"] else "No assertion linked"
 
 
+def interface_results(name, members, hosts):
+    lifecycle = {
+        "CefSharp.IRegistration": (None, "registration.unregister"),
+        "CefSharp.WinForms.IWinFormsWebBrowser": ("win-x64 WinForms", "forms.control"),
+        "CefSharp.Wpf.HwndHost.IWpfWebBrowser": ("win-x64 WPF", "wpf.control"),
+    }
+    results = {}
+    for host, data in hosts.items():
+        if members:
+            counts = Counter(m["hosts"][host]["state"] for m in members)
+            applicable = len(members) - counts["inapplicable"]
+            passed = counts["verified"] == applicable
+        else:
+            target, assertion = lifecycle[name]
+            applicable = int(target is None or target == host)
+            passed = assertion in data["assertions"]
+        results[host] = "inapplicable" if not applicable else "verified" if passed else "incomplete"
+    return results
+
+
 def summarize(inventory, gaps, runs):
     official = next(r for r in runs if r["backend"] == "official")
     reference = official["process"]["probes"]
@@ -255,14 +275,9 @@ def summarize(inventory, gaps, runs):
     for name, size in inventory["interfaces"].items():
         members = [r for r in rows if r["interface"] == name]
         require(len(members) == size, name)
-        passed = all(r["verified"] for r in members) if members else (
-            (name == "CefSharp.WinForms.IWinFormsWebBrowser" and
-             "forms.control" in results["win-x64 WinForms"]["assertions"]) or
-            (name == "CefSharp.Wpf.HwndHost.IWpfWebBrowser" and
-             "wpf.control" in results["win-x64 WPF"]["assertions"]) or
-            name == "CefSharp.IRegistration" and
-            all("registration.unregister" in r["assertions"] for r in results.values()))
-        interfaces[name] = dict(total=size, passed=passed, verified=sum(r["verified"] for r in members))
+        states = interface_results(name, members, results)
+        interfaces[name] = dict(total=size, passed=set(states.values()) - {"inapplicable"} == {"verified"},
+                                verified=sum(r["verified"] for r in members), hosts=states)
     return dict(commit=official["commit"], version=inventory["version"], hosts=results, officialProbes=reference,
                 verifiedMembers=sum(r["verified"] for r in rows), verifiedInterfaces=sum(i["passed"] for i in interfaces.values()),
                 interfaces=interfaces, members=rows, gaps={k: len(gaps[k]) for k in ("direct", "unmatched", "unresolved")})
@@ -271,11 +286,13 @@ def summarize(inventory, gaps, runs):
 def markdown(report):
     lines = ["# API behavior coverage", "", report["commit"], "",
              f'{report["verifiedMembers"]}/682 members and {report["verifiedInterfaces"]}/102 interfaces verified.', "",
-             "| Host | Verified | Partial | Missing | Pending | Inapplicable | Coverage |",
-             "|---|---:|---:|---:|---:|---:|---:|"]
+             "| Host | Verified | Partial | Missing | Pending | Inapplicable | Coverage | Verified interfaces |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|"]
     for host, data in sorted(report["hosts"].items()):
         values = " | ".join(str(data["counts"][s]) for s in STATES)
-        lines.append(f'| {host} | {values} | {data["coverage"]:.2%} |')
+        states = Counter(i["hosts"][host] for i in report["interfaces"].values())
+        applicable = len(report["interfaces"]) - states["inapplicable"]
+        lines.append(f'| {host} | {values} | {data["coverage"]:.2%} | {states["verified"]}/{applicable} |')
     lines += ["", "## Public declarations", "",
               f'{sum(report["declarationCounts"].values())} declarations across six reference assets. '
               f'{report["linkedDeclarations"]} have a direct caller or implementation link. '

@@ -2,7 +2,7 @@ import unittest
 
 from devtools_coverage import compare_domains
 
-from behavior_coverage import ASSERTIONS, PROFILE, TOKENS, classify, declarations, outstanding, read
+from behavior_coverage import ASSERTIONS, PROFILE, TOKENS, classify, declarations, interface_results, outstanding, read
 from runtime_findings import check
 
 
@@ -21,6 +21,16 @@ def data_shapes(assembly):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_interface_requires_applicable_evidence(self):
+        hosts = {"win-x64 WPF": {"assertions": []}, "win-x64 WinForms": {"assertions": ["forms.control"]}}
+        rows = [dict(hosts={h: dict(state=s) for h, s in zip(hosts, states)})
+                for states in [("verified", "inapplicable"), ("partial", "inapplicable")]]
+        self.assertEqual({"win-x64 WPF": "incomplete", "win-x64 WinForms": "inapplicable"},
+                         interface_results("sample", rows, hosts))
+        self.assertEqual({"win-x64 WPF": "inapplicable", "win-x64 WinForms": "verified"},
+                         interface_results("CefSharp.WinForms.IWinFormsWebBrowser", [], hosts))
+        self.assertEqual({"incomplete"}, set(interface_results("CefSharp.IRegistration", [], hosts).values()))
+
     def test_locked_data_declarations(self):
         assets = read(PROFILE / "api.json")["assemblies"]
         references = {a["asset"]["path"].split("/")[-1]: a for a in assets if a["asset"]["role"] == "reference"}
