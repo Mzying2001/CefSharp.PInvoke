@@ -78,7 +78,7 @@ namespace CefSharp.Core
         public virtual void SetAsChild(IntPtr parentHandle, int left, int top, int right, int bottom)
         {
             if (!OperatingSystem.IsWindows()) { throw new PlatformNotSupportedException(); }
-            const uint childVisibleClipped = 0x56000000;
+            const uint childVisibleClipped = 0x56010000; // WS_CHILD | WS_VISIBLE | WS_CLIP* | WS_TABSTOP
             ParentWindowHandle = parentHandle;
             Style = childVisibleClipped;
             WindowlessRenderingEnabled = false;
