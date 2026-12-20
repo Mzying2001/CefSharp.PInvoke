@@ -158,6 +158,72 @@ namespace SharedOffScreen
             }
         }
 
+        private static async Task VerifyControlLifetimeAsync(ChromiumWebBrowser retained, string url, System.Collections.Generic.List<string> contracts)
+        {
+            var retainedId = retained.GetBrowser().Identifier;
+            for (int i = 0; i < 2; i++)
+            {
+                using var view = new ChromiumWebBrowser(url + "?lifetime=1", automaticallyCreateBrowser: false);
+                var adapter = ((CefSharp.Internals.IWebBrowserInternal)view).BrowserAdapter;
+                var display = new PageDisplay();
+                view.DisplayHandler = display;
+                if (view.IsDisposed || view.IsBrowserInitialized || adapter.IsDisposed || view.DisplayHandler != display)
+                    throw new InvalidOperationException("Unexpected control state before creation.");
+                try
+                {
+                    view.GetBrowser();
+                    throw new InvalidOperationException("Browser available before creation.");
+                }
+                catch (Exception error) when (error.GetType() == typeof(Exception)) { }
+
+                var closed = new TaskCompletionSource<Task<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+                int starts = 0;
+                void Started(object sender, FrameLoadStartEventArgs args)
+                {
+                    if (args.Frame.IsMain) { System.Threading.Interlocked.Increment(ref starts); }
+                }
+                view.FrameLoadStart += Started;
+                view.FrameLoadStart -= Started;
+                view.FrameLoadStart += Started;
+                var initial = view.WaitForInitialLoadAsync();
+                view.CreateBrowser();
+                if (!(await initial.WaitAsync(TimeSpan.FromSeconds(15))).Success || !view.IsBrowserInitialized)
+                    throw new InvalidOperationException("Control failed to initialize.");
+                int id = view.GetBrowser().Identifier;
+                if (id == retainedId || await Cef.UIThreadTaskFactory.StartNew(() => adapter.GetBrowser(id)?.Identifier) != id || starts != 1)
+                    throw new InvalidOperationException("Adapter identity or initial subscription mismatch.");
+                view.FrameLoadStart -= Started;
+                view.DisplayHandler = null;
+                view.LoadingStateChanged += (_, args) =>
+                {
+                    if (args.IsLoading) { return; }
+                    try
+                    {
+                        bool valid = Cef.CurrentlyOnThread(CefThreadIds.TID_UI) && view.DisplayHandler == null;
+                        // Leave the native callback before tearing down the control.
+                        closed.TrySetResult(Cef.UIThreadTaskFactory.StartNew(() =>
+                        {
+                            view.Dispose();
+                            return valid ? starts : -1;
+                        }));
+                    }
+                    catch (Exception error) { closed.TrySetException(error); }
+                };
+                view.Load(url + "?lifetime=2");
+                int observed = await closed.Task.Unwrap().WaitAsync(TimeSpan.FromSeconds(15));
+                if (observed != 1 || !view.IsDisposed ||
+                    !adapter.IsDisposed || retained.GetBrowser().Identifier != retainedId)
+                    throw new InvalidOperationException("Callback disposal or event removal failed.");
+                try
+                {
+                    view.GetBrowser();
+                    throw new InvalidOperationException("Browser available after disposal.");
+                }
+                catch (ObjectDisposedException) { }
+            }
+            contracts.Add("control.lifetime");
+        }
+
         public static async Task RunAsync(string url, string output)
         {
             // Start the sandbox probe before opening any other browser in the consumer process.
@@ -194,6 +260,7 @@ namespace SharedOffScreen
             await VerifyGlobalsAsync(browser, url);
             await VerifySchemeAsync();
             var contracts = ObjectContracts.Managed();
+            await VerifyControlLifetimeAsync(browser, url, contracts);
             var host = browser.GetBrowser().GetHost();
             var rate = await Cef.UIThreadTaskFactory.StartNew(() => host.WindowlessFrameRate);
             if (!settings.IsDisposed || rate != 24)

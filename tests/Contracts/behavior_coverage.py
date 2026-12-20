@@ -65,6 +65,12 @@ ACCESSORS = {
     "0x14000009": ["0x0600026c", "0x0600026d"], "0x1400000d": ["0x060005c2", "0x060005c3"],
 }
 OFFSCREEN = {
+    "control.lifetime": {"CefSharp.IChromiumWebBrowserBase::" + member for member in
+                         ("IsDisposed", "IsBrowserInitialized", "FrameLoadStart")} |
+                        {"CefSharp.IWebBrowser::" + member for member in
+                         ("DisplayHandler", "GetBrowser", "Load", "WaitForInitialLoadAsync")} |
+                        {"CefSharp.Internals.IWebBrowserInternal::BrowserAdapter",
+                         "CefSharp.Internals.IBrowserAdapter::GetBrowser", "CefSharp.Internals.IBrowserAdapter::IsDisposed"},
     "request.renderer": {"CefSharp.IRequestHandler::" + method for method in
                          ("OnRenderViewReady", "OnDocumentAvailableInMainFrame", "OnRenderProcessTerminated", "OnBeforeBrowse")},
     "request.auth": {"CefSharp.IAuthCallback::Continue", "CefSharp.IAuthCallback::Cancel",
