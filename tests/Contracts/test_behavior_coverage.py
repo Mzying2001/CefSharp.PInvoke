@@ -6,7 +6,33 @@ from behavior_coverage import ASSERTIONS, PROFILE, TOKENS, classify, declaration
 from runtime_findings import check
 
 
+def data_shapes(assembly):
+    result = {}
+    for t in assembly["types"]:
+        if not t["visible"]:
+            continue
+        layout = [flag for flag in t["flags"].split(", ") if flag.endswith("Layout")]
+        fields = [(f["name"], f["signature"]["display"], f["flags"], f["defaultValue"])
+                  for f in t["fields"] if (layout and "Static" not in f["flags"]) or
+                  (f["visible"] and ("Literal" in f["flags"] or f["name"] == "value__"))]
+        if layout or fields:
+            result[t["name"]] = (layout, fields)
+    return result
+
+
 class EvidenceTests(unittest.TestCase):
+    def test_locked_data_declarations(self):
+        assets = read(PROFILE / "api.json")["assemblies"]
+        references = {a["asset"]["path"].split("/")[-1]: a for a in assets if a["asset"]["role"] == "reference"}
+        implementations = [a for a in assets if a["asset"]["role"] == "implementation"]
+        self.assertEqual(5, len(implementations))
+        for assembly in implementations:
+            name = assembly["asset"]["path"].split("/")[-1]
+            with self.subTest(name=name):
+                expected = data_shapes(references[name])
+                self.assertTrue(expected)
+                self.assertEqual(expected, data_shapes(assembly))
+
     def test_public_inventory_rejects_duplicate_tokens(self):
         row = dict(asset="CefSharp.dll", token="0x06000001", referenceSha256="hash",
                    group="extensions", callers=["consumer"], implementations=[])

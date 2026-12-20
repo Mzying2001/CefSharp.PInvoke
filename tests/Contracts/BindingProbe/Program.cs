@@ -47,6 +47,7 @@ namespace CefSharp.PInvoke.BindingProbe
                         report["coreTypes"] = core.GetTypes().Length;
                         report["derivedTypes"] = VerifyDerivedTypes(core);
                         VerifyDirectRuntime();
+                        VerifyDataContracts();
                         VerifyHostDefaults();
                         if (OperatingSystem.IsWindows())
                         {
@@ -126,6 +127,32 @@ namespace CefSharp.PInvoke.BindingProbe
             try { window.SetAsChild(IntPtr.Zero); }
             catch (PlatformNotSupportedException) { return; }
             throw new InvalidOperationException("A non-Windows host accepted a child window.");
+        }
+
+        private static void VerifyDataContracts()
+        {
+            var rect = new Structs.Rect(-7, 8, 320, 240);
+            var values = new[] { -7, 8, 320, 240 };
+            var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(
+                System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan(ref rect, 1));
+            if (!bytes.SequenceEqual(System.Runtime.InteropServices.MemoryMarshal.AsBytes(values.AsSpan())))
+            {
+                throw new InvalidOperationException("Unexpected Rect layout.");
+            }
+            var json = JsonSerializer.SerializeToElement(rect);
+            var names = new[] { "X", "Y", "Width", "Height" };
+            if (json.EnumerateObject().Count() != names.Length ||
+                !names.Select(name => json.GetProperty(name).GetInt32()).SequenceEqual(values))
+            {
+                throw new InvalidOperationException("Unexpected Rect JSON.");
+            }
+            foreach (var flag in Enum.GetValues<UrlRequestFlags>())
+            {
+                if (JsonSerializer.Deserialize<UrlRequestFlags>(JsonSerializer.Serialize(flag)) != flag)
+                {
+                    throw new InvalidOperationException($"Cannot round-trip {flag}.");
+                }
+            }
         }
 
         private sealed class DerivedRequest : Core.Request
