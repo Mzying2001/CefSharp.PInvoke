@@ -7,8 +7,13 @@ namespace CefSharp.Core
 {
     /// <summary>Wraps the CEF request used for navigation, resource callbacks and standalone URL requests.</summary>
     public
-    unsafe class Request : IRequest
+    unsafe class Request : CefSharp.Internals.CefWrapper, IRequest
     {
+        internal override bool Released => native == null || native.IsDisposed;
+
+        /// <summary>Runs the disposal hook when explicit disposal was skipped.</summary>
+        ~Request() => Dispose(false);
+
         private readonly CefReference native;
         private PostData? post;
 
@@ -16,9 +21,6 @@ namespace CefSharp.Core
         public Request() => native = CefReference.Take(NativeMethods.cef_request_create());
         internal nint Transfer() => native.Use(p => { CefReference.AddRef(p); return p; });
         internal Request(nint borrowed) => native = CefReference.Retain(borrowed);
-
-        /// <summary>Gets whether this request wrapper has released its native reference.</summary>
-        public bool IsDisposed => native.IsDisposed;
 
         /// <summary>Gets whether CEF allows changes to the request.</summary>
         public virtual bool IsReadOnly => Read((value, self) => value->is_read_only_fn(self) != 0);
@@ -128,7 +130,8 @@ namespace CefSharp.Core
         /// <param name="disposing">Whether disposal was explicitly requested.</param>
         protected virtual void Dispose(bool disposing)
         {
-            post?.Dispose();
+            if (native == null) { return; }
+            if (disposing) { post?.Dispose(); }
             native.Dispose();
         }
 

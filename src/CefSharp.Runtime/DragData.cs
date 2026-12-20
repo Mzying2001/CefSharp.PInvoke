@@ -10,8 +10,10 @@ using System.Threading;
 namespace CefSharp.Core
 {
     /// <summary>CEF drag payload. Type flags describe the payload at creation or cloning.</summary>
-    public unsafe class DragData : IDragData
+    public unsafe class DragData : CefSharp.Internals.CefWrapper, IDragData
     {
+        internal override bool Released => native == null || native.IsDisposed;
+
         private readonly CefReference native;
 
         internal DragData(nint pointer)
@@ -29,8 +31,6 @@ namespace CefSharp.Core
         public static IDragData Create() => new DragData(NativeMethods.cef_drag_data_create());
         /// <inheritdoc/>
         public virtual IDragData Clone() => native.Use(p => new DragData(((cef_drag_data_t*)p)->clone_fn(p)));
-        /// <inheritdoc/>
-        public virtual bool IsDisposed => native.IsDisposed;
         /// <inheritdoc/>
         public virtual bool IsReadOnly { get; set; }
         /// <inheritdoc/>
@@ -124,7 +124,7 @@ namespace CefSharp.Core
         }
 
         /// <inheritdoc/>
-        public virtual void AddFile(string path, string? displayName = null) => Change(p =>
+        public virtual void AddFile(string path, string? displayName) => Change(p =>
         {
             fixed (char* file = path, label = displayName)
             {

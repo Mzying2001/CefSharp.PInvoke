@@ -41,7 +41,7 @@ namespace CefSharp.Core
         public unsafe void DragSourceSystemDragEnded() => Queue((host, self) => host->drag_source_system_drag_ended_fn(self));
     }
 
-    public sealed partial class ManagedCefBrowserAdapter
+    public partial class ManagedCefBrowserAdapter
     {
         private unsafe nint CreateDragHandler()
         {

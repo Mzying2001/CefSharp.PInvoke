@@ -256,7 +256,7 @@ namespace CefSharp.Core
         public void Cancel() => Complete(p => ((cef_run_context_menu_callback_t*)p)->cancel_fn(p));
     }
 
-    public sealed partial class ManagedCefBrowserAdapter
+    public partial class ManagedCefBrowserAdapter
     {
         private unsafe nint CreateContextMenuHandler()
         {

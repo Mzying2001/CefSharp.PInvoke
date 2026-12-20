@@ -39,7 +39,7 @@ namespace CefSharp.Core
         }
     }
 
-    public sealed partial class ManagedCefBrowserAdapter
+    public partial class ManagedCefBrowserAdapter
     {
         private sealed record Interaction(ManagedCefBrowserAdapter Adapter);
         private IWebBrowser Control => control;

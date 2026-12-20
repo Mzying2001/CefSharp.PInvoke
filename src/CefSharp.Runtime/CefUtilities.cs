@@ -6,7 +6,7 @@ using System.Text;
 
 namespace CefSharp.Core
 {
-    public static unsafe partial class Cef
+    public sealed unsafe partial class Cef
     {
         private static void LoadLibrary() => CefLibrary.Load(CefSettingsBase.InstallationDirectory);
 

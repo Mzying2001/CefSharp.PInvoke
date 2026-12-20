@@ -11,8 +11,13 @@ namespace CefSharp.Core
 {
     /// <summary>Manages a CEF request context for browser storage, cookies and scheme handlers.</summary>
     public
-    unsafe partial class RequestContext : IRequestContext
+    unsafe partial class RequestContext : CefSharp.Internals.CefWrapper, IRequestContext
     {
+        internal override bool Released => native == null || native.IsDisposed;
+
+        /// <summary>Runs the disposal hook when explicit disposal was skipped.</summary>
+        ~RequestContext() => Dispose(false);
+
         private readonly CefContextReferences references;
         private readonly CefReference native;
 
@@ -55,6 +60,10 @@ namespace CefSharp.Core
             native = references.Own(owned);
         }
 
+        /// <summary>Creates a context sharing storage with another context.</summary>
+        public static IRequestContext CreateContext(IRequestContext other, IRequestContextHandler? handler) =>
+            new RequestContext(other, handler);
+
         internal static RequestContext? Global(CefContextReferences references)
         {
             nint context = NativeMethods.cef_request_context_get_global_context();
@@ -70,9 +79,6 @@ namespace CefSharp.Core
         /// <summary>Returns the underlying request context.</summary>
         /// <returns>This instance.</returns>
         public virtual IRequestContext UnWrap() => this;
-
-        /// <summary>Gets whether this wrapper has released its native request context reference.</summary>
-        public bool IsDisposed => native.IsDisposed;
 
         /// <summary>Gets whether this is the process-wide global request context.</summary>
         public virtual bool IsGlobal => native.Use(self => ((cef_request_context_t*)self)->is_global_fn(self) != 0);
@@ -346,7 +352,10 @@ namespace CefSharp.Core
 
         /// <summary>Releases resources held by this wrapper.</summary>
         /// <param name="disposing">Whether disposal was explicitly requested.</param>
-        protected virtual void Dispose(bool disposing) => references.Release(native);
+        protected virtual void Dispose(bool disposing)
+        {
+            if (native != null) { references.Release(native); }
+        }
 
         private static nint Create(CefContextReferences references, RequestContextSettings settings, IRequestContextHandler? handler)
         {
@@ -442,8 +451,21 @@ namespace CefSharp.Core
     }
 
     /// <summary>Configures storage, cookies and accepted languages for a newly created request context.</summary>
-    public sealed class RequestContextSettings
+    public class RequestContextSettings : System.IDisposable
     {
+        /// <summary>Runs the disposal hook when explicit disposal was skipped.</summary>
+        ~RequestContextSettings() => Dispose(false);
+
+        /// <summary>Releases this managed settings snapshot.</summary>
+        public void Dispose()
+        {
+            Dispose(true);
+            System.GC.SuppressFinalize(this);
+        }
+
+        /// <summary>Allows derived settings to release resources.</summary>
+        protected virtual void Dispose(bool disposing) { }
+
         /// <summary>Gets or sets whether to save session cookies when the context uses a disk cache.</summary>
         public bool PersistSessionCookies { get; set; }
 

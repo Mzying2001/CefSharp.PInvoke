@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace CefSharp.Core
 {
     /// <summary>Exposes native memory and Win32 window operations used by CefSharp controls.</summary>
-    public static class NativeMethodWrapper
+    public sealed class NativeMethodWrapper
     {
         /// <summary>Copies bytes between unmanaged buffers.</summary>
         /// <param name="destination">The writable destination address.</param>

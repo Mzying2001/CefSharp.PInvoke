@@ -7,8 +7,13 @@ using System.Runtime.InteropServices;
 namespace CefSharp.Core
 {
     /// <summary>Starts and tracks a standalone CEF URL request without a browser.</summary>
-    public unsafe class UrlRequest : IUrlRequest
+    public unsafe class UrlRequest : CefSharp.Internals.CefWrapper, IUrlRequest
     {
+        internal override bool Released => native == null || native.IsDisposed;
+
+        /// <summary>Runs the disposal hook when explicit disposal was skipped.</summary>
+        ~UrlRequest() => Dispose(false);
+
         private readonly CefReference native;
         private readonly IUrlRequestClient client;
         private RuntimeResponse? responseView;
@@ -88,7 +93,8 @@ namespace CefSharp.Core
         /// <param name="disposing">Whether disposal was explicitly requested.</param>
         protected virtual void Dispose(bool disposing)
         {
-            responseView?.Dispose();
+            if (native == null) { return; }
+            if (disposing) { responseView?.Dispose(); }
             native.Dispose();
         }
 

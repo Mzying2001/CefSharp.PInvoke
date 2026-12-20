@@ -6,8 +6,13 @@ using System.Collections.Generic;
 namespace CefSharp.Core
 {
     /// <summary>Wraps the native CEF collection of elements in an HTTP request body.</summary>
-    public unsafe class PostData : IPostData
+    public unsafe class PostData : CefSharp.Internals.CefWrapper, IPostData
     {
+        internal override bool Released => native == null || native.IsDisposed;
+
+        /// <summary>Runs the disposal hook when explicit disposal was skipped.</summary>
+        ~PostData() => Dispose(false);
+
         private readonly CefReference native;
 
         private readonly object gate = new();
@@ -17,9 +22,6 @@ namespace CefSharp.Core
         public PostData() : this(NativeMethods.cef_post_data_create()) { }
         internal PostData(nint owned) => native = CefReference.Take(owned);
         internal nint Transfer() => native.Use(p => { CefReference.AddRef(p); return p; });
-
-        /// <summary>Gets whether this wrapper has released its native reference.</summary>
-        public bool IsDisposed => native.IsDisposed;
 
         /// <summary>Gets whether CEF allows changes to the collection.</summary>
         public virtual bool IsReadOnly => native.Use(p => ((cef_post_data_t*)p)->is_read_only_fn(p) != 0);
@@ -115,6 +117,7 @@ namespace CefSharp.Core
         /// <param name="disposing">Whether disposal was explicitly requested.</param>
         protected virtual void Dispose(bool disposing)
         {
+            if (native == null) { return; }
             List<IPostDataElement>? owned;
             lock (gate)
             {
@@ -122,7 +125,7 @@ namespace CefSharp.Core
                 owned = elements;
                 elements = null;
             }
-            if (owned != null)
+            if (disposing && owned != null)
             {
                 foreach (var item in owned) { item.Dispose(); }
             }
@@ -130,8 +133,13 @@ namespace CefSharp.Core
     }
 
     /// <summary>Represents an empty, file-backed or byte-backed element of a CEF request body.</summary>
-    public unsafe class PostDataElement : IPostDataElement
+    public unsafe class PostDataElement : CefSharp.Internals.CefWrapper, IPostDataElement
     {
+        internal override bool Released => native == null || native.IsDisposed;
+
+        /// <summary>Runs the disposal hook when explicit disposal was skipped.</summary>
+        ~PostDataElement() => Dispose(false);
+
         private readonly CefReference native;
 
         /// <summary>Creates an empty request body element.</summary>
@@ -158,7 +166,7 @@ namespace CefSharp.Core
 
         /// <summary>Releases resources held by this wrapper.</summary>
         /// <param name="disposing">Whether disposal was explicitly requested.</param>
-        protected virtual void Dispose(bool disposing) => native.Dispose();
+        protected virtual void Dispose(bool disposing) => native?.Dispose();
 
         /// <summary>Clears the element and sets its type to empty.</summary>
         public virtual void SetToEmpty() => native.Use(p => { ((cef_post_data_element_t*)p)->set_to_empty_fn(p); return 0; });

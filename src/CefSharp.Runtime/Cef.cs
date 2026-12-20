@@ -15,7 +15,7 @@ using System.Collections.Concurrent;
 namespace CefSharp.Core
 {
     /// <summary>Manages the CEF runtime, its thread dispatch and its process-wide browser resources.</summary>
-    public static partial class Cef
+    public sealed partial class Cef
     {
         // Pump only shutdown callbacks while the desktop message loop is blocked.
         private sealed class OwnerThread(bool pump)
@@ -168,13 +168,13 @@ namespace CefSharp.Core
         public static bool IsShutdown { get; private set; }
 
         /// <summary>Gets a task factory that schedules work on the CEF UI thread.</summary>
-        public static TaskFactory UIThreadTaskFactory { get; private set; } = null!;
+        public static TaskFactory UIThreadTaskFactory { get; set; } = null!;
 
         /// <summary>Gets the CEF IO thread task factory while initialized.</summary>
-        public static TaskFactory IOThreadTaskFactory { get; private set; } = null!;
+        public static TaskFactory IOThreadTaskFactory { get; set; } = null!;
 
         /// <summary>Gets the CEF background file task factory while initialized.</summary>
-        public static TaskFactory FileThreadTaskFactory { get; private set; } = null!;
+        public static TaskFactory FileThreadTaskFactory { get; set; } = null!;
 
         /// <summary>Gets the browser session created during CEF initialization.</summary>
         /// <exception cref="InvalidOperationException">The session has yet to be created or has been cleared during shutdown.</exception>
@@ -184,6 +184,9 @@ namespace CefSharp.Core
         /// <returns>The global context, or <see langword="null"/> if it is unavailable.</returns>
         public static IRequestContext? GetGlobalRequestContext() =>
             session is { } active ? RequestContext.Global(active.ContextReferences) : null;
+
+        /// <summary>Gets the global cookie manager without a completion callback.</summary>
+        public static ICookieManager? GetGlobalCookieManager() => GetGlobalCookieManager(null);
 
         /// <summary>Gets the cookie manager for the global request context.</summary>
         /// <param name="callback">An optional callback invoked when the cookie manager is ready.</param>

@@ -9,7 +9,7 @@ using System.Threading;
 
 namespace CefSharp.Core
 {
-    public sealed partial class ManagedCefBrowserAdapter
+    public partial class ManagedCefBrowserAdapter
     {
         private unsafe nint CreateFocusHandler()
         {

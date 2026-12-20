@@ -90,7 +90,7 @@ namespace CefSharp.Core
         }
     }
 
-    public sealed partial class ManagedCefBrowserAdapter
+    public partial class ManagedCefBrowserAdapter
     {
         private static unsafe string Text(nint value) => CefStrings.Read((cef_string_utf16_t*)value);
 

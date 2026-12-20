@@ -5,8 +5,23 @@ using System.IO;
 namespace CefSharp.Core
 {
     /// <summary>Contains the process-wide settings applied when CEF starts.</summary>
-    public sealed class CefSettingsBase
+    public sealed class CefSettingsBase : System.IDisposable
     {
+        /// <summary>Runs the disposal hook when explicit disposal was skipped.</summary>
+        ~CefSettingsBase() => Dispose(false);
+
+        /// <summary>Releases this managed settings snapshot.</summary>
+        public void Dispose()
+        {
+            Dispose(true);
+            System.GC.SuppressFinalize(this);
+        }
+
+#pragma warning disable CS0628 // The sealed official type exposes a protected disposal hook.
+        /// <summary>Settings contain no unmanaged storage.</summary>
+        protected void Dispose(bool disposing) { }
+#pragma warning restore CS0628
+
         private readonly List<CefCustomScheme> schemes = new();
 
         /// <summary>Gets schemes and factories in registration order.</summary>

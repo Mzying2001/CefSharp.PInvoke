@@ -4,6 +4,9 @@ namespace CefSharp.Core
     /// <remarks>Creation snapshots the settings before dispatching to the CEF UI thread.</remarks>
     public class BrowserSettings : IBrowserSettings
     {
+        /// <summary>Runs the disposal hook when explicit disposal was skipped.</summary>
+        ~BrowserSettings() => Dispose(false);
+
         /// <summary>Creates browser settings with automatic disposal disabled.</summary>
         public BrowserSettings() : this(false) { }
 

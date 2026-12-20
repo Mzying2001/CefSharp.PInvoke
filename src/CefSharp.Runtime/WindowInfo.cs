@@ -8,6 +8,9 @@ namespace CefSharp.Core
     /// <summary>Describes the Windows child window or windowless configuration used to create a CEF browser.</summary>
     public class WindowInfo : IWindowInfo
     {
+        /// <summary>Runs the disposal hook when explicit disposal was skipped.</summary>
+        ~WindowInfo() => Dispose(false);
+
         /// <summary>Gets or sets the left coordinate of the browser bounds in pixels.</summary>
         public virtual int X { get; set; }
 
