@@ -36,6 +36,7 @@ namespace SharedOffScreen
             await VerifyHostAsync(browser.GetHost(), url, windowless, results);
             await BrowserScenario.VerifyNavigationAsync(view, url, results);
             await ResourceProbe.VerifyAsync(view, results);
+            await MenuProbe.VerifyAsync(view, results);
         }
 
         private sealed class History : INavigationEntryVisitor
