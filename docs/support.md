@@ -22,18 +22,18 @@ Compare the five `shared-offscreen.json` reports with `python -B eng/pinvoke/sha
 
 The CI behavior report tracks 682 direct members of 102 interfaces separately from the 19,160 reference metadata entries. A member counts globally when all applicable hosts have passing assertions. The report keeps lifecycle checks for interfaces without direct members, including `IRegistration`. Existing scenario mappings remain pending until backed by individual assertions. See [API behavior evidence](build-and-test.md#api-behavior-evidence) for reproduction.
 
-The [158.0.70 comparison at `3ae1a63`](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/50591324420) verified **190 of 682 members** and **25 of 102 interfaces** across all applicable hosts. The remaining 492 members lack complete evidence. Each row uses its own applicable denominator.
+The [158.0.70 comparison at `389af3e`](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/50612827684) verified **220 of 682 members** and **28 of 102 interfaces** across all applicable hosts. The remaining 462 members lack complete evidence. Each row uses its own applicable denominator. The same run verified 1,030 digests for candidate `158.0.70-candidate.50612827684.1` and passed all three Windows control switch and rollback checks.
 
 | Host | Verified | Partial | Missing | Pending | Inapplicable | Coverage | Verified interfaces |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| linux-x64 .NET 8 OffScreen | 229 | 23 | 0 | 394 | 36 | 35.45% | 27/94 |
-| osx-arm64 .NET 8 OffScreen | 229 | 23 | 0 | 394 | 36 | 35.45% | 27/94 |
-| win-x64 .NET 8 OffScreen | 229 | 23 | 0 | 394 | 36 | 35.45% | 27/94 |
-| win-x64 Desktop OffScreen | 233 | 23 | 0 | 390 | 36 | 36.07% | 29/94 |
-| win-x64 WPF | 254 | 27 | 0 | 384 | 17 | 38.20% | 29/99 |
-| win-x64 WinForms | 185 | 27 | 0 | 419 | 51 | 29.32% | 25/94 |
+| linux-x64 .NET 8 OffScreen | 257 | 23 | 0 | 366 | 36 | 39.78% | 30/94 |
+| osx-arm64 .NET 8 OffScreen | 257 | 23 | 0 | 366 | 36 | 39.78% | 30/94 |
+| win-x64 .NET 8 OffScreen | 257 | 23 | 0 | 366 | 36 | 39.78% | 30/94 |
+| win-x64 Desktop OffScreen | 261 | 23 | 0 | 362 | 36 | 40.40% | 32/94 |
+| win-x64 WPF | 284 | 27 | 0 | 354 | 17 | 42.71% | 32/99 |
+| win-x64 WinForms | 215 | 27 | 0 | 389 | 51 | 34.07% | 28/94 |
 
-The partial entries cover browser settings with value and copy checks but incomplete evidence of the native effect. Windows OffScreen observed CPU fallback in this run. Accelerated delivery remains unverified. The missing column counts unconditional `NotSupportedException` bodies in the five primary implementations scanned by [Runtime findings](../tests/Contracts/runtime_findings.py). Linux and macOS throw `PlatformNotSupportedException` for `IBrowserHost.SendKeyEvent(int, int, int)` and `IWindowInfo.SetAsChild(IntPtr)`. Both remain pending in the comparison.
+The partial entries cover browser settings with value and copy checks but incomplete evidence of the native effect. Windows OffScreen used CPU rendering in CI. The local Windows desktop comparison observed BGRA textures with both runtimes. The CI totals exclude those local observations. The missing column counts unconditional `NotSupportedException` bodies in the five primary implementations scanned by [Runtime findings](../tests/Contracts/runtime_findings.py). Linux and macOS throw `PlatformNotSupportedException` for `IBrowserHost.SendKeyEvent(int, int, int)` and `IWindowInfo.SetAsChild(IntPtr)`. Both remain pending in the comparison.
 
 Production consumers resolved 143/143 Runtime references on Windows and 141/141 on each other RID. The Runtime comparison found no unmatched declarations. Of 19,160 public entries, 1,536 link directly to a caller or implementation. The eight static review candidates per RID include two settings lifetime properties, a wrapper constructor and five disposal methods. In particular, `RuntimeBrowserHost.Dispose()` does nothing and `IsDisposed` follows the browser. Independent host disposal equivalence remains unverified.
 
