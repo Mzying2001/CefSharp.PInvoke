@@ -41,14 +41,14 @@ namespace CefSharp.Core
         /// <param name="browserSettings">The settings applied to the new browser.</param>
         /// <param name="requestContext">The request context, or <see langword="null"/> to use the global context.</param>
         /// <param name="address">The initial address to navigate to.</param>
-        /// <exception cref="NotSupportedException">The window configuration requests shared textures or external begin frames.</exception>
+        /// <exception cref="PlatformNotSupportedException">The platform cannot supply the requested native window or texture handle.</exception>
         public void CreateBrowser(IWindowInfo windowInfo, IBrowserSettings browserSettings, IRequestContext? requestContext, string address)
         {
             if (IsDisposed) { throw new ObjectDisposedException(nameof(ManagedCefBrowserAdapter)); }
-            if (windowInfo.SharedTextureEnabled || windowInfo.ExternalBeginFrameEnabled)
-            {
-                throw new NotSupportedException("This Runtime supports CPU rendering.");
-            }
+#if !CEF_WINDOWS
+            if (windowInfo.SharedTextureEnabled)
+                throw new PlatformNotSupportedException("CefSharp shared texture handles require Windows.");
+#endif
 
             var viewport = control as IRenderWebBrowser;
             bool windowless = offScreen && windowInfo.WindowlessRenderingEnabled;
@@ -65,6 +65,8 @@ namespace CefSharp.Core
 #endif
                 bounds = new cef_rect_t { x = windowInfo.X, y = windowInfo.Y, width = windowInfo.Width, height = windowInfo.Height },
                 runtime_style = (cef_runtime_style_t)windowInfo.RuntimeStyle,
+                shared_texture_enabled = windowless && windowInfo.SharedTextureEnabled ? 1 : 0,
+                external_begin_frame_enabled = windowless && windowInfo.ExternalBeginFrameEnabled ? 1 : 0,
                 windowless_rendering_enabled = windowless ? 1 : 0
             };
             var settings = new cef_browser_settings_t
@@ -159,6 +161,14 @@ namespace CefSharp.Core
                 };
                 callbacks.Viewport = () => GetViewport(viewport!);
                 callbacks.ScreenPoint = viewport!.GetScreenPoint;
+#if CEF_WINDOWS
+                callbacks.Page!.AcceleratedPaint = (id, popup, dirty, texture, format) =>
+                {
+                    if (!IsDisposed && MainBrowser(id) != null)
+                        viewport.OnAcceleratedPaint(popup ? PaintElementType.Popup : PaintElementType.View,
+                            ToRect(DirtyBounds(dirty)), new AcceleratedPaintInfo(texture, (ColorType)format));
+                };
+#endif
                 callbacks.BorrowedPaint = (id, popup, dirty, pixels, width, height) =>
                 {
                     if (MainBrowser(id) != null) { Paint(viewport, popup, dirty, pixels, width, height); }
@@ -373,6 +383,8 @@ namespace CefSharp.Core
 #endif
                 X = info->bounds.x, Y = info->bounds.y, Width = info->bounds.width, Height = info->bounds.height,
                 RuntimeStyle = (CefRuntimeStyle)info->runtime_style,
+                ExternalBeginFrameEnabled = info->external_begin_frame_enabled != 0,
+                SharedTextureEnabled = info->shared_texture_enabled != 0,
                 WindowlessRenderingEnabled = info->windowless_rendering_enabled != 0
             };
             var native = (cef_browser_settings_t*)options;
@@ -423,6 +435,10 @@ namespace CefSharp.Core
             info->bounds = new cef_rect_t { x = configuration.X, y = configuration.Y,
                 width = configuration.Width, height = configuration.Height };
             info->runtime_style = (cef_runtime_style_t)configuration.RuntimeStyle;
+            info->external_begin_frame_enabled = configuration.WindowlessRenderingEnabled && configuration.ExternalBeginFrameEnabled ? 1 : 0;
+#if CEF_WINDOWS
+            info->shared_texture_enabled = configuration.WindowlessRenderingEnabled && configuration.SharedTextureEnabled ? 1 : 0;
+#endif
             info->windowless_rendering_enabled = configuration.WindowlessRenderingEnabled ? 1 : 0;
             native->default_font_size = settings.DefaultFontSize;
             native->default_fixed_font_size = settings.DefaultFixedFontSize;
@@ -616,6 +632,11 @@ namespace CefSharp.Core
         private void Paint(IRenderWebBrowser target, bool popup, cef_rect_t[] rectangles, nint pixels, int width, int height)
         {
             if (IsDisposed || rectangles.Length == 0) { return; }
+            target.OnPaint(popup ? PaintElementType.Popup : PaintElementType.View, ToRect(DirtyBounds(rectangles)), pixels, width, height);
+        }
+
+        private static cef_rect_t DirtyBounds(cef_rect_t[] rectangles)
+        {
             var dirty = rectangles[0];
             for (int index = 1; index < rectangles.Length; index++)
             {
@@ -627,7 +648,7 @@ namespace CefSharp.Core
                 dirty.x = left;
                 dirty.y = top;
             }
-            target.OnPaint(popup ? PaintElementType.Popup : PaintElementType.View, ToRect(dirty), pixels, width, height);
+            return dirty;
         }
 
         private static Rect ToRect(cef_rect_t rect) => new(rect.x, rect.y, rect.width, rect.height);

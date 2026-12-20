@@ -191,7 +191,7 @@ namespace CefSharp.Core
                 host->replace_misspelling_fn(self, (nint)(&value));
             }
         });
-        public void SendExternalBeginFrame() => throw new NotSupportedException();
+        public unsafe void SendExternalBeginFrame() => Queue((host, self) => host->send_external_begin_frame_fn(self));
         public unsafe void SendTouchEvent(TouchEvent value) => Queue((host, self) =>
         {
             var touch = new cef_touch_event_t

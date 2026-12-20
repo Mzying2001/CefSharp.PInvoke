@@ -15,6 +15,9 @@ namespace Backend.Cef
         internal Func<nint>? Permission;
         internal Func<nint, int, int, int, bool>? StartDrag;
         internal Action<int>? DragCursor;
+#if CEF_WINDOWS
+        internal Action<int, bool, cef_rect_t[], nint, int>? AcceleratedPaint;
+#endif
         internal Func<nint>? Drag;
         internal Func<nint>? Focus;
         internal Func<nint>? Keyboard;

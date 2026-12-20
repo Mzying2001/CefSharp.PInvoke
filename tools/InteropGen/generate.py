@@ -134,6 +134,8 @@ def generate(rid, cef, distribution, output):
         if node["kind"] == "RecordDecl" and node.get("name") and node.get("completeDefinition")
     }
     record_types = RECORDS
+    if rid == "win-x64":
+        record_types += ("cef_accelerated_paint_info_common_t", "cef_accelerated_paint_info_t")
     exports = FUNCTIONS
     record_types += ("cef_post_data_t", "cef_post_data_element_t", "cef_urlrequest_t",
                      "cef_urlrequest_client_t", "cef_auth_callback_t")

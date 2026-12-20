@@ -120,6 +120,9 @@ namespace Backend.Cef
         {
             internal Func<nint, int, int, int, bool>? StartDrag;
             internal Action<int>? DragCursor;
+#if CEF_WINDOWS
+            internal Action<int, bool, cef_rect_t[], nint, int>? AcceleratedPaint;
+#endif
             internal Action<bool, nint>? Accessibility;
             internal readonly cef_rect_t Bounds;
             internal readonly Action<CefPaintFrame>? Deliver;
@@ -182,7 +185,8 @@ namespace Backend.Cef
                 if (windowless)
                 {
                     var bounds = new cef_rect_t { width = width, height = height };
-                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(new Paint(bounds, paint, borrowedPaint, scaleFactor, popup, viewport, screenPoint, imeRangeChanged) { Accessibility = accessibility, StartDrag = page?.StartDrag, DragCursor = page?.DragCursor });
+                    var paintState = new Paint(bounds, paint, borrowedPaint, scaleFactor, popup, viewport, screenPoint, imeRangeChanged) { Accessibility = accessibility, StartDrag = page?.StartDrag, DragCursor = page?.DragCursor };
+                    handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(paintState);
                     var render = (cef_render_handler_t*)handlers.Render;
                     if (accessibility != null) { render->get_accessibility_handler = AccessibilityAddress; }
                     if (page?.StartDrag != null) { render->start_dragging = Marshal.GetFunctionPointerForDelegate(StartDragging); }
@@ -202,6 +206,11 @@ namespace Backend.Cef
                         render->on_popup_size = PopupSizeAddress;
                     }
 #if CEF_WINDOWS
+                    if (page?.AcceleratedPaint != null)
+                    {
+                        paintState.AcceleratedPaint = page.AcceleratedPaint;
+                        render->on_accelerated_paint = (nint)(delegate* unmanaged[Stdcall]<nint, nint, cef_paint_element_type_t, nuint, nint, nint, void>)&AcceleratedPaintEntry;
+                    }
                     if (imeRangeChanged != null) { render->on_ime_composition_range_changed = ImeRangeAddress; }
 #endif
                     render->on_paint = OnPaintAddress;
@@ -410,6 +419,30 @@ namespace Backend.Cef
                 CefReference.Release(browser);
             }
         }
+
+#if CEF_WINDOWS
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static void AcceleratedPaintEntry(nint self, nint browser, cef_paint_element_type_t type,
+            nuint count, nint rectangles, nint info)
+        {
+            try
+            {
+                CefCallbackObject.Invoke<Paint, int>(self, "on_accelerated_paint", browser, state =>
+                {
+                    var frame = (cef_accelerated_paint_info_t*)info;
+                    if (frame == null || frame->size < (nuint)sizeof(cef_accelerated_paint_info_t) ||
+                        frame->shared_texture_handle == 0 || count == 0 || rectangles == 0)
+                        throw new ArgumentException("Invalid accelerated paint frame.");
+                    // CEF owns the texture. Consumers must open it before this callback returns.
+                    var dirty = new ReadOnlySpan<cef_rect_t>((void*)rectangles, checked((int)count)).ToArray();
+                    state.AcceleratedPaint?.Invoke(CefBrowser.Identifier(browser), type == cef_paint_element_type_t.PET_POPUP,
+                        dirty, frame->shared_texture_handle, (int)frame->format);
+                    return 0;
+                }, 0);
+            }
+            finally { CefReference.Release(browser); }
+        }
+#endif
 
         private static void OnPaint(nint self, nint browser, cef_paint_element_type_t type,
             nuint count, nint rectangles, nint pixels, int width, int height)

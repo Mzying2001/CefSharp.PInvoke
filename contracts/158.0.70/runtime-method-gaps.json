@@ -1,7 +1,5 @@
 {
-  "direct": [
-    "0x06000191 CefSharp.IBrowserHost::SendExternalBeginFrame 20 Void () genericArity=0"
-  ],
+  "direct": [],
   "unmatched": [
     "CefSharp.Core.BrowserSettings::Finalize Family 20 Void () genericArity=0",
     "CefSharp.Core.Cef::.ctor Public 20 Void () genericArity=0",

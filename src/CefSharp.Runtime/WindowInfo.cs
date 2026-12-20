@@ -38,10 +38,10 @@ namespace CefSharp.Core
         /// <summary>Gets or sets whether to request a browser without a native child window.</summary>
         public virtual bool WindowlessRenderingEnabled { get; set; }
 
-        /// <summary>Gets or sets the request for shared texture rendering. The P/Invoke Runtime rejects this option during browser creation.</summary>
+        /// <summary>Gets or sets the request for shared texture rendering on Windows.</summary>
         public virtual bool SharedTextureEnabled { get; set; }
 
-        /// <summary>Gets or sets the request for externally driven frames. The P/Invoke Runtime rejects this option during browser creation.</summary>
+        /// <summary>Gets or sets the request for externally driven frames on windowless browsers.</summary>
         public virtual bool ExternalBeginFrameEnabled { get; set; }
 
         /// <summary>Gets or sets the CEF runtime style used to create the browser.</summary>
