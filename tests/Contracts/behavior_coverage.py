@@ -64,17 +64,22 @@ ACCESSORS = {
     "0x14000007": ["0x06000268", "0x06000269"], "0x14000008": ["0x0600026a", "0x0600026b"],
     "0x14000009": ["0x0600026c", "0x0600026d"], "0x1400000d": ["0x060005c2", "0x060005c3"],
 }
+CONTROL_IDENTITY = {
+    "CefSharp.IChromiumWebBrowserBase::" + member for member in
+    ("IsBrowserInitialized", "IsDisposed", "Address", "BrowserCore")
+} | {"CefSharp.IWebBrowser::" + member for member in
+     ("GetBrowser", "TryGetBrowserCoreById", "JavascriptObjectRepository")} | {
+    "CefSharp.Internals.IWebBrowserInternal::BrowserAdapter",
+    "CefSharp.Internals.IBrowserAdapter::JavascriptObjectRepository",
+    "CefSharp.Internals.IBrowserAdapter::GetBrowser", "CefSharp.Internals.IBrowserAdapter::IsDisposed",
+}
 OFFSCREEN = {
     "render.external": {"CefSharp.IBrowserHost::SendExternalBeginFrame"} |
                        {f"CefSharp.{interface}::{member}" for interface in
                         ("OffScreen.IRenderHandler", "Internals.IRenderWebBrowser")
                         for member in ("GetScreenInfo", "GetViewRect", "OnPaint")},
-    "control.lifetime": {"CefSharp.IChromiumWebBrowserBase::" + member for member in
-                         ("IsDisposed", "IsBrowserInitialized", "FrameLoadStart")} |
-                        {"CefSharp.IWebBrowser::" + member for member in
-                         ("DisplayHandler", "GetBrowser", "Load", "WaitForInitialLoadAsync")} |
-                        {"CefSharp.Internals.IWebBrowserInternal::BrowserAdapter",
-                         "CefSharp.Internals.IBrowserAdapter::GetBrowser", "CefSharp.Internals.IBrowserAdapter::IsDisposed"},
+    "control.lifetime": {"CefSharp.IChromiumWebBrowserBase::FrameLoadStart", "CefSharp.IWebBrowser::DisplayHandler",
+                         "CefSharp.IWebBrowser::Load", "CefSharp.IWebBrowser::WaitForInitialLoadAsync"},
     "request.renderer": {"CefSharp.IRequestHandler::" + method for method in
                          ("OnRenderViewReady", "OnDocumentAvailableInMainFrame", "OnRenderProcessTerminated", "OnBeforeBrowse")},
     "request.auth": {"CefSharp.IAuthCallback::Continue", "CefSharp.IAuthCallback::Cancel",
@@ -172,9 +177,14 @@ def classify(row, host, claims, direct, probes):
             require("settings.effects" in claims, f"Missing {host} settings effects")
             return "verified", "settings.roundtrip + settings.effects"
         return "partial", "Defaults, getter, setter and copy checked. Native effect pending."
+    if row["name"] in CONTROL_IDENTITY:
+        require("control.identity" in claims, f"Missing {host} control identity")
+        return "verified", "control.identity"
     if desktop:
         for assertion, methods in WINDOWS.items():
-            if (assertion == "popup.lifecycle" or (host == "WinForms") == (assertion == "forms.control")) and row["name"] in methods:
+            if host == "WinForms" and assertion not in ("popup.lifecycle", "forms.control", "input.keyboard"):
+                continue
+            if row["name"] in methods:
                 require(assertion in claims, f"Missing {host} assertion {assertion}")
                 return "verified", assertion
     else:

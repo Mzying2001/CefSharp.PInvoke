@@ -13,6 +13,14 @@ class EvidenceTests(unittest.TestCase):
         for mode, expected in [("texture:Bgra8888", "verified"), ("cpu", "pending"), ("unsupported", "pending")]:
             self.assertEqual(expected, classify(row, "Desktop OffScreen", [], set(), {"texture": mode})[0])
 
+    def test_control_identity_requires_each_host(self):
+        row = dict(interface="CefSharp.IWebBrowser", asset="ref/CefSharp.dll", token="test",
+                   name="CefSharp.IWebBrowser::TryGetBrowserCoreById", cases=[])
+        for host in ("WinForms", "WPF", "Desktop OffScreen", ".NET 8 OffScreen"):
+            with self.subTest(host=host), self.assertRaisesRegex(ValueError, "control identity"):
+                classify(row, host, ["control.lifetime"], set(), {})
+            self.assertEqual("verified", classify(row, host, ["control.identity"], set(), {})[0])
+
     def test_control_host_evidence(self):
         row = dict(interface="CefSharp.WinForms.IWinFormsChromiumWebBrowser", asset="ref/CefSharp.WinForms.dll",
                    token="0x14000001", name="CefSharp.WinForms.IWinFormsChromiumWebBrowser::TitleChanged", cases=[])

@@ -18,6 +18,23 @@ namespace SharedOffScreen
             if (!valid) { throw new InvalidOperationException(name); }
         }
 
+        public static async Task ControlAsync(IWebBrowser view, string url, List<string> results)
+        {
+            var adapter = ((IWebBrowserInternal)view).BrowserAdapter;
+            var browser = view.GetBrowser();
+            int id = browser.Identifier;
+            Check(view.IsBrowserInitialized && !view.IsDisposed && !adapter.IsDisposed &&
+                view.BrowserCore.Identifier == id && view.Address == url, "Loaded browser control state");
+            Check(ReferenceEquals(view.JavascriptObjectRepository, adapter.JavascriptObjectRepository) &&
+                adapter.JavascriptObjectRepository != null, "Control and adapter share a JavaScript repository");
+            Check(await Cef.UIThreadTaskFactory.StartNew(() =>
+                view.TryGetBrowserCoreById(id, out var found) && found.Identifier == id &&
+                adapter.GetBrowser(id)?.Identifier == id &&
+                !view.TryGetBrowserCoreById(-1, out var missing) && missing == null &&
+                adapter.GetBrowser(-1) == null), "Adapter browser lookup and unknown ID");
+            results.Add("control.identity");
+        }
+
         private static void VerifyDragData(List<string> results)
         {
             using (var data = DragData.Create())

@@ -200,6 +200,7 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(await loaded.Task == 200 && browser.IsBrowserInitialized, "navigation status and browser initialization");
             report["cefUiThread"] = await painted.Task;
             var wpfContracts = SharedOffScreen.ObjectContracts.Managed();
+            await SharedOffScreen.ObjectContracts.ControlAsync(browser, url, wpfContracts);
             await SharedOffScreen.RendererProbe.VerifyAsync(browser, wpfContracts);
             await browser.EvaluateScriptAsync("setTimeout(function fixtureThrow(){ throw new Error('fixture-uncaught'); }, 0)");
             var uncaught = await focus.Error.Task.WaitAsync(TimeSpan.FromSeconds(5));

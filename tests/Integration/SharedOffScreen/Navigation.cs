@@ -355,6 +355,7 @@ namespace SharedOffScreen
             await VerifyGlobalsAsync(browser, url);
             await VerifySchemeAsync();
             var contracts = ObjectContracts.Managed();
+            await ObjectContracts.ControlAsync(browser, url, contracts);
             await VerifyControlLifetimeAsync(browser, url, contracts);
             await VerifyExternalFramesAsync(url);
             string texture = OperatingSystem.IsWindows() ? await VerifyTextureAsync(url) : "unsupported";

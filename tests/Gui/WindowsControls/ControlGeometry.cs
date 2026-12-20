@@ -100,6 +100,7 @@ namespace CefSharp.PInvoke.WindowsControls
             Require((await loaded).Success, "WinForms initial load");
             var host = forms.GetBrowser().GetHost();
             var formsContracts = SharedOffScreen.ObjectContracts.Managed();
+            await SharedOffScreen.ObjectContracts.ControlAsync(forms, url, formsContracts);
             await SharedOffScreen.RendererProbe.VerifyAsync(forms, formsContracts);
             await SharedOffScreen.ObjectContracts.RegistrationAsync(forms.GetBrowser(), formsContracts);
             await SharedOffScreen.ObjectContracts.FramesAsync(forms.GetBrowser(), formsContracts);
@@ -114,6 +115,13 @@ namespace CefSharp.PInvoke.WindowsControls
             forms.Focus();
             host.SetFocus(true);
             Require((await forms.EvaluateScriptAsync(CreateEditor)).Result is true, "WinForms editor focus");
+            await VerifyShortcutAsync(forms, host);
+            formsContracts.Add("input.keyboard");
+            double initialZoom = await host.GetZoomLevelAsync();
+            host.SetZoomLevel(initialZoom + 1);
+            Require(Math.Abs(await host.GetZoomLevelAsync() - initialZoom - 1) < 0.001, "WinForms zoom in");
+            host.SetZoomLevel(initialZoom);
+            Require(Math.Abs(await host.GetZoomLevelAsync() - initialZoom) < 0.001, "WinForms restore zoom");
             host.SendKeyEvent(0x100, 'W', 0x110001);
             host.SendKeyEvent(0x102, 'w', 0x110001);
             host.SendKeyEvent(0x101, 'W', unchecked((int)0xc0110001));

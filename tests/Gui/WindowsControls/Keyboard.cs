@@ -162,15 +162,8 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(Equals(observed.Result, "touch,35,25"), $"touch coordinates {observed.Result} {observed.Message}");
         }
 
-        private static async Task<object> VerifyInputAsync(InputBrowser browser)
+        private static async Task VerifyShortcutAsync(IWebBrowser browser, IBrowserHost host)
         {
-            var host = browser.GetBrowser().GetHost();
-            browser.Focus();
-            host.SetFocus(true);
-            Require((await browser.EvaluateScriptAsync(CreateEditor)).Result is true, "editor focus");
-            host.SendMouseMoveEvent(new MouseEvent(270, 120, CefEventFlags.None), false);
-            host.SendMouseMoveEvent(new MouseEvent(30, 20, CefEventFlags.None), false);
-            await Within(browser.TextCursor.Task, "WPF text cursor on editor hover");
             var previous = browser.KeyboardHandler;
             var keys = new KeyInterceptor();
             browser.KeyboardHandler = keys;
@@ -181,6 +174,18 @@ namespace CefSharp.PInvoke.WindowsControls
                 host.SendKeyEvent(0x101, 'K', unchecked((int)0xc0250001));
             }
             finally { browser.KeyboardHandler = previous; }
+        }
+
+        private static async Task<object> VerifyInputAsync(InputBrowser browser)
+        {
+            var host = browser.GetBrowser().GetHost();
+            browser.Focus();
+            host.SetFocus(true);
+            Require((await browser.EvaluateScriptAsync(CreateEditor)).Result is true, "editor focus");
+            host.SendMouseMoveEvent(new MouseEvent(270, 120, CefEventFlags.None), false);
+            host.SendMouseMoveEvent(new MouseEvent(30, 20, CefEventFlags.None), false);
+            await Within(browser.TextCursor.Task, "WPF text cursor on editor hover");
+            await VerifyShortcutAsync(browser, host);
             await VerifyTouchAsync(browser, host);
             host.SendKeyEvent(0x100, 'A', 0x1e0001);
             host.SendKeyEvent(0x102, 'a', 0x1e0001);
