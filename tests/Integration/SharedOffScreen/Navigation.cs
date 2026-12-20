@@ -181,7 +181,7 @@ namespace SharedOffScreen
 
         private sealed class TextureProbe(ChromiumWebBrowser owner) : CefSharp.OffScreen.DefaultRenderHandler(owner)
         {
-            internal readonly TaskCompletionSource<string> Frame = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal readonly TaskCompletionSource<(string Mode, int Width, int Height)> Frame = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
             public override void OnAcceleratedPaint(PaintElementType type, CefSharp.Structs.Rect dirty, AcceleratedPaintInfo info)
             {
@@ -190,17 +190,17 @@ namespace SharedOffScreen
                     !Cef.CurrentlyOnThread(CefThreadIds.TID_UI))
                     Frame.TrySetException(new InvalidOperationException("Invalid accelerated frame"));
                 else
-                    Frame.TrySetResult("texture:" + info.Format);
+                    Frame.TrySetResult(("texture:" + info.Format, dirty.Width, dirty.Height));
             }
 
             public override void OnPaint(PaintElementType type, CefSharp.Structs.Rect dirty, IntPtr buffer, int width, int height)
             {
                 if (type == PaintElementType.View && buffer != IntPtr.Zero && width > 0 && height > 0)
-                    Frame.TrySetResult("cpu");
+                    Frame.TrySetResult(("cpu", 0, 0));
             }
         }
 
-        private static async Task<string> VerifyTextureAsync(string url)
+        private static async Task<(string Mode, int Width, int Height)> VerifyTextureAsync(string url)
         {
             using var browser = new ChromiumWebBrowser(url + "?texture=1", automaticallyCreateBrowser: false,
                 useLegacyRenderHandler: false);
@@ -221,6 +221,7 @@ namespace SharedOffScreen
             internal readonly TaskCompletionSource<bool> Frame = new(TaskCreationOptions.RunContinuationsAsynchronously);
             private bool viewRect;
             private bool screen;
+            internal TaskCompletionSource<bool> ScreenChanged;
 
             public override CefSharp.Structs.Rect GetViewRect()
             {
@@ -233,6 +234,7 @@ namespace SharedOffScreen
             {
                 var info = base.GetScreenInfo();
                 screen = info?.DeviceScaleFactor == 1;
+                ScreenChanged?.TrySetResult(screen && Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
                 return info;
             }
 
@@ -262,6 +264,13 @@ namespace SharedOffScreen
             if (!(await loaded.WaitAsync(TimeSpan.FromSeconds(15))).Success)
                 throw new InvalidOperationException("External frame navigation failed.");
             var host = view.GetBrowser().GetHost();
+            await Cef.UIThreadTaskFactory.StartNew(() =>
+            {
+                probe.ScreenChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                host.NotifyScreenInfoChanged();
+            });
+            if (!await probe.ScreenChanged.Task.WaitAsync(TimeSpan.FromSeconds(5)))
+                throw new InvalidOperationException("Screen change notification thread or scale");
             var script = await view.EvaluateScriptAsync(
                 "requestAnimationFrame(() => document.body.innerHTML = '<div style=\"position:fixed;inset:0;background:#1583ae;z-index:99999\"></div>')");
             if (!script.Success) { throw new InvalidOperationException(script.Message); }
@@ -382,7 +391,7 @@ namespace SharedOffScreen
             contracts.Add("popup.lifecycle");
             await VerifyControlLifetimeAsync(browser, url, contracts);
             await VerifyExternalFramesAsync(url);
-            string texture = OperatingSystem.IsWindows() ? await VerifyTextureAsync(url) : "unsupported";
+            var (texture, textureWidth, textureHeight) = OperatingSystem.IsWindows() ? await VerifyTextureAsync(url) : ("unsupported", 0, 0);
             contracts.Add("render.external");
             var host = browser.GetBrowser().GetHost();
             var rate = await Cef.UIThreadTaskFactory.StartNew(() => host.WindowlessFrameRate);
@@ -451,7 +460,7 @@ namespace SharedOffScreen
             contracts.Sort(StringComparer.Ordinal);
             var process = new
             {
-                probes = new { texture, titles.Tooltip, titles.Status, frameEvents, defaults, defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = "fixture" },
+                probes = new { texture, textureWidth, textureHeight, titles.Tooltip, titles.Status, frameEvents, defaults, defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = "fixture" },
                 contracts,
                 pid = Environment.ProcessId,
                 runtime = RuntimeInformation.FrameworkDescription,

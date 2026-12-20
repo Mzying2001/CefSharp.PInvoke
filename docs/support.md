@@ -18,6 +18,10 @@ Direct [Windows comparisons](runtime-binding.md#acceptance) verify the applicati
 
 Compare the five `shared-offscreen.json` reports with `python -B eng/pinvoke/shared_offscreen.py compare <directory>`. The checks require matching business DLL and page hashes, the expected control and Runtime in each process, identical script results, decoded colors, geometry and clean shutdown. The [allowed differences](../tests/Integration/SharedOffScreen/platform-differences.json) cover platform details and PNG encoding.
 
+The host probes compare process callbacks, popup ownership, close order, wrapper disposal, window configuration, DevTools, search and command handling. Closing a native browser and disposing its cached host wrapper are separate operations. Disposing the host does not close the browser. Keep the host alive while its control still needs it.
+
+Window message and HWND checks use Win32 on Windows. Linux and macOS probe rejection without side effects. A platform exception alone does not establish equivalent behavior. Dictionary checks require a distinct persisted word per control. Disabled commands and a spelling check with no active misspelling do not prove their positive effects.
+
 ## Member-level evidence
 
 The CI behavior report tracks 682 direct members of 102 interfaces separately from the 19,160 reference metadata entries. A member counts globally when all applicable hosts have passing assertions. The report keeps lifecycle checks for interfaces without direct members, including `IRegistration`. Existing scenario mappings remain pending until backed by individual assertions. See [API behavior evidence](build-and-test.md#api-behavior-evidence) for reproduction.

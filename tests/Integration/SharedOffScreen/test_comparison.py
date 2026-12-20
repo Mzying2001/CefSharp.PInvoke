@@ -40,6 +40,14 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             checks.compare(rows)
 
+    def test_cpu_frame_cannot_claim_acceleration(self):
+        row = next(row for row in self.rows if row["backend"] == "console" and row["rid"] == "win-x64")
+        row["process"]["probes"] = dict(texture="cpu", textureWidth=0, textureHeight=0)
+        checks.compare(self.rows)
+        row["process"]["probes"]["texture"] = "texture:Bgra8888"
+        with self.assertRaisesRegex(ValueError, "dirty bounds"):
+            checks.compare(self.rows)
+
     def test_callback_evidence(self):
         row = next(row for row in self.rows if row["backend"] == "console")
         probe = dict(uiThread=1, contextThread=1, schedules=3, lastDelay=0, notified=24, shutdown=True)

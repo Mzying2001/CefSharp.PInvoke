@@ -29,6 +29,19 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             direct_tokens(sources, "linux-x64")
 
+    def test_platform_and_overload_evidence(self):
+        row = dict(interface="CefSharp.IBrowserHost", asset="ref/CefSharp.dll",
+                   name="CefSharp.IBrowserHost::SendKeyEvent", token="0x06000195", cases=[])
+        claims = {"host.winmessage"}
+        self.assertEqual("verified", classify(row, "WPF", claims, set(), {})[0])
+        self.assertEqual("pending", classify(row, ".NET 8 OffScreen", claims, set(), {}, "linux-x64")[0])
+        row["token"] = "0x06000194"
+        self.assertEqual("pending", classify(row, "WPF", claims, set(), {})[0])
+        row.update(name="CefSharp.IBrowserHost::AddWordToDictionary", token="test")
+        for host, state in (("WPF", "verified"), ("WinForms", "partial")):
+            self.assertEqual(state, classify(row, host, {"host.dictionary.noSelection"}, set(),
+                                             {"dictionary": ["cefwpfword"], "officialDictionary": ["cefwpfword"]})[0])
+
     def test_lifetime_evidence_is_host_specific(self):
         for name, assertion in (("ILifeSpanHandler::DoClose", "popup.lifecycle"),
                                 ("IPopupFeatures::X", "popup.lifecycle"), ("IBrowserHost::IsDisposed", "browser.close")):

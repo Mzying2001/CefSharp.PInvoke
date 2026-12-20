@@ -128,6 +128,12 @@ def validate_callbacks(data):
 
 def validate_process(row):
     process = row["process"]
+    probes = process.get("probes", {})
+    if "texture" in probes:
+        accelerated = probes["texture"] in ("texture:Bgra8888", "texture:Rgba8888")
+        if (accelerated and (row["rid"] != "win-x64" or probes.get("textureWidth", 0) <= 0
+                             or probes.get("textureHeight", 0) <= 0)):
+            raise ValueError("Texture claim without accelerated dirty bounds")
     if "callbackProbe" in process:
         if row["backend"] != "console" or process.get("callbacks") != CALLBACKS:
             raise ValueError("Unexpected callback host or assertions")
@@ -180,6 +186,9 @@ def record_shared(directory, rid, backend, expected, callbacks=None):
             report["process"]["callbacks"] = CALLBACKS.copy()
             report["process"]["desktop"] = dict(WPF=desktop["wpfContracts"],
                                                 WinForms=desktop["gui"]["checks"]["formsContracts"])
+    dictionary = directory / "profile/Default/Custom Dictionary.txt"
+    words = dictionary.read_text(encoding="utf-8").splitlines() if dictionary.exists() else []
+    report["process"]["probes"]["dictionary"] = sorted(set(words) & {"cefoffscreenword", "cefwpfword", "cefformsword"})
     validate_process(report)
     (directory / "shared-offscreen.json").write_text(json.dumps(report, indent=2) + "\n")
     return report

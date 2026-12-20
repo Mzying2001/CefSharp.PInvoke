@@ -179,9 +179,8 @@ WINDOWS = {
                       ("TitleChanged", "AddressChanged", "IsBrowserInitializedChanged", "CanSelect", "Select")},
     "wpf.control": {"CefSharp.Wpf.IWpfChromiumWebBrowser::" + member for member in
                     ("Dispatcher", "ZoomInCommand", "ZoomResetCommand", "ZoomLevelIncrement", "Title")},
-    "host.search": {"CefSharp.IBrowserHost::Find", "CefSharp.IFindHandler::OnFindResult",
+    "host.search": {"CefSharp.IFindHandler::OnFindResult",
                     "CefSharp.IBrowserHost::PrintToPdf", "CefSharp.IPrintToPdfCallback::OnPdfPrintFinished"},
-    "host.tools": {"CefSharp.IBrowserHost::" + method for method in ("ShowDevTools", "CloseDevTools", "HasDevTools")},
     "input.keyboard": {"CefSharp.IKeyboardHandler::OnPreKeyEvent"},
     "input.touch": {"CefSharp.IBrowserHost::SendTouchEvent"},
     "audio.capture": {"CefSharp.IAudioHandler::" + method for method in
@@ -209,7 +208,57 @@ WINDOWS = {
 STATES = ("verified", "partial", "missing", "pending", "inapplicable")
 
 
-def classify(row, host, claims, direct, probes):
+def host_operation(row, host, claims, probes, rid):
+    if not row["asset"].endswith("/CefSharp.dll"):
+        return None
+    name = row.get("name", "")
+    if name.startswith("CefSharp.IWindowInfo::SetAs") and row["token"] in {
+            "0x06000368", "0x06000369", "0x0600036a", "0x0600036b"}:
+        require("host.windows" in claims, "Missing window configuration assertions")
+        if rid != "win-x64":
+            if row["token"] == "0x06000368":
+                return "inapplicable", "The locked SetAsChild(IntPtr) contract requires GetClientRect(HWND)"
+            return "pending", "PlatformNotSupportedException without mutation. No portable native window baseline."
+        return "verified", "host.windows"
+    if row["interface"] != "CefSharp.IBrowserHost":
+        return None
+    method = name.split("::")[-1]
+    if method == "SendKeyEvent" and row["token"] == "0x06000195":
+        require("host.winmessage" in claims, "Missing window message test")
+        if rid != "win-x64":
+            return "pending", "WM_CHAR and invalid message rejected without input. Portable mapping unverified."
+        return "verified", "host.winmessage"
+    if method == "AddWordToDictionary":
+        word = {"WinForms": "cefformsword", "WPF": "cefwpfword"}.get(host, "cefoffscreenword")
+        require("host.dictionary.noSelection" in claims, "Missing dictionary call")
+        if word in probes.get("dictionary", []) and word in probes.get("officialDictionary", []):
+            return "verified", "Custom Dictionary.txt: " + word
+        return "partial", "Dictionary call observed without a persisted host word"
+    if method == "ReplaceMisspelling":
+        require("host.dictionary.noSelection" in claims, "Missing spelling check")
+        return "partial", "No selection left input unchanged. Marked spelling replacement pending."
+    if method in ("CanExecuteChromeCommand", "ExecuteChromeCommand"):
+        require("host.commands" in claims, "Missing Chrome command check")
+        if method == "ExecuteChromeCommand" and "host.zoomCommand" not in claims:
+            return "partial", "Disabled zoom command preserved scale. Chrome-style execution pending."
+        return "verified", "host.commands"
+    if method in ("NotifyMoveOrResizeStarted", "NotifyScreenInfoChanged"):
+        require("host.notifications" in claims, "Missing window notifications")
+        if method == "NotifyScreenInfoChanged":
+            if host == "WinForms":
+                return "inapplicable", "Screen info notifications require windowless rendering"
+            if host != "WPF":
+                require("render.external" in claims, "Missing screen info callback")
+                return "verified", "host.notifications + render.external"
+        return "partial", "Notification sent. Control-specific visual effect pending."
+    if method in ("Find", "StopFinding", "ShowDevTools", "CloseDevTools", "HasDevTools"):
+        assertion = "host.find" if method in ("Find", "StopFinding") else "host.tools"
+        require(assertion in claims, f"Missing {host} assertion {assertion}")
+        return "verified", assertion
+    return None
+
+
+def classify(row, host, claims, direct, probes, rid="win-x64"):
     name = row["interface"]
     desktop = host in ("WPF", "WinForms")
     if row.get("name") in UPLOAD:
@@ -248,6 +297,9 @@ def classify(row, host, claims, direct, probes):
             require("settings.effects" in claims, f"Missing {host} settings effects")
             return "verified", "settings.roundtrip + settings.effects"
         return "partial", "Defaults, getter, setter and copy checked. Native effect pending."
+    operation = host_operation(row, host, claims, probes, rid)
+    if operation:
+        return operation
     for assertion, methods in LIFETIME.items():
         if row["asset"].endswith("/CefSharp.dll") and row["name"] in methods:
             require(assertion in claims, f"Missing {host} assertion {assertion}")
@@ -319,6 +371,7 @@ def summarize(inventory, sources, runs):
         hosts = {"Desktop OffScreen" if desktop else ".NET 8 OffScreen": process["contracts"]}
         if desktop:
             hosts.update({k: process["desktop"][k] for k in ("WPF", "WinForms")})
+        probes = dict(process["probes"], officialDictionary=reference.get("dictionary", []))
         for host, claims in hosts.items():
             validate_contracts(claims, host != "WinForms")
             # All controls in the desktop fixture share one CEF process and task schedulers.
@@ -332,7 +385,7 @@ def summarize(inventory, sources, runs):
             label = run["rid"] + " " + host
             counts = Counter()
             for row in rows:
-                state, reason = classify(row, host, claims, direct, process["probes"])
+                state, reason = classify(row, host, claims, direct, probes, run["rid"])
                 row.setdefault("hosts", {})[label] = dict(state=state, reason=reason)
                 counts[state] += 1
             applicable = len(rows) - counts["inapplicable"]

@@ -1,5 +1,5 @@
 {
-  "process": "Validate process ID, host, runtime, commit, image hashes and ordered assertions separately.",
+  "process": "Validate process ID, host, runtime, commit, image hashes and ordered assertions separately. Win32 HWND configuration and WM_CHAR delivery are compared on Windows. Other RIDs check rejection without mutation. Dictionary persistence is recorded per control.",
   "rid": "Native runner and CEF distribution",
   "tfm": "Desktop controls use net8.0-windows. Console hosts use net8.0.",
   "backend": "Official desktop, replacement desktop or console",

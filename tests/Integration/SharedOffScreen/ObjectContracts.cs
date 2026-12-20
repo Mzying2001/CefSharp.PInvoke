@@ -34,6 +34,7 @@ namespace SharedOffScreen
                 adapter.GetBrowser(-1) == null), "Adapter browser lookup and unknown ID");
             results.Add("control.identity");
             await VerifyHostAsync(browser.GetHost(), url, windowless, results);
+            await HostOperations.VerifyAsync(view, results);
             await BrowserScenario.VerifyNavigationAsync(view, url, results);
             await ResourceProbe.VerifyAsync(view, results);
             await MenuProbe.VerifyAsync(view, results);

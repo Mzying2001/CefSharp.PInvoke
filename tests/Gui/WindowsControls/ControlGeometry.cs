@@ -126,6 +126,7 @@ namespace CefSharp.PInvoke.WindowsControls
             host.SendKeyEvent(0x102, 'w', 0x110001);
             host.SendKeyEvent(0x101, 'W', unchecked((int)0xc0110001));
             await WaitForValueAsync(forms, "w");
+            formsContracts.Add("host.winmessage");
             await forms.EvaluateScriptAsync("editor.remove()");
             await VerifyPopupIsolationAsync(forms, url, async () =>
             {
@@ -146,6 +147,8 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(navigation.Success && counts == (initialized, addresses, titles), "WinForms unsubscribe and navigate");
             Require(!File.Exists(Path.Combine(AppContext.BaseDirectory, "CefSharp.WinForms.Design.dll")) &&
                 !File.Exists(Path.Combine(AppContext.BaseDirectory, "System.Windows.Forms.Design.dll")), "No designer dependencies");
+            await VerifyToolsWindowAsync(forms);
+            formsContracts.Add("host.tools");
             formsContracts.Add("forms.control");
             formsContracts.Add("popup.lifecycle");
             formsContracts.Add("browser.close");
