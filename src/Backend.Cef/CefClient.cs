@@ -120,6 +120,7 @@ namespace Backend.Cef
         {
             internal Func<nint, int, int, int, bool>? StartDrag;
             internal Action<int>? DragCursor;
+            internal Action<int, cef_text_input_mode_t>? VirtualKeyboard;
 #if CEF_WINDOWS
             internal Action<int, bool, cef_rect_t[], nint, int>? AcceleratedPaint;
 #endif
@@ -185,12 +186,18 @@ namespace Backend.Cef
                 if (windowless)
                 {
                     var bounds = new cef_rect_t { width = width, height = height };
-                    var paintState = new Paint(bounds, paint, borrowedPaint, scaleFactor, popup, viewport, screenPoint, imeRangeChanged) { Accessibility = accessibility, StartDrag = page?.StartDrag, DragCursor = page?.DragCursor };
+                    var paintState = new Paint(bounds, paint, borrowedPaint, scaleFactor, popup, viewport, screenPoint, imeRangeChanged)
+                    {
+                        Accessibility = accessibility, StartDrag = page?.StartDrag,
+                        DragCursor = page?.DragCursor, VirtualKeyboard = page?.VirtualKeyboard
+                    };
                     handlers.Render = CefCallbackObject.Create<cef_render_handler_t>(paintState);
                     var render = (cef_render_handler_t*)handlers.Render;
                     if (accessibility != null) { render->get_accessibility_handler = AccessibilityAddress; }
                     if (page?.StartDrag != null) { render->start_dragging = Marshal.GetFunctionPointerForDelegate(StartDragging); }
                     if (page?.DragCursor != null) { render->update_drag_cursor = Marshal.GetFunctionPointerForDelegate(UpdateDrag); }
+                    if (page?.VirtualKeyboard != null)
+                        render->on_virtual_keyboard_requested = Marshal.GetFunctionPointerForDelegate(VirtualKeyboardRequested);
                     render->get_view_rect = GetViewRectAddress;
                     if (scaleFactor.HasValue || viewport != null)
                     {
@@ -357,6 +364,14 @@ namespace Backend.Cef
             using var payload = CefReference.Take(data);
             return CefCallbackObject.Invoke<Paint, int>(self, "start dragging", browser,
                 state => state.StartDrag!(data, mask, x, y) ? 1 : 0, 0);
+        };
+
+        private delegate void KeyboardRequest(nint self, nint browser, cef_text_input_mode_t mode);
+        private static readonly KeyboardRequest VirtualKeyboardRequested = (self, browser, mode) =>
+        {
+            using var owned = CefReference.Take(browser);
+            CefCallbackObject.Invoke<Paint, int>(self, "on_virtual_keyboard_requested", browser,
+                state => { state.VirtualKeyboard!(CefBrowser.Identifier(browser), mode); return 0; }, 0);
         };
 
         private delegate void DragCursorCallback(nint self, nint browser, int mask);

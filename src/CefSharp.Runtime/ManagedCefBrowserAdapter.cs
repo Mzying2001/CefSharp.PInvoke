@@ -161,6 +161,11 @@ namespace CefSharp.Core
                 };
                 callbacks.Viewport = () => GetViewport(viewport!);
                 callbacks.ScreenPoint = viewport!.GetScreenPoint;
+                callbacks.Page!.VirtualKeyboard = (id, mode) =>
+                {
+                    if (!IsDisposed && MainBrowser(id) is IBrowser browser)
+                        viewport.OnVirtualKeyboardRequested(browser, (TextInputMode)mode);
+                };
 #if CEF_WINDOWS
                 callbacks.Page!.AcceleratedPaint = (id, popup, dirty, texture, format) =>
                 {

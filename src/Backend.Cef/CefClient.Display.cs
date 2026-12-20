@@ -15,6 +15,7 @@ namespace Backend.Cef
         internal Func<nint>? Permission;
         internal Func<nint, int, int, int, bool>? StartDrag;
         internal Action<int>? DragCursor;
+        internal Action<int, cef_text_input_mode_t>? VirtualKeyboard;
 #if CEF_WINDOWS
         internal Action<int, bool, cef_rect_t[], nint, int>? AcceleratedPaint;
 #endif
