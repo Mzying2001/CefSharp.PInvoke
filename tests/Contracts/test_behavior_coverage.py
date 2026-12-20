@@ -2,11 +2,17 @@ import unittest
 
 from devtools_coverage import compare_domains
 
-from behavior_coverage import ASSERTIONS, PROFILE, TOKENS, classify, outstanding, read
+from behavior_coverage import ASSERTIONS, PROFILE, TOKENS, classify, declarations, outstanding, read
 from runtime_findings import check
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_public_inventory_rejects_duplicate_tokens(self):
+        row = dict(asset="CefSharp.dll", token="0x06000001", referenceSha256="hash",
+                   group="extensions", callers=["consumer"], implementations=[])
+        with self.assertRaisesRegex(ValueError, "0x06000001"):
+            declarations(dict(members=[row, row]), dict(members=[]))
+
     def test_texture_requires_accelerated_delivery(self):
         row = dict(interface="CefSharp.OffScreen.IRenderHandler", asset="ref/CefSharp.OffScreen.dll",
                    token="test", name="CefSharp.OffScreen.IRenderHandler::OnAcceleratedPaint", cases=[])

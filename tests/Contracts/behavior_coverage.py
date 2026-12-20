@@ -264,6 +264,11 @@ def markdown(report):
     for host, data in sorted(report["hosts"].items()):
         values = " | ".join(str(data["counts"][s]) for s in STATES)
         lines.append(f'| {host} | {values} | {data["coverage"]:.2%} |')
+    lines += ["", "## Public declarations", "",
+              f'{sum(report["declarationCounts"].values())} declarations across six reference assets. '
+              f'{report["linkedDeclarations"]} have a direct caller or implementation link. '
+              'Links alone do not establish behavior.', ""]
+    lines.extend(f"- {name} ({count})" for name, count in report["declarationCounts"].items())
     lines += ["", "## Runtime", ""]
     lines.extend(f"- {count} {name}" for name, count in report["gaps"].items())
     lines += ["", "## Interfaces", "", "| Declaration | Verified | Complete |", "|---|---:|---|"]
@@ -281,6 +286,31 @@ def outstanding(report):
     }
 
 
+def declarations(inventory, report):
+    observed = {(m["asset"], m["token"]): m for m in report["members"]}
+    groups = Counter()
+    hashes = {}
+    rows = []
+    seen = set()
+    for row in inventory["members"]:
+        asset = row["asset"]
+        key = asset, row["token"]
+        require(key not in seen, key)
+        seen.add(key)
+        require(hashes.setdefault(asset, row["referenceSha256"]) == row["referenceSha256"], asset)
+        groups[row["group"]] += 1
+        item = {k: row[k] for k in ("asset", "token", "name", "kind", "signature", "group",
+                                    "accessorOf", "defaultValue", "callers", "implementations") if k in row}
+        item["behavior"] = "pending"
+        if key in observed:
+            item["behavior"] = "verified" if observed[key]["verified"] else "see host results"
+        rows.append(item)
+    require(len(hashes) == 6 and len(seen) == 19160 and observed.keys() <= seen, "Incomplete declaration inventory")
+    return dict(commit=report["commit"], references=hashes, groups=dict(sorted(groups.items())),
+                linked=sum(bool(r["callers"] or r["implementations"]) for r in rows),
+                unmatchedLinks=inventory["unmatchedLinks"], declarations=rows)
+
+
 def main(root, commit):
     comparison = compare(read(root / "shared-comparison.json")["runs"])
     require(comparison["commit"] == commit, "Stale shared evidence")
@@ -292,7 +322,12 @@ def main(root, commit):
         sources[gaps["rid"]] = gaps, path.with_name("member-inventory.json")
     require(set(sources) == {"win-x64", "linux-x64", "osx-arm64"}, "Missing Runtime evidence")
     gaps, path = sources["win-x64"]
-    report = summarize(read(path), gaps, comparison["runs"])
+    inventory = read(path)
+    report = summarize(inventory, gaps, comparison["runs"])
+    public = declarations(inventory, report)
+    (root / "behavior-coverage.declarations.json").write_text(json.dumps(public, indent=2), encoding="utf-8")
+    report["declarationCounts"] = public["groups"]
+    report["linkedDeclarations"] = public["linked"]
     (root / "behavior-coverage.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     backlog = dict(commit=commit, hosts=outstanding(report), runtime={
         rid: dict(candidates=data["candidates"], unmatched=data["unmatched"], direct=data["direct"],

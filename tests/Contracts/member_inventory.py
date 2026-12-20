@@ -15,6 +15,34 @@ def require(test, message):
         raise ValueError(message)
 
 
+def group_for(row, interfaces):
+    owner, _, method = row["name"].partition("::")
+    short = owner.split(".")[-1]
+    if owner in interfaces:
+        return "interface"
+    if row["asset"].endswith("/CefSharp.Core.Runtime.dll"):
+        return "runtime"
+    if short == "Cef":
+        return "global"
+    if method.endswith("Async"):
+        return "async"
+    if short.endswith("Extensions"):
+        return "extensions"
+    if short.endswith("Handler"):
+        return "handlers"
+    if short.endswith("EventArgs"):
+        return "event arguments"
+    if "Settings" in short:
+        return "settings"
+    if "CefSharp.DevTools." in owner:
+        return "DevTools"
+    if "/ref/net6.0-windows" in row["asset"]:
+        return "controls"
+    if row["kind"] == "field":
+        return "fields"
+    return "other public types and utilities"
+
+
 def inventory(profile, coverage, links):
     rows = {}
     interfaces = {}
@@ -42,6 +70,9 @@ def inventory(profile, coverage, links):
                     signature = m.get("signature", {}).get("display") or m.get("type", name)
                     row = dict(asset=path, token=m["token"], name=name, kind=kind, signature=signature,
                                cases=[], implementations=[], callers=[])
+                    row["referenceSha256"] = asset["sha256"]
+                    if kind == "field":
+                        row["defaultValue"] = m["defaultValue"]
                     rows[key] = row
                     if kind == "method":
                         by_signature[name, signature].append(row)
@@ -69,11 +100,20 @@ def inventory(profile, coverage, links):
             totals[row["kind"]] += 1
             row["interface"] = name
     require(len(interfaces) == 102 and totals == dict(method=427, property=237, event=18), totals)
+    for key, row in rows.items():
+        if key in accessors:
+            row["accessorOf"] = accessors[key]["token"]
+        row["group"] = group_for(row, interfaces)
     unmatched = []
     for link in links:
         owner = re.sub(r"^\[[^]]+\]", "", link["type"])
         signature = link["signature"].replace(link["type"].removesuffix(owner), "")
         candidates = by_signature[owner + "::" + link["name"], signature]
+        # The .NET 6 reference facade forwards this collection to System.Security.Cryptography on .NET 8.
+        if not candidates and owner == "CefSharp.IRequestHandler" and link["name"] == "OnSelectClientCertificate":
+            signature = signature.replace("[System.Security.Cryptography]System.Security.Cryptography.X509Certificates.X509Certificate2Collection",
+                                          "[System.Security.Cryptography.X509Certificates]System.Security.Cryptography.X509Certificates.X509Certificate2Collection")
+            candidates = by_signature[owner + "::" + link["name"], signature]
         if len(candidates) != 1:
             unmatched.append(dict(link, matches=len(candidates)))
             continue
