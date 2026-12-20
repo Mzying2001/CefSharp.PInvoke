@@ -20,6 +20,7 @@ namespace CefSharp.Core
     public partial class ManagedCefBrowserAdapter(IWebBrowserInternal control, bool offScreen) : IBrowserAdapter
     {
         private RuntimeBrowser? mainBrowser;
+        private IBrowserHost? mainHost;
         private readonly ConcurrentDictionary<int, RuntimeBrowser> browsers = new();
         private readonly CefSharpBinding binding = new();
         private int disposed;
@@ -320,6 +321,7 @@ namespace CefSharp.Core
             if (Interlocked.Exchange(ref disposed, 1) == 0)
             {
                 binding.Dispose();
+                Interlocked.Exchange(ref mainHost, null)?.Dispose();
                 foreach (var target in browsers.Values) { target.Dispose(); }
             }
         }
@@ -332,6 +334,7 @@ namespace CefSharp.Core
             if (!created.IsPopup || (control.HasParent && mainBrowser == null))
             {
                 binding.Repository.IsBrowserInitialized = true;
+                Interlocked.Exchange(ref mainHost, created.GetHost())?.Dispose();
                 Volatile.Write(ref mainBrowser, created);
             }
             // A browser created after Dispose took its snapshot must still be closed.

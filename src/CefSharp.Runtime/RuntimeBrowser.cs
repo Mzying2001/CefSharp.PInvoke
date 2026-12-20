@@ -53,7 +53,11 @@ namespace CefSharp.Core
             return 0;
         }));
         public void StopLoad() => Queue(() => Read((value, pointer) => { value->stop_load_fn(pointer); return 0; }));
-        public void CloseBrowser(bool forceClose) => host.CloseBrowser(forceClose);
+        public void CloseBrowser(bool forceClose)
+        {
+            if (forceClose) { Cef.Observe(RequestClose()); }
+            else { Queue(() => UseHost(self => { ((cef_browser_host_t*)self)->close_browser_fn(self, 0); return 0; })); }
+        }
         public bool IsSame(IBrowser that) => that != null && that.Identifier == Identifier;
         public int GetFrameCount() => Read((value, pointer) => checked((int)value->get_frame_count_fn(pointer)));
         public IFrame? GetFrameByIdentifier(string identifier) => FindFrame(identifier, false);
@@ -75,7 +79,11 @@ namespace CefSharp.Core
             BrowserClosed?.Invoke();
             BrowserClosed = null;
         }
-        public void Dispose() => Cef.Observe(RequestClose());
+        public void Dispose()
+        {
+            host.Dispose();
+            Cef.Observe(RequestClose());
+        }
 
         internal Task Post(Action action)
         {

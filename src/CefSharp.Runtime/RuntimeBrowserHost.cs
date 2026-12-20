@@ -15,7 +15,9 @@ namespace CefSharp.Core
     {
         private int nextDevToolsMessageId;
         internal event Action<int>? DevToolsSubmitted;
-        public bool IsDisposed => browser.IsDisposed;
+        private int disposed;
+        public bool IsDisposed => Volatile.Read(ref disposed) != 0;
+        private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(IsDisposed, this);
         public bool WindowRenderingDisabled { get; } = windowless;
         public unsafe bool IsAudioMuted => Read((host, self) => host->is_audio_muted_fn(self) != 0);
         public unsafe bool HasDevTools => Read((host, self) => host->has_dev_tools_fn(self) != 0);
@@ -28,12 +30,12 @@ namespace CefSharp.Core
             set => Queue((host, self) => host->set_windowless_frame_rate_fn(self, value));
         }
 
-        public void Dispose() { }
+        public void Dispose() => Interlocked.Exchange(ref disposed, 1);
 
-        public unsafe void CloseBrowser(bool forceClose)
+        public void CloseBrowser(bool forceClose)
         {
-            if (forceClose) { Cef.Observe(browser.RequestClose()); }
-            else { Queue((host, self) => host->close_browser_fn(self, 0)); }
+            ThrowIfDisposed();
+            browser.CloseBrowser(forceClose);
         }
 
         public unsafe bool TryCloseBrowser() => Read((host, self) => host->try_close_browser_fn(self) != 0);
@@ -297,6 +299,7 @@ namespace CefSharp.Core
 
         private async Task<T> QueryAsync<T>(Func<T> query)
         {
+            ThrowIfDisposed();
             T result = default!;
             await browser.Post(() => result = query()).ConfigureAwait(false);
             return result;
@@ -304,11 +307,20 @@ namespace CefSharp.Core
 
         private unsafe delegate T HostRead<T>(cef_browser_host_t* host, nint self);
         private unsafe delegate void HostAction(cef_browser_host_t* host, nint self);
-        private unsafe T Read<T>(HostRead<T> operation) => browser.UseHost(self => operation((cef_browser_host_t*)self, self));
-        private unsafe void Queue(HostAction operation) => browser.Queue(() => Read((host, self) =>
+        private unsafe T Read<T>(HostRead<T> operation)
         {
-            operation(host, self);
-            return 0;
-        }));
+            ThrowIfDisposed();
+            return browser.UseHost(self => operation((cef_browser_host_t*)self, self));
+        }
+
+        private unsafe void Queue(HostAction operation)
+        {
+            ThrowIfDisposed();
+            browser.Queue(() => browser.UseHost(self =>
+            {
+                operation((cef_browser_host_t*)self, self);
+                return 0;
+            }));
+        }
     }
 }
