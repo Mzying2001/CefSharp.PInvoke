@@ -11,9 +11,12 @@ namespace CefSharp.PInvoke.WindowsControls
         private sealed class Resizing : CefSharp.Handler.DisplayHandler
         {
             internal TaskCompletionSource<bool> Resized { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal string LastSize { get; private set; } = "none";
             protected override bool OnAutoResize(IWebBrowser view, IBrowser browser, CefSharp.Structs.Size size)
             {
-                Resized.TrySetResult(size.Width is >= 100 and <= 500 && size.Height is >= 100 and <= 500);
+                LastSize = $"{size.Width}x{size.Height}";
+                if (size.Width == 371 && size.Height == 210)
+                    Resized.TrySetResult(Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
                 return true;
             }
         }
@@ -32,9 +35,15 @@ namespace CefSharp.PInvoke.WindowsControls
             var host = view.GetBrowser().GetHost();
             var min = new CefSharp.Structs.Size(100, 100);
             var max = new CefSharp.Structs.Size(500, 500);
+            // The fixture positions divs outside normal flow. Size a block before enabling auto-resize.
+            var layout = await view.EvaluateScriptAsync(@"document.body.innerHTML = '<main style=width:371px;height:210px></main>';
+                const block = document.querySelector('main');
+                block.offsetWidth === 371 && block.offsetHeight === 210");
+            Require(layout.Result is true, "auto-resize content layout");
             await Cef.UIThreadTaskFactory.StartNew(() => host.SetAutoResizeEnabled(true, min, max));
-            await view.EvaluateScriptAsync("document.body.innerHTML = '<div style=width:371px;height:210px></div>'; true");
-            Require(await resizing.Resized.Task.WaitAsync(TimeSpan.FromSeconds(5)), "auto-resize bounds");
+            if (await Task.WhenAny(resizing.Resized.Task, Task.Delay(5000)) != resizing.Resized.Task)
+                throw new TimeoutException($"Expected auto-resize to 371x210, last size {resizing.LastSize}");
+            Require(await resizing.Resized.Task, "auto-resize callback thread");
             await Cef.UIThreadTaskFactory.StartNew(() => host.SetAutoResizeEnabled(false, min, max));
             Require(!await Cef.UIThreadTaskFactory.StartNew(() => host.CanExecuteChromeCommand(-1)), "invalid Chrome command");
             var code = await view.EvaluateScriptAsPromiseAsync(@"return await new Promise(resolve =>
