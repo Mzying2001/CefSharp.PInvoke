@@ -29,6 +29,16 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             direct_tokens(sources, "linux-x64")
 
+    def test_lifetime_evidence_is_host_specific(self):
+        for name, assertion in (("ILifeSpanHandler::DoClose", "popup.lifecycle"),
+                                ("IPopupFeatures::X", "popup.lifecycle"), ("IBrowserHost::IsDisposed", "browser.close")):
+            row = dict(asset="ref/CefSharp.dll", name="CefSharp." + name, token="test",
+                       interface="CefSharp." + name.split("::")[0], cases=[])
+            for host in ("WinForms", "WPF", "Desktop OffScreen", ".NET 8 OffScreen"):
+                with self.assertRaisesRegex(ValueError, assertion):
+                    classify(row, host, [], set(), {})
+                self.assertEqual(("verified", assertion), classify(row, host, [assertion], set(), {}))
+
     def test_interface_requires_applicable_evidence(self):
         hosts = {"win-x64 WPF": {"assertions": []}, "win-x64 WinForms": {"assertions": ["forms.control"]}}
         rows = [dict(hosts={h: dict(state=s) for h, s in zip(hosts, states)})

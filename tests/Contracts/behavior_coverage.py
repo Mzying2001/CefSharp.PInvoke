@@ -167,14 +167,18 @@ OFFSCREEN = {
     "page.display": {"CefSharp.IDisplayHandler::" + method for method in
                      ("OnAddressChanged", "OnTitleChanged", "OnConsoleMessage", "OnLoadingProgressChange")},
 }
+LIFETIME = {
+    "popup.lifecycle": {"CefSharp.ILifeSpanHandler::" + method for method in
+                        ("OnBeforePopup", "OnAfterCreated", "OnBeforeClose", "DoClose")} |
+                       {"CefSharp.IPopupFeatures::" + name for name in ("X", "Y", "Width", "Height", "IsPopup")},
+    "browser.close": {"CefSharp.IBrowserHost::" + method for method in
+                      ("CloseBrowser", "TryCloseBrowser", "GetWindowHandle", "GetOpenerWindowHandle", "IsDisposed")},
+}
 WINDOWS = {
     "forms.control": {"CefSharp.WinForms.IWinFormsChromiumWebBrowser::" + member for member in
                       ("TitleChanged", "AddressChanged", "IsBrowserInitializedChanged", "CanSelect", "Select")},
     "wpf.control": {"CefSharp.Wpf.IWpfChromiumWebBrowser::" + member for member in
                     ("Dispatcher", "ZoomInCommand", "ZoomResetCommand", "ZoomLevelIncrement", "Title")},
-    "popup.lifecycle": {"CefSharp.ILifeSpanHandler::OnBeforePopup", "CefSharp.ILifeSpanHandler::OnAfterCreated",
-                        "CefSharp.ILifeSpanHandler::OnBeforeClose", "CefSharp.IPopupFeatures::Width",
-                        "CefSharp.IPopupFeatures::Height", "CefSharp.IPopupFeatures::IsPopup"},
     "host.search": {"CefSharp.IBrowserHost::Find", "CefSharp.IFindHandler::OnFindResult",
                     "CefSharp.IBrowserHost::PrintToPdf", "CefSharp.IPrintToPdfCallback::OnPdfPrintFinished"},
     "host.tools": {"CefSharp.IBrowserHost::" + method for method in ("ShowDevTools", "CloseDevTools", "HasDevTools")},
@@ -244,12 +248,16 @@ def classify(row, host, claims, direct, probes):
             require("settings.effects" in claims, f"Missing {host} settings effects")
             return "verified", "settings.roundtrip + settings.effects"
         return "partial", "Defaults, getter, setter and copy checked. Native effect pending."
+    for assertion, methods in LIFETIME.items():
+        if row["asset"].endswith("/CefSharp.dll") and row["name"] in methods:
+            require(assertion in claims, f"Missing {host} assertion {assertion}")
+            return "verified", assertion
     if row["name"] in CONTROL_IDENTITY:
         require("control.identity" in claims, f"Missing {host} control identity")
         return "verified", "control.identity"
     if desktop:
         for assertion, methods in WINDOWS.items():
-            if host == "WinForms" and assertion not in ("popup.lifecycle", "forms.control", "input.keyboard"):
+            if host == "WinForms" and assertion not in ("forms.control", "input.keyboard"):
                 continue
             if row["name"] in methods:
                 require(assertion in claims, f"Missing {host} assertion {assertion}")

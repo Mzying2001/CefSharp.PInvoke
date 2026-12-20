@@ -379,6 +379,7 @@ namespace SharedOffScreen
             await ObjectContracts.ControlAsync(browser, url, contracts);
             await VerifyCloseAsync(url);
             contracts.Add("browser.close");
+            contracts.Add("popup.lifecycle");
             await VerifyControlLifetimeAsync(browser, url, contracts);
             await VerifyExternalFramesAsync(url);
             string texture = OperatingSystem.IsWindows() ? await VerifyTextureAsync(url) : "unsupported";
@@ -514,24 +515,6 @@ namespace SharedOffScreen
             for (int i = 0; i < 40 && (!display.Tooltip || !display.Status); i++) { await Task.Delay(25); }
             if (!display.Seen || !display.Address || !display.ConsoleSeen || !display.Progress)
                 throw new InvalidOperationException($"Page callbacks: {display.Seen}, {display.Address}, {display.ConsoleSeen}, {display.Progress}");
-        }
-
-        private static async Task VerifyCloseAsync(string url)
-        {
-            using var view = new ChromiumWebBrowser(url, automaticallyCreateBrowser: false);
-            var initial = view.WaitForInitialLoadAsync();
-            view.CreateBrowser();
-            if (!(await initial.WaitAsync(TimeSpan.FromSeconds(15))).Success)
-                throw new InvalidOperationException("Close probe navigation failed.");
-            var browser = view.GetBrowser();
-            if (!browser.IsValid) { throw new InvalidOperationException("Invalid browser before close."); }
-            browser.CloseBrowser(true);
-            for (int i = 0; i < 400; i++)
-            {
-                if (browser.IsDisposed || !browser.IsValid) { return; }
-                await Task.Delay(25);
-            }
-            throw new TimeoutException("Browser remained valid after forced close.");
         }
 
         private sealed class LoadingProbe(IWebBrowser view, string target, string cancelled) : ILoadHandler

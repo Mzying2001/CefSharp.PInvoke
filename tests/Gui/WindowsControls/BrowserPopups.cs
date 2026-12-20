@@ -54,7 +54,7 @@ namespace CefSharp.PInvoke.WindowsControls
                     const [openButton, link, clickButton] = popupFixture.children;
                     link.style.display = clickButton.style.display = 'none';
                     openButton.onclick = () => {
-                        window.open(location.pathname + '?popup=first', '_blank', 'popup,width=420,height=320');
+                        window.open(location.pathname + '?popup=first', '_blank', 'popup,left=40,top=50,width=420,height=320');
                         openButton.style.display = 'none';
                         link.style.display = 'block';
                     };
@@ -102,10 +102,16 @@ namespace CefSharp.PInvoke.WindowsControls
                 Require(Equals((await control.EvaluateScriptAsync("popupTestClicks")).Result, 1),
                     "click did not reach the main page while popups were open");
 
+                SharedOffScreen.BrowserScenario.VerifyHostRelease(first);
                 await ClosePopupAsync(first, events);
                 Require(second.IsValid && control.GetBrowser().Identifier == main.Identifier,
                     "closing the first popup invalidated another browser");
-                await ClosePopupAsync(second, events);
+                await Cef.UIThreadTaskFactory.StartNew(() =>
+                {
+                    second.GetHost().CloseBrowser(false);
+                    second.GetHost().CloseBrowser(true);
+                });
+                await WaitForPopupCloseAsync(second.Identifier, events);
                 await control.EvaluateScriptAsync("popupFixture.lastChild.onclick = () => window.open('?popup=cancel'); true");
                 await ClickBrowserAsync(control);
                 await Within(events.Cancelled.Task, "cancel script popup");
@@ -120,7 +126,11 @@ namespace CefSharp.PInvoke.WindowsControls
                 await WaitForPopupPageAsync(adopted, url + "?popup=redirect");
                 Require(destination.GetBrowser().Identifier == adopted.Identifier && events.Open.IsEmpty,
                     "popup routed to the selected control");
-                await ClosePopupAsync(adopted, redirected);
+                var adoptedHost = adopted.GetHost();
+                Require(adoptedHost.GetWindowHandle() == IntPtr.Zero && adoptedHost.GetOpenerWindowHandle() == main.GetHost().GetWindowHandle(),
+                    $"Windowless destination handles {adoptedHost.GetWindowHandle()}, opener {adoptedHost.GetOpenerWindowHandle()}, main {main.GetHost().GetWindowHandle()}");
+                Require(!await Cef.UIThreadTaskFactory.StartNew(() => adoptedHost.TryCloseBrowser()), "Asynchronous adopted close");
+                await WaitForPopupCloseAsync(adopted.Identifier, redirected);
                 Require(control.GetBrowser().Identifier == main.Identifier && control.Address == address &&
                     (await control.EvaluateScriptAsync("popupFixture.remove(); true")).Result is true,
                     "closing the popups left the main page unusable");
@@ -159,12 +169,17 @@ namespace CefSharp.PInvoke.WindowsControls
         {
             int id = popup.Identifier;
             popup.CloseBrowser(forceClose: true);
+            await WaitForPopupCloseAsync(id, events);
+        }
+
+        private static async Task WaitForPopupCloseAsync(int id, PopupLifeSpanHandler events)
+        {
             var timer = Stopwatch.StartNew();
             while (events.Open.ContainsKey(id) && timer.Elapsed < TimeSpan.FromSeconds(5))
             {
                 await Task.Delay(20);
             }
-            Require(!events.Open.ContainsKey(id), "popup close callback did not arrive");
+            Require(!events.Open.ContainsKey(id) && events.Closed.ContainsKey(id), "popup DoClose and OnBeforeClose order");
         }
 
         private sealed class PopupLifeSpanHandler : LifeSpanHandler
@@ -194,7 +209,7 @@ namespace CefSharp.PInvoke.WindowsControls
                     newBrowser = Destination!;
                 }
                 if (targetUrl.EndsWith("?popup=first", StringComparison.Ordinal))
-                    SawFeatures = popupFeatures.IsPopup && popupFeatures.Width == 420 && popupFeatures.Height == 320;
+                    SawFeatures = popupFeatures.IsPopup && popupFeatures.X == 40 && popupFeatures.Y == 50 && popupFeatures.Width == 420 && popupFeatures.Height == 320;
                 return false;
             }
 
@@ -205,8 +220,22 @@ namespace CefSharp.PInvoke.WindowsControls
                 if (!First.TrySetResult(browser)) { Second.TrySetResult(browser); }
             }
 
-            protected override void OnBeforeClose(IWebBrowser chromiumWebBrowser, IBrowser browser) =>
+            private readonly ConcurrentDictionary<int, bool> closing = new();
+            internal ConcurrentDictionary<int, bool> Closed { get; } = new();
+
+            protected override bool DoClose(IWebBrowser control, IBrowser browser)
+            {
+                if (Cef.CurrentlyOnThread(CefThreadIds.TID_UI) && Open.ContainsKey(browser.Identifier))
+                    closing.TryAdd(browser.Identifier, true);
+                return false;
+            }
+
+            protected override void OnBeforeClose(IWebBrowser chromiumWebBrowser, IBrowser browser)
+            {
+                if (Cef.CurrentlyOnThread(CefThreadIds.TID_UI) && closing.TryRemove(browser.Identifier, out _))
+                    Closed.TryAdd(browser.Identifier, true);
                 Open.TryRemove(browser.Identifier, out _);
+            }
         }
     }
 }
