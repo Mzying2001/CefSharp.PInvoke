@@ -12,6 +12,36 @@ namespace CefSharp.PInvoke.WindowsControls
     {
         private sealed class InputBrowser(string url) : ChromiumWebBrowser(url)
         {
+            internal TaskCompletionSource<bool> Dragged { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            protected override bool StartDragging(IDragData data, CefSharp.Enums.DragOperationsMask allowedOps, int x, int y)
+            {
+                try
+                {
+                    using var stream = new System.IO.MemoryStream();
+                    long length = data.GetFileContents(stream);
+                    var image = data.Image;
+                    Require(data.IsReadOnly && data.HasImage && length > 0 && length == stream.Length, "drag source data");
+                    var png = image.GetAsPNG(1, true, out int w, out int h);
+                    var jpeg = image.GetAsJPEG(1, 85, out int jw, out int jh);
+                    var bitmap = image.GetAsBitmap(1, CefSharp.Enums.ColorType.Bgra8888,
+                        CefSharp.Enums.AlphaType.PreMultiplied, out int bw, out int bh);
+                    Dragged.TrySetResult(!image.IsEmpty && image.IsSame(image) && image.Width > 0 && image.Height > 0 &&
+                        image.GetRepresentationInfo(1, out float scale, out int width, out int height) &&
+                        scale > 0 && image.HasRepresentation(scale) && width == w && height == h &&
+                        jw == w && jh == h && bw == w && bh == h && bitmap.Length == w * h * 4 &&
+                        png[0] == 137 && png[1] == 80 && jpeg[0] == 255 && jpeg[1] == 216);
+                }
+                catch (Exception error) { Dragged.TrySetException(error); }
+                var host = this.GetBrowser().GetHost();
+                Cef.UIThreadTaskFactory.StartNew(() =>
+                {
+                    host.DragSourceEndedAt(x, y, CefSharp.Enums.DragOperationsMask.None);
+                    host.DragSourceSystemDragEnded();
+                });
+                return true;
+            }
+
             internal readonly TaskCompletionSource<int> Characters = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
             internal readonly TaskCompletionSource<bool> TextCursor = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -33,6 +63,41 @@ namespace CefSharp.PInvoke.WindowsControls
                 {
                     Characters.TrySetResult(characterBounds.Length);
                 }
+            }
+        }
+
+        private static async Task VerifyDragSourceAsync(InputBrowser view)
+        {
+            var setup = await view.EvaluateScriptAsPromiseAsync(@"
+                const canvas = document.createElement('canvas');
+                canvas.width = 64; canvas.height = 48;
+                const c = canvas.getContext('2d');
+                c.fillStyle = '#a34e67'; c.fillRect(0, 0, 64, 48);
+                window.dragImage = new Image();
+                dragImage.style = 'position:fixed;left:0;top:0;z-index:10000';
+                document.body.append(dragImage);
+                dragImage.src = canvas.toDataURL();
+                await dragImage.decode();
+                await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                return true;");
+            Require(setup.Result is true, "drag image ready");
+            var host = view.GetBrowser().GetHost();
+            var down = new MouseEvent(15, 15, CefEventFlags.None);
+            host.SendMouseMoveEvent(down, false);
+            host.SendMouseClickEvent(down, MouseButtonType.Left, false, 1);
+            try
+            {
+                for (int x = 20; x <= 90 && !view.Dragged.Task.IsCompleted; x += 10)
+                {
+                    await Task.Delay(40);
+                    host.SendMouseMoveEvent(new MouseEvent(x, 20, CefEventFlags.LeftMouseButton), false);
+                }
+                Require(await view.Dragged.Task.WaitAsync(TimeSpan.FromSeconds(5)), "drag image representations");
+            }
+            finally
+            {
+                host.SendMouseClickEvent(new MouseEvent(95, 20, CefEventFlags.None), MouseButtonType.Left, true, 1);
+                await view.EvaluateScriptAsync("dragImage.remove()");
             }
         }
 

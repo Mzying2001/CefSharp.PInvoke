@@ -103,16 +103,24 @@ WINDOWS = {
     "input.touch": {"CefSharp.IBrowserHost::SendTouchEvent"},
     "audio.capture": {"CefSharp.IAudioHandler::" + method for method in
                       ("GetAudioParameters", "OnAudioStreamStarted", "OnAudioStreamPacket", "OnAudioStreamStopped")},
+    "drag.source": {"CefSharp.IImage::" + method for method in
+                    ("GetAsBitmap", "GetAsJPEG", "GetAsPNG", "GetRepresentationInfo", "HasRepresentation",
+                     "IsSame", "Height", "Width", "IsEmpty")},
     "drag.target": {"CefSharp.IBrowserHost::DragTarget" + method for method in
                     ("DragEnter", "DragOver", "DragLeave", "DragDrop")},
     "dialog.file": {"CefSharp.IBrowserHost::RunFileDialog", "CefSharp.IDialogHandler::OnFileDialog",
                     "CefSharp.IFileDialogCallback::Continue", "CefSharp.IFileDialogCallback::Cancel",
                     "CefSharp.Callback.IRunFileDialogCallback::OnFileDialogDismissed"},
-    "dialog.script": {"CefSharp.IJsDialogHandler::OnJSDialog"},
+    "dialog.script": {"CefSharp.IJsDialogHandler::OnJSDialog", "CefSharp.IJsDialogCallback::IsDisposed"},
     "menu.custom": ({"CefSharp.IContextMenuHandler::OnBeforeContextMenu", "CefSharp.IContextMenuHandler::RunContextMenu",
+                     "CefSharp.IContextMenuHandler::OnContextMenuCommand", "CefSharp.IContextMenuHandler::OnContextMenuDismissed",
+                     "CefSharp.IContextMenuParams::IsDisposed", "CefSharp.IRunContextMenuCallback::Continue",
                      "CefSharp.IRunContextMenuCallback::Cancel"} |
                     {"CefSharp.IMenuModel::" + method for method in ("AddCheckItem", "GetCommandIdAt", "Count", "GetLabel",
-                                                                   "SetChecked", "IsCheckedAt", "SetAccelerator", "GetAcceleratorAt")}),
+                                                                   "SetChecked", "IsCheckedAt", "SetAccelerator", "GetAcceleratorAt",
+                                                                   "AddSubMenu", "GetSubMenuAt", "AddRadioItem", "InsertSeparatorAt",
+                                                                   "SetLabelAt", "GetLabelAt", "GetGroupIdAt", "SetCheckedAt",
+                                                                   "SetEnabledAt", "IsEnabledAt", "SetVisibleAt", "IsVisibleAt")}),
     "permission.media": {"CefSharp.IPermissionHandler::OnRequestMediaAccessPermission", "CefSharp.IMediaAccessCallback::Cancel"},
 }
 STATES = ("verified", "partial", "missing", "pending", "inapplicable")

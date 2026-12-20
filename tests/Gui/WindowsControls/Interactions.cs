@@ -8,7 +8,48 @@ namespace CefSharp.PInvoke.WindowsControls
 {
     internal static partial class Program
     {
-        private static async Task VerifyInteractionsAsync(IWebBrowser browser, string output)
+        private sealed class Resizing : CefSharp.Handler.DisplayHandler
+        {
+            internal TaskCompletionSource<bool> Resized { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            protected override bool OnAutoResize(IWebBrowser view, IBrowser browser, CefSharp.Structs.Size size)
+            {
+                Resized.TrySetResult(size.Width is >= 100 and <= 500 && size.Height is >= 100 and <= 500);
+                return true;
+            }
+        }
+
+        private static async Task VerifyPermissionAndUnloadAsync(string url)
+        {
+            var resizing = new Resizing();
+            var handler = new Interactions();
+            using var view = new OffScreen.ChromiumWebBrowser(url + "?window-check=1", automaticallyCreateBrowser: false);
+            view.DisplayHandler = resizing;
+            view.JsDialogHandler = handler;
+            view.PermissionHandler = handler;
+            var loading = view.WaitForInitialLoadAsync();
+            view.CreateBrowser();
+            await Within(loading, "permission fixture");
+            var host = view.GetBrowser().GetHost();
+            var min = new CefSharp.Structs.Size(100, 100);
+            var max = new CefSharp.Structs.Size(500, 500);
+            await Cef.UIThreadTaskFactory.StartNew(() => host.SetAutoResizeEnabled(true, min, max));
+            await view.EvaluateScriptAsync("document.body.innerHTML = '<div style=width:371px;height:210px></div>'; true");
+            Require(await resizing.Resized.Task.WaitAsync(TimeSpan.FromSeconds(5)), "auto-resize bounds");
+            await Cef.UIThreadTaskFactory.StartNew(() => host.SetAutoResizeEnabled(false, min, max));
+            Require(!await Cef.UIThreadTaskFactory.StartNew(() => host.CanExecuteChromeCommand(-1)), "invalid Chrome command");
+            var code = await view.EvaluateScriptAsPromiseAsync(@"return await new Promise(resolve =>
+                navigator.geolocation.getCurrentPosition(() => resolve(0), e => resolve(e.code), {timeout: 3000}));",
+                TimeSpan.FromSeconds(6));
+            Require(handler.Prompt && Equals(code.Result, 1), "geolocation permission denied");
+            await view.EvaluateScriptAsync(@"window.addEventListener('beforeunload', e => {
+                e.preventDefault(); e.returnValue = 'leave';
+            }); true");
+            await ClickBrowserAsync(view);
+            await view.EvaluateScriptAsync("setTimeout(() => location.search = '?after-unload', 0); true");
+            await Within(handler.Unload.Task, "approve leaving page");
+        }
+
+        private static async Task VerifyInteractionsAsync(InputBrowser browser, string output)
         {
             var previous = (browser.MenuHandler, browser.JsDialogHandler, browser.DialogHandler, browser.PermissionHandler);
             var probe = new Interactions();
@@ -19,8 +60,9 @@ namespace CefSharp.PInvoke.WindowsControls
             try
             {
                 await VerifyDropAsync(browser);
+                await VerifyDragSourceAsync(browser);
                 var response = await browser.EvaluateScriptAsync("prompt('input', 'initial')");
-                Require(Equals(response.Result, "accepted"), "prompt continuation");
+                Require(Equals(response.Result, "accepted") && probe.Repeated, "prompt continuation and repeated completion");
                 var host = browser.GetBrowser().GetHost();
                 host.RunFileDialog(CefFileDialogMode.Open, "Select", "", new[] { ".txt" }, probe);
                 Require(await probe.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10)), "file dialog cancellation");
@@ -31,13 +73,19 @@ namespace CefSharp.PInvoke.WindowsControls
                     try { await navigator.mediaDevices.getUserMedia({audio:true}); return 'allowed'; }
                     catch (error) { return error.name; }", TimeSpan.FromSeconds(8));
                 Require(probe.Media && Equals(denied.Result, "NotAllowedError"), $"media response {denied.Result}");
-                await Cef.UIThreadTaskFactory.StartNew(() =>
+                Task OpenMenuAsync() => Cef.UIThreadTaskFactory.StartNew(() =>
                 {
                     var point = new MouseEvent(20, 20, CefEventFlags.None);
                     host.SendMouseClickEvent(point, MouseButtonType.Right, false, 1);
                     host.SendMouseClickEvent(point, MouseButtonType.Right, true, 1);
                 });
+                await OpenMenuAsync();
+                await Within(probe.Dismissed.Task, "cancel custom menu");
+                Require(!probe.Selected.Task.IsCompleted, "cancelled menu issued a command");
+                await OpenMenuAsync();
                 Require(await probe.Menu.Task.WaitAsync(TimeSpan.FromSeconds(10)), "context menu command and accelerator");
+                Require(await probe.Selected.Task.WaitAsync(TimeSpan.FromSeconds(5)), "custom command");
+                Require(probe.Parameters?.IsDisposed == true, "menu parameters released");
             }
             finally
             {
@@ -154,16 +202,29 @@ namespace CefSharp.PInvoke.WindowsControls
             internal TaskCompletionSource<bool> Saved { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
             internal TaskCompletionSource<bool> Cancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
             internal TaskCompletionSource<bool> Menu { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal TaskCompletionSource<bool> Dismissed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal TaskCompletionSource<bool> Selected { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal IContextMenuParams? Parameters;
+            internal bool Prompt;
             private const CefMenuCommand Command = (CefMenuCommand)26501;
 
             public bool OnJSDialog(IWebBrowser view, IBrowser browser, string origin, CefJsDialogType type,
                 string message, string initial, IJsDialogCallback callback, ref bool suppress)
             {
                 callback.Continue(message == "input" && initial == "initial", "accepted");
+                try { callback.Continue(false); }
+                catch (ObjectDisposedException) { Repeated = callback.IsDisposed; }
                 return true;
             }
             public bool OnBeforeUnloadDialog(IWebBrowser view, IBrowser browser, string message, bool reload,
-                IJsDialogCallback callback) => false;
+                IJsDialogCallback callback)
+            {
+                Unload.TrySetResult(true);
+                callback.Continue(true);
+                return true;
+            }
+            internal TaskCompletionSource<bool> Unload { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal bool Repeated;
             public void OnResetDialogState(IWebBrowser view, IBrowser browser) { }
             public void OnDialogClosed(IWebBrowser view, IBrowser browser) { }
 
@@ -194,6 +255,7 @@ namespace CefSharp.PInvoke.WindowsControls
             public bool OnShowPermissionPrompt(IWebBrowser view, IBrowser browser, ulong id, string origin,
                 PermissionRequestType permissions, IPermissionPromptCallback callback)
             {
+                Prompt = true;
                 callback.Continue(PermissionRequestResult.Deny);
                 return true;
             }
@@ -204,23 +266,43 @@ namespace CefSharp.PInvoke.WindowsControls
                 IContextMenuParams parameters, IMenuModel model)
             {
                 model.Clear();
+                Parameters = parameters;
                 model.AddCheckItem(Command, "Example");
                 model.SetChecked(Command, true);
                 model.SetAccelerator(Command, 65, false, true, false);
+                var submenu = model.AddSubMenu((CefMenuCommand)26502, "Items");
+                submenu.AddRadioItem((CefMenuCommand)26503, "Radio", 1234);
+                submenu.InsertSeparatorAt(0);
+                submenu.SetLabelAt(1, "Radio 1");
+                submenu.SetCheckedAt(1, true);
+                submenu.SetEnabledAt(1, false);
+                submenu.SetVisibleAt(1, false);
             }
             public bool RunContextMenu(IWebBrowser view, IBrowser browser, IFrame frame, IContextMenuParams parameters,
                 IMenuModel model, IRunContextMenuCallback callback)
             {
-                bool valid = model.Count == 1 && model.GetCommandIdAt(0) == Command &&
+                if (!Dismissed.Task.IsCompleted)
+                {
+                    callback.Cancel();
+                    return true;
+                }
+                var submenu = model.GetSubMenuAt(1);
+                bool valid = submenu.Count == 2 && submenu.GetLabelAt(1) == "Radio 1" && submenu.GetGroupIdAt(1) == 1234 &&
+                    submenu.IsCheckedAt(1) && !submenu.IsVisibleAt(1) && !submenu.IsEnabledAt(1) &&
+                    model.Count == 2 && model.GetCommandIdAt(0) == Command &&
                     model.IsCheckedAt(0) && model.GetLabel(Command) == "Example" &&
                     model.GetAcceleratorAt(0, out int key, out _, out bool ctrl, out _) && key == 65 && ctrl;
-                callback.Cancel();
+                Cef.UIThreadTaskFactory.StartNew(() => callback.Continue(Command, CefEventFlags.None));
                 Menu.TrySetResult(valid);
                 return true;
             }
             public bool OnContextMenuCommand(IWebBrowser view, IBrowser browser, IFrame frame,
-                IContextMenuParams parameters, CefMenuCommand command, CefEventFlags flags) => false;
-            public void OnContextMenuDismissed(IWebBrowser view, IBrowser browser, IFrame frame) { }
+                IContextMenuParams parameters, CefMenuCommand command, CefEventFlags flags)
+            {
+                Selected.TrySetResult(command == Command);
+                return true;
+            }
+            public void OnContextMenuDismissed(IWebBrowser view, IBrowser browser, IFrame frame) => Dismissed.TrySetResult(true);
         }
     }
 }
