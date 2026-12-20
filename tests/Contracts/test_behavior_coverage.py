@@ -27,7 +27,10 @@ class EvidenceTests(unittest.TestCase):
     def test_unregistered_or_stale(self):
         expected = read(PROFILE / "runtime-method-gaps.json")
         for key in ("direct", "unmatched"):
-            for change in (expected[key][1:], [*expected[key], "unknown gap"]):
+            changes = [[*expected[key], "unknown gap"]]
+            if expected[key]:
+                changes.append(expected[key][1:])
+            for change in changes:
                 with self.subTest(key=key), self.assertRaises(ValueError):
                     check({**expected, key: change}, expected)
 

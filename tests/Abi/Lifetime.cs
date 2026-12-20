@@ -89,9 +89,39 @@ namespace Backend.Cef.Tests
             Require(probe_total_browser_refs() == 3, "The paint callback did not consume its browser reference.");
 
             CheckBorrowedPaint();
+#if CEF_WINDOWS
+            CheckTexture();
+#endif
             CheckShutdown(browser);
             CheckTaskDispatch();
         }
+
+#if CEF_WINDOWS
+        [DllImport(Probe, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        private static extern void probe_texture(nint renderHandler, nint texture);
+
+        private static void CheckTexture()
+        {
+            int roots = CefCallbackObject.LiveCount;
+            int delivered = 0;
+            var callbacks = new CefPageCallbacks
+            {
+                AcceleratedPaint = (id, popup, dirty, handle, format) =>
+                {
+                    if (id == 73 && popup && dirty.Length == 1 && dirty[0].x == 2 && dirty[0].height == 5 &&
+                        handle == 123 && format == 1) { delivered++; }
+                }
+            };
+            using (var client = CefClient.Create(_ => { }, _ => { }, 1, 1, scaleFactor: 1, page: callbacks))
+            {
+                nint render = client.Use(pointer => ((cef_client_t*)pointer)->get_render_handler_fn(pointer));
+                try { probe_texture(render, 123); }
+                finally { CefReference.Release(render); }
+            }
+            Require(delivered == 1 && probe_total_browser_refs() == 3 && CefCallbackObject.LiveCount == roots,
+                "Accelerated paint lost the borrowed handle or leaked the browser.");
+        }
+#endif
 
         private static void CheckBorrowedPaint()
         {

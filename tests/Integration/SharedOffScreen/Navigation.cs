@@ -158,6 +158,39 @@ namespace SharedOffScreen
             }
         }
 
+        private static async Task VerifyExternalFramesAsync(string url)
+        {
+            using var view = new ChromiumWebBrowser(url + "?external=1", automaticallyCreateBrowser: false)
+            {
+                Size = new Size(160, 120)
+            };
+            using var window = new WindowInfo();
+            window.SetAsWindowless(IntPtr.Zero);
+            window.ExternalBeginFrameEnabled = true;
+            var frame = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            view.Paint += (_, paint) =>
+            {
+                if (paint.IsPopup || paint.Width != 160 || paint.Height != 120) { return; }
+                if ((Marshal.ReadInt32(paint.BufferHandle, (60 * 160 + 80) * 4) & 0xffffff) == 0x1583ae)
+                    frame.TrySetResult(Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
+            };
+            var loaded = view.WaitForInitialLoadAsync();
+            view.CreateBrowser(window);
+            if (!(await loaded.WaitAsync(TimeSpan.FromSeconds(15))).Success)
+                throw new InvalidOperationException("External frame navigation failed.");
+            var host = view.GetBrowser().GetHost();
+            var script = await view.EvaluateScriptAsync(
+                "requestAnimationFrame(() => document.body.innerHTML = '<div style=\"position:fixed;inset:0;background:#1583ae;z-index:99999\"></div>')");
+            if (!script.Success) { throw new InvalidOperationException(script.Message); }
+            for (int i = 0; i < 200 && !frame.Task.IsCompleted; i++)
+            {
+                host.SendExternalBeginFrame();
+                await Task.Delay(25);
+            }
+            if (!frame.Task.IsCompletedSuccessfully || !await frame.Task)
+                throw new InvalidOperationException("External frames did not deliver the requested pixels on CEF UI.");
+        }
+
         private static async Task VerifyControlLifetimeAsync(ChromiumWebBrowser retained, string url, System.Collections.Generic.List<string> contracts)
         {
             var retainedId = retained.GetBrowser().Identifier;
@@ -261,6 +294,8 @@ namespace SharedOffScreen
             await VerifySchemeAsync();
             var contracts = ObjectContracts.Managed();
             await VerifyControlLifetimeAsync(browser, url, contracts);
+            await VerifyExternalFramesAsync(url);
+            contracts.Add("render.external");
             var host = browser.GetBrowser().GetHost();
             var rate = await Cef.UIThreadTaskFactory.StartNew(() => host.WindowlessFrameRate);
             if (!settings.IsDisposed || rate != 24)

@@ -65,6 +65,7 @@ ACCESSORS = {
     "0x14000009": ["0x0600026c", "0x0600026d"], "0x1400000d": ["0x060005c2", "0x060005c3"],
 }
 OFFSCREEN = {
+    "render.external": {"CefSharp.IBrowserHost::SendExternalBeginFrame"},
     "control.lifetime": {"CefSharp.IChromiumWebBrowserBase::" + member for member in
                          ("IsDisposed", "IsBrowserInitialized", "FrameLoadStart")} |
                         {"CefSharp.IWebBrowser::" + member for member in

@@ -386,6 +386,8 @@ namespace CefSharp.PInvoke.WindowsControls
             }
             report["keyboard"] = await VerifyInputAsync(browser);
             await VerifyAudioAsync(browser, audio);
+            await VerifyOffScreenAsync(url, output, report);
+            await VerifyTextureAsync(url, report);
             report["gui"] = await VerifyGuiAsync(window, browser, url, output, interactive, officialJavascript);
             await VerifyToolsWindowAsync(other);
             await VerifyPermissionAndUnloadAsync(url);
@@ -418,7 +420,6 @@ namespace CefSharp.PInvoke.WindowsControls
             await Within(reload.Task, "WPF navigation after the second browser closed");
             Require(await reload.Task, "retained WPF browser navigation");
 
-            await VerifyOffScreenAsync(url, output, report);
             await VerifySettingsAsync(url);
             await VerifyChildWindowAsync(window, url, report);
 
@@ -608,6 +609,44 @@ namespace CefSharp.PInvoke.WindowsControls
                 await Task.Delay(50);
             }
             throw new InvalidOperationException("Browser settings background color was not preserved.");
+        }
+
+        private sealed class TextureProbe(OffScreenBrowser owner) : CefSharp.OffScreen.DefaultRenderHandler(owner)
+        {
+            internal readonly TaskCompletionSource<string> Frame = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public override void OnAcceleratedPaint(PaintElementType type, CefSharp.Structs.Rect dirty, AcceleratedPaintInfo info)
+            {
+                if (type != PaintElementType.View) { return; }
+                if (info.SharedTextureHandle == IntPtr.Zero || dirty.Width <= 0 || dirty.Height <= 0 ||
+                    !Cef.CurrentlyOnThread(CefThreadIds.TID_UI))
+                    Frame.TrySetException(new InvalidOperationException("Invalid accelerated frame"));
+                else
+                    Frame.TrySetResult("texture:" + info.Format);
+            }
+
+            public override void OnPaint(PaintElementType type, CefSharp.Structs.Rect dirty, IntPtr buffer, int width, int height)
+            {
+                if (type == PaintElementType.View && buffer != IntPtr.Zero && width > 0 && height > 0)
+                    Frame.TrySetResult("cpu");
+            }
+        }
+
+        private static async Task VerifyTextureAsync(string url, IDictionary<string, object> report)
+        {
+            using var browser = new OffScreenBrowser(url + "?texture=1", automaticallyCreateBrowser: false,
+                useLegacyRenderHandler: false);
+            var probe = new TextureProbe(browser);
+            browser.RenderHandler = probe;
+            using var window = new WindowInfo();
+            window.SetAsWindowless(IntPtr.Zero);
+            window.SharedTextureEnabled = true;
+            var loaded = browser.WaitForInitialLoadAsync();
+            browser.CreateBrowser(window);
+            await Within(loaded, "Shared texture navigation");
+            Require((await loaded).Success, "Shared texture initial load");
+            await Within(probe.Frame.Task, "Shared texture or software fallback");
+            report["sharedTexture"] = await probe.Frame.Task;
         }
 
         private static async Task VerifyOffScreenAsync(string url, string output, IDictionary<string, object> report)
