@@ -99,6 +99,8 @@ OFFSCREEN = {
                      ("OnAddressChanged", "OnTitleChanged", "OnConsoleMessage", "OnLoadingProgressChange")},
 }
 WINDOWS = {
+    "wpf.control": {"CefSharp.Wpf.IWpfChromiumWebBrowser::" + member for member in
+                    ("Dispatcher", "ZoomInCommand", "ZoomResetCommand", "ZoomLevelIncrement", "Title")},
     "popup.lifecycle": {"CefSharp.ILifeSpanHandler::OnBeforePopup", "CefSharp.ILifeSpanHandler::OnAfterCreated",
                         "CefSharp.ILifeSpanHandler::OnBeforeClose", "CefSharp.IPopupFeatures::Width",
                         "CefSharp.IPopupFeatures::Height", "CefSharp.IPopupFeatures::IsPopup"},

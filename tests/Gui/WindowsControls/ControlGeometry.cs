@@ -21,6 +21,35 @@ namespace CefSharp.PInvoke.WindowsControls
         private static async Task<object> VerifyGuiAsync(Window window, ChromiumWebBrowser browser, string url,
             string output, bool interactive, bool official)
         {
+            IWpfChromiumWebBrowser control = browser;
+            Require(control.Dispatcher == window.Dispatcher && browser.Template != null &&
+                browser.Template.FindName(ChromiumWebBrowser.PartImageName, browser) is Image &&
+                Equals(browser.GetValue(ChromiumWebBrowser.TitleProperty), control.Title) &&
+                Equals(browser.GetValue(ChromiumWebBrowser.AddressProperty), browser.Address),
+                "WPF template, dispatcher and dependency properties");
+            double increment = control.ZoomLevelIncrement;
+            control.ZoomLevelIncrement = 0.5;
+            Require(control.ZoomLevelIncrement == 0.5 && control.ZoomInCommand.CanExecute(null), "WPF zoom enabled");
+            control.ZoomInCommand.Execute(null);
+            Require(control.ZoomLevel == 0.5 && Equals(browser.GetValue(ChromiumWebBrowser.ZoomLevelProperty), 0.5),
+                "WPF zoom command updates dependency property");
+            control.ZoomResetCommand.Execute(null);
+            control.ZoomLevelIncrement = increment;
+            Require(control.ZoomLevel == 0 && control.ZoomLevelIncrement == increment, "WPF reset zoom");
+
+            using (var hosted = new CefSharp.Wpf.HwndHost.ChromiumWebBrowser(url + "?hosted=1"))
+            {
+                var loadedHost = hosted.WaitForInitialLoadAsync();
+                var shell = new Window { Owner = window, Width = 240, Height = 180, Content = hosted };
+                try
+                {
+                    shell.Show();
+                    await Within(loadedHost, "WPF HwndHost initial navigation");
+                    Require((await loadedHost).Success && hosted is CefSharp.Wpf.HwndHost.IWpfWebBrowser &&
+                        IsWindow(hosted.GetBrowser().GetHost().GetWindowHandle()), "WPF HwndHost native child");
+                }
+                finally { shell.Close(); }
+            }
             var resized = await ResizeWpfAsync(browser, 256, 192);
             var restored = await ResizeWpfAsync(browser, 320, 240);
             await VerifyPopupIsolationAsync(browser, url, () => ResizeWpfAsync(browser, 256, 192));
