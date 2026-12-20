@@ -254,6 +254,15 @@ def markdown(report):
     return "\n".join(lines) + "\n"
 
 
+def outstanding(report):
+    return {
+        host: [dict(asset=row["asset"], token=row["token"], name=row["name"], signature=row["signature"],
+                    **row["hosts"][host]) for row in report["members"]
+               if row["hosts"][host]["state"] not in ("verified", "inapplicable")]
+        for host in sorted(report["hosts"])
+    }
+
+
 def main(root, commit):
     comparison = compare(read(root / "shared-comparison.json")["runs"])
     require(comparison["commit"] == commit, "Stale shared evidence")
@@ -267,6 +276,10 @@ def main(root, commit):
     gaps, path = sources["win-x64"]
     report = summarize(read(path), gaps, comparison["runs"])
     (root / "behavior-coverage.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    backlog = dict(commit=commit, hosts=outstanding(report), runtime={
+        rid: dict(candidates=data["candidates"], unmatched=data["unmatched"], direct=data["direct"],
+                  unresolved=data["unresolved"]) for rid, (data, _) in sorted(sources.items())})
+    (root / "behavior-coverage.outstanding.json").write_text(json.dumps(backlog, indent=2), encoding="utf-8")
     domains = devtools_coverage.compare_domains(PROFILE, report)
     (root / "behavior-coverage.devtools.json").write_text(json.dumps(domains, indent=2), encoding="utf-8")
     (root / "behavior-coverage.md").write_text(markdown(report) + "\n" + devtools_coverage.markdown(domains), encoding="utf-8")

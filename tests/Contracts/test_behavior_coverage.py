@@ -2,11 +2,27 @@ import unittest
 
 from devtools_coverage import compare_domains
 
-from behavior_coverage import ASSERTIONS, PROFILE, TOKENS, classify, read
+from behavior_coverage import ASSERTIONS, PROFILE, TOKENS, classify, outstanding, read
 from runtime_findings import check
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_control_host_evidence(self):
+        row = dict(interface="CefSharp.WinForms.IWinFormsChromiumWebBrowser", asset="ref/CefSharp.WinForms.dll",
+                   token="0x14000001", name="CefSharp.WinForms.IWinFormsChromiumWebBrowser::TitleChanged", cases=[])
+        with self.assertRaisesRegex(ValueError, "forms.control"):
+            classify(row, "WinForms", ["wpf.control"], set(), {})
+        self.assertEqual("verified", classify(row, "WinForms", ["forms.control"], set(), {})[0])
+        self.assertEqual("inapplicable", classify(row, "WPF", ["forms.control"], set(), {})[0])
+
+    def test_outstanding_preserves_overloads_and_reasons(self):
+        rows = [dict(asset="a", token=str(i), name="browser::Load", signature=str(i),
+                     hosts={"WPF": dict(state=state, reason="case")})
+                for i, state in enumerate(["missing", "pending", "partial", "verified", "inapplicable"])]
+        result = outstanding(dict(hosts={"WPF": {}}, members=rows))
+        self.assertEqual(["0", "1", "2"], [item["signature"] for item in result["WPF"]])
+        self.assertTrue(all(item["reason"] == "case" for item in result["WPF"]))
+
     def test_remove_assertion(self):
         self.assertEqual(129, len(TOKENS))
         for token, assertion in TOKENS.items():
