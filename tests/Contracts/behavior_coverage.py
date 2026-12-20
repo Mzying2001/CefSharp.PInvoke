@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 import devtools_coverage
-from member_inventory import read, require
+from member_inventory import read, reference_rows, require
 from runtime_findings import check
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -309,7 +309,7 @@ def markdown(report):
         applicable = len(report["interfaces"]) - states["inapplicable"]
         lines.append(f'| {host} | {values} | {data["coverage"]:.2%} | {states["verified"]}/{applicable} |')
     lines += ["", "## Public declarations", "",
-              f'{sum(report["declarationCounts"].values())} declarations across six reference assets. '
+              f'{sum(report["declarationCounts"].values())} declarations checked against six locked reference assets on all three RIDs. '
               f'{report["linkedDeclarations"]} have a direct caller or implementation link. '
               'Links alone do not establish behavior.', ""]
     lines.extend(f"- {name} ({count})" for name, count in report["declarationCounts"].items())
@@ -355,6 +355,30 @@ def declarations(inventory, report):
                 unmatchedLinks=inventory["unmatchedLinks"], declarations=rows)
 
 
+def verify_inventory(rid, inventory, expected):
+    require(inventory["version"] == PROFILE.name, rid)
+    seen = set()
+    for row in inventory["members"]:
+        key = row["asset"], row["token"]
+        require(key in expected and key not in seen, (rid, key))
+        seen.add(key)
+        for field in (row.keys() | expected[key].keys()) - {"cases", "callers", "implementations"}:
+            require(field in row and field in expected[key] and row[field] == expected[key][field], (rid, key, field))
+    require(seen == expected.keys(), f"Incomplete declaration inventory on {rid}")
+
+
+def verify_references(sources):
+    expected, interfaces = reference_rows(PROFILE)
+    hashes = {package["id"] + "/" + path: digest for package in VERSIONS["packages"]
+              for path, digest in package.get("winX64Assets", {}).items() if path.startswith("ref/")}
+    for (asset, _), row in expected.items():
+        require(hashes.get(asset) == row["referenceSha256"], asset)
+    for rid, (_, path) in sources.items():
+        inventory = read(path)
+        require(inventory["interfaces"] == {name: len(rows) for name, rows in interfaces.items()}, rid)
+        verify_inventory(rid, inventory, expected)
+
+
 def main(root, commit):
     comparison = compare(read(root / "shared-comparison.json")["runs"])
     require(comparison["commit"] == commit, "Stale shared evidence")
@@ -365,6 +389,7 @@ def main(root, commit):
         check(gaps, read(PROFILE / "runtime-method-gaps.json"))
         sources[gaps["rid"]] = gaps, path.with_name("member-inventory.json")
     require(set(sources) == {"win-x64", "linux-x64", "osx-arm64"}, "Missing Runtime evidence")
+    verify_references(sources)
     gaps, path = sources["win-x64"]
     inventory = read(path)
     report = summarize(inventory, gaps, comparison["runs"])

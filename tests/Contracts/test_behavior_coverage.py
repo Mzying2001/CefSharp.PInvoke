@@ -2,7 +2,7 @@ import unittest
 
 from devtools_coverage import compare_domains
 
-from behavior_coverage import ASSERTIONS, PROFILE, TOKENS, classify, declarations, interface_results, outstanding, read
+from behavior_coverage import ASSERTIONS, PROFILE, TOKENS, classify, declarations, interface_results, outstanding, read, verify_inventory
 from runtime_findings import check
 
 
@@ -30,6 +30,14 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual({"win-x64 WPF": "inapplicable", "win-x64 WinForms": "verified"},
                          interface_results("CefSharp.WinForms.IWinFormsWebBrowser", [], hosts))
         self.assertEqual({"incomplete"}, set(interface_results("CefSharp.IRegistration", [], hosts).values()))
+
+    def test_rejects_stale_reference_metadata(self):
+        row = dict(asset="ref/a.dll", token="1", referenceSha256="digest", signature="void()", defaultValue=None)
+        expected = {("ref/a.dll", "1"): row}
+        for rows in ([], [row, row], [dict(row, referenceSha256="other")], [dict(row, signature="int()")],
+                     [dict(row, defaultValue=1)]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                verify_inventory("test", dict(version=PROFILE.name, members=rows), expected)
 
     def test_locked_data_declarations(self):
         assets = read(PROFILE / "api.json")["assemblies"]

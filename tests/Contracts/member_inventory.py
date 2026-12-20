@@ -43,10 +43,9 @@ def group_for(row, interfaces):
     return "other public types and utilities"
 
 
-def inventory(profile, coverage, links):
+def reference_rows(profile):
     rows = {}
     interfaces = {}
-    by_signature = defaultdict(list)
     accessors = {}
     for assembly in read(profile / "api.json")["assemblies"]:
         asset = assembly["asset"]
@@ -74,8 +73,6 @@ def inventory(profile, coverage, links):
                     if kind == "field":
                         row["defaultValue"] = m["defaultValue"]
                     rows[key] = row
-                    if kind == "method":
-                        by_signature[name, signature].append(row)
                     if kind in ("event", "property"):
                         row["accessors"] = [m[k] for k in ("getter", "setter", "adder", "remover", "raiser")
                                             if m.get(k)]
@@ -104,6 +101,15 @@ def inventory(profile, coverage, links):
         if key in accessors:
             row["accessorOf"] = accessors[key]["token"]
         row["group"] = group_for(row, interfaces)
+    return rows, interfaces
+
+
+def inventory(profile, coverage, links):
+    rows, interfaces = reference_rows(profile)
+    by_signature = defaultdict(list)
+    for row in rows.values():
+        if row["kind"] == "method":
+            by_signature[row["name"], row["signature"]].append(row)
     unmatched = []
     for link in links:
         owner = re.sub(r"^\[[^]]+\]", "", link["type"])
@@ -119,7 +125,7 @@ def inventory(profile, coverage, links):
             continue
         row = candidates[0]
         field, value = ("callers", link["caller"]) if "caller" in link else ("implementations", link["implementation"])
-        for target in (row, accessors.get((row["asset"], row["token"]))):
+        for target in (row, rows.get((row["asset"], row.get("accessorOf")))):
             if target and value not in target[field]:
                 target[field].append(value)
     for scope, count in (("windows", 84), ("portable", 26)):
