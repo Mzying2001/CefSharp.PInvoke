@@ -65,6 +65,43 @@ namespace SharedOffScreen
             results.Add("drag.payload");
         }
 
+        private static void VerifyRequest(IRequest request, List<string> results)
+        {
+            const string target = "https://fixture.invalid/submit";
+            const string origin = "https://fixture.invalid/source";
+            Check(!request.IsDisposed && !request.IsReadOnly && request.Identifier == 0, "fresh request");
+            request.Url = target;
+            request.Method = "POST";
+            request.Flags = UrlRequestFlags.SkipCache;
+            request.SetReferrer(origin, ReferrerPolicy.NeverClearReferrer);
+            Check(request.Url == target && request.Method == "POST" && request.Flags == UrlRequestFlags.SkipCache &&
+                request.ReferrerUrl == origin && request.ReferrerPolicy == ReferrerPolicy.NeverClearReferrer, "request metadata");
+            request.Headers = new System.Collections.Specialized.NameValueCollection { { "X-Test", "one" } };
+            request.SetHeaderByName("X-Test", "two", true);
+            request.SetHeaderByName("X-Test", "ignored", false);
+            Check(request.GetHeaderByName("x-test") == "two" && request.Headers["X-Test"] == "two", "request headers");
+            request.InitializePostData();
+            using var body = request.PostData;
+            Check(!body.IsDisposed && !body.IsReadOnly && !body.HasExcludedElements, "mutable post body");
+            using var item = body.CreatePostDataElement();
+            var bytes = new byte[] { 0, 1, 255 };
+            item.Bytes = bytes;
+            Check(!item.IsReadOnly && item.Bytes.SequenceEqual(bytes) && body.AddElement(item) &&
+                body.Elements.Count == 1 && body.RemoveElement(item), "binary post element");
+            item.SetToEmpty();
+            Check(item.Type == PostDataElementType.Empty, "empty post element");
+            var path = Path.Combine(Path.GetTempPath(), "fixture.txt");
+            item.File = path;
+            Check(item.File == path && body.AddElement(item), "file post element");
+            body.RemoveElements();
+            Check(body.Elements.IsReadOnly && body.Elements.Count == 1 && !body.AddElement(item), "cleared native post body");
+            body.Dispose();
+            Check(body.IsDisposed, "released post body");
+            request.Dispose();
+            Check(request.IsDisposed, "released request");
+            results.Add("request.mutable");
+        }
+
         public static List<string> Managed()
         {
             var results = new List<string>();
@@ -239,6 +276,7 @@ namespace SharedOffScreen
                 using var empty = child.CreateRequest(false);
                 Check(request.PostData != null && empty.PostData == null, "frame request initialization");
                 results.Add("frame.request");
+                VerifyRequest(empty, results);
                 child.ExecuteJavaScriptAsync("window.frameProbe = window.scope + '-probe'", "https://fixture.invalid/frame.js", 1);
                 var script = await child.EvaluateScriptAsync("window.frameProbe").WaitAsync(timeout);
                 Check(script.Success && script.Result is "child-probe", "frame script target");
