@@ -153,7 +153,7 @@ int CEF_CALLBACK dispatch(cef_v8_handler_t*, const cef_string_t*, Value* receive
                 if (operation == u"cached") *result = string(cache.count(name) ? cache.at(name) : u"null");
                 if (operation == u"has") *result = cef_v8_value_create_bool(cache.count(name) != 0);
                 if (operation == u"remove") *result = cef_v8_value_create_bool(cache.erase(name) != 0);
-            } else if (kind == 4 || kind == 7 || kind == 9 || kind == 10) {
+            } else if (kind == 4 || kind == 7 || kind == 9 || kind == 10 || kind == 15) {
                 notify(frame, key, current->second.generation, kind, list);
             }
         }

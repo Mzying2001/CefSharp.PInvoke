@@ -553,6 +553,12 @@ namespace CefSharp.Core
                         })
                     });
                 },
+                JavascriptMessage = (native, pointer, value) =>
+                {
+                    if (IsDisposed || FindBrowser(native) is not IBrowser target) { return; }
+                    using var frame = new RuntimeFrame(target, CefReference.Retain(pointer));
+                    control.SetJavascriptMessageReceived(new JavascriptMessageReceivedEventArgs(target, frame, value));
+                },
                 FocusedNode = (native, pointer, tag, attributes) =>
                 {
                     if (IsDisposed || !CefSharpSettings.FocusedNodeChangedEnabled ||

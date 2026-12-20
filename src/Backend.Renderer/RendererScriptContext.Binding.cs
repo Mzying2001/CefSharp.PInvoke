@@ -75,12 +75,13 @@ namespace Backend.Renderer
                 return native.Use(pointer => { CefReference.AddRef(pointer); return pointer; });
             }
             using var frame = Reference.Use(context => CefReference.Take(((cef_v8_context_t*)context)->get_frame_fn(context)));
-            if (operation == "bound" && arguments.Length == 2)
+            if (operation is "bound" or "post" && arguments.Length == 2)
             {
+                var kind = operation == "post" ? ScriptMessageKind.JavascriptMessage : ScriptMessageKind.ObjectsBound;
                 nint notifications = arguments[1];
                 frame.Use(pointer =>
                 {
-                    ScriptMessage.Send(pointer, cef_process_id_t.PID_BROWSER, ScriptMessageKind.ObjectsBound, Address, 1,
+                    ScriptMessage.Send(pointer, cef_process_id_t.PID_BROWSER, kind, Address, 1,
                         list => V8ScriptValue.Write(notifications, list, ScriptMessage.HeaderSize));
                     return 0;
                 });

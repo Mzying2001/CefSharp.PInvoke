@@ -47,6 +47,7 @@
         catch (error) { emit(4, id, false, error.message); }
     }
     function dispatch(operation, a, b, args) {
+        if (operation === 'post') return emit(15, encode(a));
         if (operation === 'bound') return emit(9, encode(a));
         if (operation === 'cached') return decode(parse(emit(0, operation, a)));
         if (operation === 'has' || operation === 'remove') return emit(0, operation, a);

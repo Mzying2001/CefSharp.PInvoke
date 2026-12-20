@@ -314,6 +314,17 @@ namespace Backend.Platform
                             onContext?.Invoke(browser, frame, false);
                         }
                         break;
+                    case ScriptMessageKind.JavascriptMessage when list.Count == ScriptMessage.HeaderSize + 1:
+                        var binding = CurrentBrowser(context)?.Binding;
+                        if (binding != null && page?.JavascriptMessage != null)
+                        {
+                            string url = CefStrings.TakeUserFree(((cef_frame_t*)frame)->get_url_fn(frame)) ?? string.Empty;
+                            if (binding.Settings.Allows(url))
+                            {
+                                page.JavascriptMessage(browser, frame, ReadValue(context, list, ScriptMessage.HeaderSize));
+                            }
+                        }
+                        break;
                     case ScriptMessageKind.Result when list.Count == ScriptMessage.HeaderSize + 3:
                         Receive(context, list);
                         break;

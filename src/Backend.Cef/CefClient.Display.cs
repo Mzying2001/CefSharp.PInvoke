@@ -24,6 +24,7 @@ namespace Backend.Cef
         internal Func<nint>? Keyboard;
         internal Func<nint>? Audio;
         internal Action<nint>? RenderViewReady;
+        internal Action<nint, nint, object?>? JavascriptMessage;
         internal Action<nint>? DocumentAvailable;
         internal Func<nint, nint, string, int, bool, bool>? OpenFromTab;
         internal Func<nint, int, string, nint, nint, bool>? CertificateError;

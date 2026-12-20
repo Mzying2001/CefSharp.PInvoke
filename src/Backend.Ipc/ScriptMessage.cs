@@ -20,7 +20,8 @@ namespace Backend.Ipc
         ExecuteCallback = 11,
         ReleaseCallback = 12,
         FocusedNode = 13,
-        UncaughtException = 14
+        UncaughtException = 14,
+        JavascriptMessage = 15
     }
 
     internal readonly struct ScriptContext(int browserId, string frameId, Guid generation)
