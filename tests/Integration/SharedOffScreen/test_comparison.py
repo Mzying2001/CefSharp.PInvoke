@@ -31,6 +31,15 @@ class ComparisonTests(unittest.TestCase):
                                   pid=1, runtime=".NET 8.0", host="CefSharp.OffScreen.ChromiumWebBrowser",
                                   contracts=sorted(checks.MANAGED | checks.VALUES), events=checks.EVENTS.copy())
 
+    def test_swapped_desktop_claims(self):
+        rows = copy.deepcopy(self.rows)
+        for row in rows:
+            if row["backend"] != "console":
+                row["process"]["desktop"] = {"WinForms": sorted(checks.MANAGED | checks.VALUES | {"wpf.control"}),
+                                             "WPF": sorted(checks.MANAGED | checks.VALUES | {"forms.control"})}
+        with self.assertRaises(ValueError):
+            checks.compare(rows)
+
     def test_invalid_evidence(self):
         for key, value in (("contracts", []), ("commit", "stale"), ("rid", "wrong"), ("events", checks.EVENTS[:2]),
                            ("events", ["CefSharp/0x060004ae:script-result", *checks.EVENTS[1:]])):

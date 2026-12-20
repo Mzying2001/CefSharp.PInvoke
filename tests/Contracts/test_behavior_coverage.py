@@ -2,7 +2,7 @@ import unittest
 
 from devtools_coverage import compare_domains
 
-from behavior_coverage import ASSERTIONS, PROFILE, TOKENS, classify, declarations, interface_results, outstanding, read, verify_inventory
+from behavior_coverage import direct_tokens, ASSERTIONS, PROFILE, TOKENS, classify, declarations, interface_results, outstanding, read, verify_inventory
 from runtime_findings import check
 
 
@@ -21,6 +21,14 @@ def data_shapes(assembly):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_direct_findings_follow_host(self):
+        sources = {rid: (dict(rid=rid, direct=[token + " method"]), None)
+                   for rid, token in (("win-x64", "1"), ("linux-x64", "2"))}
+        self.assertEqual({"2"}, direct_tokens(sources, "linux-x64"))
+        sources["linux-x64"] = sources["win-x64"]
+        with self.assertRaises(ValueError):
+            direct_tokens(sources, "linux-x64")
+
     def test_interface_requires_applicable_evidence(self):
         hosts = {"win-x64 WPF": {"assertions": []}, "win-x64 WinForms": {"assertions": ["forms.control"]}}
         rows = [dict(hosts={h: dict(state=s) for h, s in zip(hosts, states)})
@@ -29,6 +37,8 @@ class EvidenceTests(unittest.TestCase):
                          interface_results("sample", rows, hosts))
         self.assertEqual({"win-x64 WPF": "inapplicable", "win-x64 WinForms": "verified"},
                          interface_results("CefSharp.WinForms.IWinFormsWebBrowser", [], hosts))
+        self.assertEqual({"win-x64 WPF": "incomplete", "win-x64 WinForms": "inapplicable"},
+                         interface_results("CefSharp.Wpf.HwndHost.IWpfWebBrowser", [], hosts))
         self.assertEqual({"incomplete"}, set(interface_results("CefSharp.IRegistration", [], hosts).values()))
 
     def test_rejects_stale_reference_metadata(self):

@@ -121,6 +121,9 @@ def validate_process(row):
     process = row["process"]
     validate_contracts(process["contracts"])
     if "desktop" in process:
+        if (row["backend"] == "console" or "wpf.control" not in process["desktop"]["WPF"]
+                or "forms.control" not in process["desktop"]["WinForms"]):
+            raise ValueError("Wrong desktop host assertions")
         validate_contracts(process["desktop"]["WPF"])
         validate_contracts(process["desktop"]["WinForms"], False)
     if (process["rid"] != row["rid"] or process["commit"] != row["commit"]

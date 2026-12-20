@@ -287,17 +287,23 @@ def interface_results(name, members, hosts):
     return results
 
 
-def summarize(inventory, gaps, runs):
+def direct_tokens(sources, rid):
+    gaps, _ = sources[rid]
+    require(gaps["rid"] == rid, f"Unexpected findings for {rid}")
+    return {s.split()[0] for s in gaps["direct"]}
+
+
+def summarize(inventory, sources, runs):
     official = next(r for r in runs if r["backend"] == "official")
     reference = official["process"]["probes"]
     require(reference["titleChanged"] and reference["frameSource"] == "fixture", reference)
-    direct = {s.split()[0] for s in gaps["direct"]}
     rows = [r for r in inventory["members"] if "interface" in r]
     require(len(rows) == 682 and len(inventory["interfaces"]) == 102, "Invalid denominators")
     results = {}
     for run in runs:
         if run["backend"] == "official":
             continue
+        direct = direct_tokens(sources, run["rid"])
         process = run["process"]
         require(len(reference["defaults"]) == 29 and process["probes"]["defaults"] == reference["defaults"],
                 f"BrowserSettings defaults differ on {run['rid']} {run['backend']}")
@@ -335,7 +341,8 @@ def summarize(inventory, gaps, runs):
                                 verified=sum(r["verified"] for r in members), hosts=states)
     return dict(commit=official["commit"], version=inventory["version"], hosts=results, officialProbes=reference,
                 verifiedMembers=sum(r["verified"] for r in rows), verifiedInterfaces=sum(i["passed"] for i in interfaces.values()),
-                interfaces=interfaces, members=rows, gaps={k: len(gaps[k]) for k in ("direct", "unmatched", "unresolved")})
+                interfaces=interfaces, members=rows, gaps={rid: {k: len(data[k]) for k in ("direct", "unmatched", "unresolved")}
+                                                    for rid, (data, _) in sorted(sources.items())})
 
 
 def markdown(report):
@@ -354,7 +361,7 @@ def markdown(report):
               'Links alone do not establish behavior.', ""]
     lines.extend(f"- {name} ({count})" for name, count in report["declarationCounts"].items())
     lines += ["", "## Runtime", ""]
-    lines.extend(f"- {count} {name}" for name, count in report["gaps"].items())
+    lines.extend(f"- {rid} {count} {name}" for rid, gaps in report["gaps"].items() for name, count in gaps.items())
     lines += ["", "## Interfaces", "", "| Declaration | Verified | Complete |", "|---|---:|---|"]
     for name, item in sorted(report["interfaces"].items()):
         lines.append(f'| {name} | {item["verified"]}/{item["total"]} | {item["passed"]} |')
@@ -430,9 +437,9 @@ def main(root, commit):
         sources[gaps["rid"]] = gaps, path.with_name("member-inventory.json")
     require(set(sources) == {"win-x64", "linux-x64", "osx-arm64"}, "Missing Runtime evidence")
     verify_references(sources)
-    gaps, path = sources["win-x64"]
+    _, path = sources["win-x64"]
     inventory = read(path)
-    report = summarize(inventory, gaps, comparison["runs"])
+    report = summarize(inventory, sources, comparison["runs"])
     public = declarations(inventory, report)
     (root / "behavior-coverage.declarations.json").write_text(json.dumps(public, indent=2), encoding="utf-8")
     report["declarationCounts"] = public["groups"]
