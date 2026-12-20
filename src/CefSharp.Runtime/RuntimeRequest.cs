@@ -89,12 +89,12 @@ namespace CefSharp.Core
             MessageHeaders.WithString(url, text => request->set_referrer_fn(self, text, (cef_referrer_policy_t)policy)));
 
         /// <summary>Gets or sets the request body.</summary>
-        /// <remarks>The request wrapper disposes its cached body wrapper when the body changes or the request is disposed.</remarks>
+        /// <remarks>The first non-null wrapper stays cached until request disposal. Assigning a body updates the native request only.</remarks>
         public virtual IPostData? PostData
         {
             get
             {
-                if (post != null && !post.IsDisposed) { return post; }
+                if (post != null) { return post; }
                 nint data = Read((value, self) => value->get_post_data_fn(self));
                 return post = data == 0 ? null : new PostData(data);
             }
@@ -103,8 +103,6 @@ namespace CefSharp.Core
                 var data = value == null ? null : value.UnWrap() as PostData ??
                     throw new ArgumentException("Expected CEF post data.", nameof(value));
                 Write((request, self) => request->set_post_data_fn(self, data?.Transfer() ?? 0));
-                post?.Dispose();
-                post = null;
             }
         }
 
