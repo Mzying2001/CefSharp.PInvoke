@@ -44,7 +44,14 @@ namespace Backend.Platform
         {
             CefLibrary.Load(root);
             var ready = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var app = CefApplication.CreateForBrowser(ready, switches, macLoop == null ? schedule : macLoop.Schedule, schemes, relaunch, register);
+            Action<long>? dispatch = schedule;
+            if (macLoop != null)
+            {
+                // AppKit must always be woken, even when the application also observes scheduling.
+                dispatch = macLoop.Schedule;
+                dispatch += schedule;
+            }
+            using var app = CefApplication.CreateForBrowser(ready, switches, dispatch, schemes, relaunch, register);
             var startup = new CefMainArgs();
             CefSession? session = null;
             try

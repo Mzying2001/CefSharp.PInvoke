@@ -36,7 +36,7 @@ A `net8.0` class library references `CefSharp.PInvoke.OffScreen`. A console appl
 
 The browser checks the default renderer helper and the locked ICU data before CEF initialization. A missing helper or corrupt `icudtl.dat` reports the RID and path. Restore the matching package payload if the reported SHA256 differs.
 
-Call `CefSharp.PInvoke.Hosting.OffScreenHost.Run(settings, application)` once on the process main thread. Pass a `CefSharp.OffScreen.CefSettings` instance and an asynchronous delegate. The host initializes CEF, dispatches the delegate on a worker after context initialization and coordinates shutdown on the original thread. Dispose browsers inside the delegate. Application exceptions propagate after shutdown. An early CEF exit returns its original code without invoking the delegate.
+Call `CefSharp.PInvoke.Hosting.OffScreenHost.Run(settings, application)` once on the process main thread. Pass a `CefSharp.OffScreen.CefSettings` instance and an asynchronous delegate. The host initializes CEF, dispatches the delegate on a worker after context initialization and coordinates shutdown on the original thread. Dispose browsers inside the delegate. Application exceptions propagate after shutdown. An early CEF exit returns its original code without invoking the delegate. To receive process callbacks, use `OffScreenHost.Run(settings, app, application)` with an `IApp` providing a browser process handler. The host uses the multi-threaded loop on Windows and Linux and drives the external message pump through AppKit on macOS. Treat schedule callbacks as notifications and leave pumping to the host.
 
 ### Relaunching a Windows application
 
