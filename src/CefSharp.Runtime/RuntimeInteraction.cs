@@ -34,8 +34,8 @@ namespace CefSharp.Core
 
         protected void Complete(Action<nint> action)
         {
-            using var owned = Take();
-            owned?.Use(p => { action(p); return 0; });
+            using var owned = Take() ?? throw new ObjectDisposedException(GetType().Name);
+            owned.Use(p => { action(p); return 0; });
         }
     }
 
