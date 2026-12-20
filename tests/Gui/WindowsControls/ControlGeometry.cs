@@ -225,6 +225,10 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(editor.Result is true, "interactive editor");
             var ready = await browser.EvaluateScriptAsync(@"
                 window.done = false;
+                window.firstComposition = null;
+                editor.addEventListener('compositionupdate', e => {
+                    if (e.data) firstComposition ??= e.data !== '测试';
+                });
                 editor.onkeydown = e => {
                     if (e.key === 'Enter' && !e.isComposing && editor.value === '测试') done = true;
                 };
@@ -252,6 +256,13 @@ namespace CefSharp.PInvoke.WindowsControls
                 {
                     var events = await browser.EvaluateScriptAsync("events.filter(e => e.startsWith('composition')).join(',')");
                     Require(events.Success && events.Result is string, "composition event history");
+                    if (browser is InputBrowser)
+                    {
+                        // A commit alone can produce compositionstart/end even when Pinyin
+                        // never delivered the preedit text needed for candidate placement.
+                        var preedit = await browser.EvaluateScriptAsync("firstComposition");
+                        Require(preedit.Result is true, "WPF preedit before commit on the first editor focus");
+                    }
                     var text = await browser.EvaluateScriptAsync("editor.value");
                     Require(Equals(text.Result, "测试"), "committed IME text");
                     await browser.EvaluateScriptAsync("editor.remove()");
