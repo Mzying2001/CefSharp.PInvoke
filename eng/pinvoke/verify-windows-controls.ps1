@@ -72,6 +72,11 @@ foreach ($target in $targets) {
     Copy-Item -Path "$distribution/Resources/*" -Destination $target -Recurse
 }
 
+$publicData = Join-Path $repoRoot 'tests/Contracts/PublicData'
+Invoke-Dotnet run --project $publicData -c Release -- --managed $officialApp "$officialResults/managed.json"
+Invoke-Dotnet run --project $publicData -c Release --no-build -- --managed $managed "$results/managed.json"
+Assert-FileHash "$results/managed.json" (Get-FileHash -LiteralPath "$officialResults/managed.json").Hash
+
 function Wait-ForResult([string] $Path, [Diagnostics.Process] $Process, [int] $Seconds) {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     while (-not (Test-Path -LiteralPath $Path)) {

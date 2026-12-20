@@ -9,6 +9,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
+if (args is ["--managed", var directory, var outputPath])
+{
+    ManagedProbe.Run(directory, outputPath);
+    return;
+}
+
 var names = new SignatureNames();
 var methods = new List<object>();
 var hashes = new Dictionary<string, string>();
