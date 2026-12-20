@@ -16,7 +16,7 @@ internal static class CookieFixture
         var initialized = new CompletionCallback();
         using var manager = context.GetCookieManager(initialized);
         Require(await Await(initialized.Result.Task) && !manager.IsDisposed, "Cookie manager initialization");
-        await WriteAsync(manager, url, new Cookie { Name = Name, Value = "only", Path = "/", HttpOnly = true });
+        var write = await WriteAsync(manager, url, new Cookie { Name = Name, Value = "only", Path = "/", HttpOnly = true });
         var all = new Visitor();
         Require(manager.VisitAllCookies(all) && await Await(all.Result.Task) is [Name + "=only"], "Cookie enumeration");
         var hidden = new Visitor();
@@ -27,6 +27,12 @@ internal static class CookieFixture
         Require(manager.DeleteCookies(url, Name, delete) && await Await(delete.Result.Task) == 1, "Cookie removal");
         var remaining = new Visitor();
         Require(manager.VisitAllCookies(remaining) && await Await(remaining.Result.Task) is [], "Cookie remained after removal");
+        foreach (var callback in new Callback[] { initialized, write, flush, delete })
+        {
+            Require(await Await(callback.Released.Task) && callback.IsDisposed,
+                "Release after completion: " + callback.GetType().Name);
+        }
+        results.Add("cookies.callbacks");
         await VerifyAttributesAsync(manager);
         results.Add("cookies.manager");
         manager.Dispose();
@@ -134,10 +140,11 @@ internal static class CookieFixture
         await WriteAsync(manager, secure, cookie);
     }
 
-    private static async Task WriteAsync(ICookieManager manager, string url, Cookie cookie)
+    private static async Task<SetCallback> WriteAsync(ICookieManager manager, string url, Cookie cookie)
     {
         var callback = new SetCallback();
         Require(manager.SetCookie(url, cookie, callback) && await Await(callback.Result.Task), "Set " + cookie.Name);
+        return callback;
     }
 
     internal static async Task VerifyRestartAsync(string cachePath, bool write)
@@ -177,24 +184,34 @@ internal static class CookieFixture
     private abstract class Callback : IDisposable
     {
         public bool IsDisposed { get; private set; }
-        public virtual void Dispose() => IsDisposed = true;
+        internal readonly TaskCompletionSource<bool> Released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected abstract bool Completed { get; }
+
+        public void Dispose()
+        {
+            IsDisposed = true;
+            Released.TrySetResult(Completed);
+        }
     }
 
     private sealed class SetCallback : Callback, ISetCookieCallback
     {
         internal readonly TaskCompletionSource<bool> Result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override bool Completed => Result.Task.IsCompletedSuccessfully;
         public void OnComplete(bool success) => Result.TrySetResult(success);
     }
 
     private sealed class DeleteCallback : Callback, IDeleteCookiesCallback
     {
         internal readonly TaskCompletionSource<int> Result = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override bool Completed => Result.Task.IsCompletedSuccessfully;
         public void OnComplete(int count) => Result.TrySetResult(count);
     }
 
     private sealed class CompletionCallback : Callback, ICompletionCallback
     {
         internal readonly TaskCompletionSource<bool> Result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override bool Completed => Result.Task.IsCompletedSuccessfully;
         public void OnComplete() => Result.TrySetResult(true);
     }
 

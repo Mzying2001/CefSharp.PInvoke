@@ -60,10 +60,14 @@ namespace SharedOffScreen
                     copy.LinkUrl == "https://example.test/drag" && copy.LinkTitle == "Drag" &&
                     copy.FileNames.Count == 1 && copy.FilePaths.Count == 1 && data.FileNames.Count == 0 &&
                     !copy.IsReadOnly && !copy.HasImage, "drag payload clone and file isolation");
+                copy.ResetFileContents();
+                Check(copy.GetFileContents(null) == 0 && copy.FilePaths.Count == 1 &&
+                    copy.FragmentText == "Drag 内容" && !copy.IsDisposed, "drag reset preserves file references and text");
                 copy.Dispose();
                 Check(copy.IsDisposed, "drag disposal");
             }
             results.Add("drag.payload");
+            results.Add("drag.reset");
         }
 
         private static void VerifyRequest(IRequest request, List<string> results)
