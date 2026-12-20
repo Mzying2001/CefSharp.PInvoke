@@ -204,6 +204,11 @@ namespace SharedOffScreen
             using var isolated = new RequestContext();
             using var ready = await isolated.GetCookieManagerAsync();
             using var sharedReady = await shared.GetCookieManagerAsync();
+            using var current = browser.GetHost().RequestContext;
+            Check(context.IsSame(current) && !context.IsSame(isolated) && isolated.IsSame(isolated.UnWrap()) &&
+                !isolated.IsGlobal && !isolated.IsDisposed && string.IsNullOrEmpty(isolated.CachePath), "Context identity");
+            await CookieFixture.VerifyManagerAsync(isolated, results);
+            results.Add("context.identity");
             Check(context.IsSharingWith(shared) && !context.IsSharingWith(isolated), "Context isolation");
             await Cef.UIThreadTaskFactory.StartNew(() =>
             {
@@ -253,11 +258,36 @@ namespace SharedOffScreen
             results.Add("context.settings");
             results.Add("context.resolve");
             results.Add("context.cleanup");
+            ready.Dispose();
+            isolated.Dispose();
+            Check(isolated.IsDisposed && !context.IsDisposed, "Independent context disposal");
+            results.Add("context.dispose");
         }
 
         public static async Task FramesAsync(IBrowser browser, List<string> results)
         {
             await ContextAsync(browser, results);
+            var host = browser.GetHost();
+            bool muted = await Cef.UIThreadTaskFactory.StartNew(() => host.IsAudioMuted);
+            double zoom = await host.GetZoomLevelAsync();
+            try
+            {
+                host.SetAudioMuted(!muted);
+                host.SetZoomLevel(zoom + 1);
+                Check(await Cef.UIThreadTaskFactory.StartNew(() => host.IsAudioMuted != muted), "Audio mute change");
+                Check(Math.Abs(await host.GetZoomLevelAsync() - zoom - 1) < 0.001, "Asynchronous zoom change");
+                Check(await Cef.UIThreadTaskFactory.StartNew(() => Math.Abs(host.GetZoomLevel() - zoom - 1) < 0.001),
+                    "CEF UI zoom change");
+            }
+            finally
+            {
+                host.SetAudioMuted(muted);
+                host.SetZoomLevel(zoom);
+            }
+            Check(await Cef.UIThreadTaskFactory.StartNew(() => host.IsAudioMuted == muted &&
+                Math.Abs(host.GetZoomLevel() - zoom) < 0.001), "Restore mute and zoom");
+            results.Add("host.mute");
+            results.Add("host.zoom");
             var timeout = TimeSpan.FromSeconds(5);
             using var main = browser.MainFrame;
             using var child = browser.GetFrameByName("script-frame");

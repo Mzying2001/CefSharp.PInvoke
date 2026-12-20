@@ -1,3 +1,4 @@
+#nullable enable annotations
 using CefSharp;
 using CefSharp.Enums;
 using System;
@@ -8,6 +9,30 @@ internal static class CookieFixture
 {
     internal const string ReadHeader = "return await (await fetch('/cookie', {cache:'no-store'})).text();";
     private const string Name = "pinvoke_fixture";
+
+    internal static async Task VerifyManagerAsync(IRequestContext context, List<string> results)
+    {
+        const string url = "https://cookie.invalid/";
+        var initialized = new CompletionCallback();
+        using var manager = context.GetCookieManager(initialized);
+        Require(await Await(initialized.Result.Task) && !manager.IsDisposed, "Cookie manager initialization");
+        await WriteAsync(manager, url, new Cookie { Name = Name, Value = "only", Path = "/", HttpOnly = true });
+        var all = new Visitor();
+        Require(manager.VisitAllCookies(all) && await Await(all.Result.Task) is [Name + "=only"], "Cookie enumeration");
+        var hidden = new Visitor();
+        Require(manager.VisitUrlCookies(url, false, hidden) && await Await(hidden.Result.Task) is [], "HttpOnly filtering");
+        var flush = new CompletionCallback();
+        Require(manager.FlushStore(flush) && await Await(flush.Result.Task), "Cookie flush completion");
+        var delete = new DeleteCallback();
+        Require(manager.DeleteCookies(url, Name, delete) && await Await(delete.Result.Task) == 1, "Cookie removal");
+        var remaining = new Visitor();
+        Require(manager.VisitAllCookies(remaining) && await Await(remaining.Result.Task) is [], "Cookie remained after removal");
+        await VerifyAttributesAsync(manager);
+        results.Add("cookies.manager");
+        manager.Dispose();
+        Require(manager.IsDisposed, "Cookie manager disposal");
+        results.Add("cookies.dispose");
+    }
 
     internal static async Task SeedAsync(string url, IRequestContext context, string value)
     {
