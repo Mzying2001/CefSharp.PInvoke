@@ -22,6 +22,23 @@ Compare the five `shared-offscreen.json` reports with `python -B eng/pinvoke/sha
 
 The CI behavior report tracks 682 direct members of 102 interfaces separately from the 19,160 reference metadata entries. A member counts globally when all applicable hosts have passing assertions. The report keeps lifecycle checks for interfaces without direct members, including `IRegistration`. Existing scenario mappings remain pending until backed by individual assertions. See [API behavior evidence](build-and-test.md#api-behavior-evidence) for reproduction.
 
+The [158.0.70 comparison at `3ae1a63`](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/50591324420) verified **190 of 682 members** and **25 of 102 interfaces** across all applicable hosts. The remaining 492 members lack complete evidence. Each row uses its own applicable denominator.
+
+| Host | Verified | Partial | Missing | Pending | Inapplicable | Coverage | Verified interfaces |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| linux-x64 .NET 8 OffScreen | 229 | 23 | 0 | 394 | 36 | 35.45% | 27/94 |
+| osx-arm64 .NET 8 OffScreen | 229 | 23 | 0 | 394 | 36 | 35.45% | 27/94 |
+| win-x64 .NET 8 OffScreen | 229 | 23 | 0 | 394 | 36 | 35.45% | 27/94 |
+| win-x64 Desktop OffScreen | 233 | 23 | 0 | 390 | 36 | 36.07% | 29/94 |
+| win-x64 WPF | 254 | 27 | 0 | 384 | 17 | 38.20% | 29/99 |
+| win-x64 WinForms | 185 | 27 | 0 | 419 | 51 | 29.32% | 25/94 |
+
+The partial entries cover browser settings with value and copy checks but incomplete evidence of the native effect. Windows OffScreen observed CPU fallback in this run. Accelerated delivery remains unverified. The missing column counts unconditional `NotSupportedException` bodies in the five primary implementations scanned by [Runtime findings](../tests/Contracts/runtime_findings.py). Linux and macOS throw `PlatformNotSupportedException` for `IBrowserHost.SendKeyEvent(int, int, int)` and `IWindowInfo.SetAsChild(IntPtr)`. Both remain pending in the comparison.
+
+Production consumers resolved 143/143 Runtime references on Windows and 141/141 on each other RID. The Runtime comparison found no unmatched declarations. Of 19,160 public entries, 1,536 link directly to a caller or implementation. The eight static review candidates per RID include two settings lifetime properties, a wrapper constructor and five disposal methods. In particular, `RuntimeBrowserHost.Dispose()` does nothing and `IsDisposed` follows the browser. Independent host disposal equivalence remains unverified.
+
+The shared request checks cover header replacement, referrer policy, request classification, wrapper identity, post elements and disposal. After the first non-null `IRequest.PostData` read, assigning another body changes the submitted data but leaves the cached wrapper in place, even after that wrapper is disposed. The frame navigation fixture checks the submitted bytes against the loopback response.
+
 The shared checks exercise time conversion, reference counting and DevTools observer disposal. They also verify child V8 context creation and release, focused inputs and uncaught JavaScript exceptions on the CEF UI thread. Set a positive `UncaughtExceptionStackSize` before initialization to capture V8 frames. Custom renderer process handlers and direct `IV8Context` calls remain unverified. Windowless WPF and OffScreen also expose accessibility values, including nested dictionaries and lists. The native WinForms child window has no windowless accessibility handler. The shared browser checks cover duplicate frame names, child POST navigation, frame removal, source retrieval, title callbacks, browser settings defaults, automatic disposal and frame rate. The font probe records computed CSS separately because the requested size can differ from the effective size. Windows desktop comparisons also check focused element attributes, navigation history, child scripts and content visitors.
 
 ## API comparisons
