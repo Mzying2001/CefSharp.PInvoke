@@ -29,8 +29,52 @@ namespace SharedOffScreen
         public async Task<object> InterceptAsync(Func<object[], object> run, object[] args, string name) =>
             await (Task<int>)run(args) + 20;
 
+        private static async Task VerifyMessageAsync(IWebBrowser control, IBrowser browser, List<string> results)
+        {
+            var delivered = new TaskCompletionSource<JavascriptMessageReceivedEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+            int count = 0;
+            void Message(object sender, JavascriptMessageReceivedEventArgs args)
+            {
+                Interlocked.Increment(ref count);
+                if (Thread.CurrentThread.IsThreadPoolThread && ReferenceEquals(sender, control)) delivered.TrySetResult(args);
+                else delivered.TrySetException(new InvalidOperationException("Unexpected message sender or thread"));
+            }
+            control.JavascriptMessageReceived += Message;
+            const string script = """
+                (() => {
+                    const api = globalThis.CefSharp ?? globalThis.cefSharp;
+                    const value = 'fixture-消息';
+                    return Object.prototype.toString.call(api.PostMessage ? api.PostMessage(value) : api.postMessage(value));
+                })()
+                """;
+            try
+            {
+                var reply = await control.EvaluateScriptAsync(script).WaitAsync(Timeout);
+                if (!reply.Success) throw new InvalidOperationException("PostMessage: " + reply.Message);
+                var message = await delivered.Task.WaitAsync(Timeout);
+                bool released = await Cef.UIThreadTaskFactory.StartNew(() => message.Frame.IsDisposed);
+                if ((object)message.Message is not "fixture-消息" || message.Browser.Identifier != browser.Identifier ||
+                    !released || reply.Result is not "[object Null]")
+                    throw new InvalidOperationException($"PostMessage: {(object)message.Message}, released {released}, return {reply.Result}");
+            }
+            finally { control.JavascriptMessageReceived -= Message; }
+            var received = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void Next(object sender, JavascriptMessageReceivedEventArgs args) => received.TrySetResult((object)args.Message);
+            control.JavascriptMessageReceived += Next;
+            try
+            {
+                var second = await control.EvaluateScriptAsync(script.Replace("'fixture-消息'", "{id: 7, text: '你好'}")).WaitAsync(Timeout);
+                if (!second.Success || await received.Task.WaitAsync(Timeout) is not IDictionary<string, object> payload ||
+                    !Equals(payload["id"], 7) || !Equals(payload["text"], "你好") || count != 1)
+                    throw new InvalidOperationException("PostMessage structured payload or event removal");
+            }
+            finally { control.JavascriptMessageReceived -= Next; }
+            results.Add("binding.message");
+        }
+
         public static async Task VerifyAsync(IWebBrowser control, IBrowser browser, List<string> results)
         {
+            await VerifyMessageAsync(control, browser, results);
             const string url = "https://fixture.invalid/";
             using IJavascriptObjectRepositoryInternal repository = new JavascriptObjectRepository();
             var probe = new BindingProbe();

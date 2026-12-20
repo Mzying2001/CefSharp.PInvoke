@@ -396,6 +396,7 @@ namespace SharedOffScreen
             internal IRegistration Registration;
             internal int Id;
             internal int Calls;
+            internal int Expected;
             internal readonly TaskCompletionSource<bool> Received = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
             public void OnDevToolsMethodResult(IBrowser browser, int messageId, bool success, Stream result)
@@ -403,7 +404,13 @@ namespace SharedOffScreen
                 Interlocked.Increment(ref Calls);
                 if (messageId != Id) { return; }
                 Registration.Dispose();
-                Received.TrySetResult(success && Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
+                try
+                {
+                    using var json = System.Text.Json.JsonDocument.Parse(result);
+                    Received.TrySetResult(success && Cef.CurrentlyOnThread(CefThreadIds.TID_UI) &&
+                        json.RootElement.GetProperty("result").GetProperty("value").GetInt32() == Expected);
+                }
+                catch (Exception error) { Received.TrySetException(error); }
             }
 
             public bool OnDevToolsMessage(IBrowser browser, Stream message) => false;
@@ -425,24 +432,37 @@ namespace SharedOffScreen
             results.Add("control.size");
             var host = browser.GetHost();
             using var observer = new Observer();
-            async Task Execute(Observer target)
+            var ids = new HashSet<int>();
+            async Task Execute(Observer target, int expected)
             {
                 await Cef.UIThreadTaskFactory.StartNew(() =>
                 {
                     target.Registration = host.AddDevToolsMessageObserver(target);
                     target.Id = host.GetNextDevToolsMessageId();
-                    Check(host.ExecuteDevToolsMethod(target.Id, "Runtime.evaluate", "{\"expression\":\"1+1\"}") == target.Id,
-                        "DevTools submission");
+                    target.Expected = expected;
+                    Check(target.Id > 0 && ids.Add(target.Id), "Unique DevTools id");
+                    const string method = "Runtime.evaluate";
+                    bool accepted = expected switch
+                    {
+                        2 => host.ExecuteDevToolsMethod(target.Id, method, "{\"expression\":\"1+1\"}") == target.Id,
+                        3 => host.ExecuteDevToolsMethod(target.Id, method,
+                            new Dictionary<string, object> { ["expression"] = "1+2" }) == target.Id,
+                        _ => host.SendDevToolsMessage(System.Text.Json.JsonSerializer.Serialize(
+                            new { id = target.Id, method, @params = new { expression = "1+3" } }))
+                    };
+                    Check(accepted, "DevTools submission");
                 });
                 Check(await target.Received.Task.WaitAsync(TimeSpan.FromSeconds(5)), "method callback");
-                target.Registration.Dispose();
             }
-            await Execute(observer);
+            await Execute(observer, 2);
             GC.Collect();
             GC.WaitForPendingFinalizers();
+            using var dictionary = new Observer();
+            await Execute(dictionary, 3);
             using var fence = new Observer();
-            await Execute(fence);
-            Check(observer.Calls == 1 && fence.Calls == 1, "registration after disposal");
+            await Execute(fence, 4);
+            Check(observer.Calls == 1 && dictionary.Calls == 1 && fence.Calls == 1, "registration after disposal");
+            results.Add("host.protocol");
             results.Add("registration.unregister");
         }
 
