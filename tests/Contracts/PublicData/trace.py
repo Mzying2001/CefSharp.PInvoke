@@ -28,6 +28,14 @@ counts = Counter(row['status'] for row in samples)
 print(counts)
 if counts['review'] or sample_hash(samples) != 'f2144acf606e4956d76b88845c486394bb2aedacdd66406871fb63f4d39b972d':
     raise ValueError(f'Unexpected serialization results: {counts}')
+protocol = json.loads((here / 'protocol.json').read_text(encoding='utf-8'))
+operations = Counter((row['type'], row.get('method', row.get('eventName')), row.get('omit')) for row in protocol)
+if len(operations) != 1492 or len(protocol) != len(operations):
+    raise ValueError('Duplicate or missing DevTools protocol samples')
+for owner, name, omit in operations:
+    if omit is not None and not operations[owner, name, not omit]:
+        raise ValueError(f'Incomplete DevTools argument coverage for {owner}.{name}')
+
 index = defaultdict(list)
 methods = {}
 reverse = defaultdict(set)

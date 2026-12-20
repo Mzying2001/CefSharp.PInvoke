@@ -65,6 +65,7 @@ using var api = JsonDocument.Parse(File.ReadAllText(args[2]));
 foreach (var file in new[] { "CefSharp", "CefSharp.Core.Runtime", "CefSharp.Core", "CefSharp.OffScreen", "CefSharp.Wpf", "CefSharp.WinForms" })
 {
     var assembly = Assembly.LoadFrom(Path.GetFullPath(Path.Combine(args[0], file + ".dll")));
+    if (file == "CefSharp.Core") ProtocolProbe.Run(assembly, Path.Combine(args[1], "protocol.json"));
     var source = api.RootElement.GetProperty("assemblies").EnumerateArray().Single(a =>
         a.GetProperty("asset").GetProperty("role").GetString() == "reference" &&
         Path.GetFileNameWithoutExtension(a.GetProperty("asset").GetProperty("path").GetString()) == file);
