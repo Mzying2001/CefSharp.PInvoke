@@ -47,12 +47,33 @@ namespace SharedOffScreen
             internal long Downloaded, Uploaded;
             internal int Completions;
             internal bool ResponseValid;
+            internal bool Upload;
             public void OnDownloadProgress(IUrlRequest request, long current, long total) => Downloaded = current;
             public void OnUploadProgress(IUrlRequest request, long current, long total) => Uploaded = current;
             public void OnRequestComplete(IUrlRequest request)
             {
                 Completions++;
                 ResponseValid = !request.ResponseWasCached && request.Response is { StatusCode: 200, IsReadOnly: true };
+                if (Upload)
+                {
+                    try
+                    {
+                        var response = request.Response;
+                        if (response.ErrorCode != CefErrorCode.None || response.StatusText != "OK" ||
+                            response.MimeType != "text/plain" || response.Charset != "utf-8" ||
+                            response.GetHeaderByName("cache-control") != "no-store" ||
+                            response.Headers["Content-Type"] != "text/plain; charset=utf-8")
+                            throw new InvalidOperationException($"Upload response {response.StatusText} {response.MimeType} {response.Charset}");
+                        try
+                        {
+                            response.SetHeaderByName("Cache-Control", "public", true);
+                            throw new InvalidOperationException("Read-only header accepted");
+                        }
+                        catch (NotSupportedException) { }
+                        ResponseValid &= response.GetHeaderByName("Cache-Control") == "no-store";
+                    }
+                    catch (Exception error) { Done.TrySetException(error); return; }
+                }
                 Done.TrySetResult(request.RequestStatus == UrlRequestStatus.Success ?
                     System.Text.Encoding.UTF8.GetString(Body.ToArray()) : request.RequestStatus.ToString());
             }
@@ -103,7 +124,7 @@ namespace SharedOffScreen
                     var copy = data.Elements.Last();
                     if (file ? copy.File != path : !copy.Bytes.SequenceEqual(bytes))
                         throw new InvalidOperationException("POST snapshot");
-                    var client = new FrameClient();
+                    var client = new FrameClient { Upload = true };
                     using var operation = await Cef.UIThreadTaskFactory.StartNew(() => file ? frame.CreateUrlRequest(request, client) : new UrlRequest(request, client));
                     var received = await client.Done.Task.WaitAsync(TimeSpan.FromSeconds(10));
                     if (client.Completions != 1 || !client.ResponseValid || client.Downloaded != client.Body.Length || client.Uploaded != bytes.Length)
@@ -607,6 +628,12 @@ namespace SharedOffScreen
             await Navigate(() => main.LoadUrl(next), next);
             if (!browser.CanGoBack || browser.CanGoForward) { throw new InvalidOperationException("New history"); }
             contracts.Add("frame.load");
+            if (control is not ChromiumWebBrowser)
+            {
+                using var current = browser.MainFrame;
+                await VerifyUploadsAsync(current, previous);
+                contracts.Add("request.upload");
+            }
             await CheckHistoryAsync(true, false);
             await Navigate(browser.GoBack, previous);
             await CheckHistoryAsync(false, true);

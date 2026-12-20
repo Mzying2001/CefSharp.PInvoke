@@ -61,6 +61,9 @@ ASSERTIONS = {
                            "14000004", "14000005", "14000006"),
     "frame.load": ("06000249",),
     "host.protocol": ("06000175", "06000176", "06000177", "06000178", "06000179"),
+    "resource.response": ("17000120", "060002fc", "17000106", "06000151", "06000148", "0600014a", "0600014c",
+                          "0600030b", "17000107", "17000108", "17000109", "1700010b", "1700010c", "1700010d"),
+    "window.configuration": ("0600036c", "0600036d", *(f"1700{token:04x}" for token in range(0x129, 0x136))),
     "host.mode": ("17000086",),
     "host.history": ("060001a3", "060001a4", "06000440"),
     "host.zoom": ("06000183", "06000184", "0600019c"),
@@ -85,8 +88,13 @@ CLIENT_ACCESSORS = {
     "0x14000004": ["0x0600016d", "0x0600016e"], "0x14000005": ["0x0600016f", "0x06000170"],
 }
 ACCESSORS = {
+    "0x17000120": ["0x0600033c", "0x0600033d"],
+    "0x17000107": ["0x060002fd", "0x060002fe"], "0x17000108": ["0x060002ff", "0x06000300"],
+    "0x17000109": ["0x06000301", "0x06000302"], "0x1700010b": ["0x06000304", "0x06000305"],
+    "0x1700010c": ["0x06000306", "0x06000307"], "0x1700010d": ["0x06000308", "0x06000309"],
     "0x17000118": ["0x0600032c", "0x0600032d"],
     "0x17000121": ["0x0600033e", "0x0600033f"],
+    **{f"0x1700{0x129 + i:04x}": [f"0x0600{0x34e + 2*i:04x}", f"0x0600{0x34f + 2*i:04x}"] for i in range(13)},
     "0x170000ff": ["0x060002da", "0x060002db"],
     "0x170000f3": ["0x060002c5", "0x060002c6"],
     "0x170000f6": ["0x060002ca", "0x060002cb"],
@@ -120,6 +128,18 @@ CONTROL_IDENTITY = {
     "CefSharp.Internals.IBrowserAdapter::JavascriptObjectRepository",
     "CefSharp.Internals.IBrowserAdapter::GetBrowser", "CefSharp.Internals.IBrowserAdapter::IsDisposed",
 }
+UPLOAD = ({"CefSharp.IFrame::CreateUrlRequest", "CefSharp.IResponse::GetHeaderByName", "CefSharp.IResponse::IsReadOnly"} |
+          {"CefSharp.IUrlRequest::" + method for method in
+           ("Response", "RequestStatus", "ResponseWasCached")} |
+          {"CefSharp.IUrlRequestClient::" + method for method in
+           ("OnUploadProgress", "OnDownloadProgress", "OnDownloadData", "OnRequestComplete")} |
+          {"CefSharp.IPostData::" + method for method in
+           ("AddElement", "RemoveElement", "RemoveElements", "CreatePostDataElement",
+            "HasExcludedElements", "Elements", "IsReadOnly")} |
+          {"CefSharp.IPostDataElement::" + method for method in
+           ("Bytes", "File", "SetToEmpty", "Type", "IsReadOnly")} |
+          {"CefSharp.IRequest::" + method for method in
+           ("InitializePostData", "GetHeaderByName", "SetHeaderByName", "Headers")})
 OFFSCREEN = {
     "render.external": {"CefSharp.IBrowserHost::SendExternalBeginFrame"} |
                        {f"CefSharp.{interface}::{member}" for interface in
@@ -135,17 +155,6 @@ OFFSCREEN = {
                             "CefSharp.ISslInfo::X509Certificate", "CefSharp.IRequestCallback::Continue",
                             "CefSharp.IRequestCallback::Cancel", "CefSharp.IRequestCallback::IsDisposed",
                             "CefSharp.ISelectClientCertificateCallback::IsDisposed"},
-    "request.upload": ({"CefSharp.IUrlRequest::" + method for method in
-                        ("Response", "RequestStatus", "ResponseWasCached")} |
-                       {"CefSharp.IUrlRequestClient::" + method for method in
-                        ("OnUploadProgress", "OnDownloadProgress", "OnDownloadData", "OnRequestComplete")} |
-                       {"CefSharp.IPostData::" + method for method in
-                        ("AddElement", "RemoveElement", "RemoveElements", "CreatePostDataElement",
-                         "HasExcludedElements", "Elements", "IsReadOnly")} |
-                       {"CefSharp.IPostDataElement::" + method for method in
-                        ("Bytes", "File", "SetToEmpty", "Type", "IsReadOnly")} |
-                       {"CefSharp.IRequest::" + method for method in
-                        ("InitializePostData", "GetHeaderByName", "SetHeaderByName", "Headers")}),
     "frame.lifecycle": {"CefSharp.IFrameHandler::" + method for method in
                         ("OnFrameCreated", "OnFrameAttached", "OnFrameDetached")},
     "frame.navigation": {"CefSharp.IFrame::LoadRequest", "CefSharp.IFrame::CreateUrlRequest"},
@@ -194,6 +203,9 @@ STATES = ("verified", "partial", "missing", "pending", "inapplicable")
 def classify(row, host, claims, direct, probes):
     name = row["interface"]
     desktop = host in ("WPF", "WinForms")
+    if row.get("name") in UPLOAD:
+        require("request.upload" in claims, f"Missing {host} upload")
+        return "verified", "request.upload"
     if name == "CefSharp.IBrowserHost" and row["token"] == "0x17000085" and host != "WinForms":
         require(row.get("accessors") == ["0x060001a5", "0x060001a6"] and "host.rate" in claims,
                 f"Missing {host} windowless frame rate read/write")

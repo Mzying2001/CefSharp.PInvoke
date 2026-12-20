@@ -87,6 +87,13 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(["0", "1", "2"], [item["signature"] for item in result["WPF"]])
         self.assertTrue(all(item["reason"] == "case" for item in result["WPF"]))
 
+    def test_desktop_upload_requires_own_observation(self):
+        row = dict(interface="CefSharp.IResponse", name="CefSharp.IResponse::GetHeaderByName",
+                   asset="ref/CefSharp.dll", token="0x0600030a")
+        with self.assertRaisesRegex(ValueError, "upload"):
+            classify(row, "WinForms", {"resource.response"}, set(), {})
+        self.assertEqual(("verified", "request.upload"), classify(row, "WinForms", {"request.upload"}, set(), {}))
+
     def test_frame_rate_requires_both_accessors(self):
         row = dict(interface="CefSharp.IBrowserHost", asset="ref/CefSharp.dll", token="0x17000085",
                    accessors=["0x060001a5"])
@@ -104,7 +111,7 @@ class EvidenceTests(unittest.TestCase):
             classify(row, "WPF", {"control.navigation"}, set(), {})
 
     def test_remove_assertion(self):
-        self.assertEqual(227, len(TOKENS))
+        self.assertEqual(256, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):

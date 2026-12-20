@@ -35,6 +35,7 @@ namespace SharedOffScreen
             results.Add("control.identity");
             await VerifyHostAsync(browser.GetHost(), url, windowless, results);
             await BrowserScenario.VerifyNavigationAsync(view, url, results);
+            await ResourceProbe.VerifyAsync(view, results);
         }
 
         private sealed class History : INavigationEntryVisitor
@@ -172,10 +173,43 @@ namespace SharedOffScreen
             results.Add("request.mutable");
         }
 
+        private static void VerifyWindowInfo(List<string> results)
+        {
+            using IWindowInfo info = new WindowInfo();
+            var native = info.UnWrap();
+            Check(ReferenceEquals(native.UnWrap(), native) && !info.WindowlessRenderingEnabled &&
+                !info.SharedTextureEnabled && !info.ExternalBeginFrameEnabled, "Window defaults");
+            info.X = -5;
+            info.Y = 13;
+            info.Width = 357;
+            info.Height = 219;
+            info.Style = 0x12000000;
+            info.ExStyle = 0x100;
+            info.WindowName = "窗口 title";
+            info.ParentWindowHandle = new IntPtr(101);
+            info.WindowHandle = new IntPtr(102);
+            info.WindowlessRenderingEnabled = true;
+            info.SharedTextureEnabled = true;
+            info.ExternalBeginFrameEnabled = true;
+            info.RuntimeStyle = CefRuntimeStyle.Alloy;
+            Check(native.X == -5 && native.Y == 13 && native.Width == 357 && native.Height == 219 &&
+                native.Style == 0x12000000 && native.ExStyle == 0x100 && native.WindowName == "窗口 title" &&
+                native.ParentWindowHandle == new IntPtr(101) && native.WindowHandle == new IntPtr(102) &&
+                native.WindowlessRenderingEnabled && native.SharedTextureEnabled && native.ExternalBeginFrameEnabled &&
+                native.RuntimeStyle == CefRuntimeStyle.Alloy, "Window wrapper writes");
+            native.WindowlessRenderingEnabled = false;
+            Check(!info.WindowlessRenderingEnabled, "Window wrapper readback");
+            info.SetAsWindowless(IntPtr.Zero);
+            Check(info.WindowlessRenderingEnabled && info.ParentWindowHandle == IntPtr.Zero &&
+                info.SharedTextureEnabled && info.ExternalBeginFrameEnabled, "Windowless parent reset");
+            results.Add("window.configuration");
+        }
+
         public static List<string> Managed()
         {
             var results = new List<string>();
             VerifySettings(results);
+            VerifyWindowInfo(results);
             VerifyDragData(results);
             IBaseTimeConverter time = new BaseTimeConverter();
             var epoch = DateTime.FromFileTimeUtc(0);
