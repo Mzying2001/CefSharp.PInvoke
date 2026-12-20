@@ -33,6 +33,7 @@ namespace SharedOffScreen
                 !view.TryGetBrowserCoreById(-1, out var missing) && missing == null &&
                 adapter.GetBrowser(-1) == null), "Adapter browser lookup and unknown ID");
             results.Add("control.identity");
+            await BrowserScenario.VerifyNavigationAsync(view, url, results);
         }
 
         private static void VerifyDragData(List<string> results)

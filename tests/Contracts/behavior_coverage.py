@@ -14,6 +14,15 @@ from shared_offscreen import compare, validate_contracts, VERSIONS
 
 PROFILE = ROOT / "contracts" / VERSIONS["contractProfile"]
 ASSERTIONS = {
+    "browser.back": ("0600015c",),
+    "browser.forward": ("0600015e",),
+    "browser.close": ("06000160",),
+    "browser.reload": ("06000161",),
+    "browser.stop": ("06000162",),
+    "browser.canBack": ("1700007a",),
+    "browser.canForward": ("1700007b",),
+    "browser.loading": ("1700007c",),
+    "browser.focused": ("17000081",),
     "request.mutable": ("060002bc", "060002bd", "060002c0", "060002c2", "170000ef", "170000f0", "170000f1",
                         "170000f2", "060002c8", "170000f3", "170000f4", "170000f5", "170000f6", "060002d4",
                         "060002df", "060002e0", "060002e1", "170000f7", "170000f8", "170000f9", "170000fa",
@@ -113,8 +122,7 @@ OFFSCREEN = {
                         ("InitializePostData", "GetHeaderByName", "SetHeaderByName", "Headers")}),
     "frame.lifecycle": {"CefSharp.IFrameHandler::" + method for method in
                         ("OnFrameCreated", "OnFrameAttached", "OnFrameDetached")},
-    "frame.navigation": {"CefSharp.IFrame::LoadRequest", "CefSharp.IFrame::CreateUrlRequest",
-                         "CefSharp.IBrowser::GoBack", "CefSharp.IBrowser::GoForward"},
+    "frame.navigation": {"CefSharp.IFrame::LoadRequest", "CefSharp.IFrame::CreateUrlRequest"},
     "frame.edit": {"CefSharp.IFrame::" + method for method in ("SelectAll", "Delete", "Undo", "Redo")},
     "page.display": {"CefSharp.IDisplayHandler::" + method for method in
                      ("OnAddressChanged", "OnTitleChanged", "OnConsoleMessage", "OnLoadingProgressChange")},

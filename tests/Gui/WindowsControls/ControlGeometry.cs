@@ -148,6 +148,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 !File.Exists(Path.Combine(AppContext.BaseDirectory, "System.Windows.Forms.Design.dll")), "No designer dependencies");
             formsContracts.Add("forms.control");
             formsContracts.Add("popup.lifecycle");
+            formsContracts.Add("browser.close");
             formsContracts.Sort(StringComparer.Ordinal);
             var formsReview = interactive
                 ? await ReviewAsync(forms, form.Handle, step => form.Text = Prompt("WinForms", form.Handle) + step)

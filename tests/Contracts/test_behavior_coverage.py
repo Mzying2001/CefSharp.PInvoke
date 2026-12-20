@@ -80,7 +80,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertTrue(all(item["reason"] == "case" for item in result["WPF"]))
 
     def test_remove_assertion(self):
-        self.assertEqual(161, len(TOKENS))
+        self.assertEqual(170, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):

@@ -356,6 +356,8 @@ namespace SharedOffScreen
             await VerifySchemeAsync();
             var contracts = ObjectContracts.Managed();
             await ObjectContracts.ControlAsync(browser, url, contracts);
+            await VerifyCloseAsync(url);
+            contracts.Add("browser.close");
             await VerifyControlLifetimeAsync(browser, url, contracts);
             await VerifyExternalFramesAsync(url);
             string texture = OperatingSystem.IsWindows() ? await VerifyTextureAsync(url) : "unsupported";
@@ -491,31 +493,98 @@ namespace SharedOffScreen
             for (int i = 0; i < 40 && (!display.Tooltip || !display.Status); i++) { await Task.Delay(25); }
             if (!display.Seen || !display.Address || !display.ConsoleSeen || !display.Progress)
                 throw new InvalidOperationException($"Page callbacks: {display.Seen}, {display.Address}, {display.ConsoleSeen}, {display.Progress}");
+        }
 
-            var previous = frame.Url;
-            var next = previous + "&history=1";
-            if (!(await control.LoadUrlAsync(next).WaitAsync(TimeSpan.FromSeconds(10))).Success)
-                throw new InvalidOperationException("History navigation failed.");
-            async Task Navigate(Action move, string expected)
+        private static async Task VerifyCloseAsync(string url)
+        {
+            using var view = new ChromiumWebBrowser(url, automaticallyCreateBrowser: false);
+            var initial = view.WaitForInitialLoadAsync();
+            view.CreateBrowser();
+            if (!(await initial.WaitAsync(TimeSpan.FromSeconds(15))).Success)
+                throw new InvalidOperationException("Close probe navigation failed.");
+            var browser = view.GetBrowser();
+            if (!browser.IsValid) { throw new InvalidOperationException("Invalid browser before close."); }
+            browser.CloseBrowser(true);
+            for (int i = 0; i < 400; i++)
+            {
+                if (browser.IsDisposed || !browser.IsValid) { return; }
+                await Task.Delay(25);
+            }
+            throw new TimeoutException("Browser remained valid after forced close.");
+        }
+
+        public static async Task VerifyNavigationAsync(IWebBrowser control, string previous, System.Collections.Generic.List<string> contracts)
+        {
+            var browser = control.GetBrowser();
+            using var main = browser.MainFrame;
+            using var focused = browser.FocusedFrame;
+            if (focused?.Identifier != main.Identifier || !focused.IsMain)
+                throw new InvalidOperationException("Focused frame does not identify the loaded main document.");
+            contracts.Add("browser.focused");
+            var next = previous + "?history=1";
+            async Task Navigate(Action move, string expected, bool cancel = false)
             {
                 var arrived = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var aborted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                bool started = false;
+                void Failed(object sender, LoadErrorEventArgs args)
+                {
+                    if (args.Frame.IsMain && args.FailedUrl == expected)
+                        aborted.TrySetResult(args.ErrorCode == CefErrorCode.Aborted);
+                }
                 void Changed(object sender, LoadingStateChangedEventArgs args)
                 {
-                    if (args.IsLoading) { return; }
+                    if (args.IsLoading)
+                    {
+                        if (!browser.IsLoading) { arrived.TrySetException(new InvalidOperationException("Missing loading state")); }
+                        started = true;
+                        if (cancel) { browser.StopLoad(); }
+                        return;
+                    }
+                    if (!started) { return; }
                     using var current = browser.MainFrame;
-                    if (current.Url == expected) { arrived.TrySetResult(true); }
+                    arrived.TrySetResult(!browser.IsLoading && current.Url == (cancel ? previous : expected));
                 }
                 control.LoadingStateChanged += Changed;
+                control.LoadError += Failed;
                 try
                 {
                     move();
-                    await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                    if (!await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10)) ||
+                        (cancel && !await aborted.Task.WaitAsync(TimeSpan.FromSeconds(10))))
+                        throw new InvalidOperationException("Unexpected navigation outcome for " + expected);
                     await WaitForScriptContextAsync(control);
                 }
-                finally { control.LoadingStateChanged -= Changed; }
+                finally
+                {
+                    control.LoadingStateChanged -= Changed;
+                    control.LoadError -= Failed;
+                }
             }
+            if (browser.CanGoBack || browser.CanGoForward) { throw new InvalidOperationException("Initial history"); }
+            await Navigate(() => main.LoadUrl(next), next);
+            if (!browser.CanGoBack || browser.CanGoForward) { throw new InvalidOperationException("New history"); }
             await Navigate(browser.GoBack, previous);
+            contracts.Add("browser.back");
+            if (browser.CanGoBack || !browser.CanGoForward) { throw new InvalidOperationException("Back history"); }
             await Navigate(browser.GoForward, next);
+            contracts.Add("browser.forward");
+            if (!browser.CanGoBack || browser.CanGoForward) { throw new InvalidOperationException("Forward history"); }
+            contracts.Add("browser.canBack");
+            contracts.Add("browser.canForward");
+            await Navigate(browser.GoBack, previous);
+            foreach (bool ignoreCache in new[] { false, true })
+            {
+                await Navigate(() => browser.Reload(ignoreCache), previous);
+                if ((await control.EvaluateScriptAsync("performance.getEntriesByType('navigation')[0].type")).Result is not "reload")
+                    throw new InvalidOperationException("Expected a document reload.");
+            }
+            contracts.Add("browser.reload");
+            string slow = new Uri(new Uri(previous), "/frame-delay?cancel").AbsoluteUri;
+            using var active = browser.MainFrame;
+            await Navigate(() => active.LoadUrl(slow), slow, true);
+            contracts.Add("browser.stop");
+            contracts.Add("browser.loading");
         }
 
         private static async Task<string[]> VerifyFramesAsync(ChromiumWebBrowser control, string url, Lifecycle lifecycle)

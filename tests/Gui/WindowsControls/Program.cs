@@ -395,7 +395,7 @@ namespace CefSharp.PInvoke.WindowsControls
             report["gui"] = await VerifyGuiAsync(window, browser, url, output, interactive, officialJavascript);
             await VerifyToolsWindowAsync(other);
             await VerifyPermissionAndUnloadAsync(url);
-            wpfContracts.AddRange(new[] { "wpf.control", "popup.lifecycle", "host.search", "host.tools", "input.keyboard",
+            wpfContracts.AddRange(new[] { "wpf.control", "popup.lifecycle", "browser.close", "host.search", "host.tools", "input.keyboard",
                 "input.touch", "audio.capture", "drag.target", "drag.source", "dialog.file", "dialog.script", "menu.custom", "permission.media" });
             wpfContracts.Sort(StringComparer.Ordinal);
             if (officialJavascript)
