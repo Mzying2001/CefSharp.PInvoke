@@ -70,6 +70,8 @@ namespace SharedOffScreen
             const string target = "https://fixture.invalid/submit";
             const string origin = "https://fixture.invalid/source";
             Check(!request.IsDisposed && !request.IsReadOnly && request.Identifier == 0, "fresh request");
+            Check(request.ResourceType == ResourceType.SubResource && request.TransitionType == TransitionType.Explicit,
+                $"fresh request classification {request.ResourceType} / {request.TransitionType}");
             request.Url = target;
             request.Method = "POST";
             request.Flags = UrlRequestFlags.SkipCache;
@@ -84,6 +86,9 @@ namespace SharedOffScreen
             using var body = request.PostData;
             Check(!body.IsDisposed && !body.IsReadOnly && !body.HasExcludedElements, "mutable post body");
             using var item = body.CreatePostDataElement();
+            Check(ReferenceEquals(request.UnWrap(), request.UnWrap().UnWrap()) &&
+                ReferenceEquals(body.UnWrap(), body.UnWrap().UnWrap()) &&
+                ReferenceEquals(item.UnWrap(), item.UnWrap().UnWrap()), "stable request wrappers");
             var bytes = new byte[] { 0, 1, 255 };
             item.Bytes = bytes;
             Check(!item.IsReadOnly && item.Bytes.SequenceEqual(bytes) && body.AddElement(item) &&
@@ -95,8 +100,16 @@ namespace SharedOffScreen
             Check(item.File == path && body.AddElement(item), "file post element");
             body.RemoveElements();
             Check(body.Elements.IsReadOnly && body.Elements.Count == 1 && !body.AddElement(item), "cleared native post body");
+            using var replacement = new PostData();
+            request.PostData = replacement;
+            var observed = request.PostData;
+            Check(ReferenceEquals(body, observed) && !body.IsDisposed && observed.Elements.Count == 1,
+                "cached request body after assignment");
             body.Dispose();
             Check(body.IsDisposed, "released post body");
+            var after = request.PostData;
+            Check(ReferenceEquals(after, body) && after.IsDisposed, "disposed body stays cached");
+            results.Add("request.wrappers");
             request.Dispose();
             Check(request.IsDisposed, "released request");
             results.Add("request.mutable");

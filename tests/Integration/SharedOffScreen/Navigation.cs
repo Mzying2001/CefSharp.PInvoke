@@ -568,7 +568,13 @@ namespace SharedOffScreen
                 string postUrl = new Uri(new Uri(url), "/frame-post").AbsoluteUri;
                 request.Url = postUrl;
                 request.Method = "POST";
-                request.PostData.AddData("value=frame", System.Text.Encoding.UTF8);
+                var original = request.PostData;
+                original.AddData("value=original", System.Text.Encoding.UTF8);
+                using var upload = new PostData();
+                upload.AddData("value=frame", System.Text.Encoding.UTF8);
+                request.PostData = upload;
+                if (!ReferenceEquals(original, request.PostData) || original.IsDisposed)
+                    throw new InvalidOperationException("Replacing the native POST changed the cached wrapper.");
                 var posted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 void OnEnd(object sender, FrameLoadEndEventArgs args)
                 {
