@@ -117,6 +117,7 @@ namespace CefSharp.Core
         /// <param name="disposing">Whether disposal was explicitly requested.</param>
         protected virtual void Dispose(bool disposing)
         {
+            _disposed = true;
             if (native == null) { return; }
             List<IPostDataElement>? owned;
             lock (gate)
@@ -166,7 +167,11 @@ namespace CefSharp.Core
 
         /// <summary>Releases resources held by this wrapper.</summary>
         /// <param name="disposing">Whether disposal was explicitly requested.</param>
-        protected virtual void Dispose(bool disposing) => native?.Dispose();
+        protected virtual void Dispose(bool disposing)
+        {
+            _disposed = true;
+            native?.Dispose();
+        }
 
         /// <summary>Clears the element and sets its type to empty.</summary>
         public virtual void SetToEmpty() => native.Use(p => { ((cef_post_data_element_t*)p)->set_to_empty_fn(p); return 0; });

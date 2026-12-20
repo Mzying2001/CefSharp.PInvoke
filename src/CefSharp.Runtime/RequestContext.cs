@@ -354,6 +354,7 @@ namespace CefSharp.Core
         /// <param name="disposing">Whether disposal was explicitly requested.</param>
         protected virtual void Dispose(bool disposing)
         {
+            _disposed = true;
             if (native != null) { references.Release(native); }
         }
 

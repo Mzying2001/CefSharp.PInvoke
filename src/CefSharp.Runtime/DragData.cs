@@ -188,7 +188,11 @@ namespace CefSharp.Core
         }
 
         /// <summary>Releases the CEF payload reference.</summary>
-        protected virtual void Dispose(bool disposing) => native?.Dispose();
+        protected virtual void Dispose(bool disposing)
+        {
+            _disposed = true;
+            native?.Dispose();
+        }
         /// <summary>Releases an abandoned drag payload.</summary>
         ~DragData() => Dispose(false);
     }

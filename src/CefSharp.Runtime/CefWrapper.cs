@@ -5,12 +5,15 @@ namespace CefSharp.Internals
     /// <summary>Common lifetime checks for objects backed by CEF references.</summary>
     public abstract class CefWrapper
     {
+        /// <summary>Records disposal for derived Runtime consumers.</summary>
+        protected bool _disposed;
+
         internal CefWrapper() { }
 
         internal abstract bool Released { get; }
 
         /// <summary>Gets whether the native reference has been released.</summary>
-        public virtual bool IsDisposed => Released;
+        public virtual bool IsDisposed => _disposed || Released;
 
         /// <summary>Rejects access after disposal.</summary>
         protected void ThrowIfDisposed()

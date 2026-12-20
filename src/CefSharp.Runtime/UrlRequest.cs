@@ -93,6 +93,7 @@ namespace CefSharp.Core
         /// <param name="disposing">Whether disposal was explicitly requested.</param>
         protected virtual void Dispose(bool disposing)
         {
+            _disposed = true;
             if (native == null) { return; }
             if (disposing) { responseView?.Dispose(); }
             native.Dispose();
