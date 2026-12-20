@@ -65,7 +65,10 @@ ACCESSORS = {
     "0x14000009": ["0x0600026c", "0x0600026d"], "0x1400000d": ["0x060005c2", "0x060005c3"],
 }
 OFFSCREEN = {
-    "render.external": {"CefSharp.IBrowserHost::SendExternalBeginFrame"},
+    "render.external": {"CefSharp.IBrowserHost::SendExternalBeginFrame"} |
+                       {f"CefSharp.{interface}::{member}" for interface in
+                        ("OffScreen.IRenderHandler", "Internals.IRenderWebBrowser")
+                        for member in ("GetScreenInfo", "GetViewRect", "OnPaint")},
     "control.lifetime": {"CefSharp.IChromiumWebBrowserBase::" + member for member in
                          ("IsDisposed", "IsBrowserInitialized", "FrameLoadStart")} |
                         {"CefSharp.IWebBrowser::" + member for member in
@@ -175,6 +178,11 @@ def classify(row, host, claims, direct, probes):
                 require(assertion in claims, f"Missing {host} assertion {assertion}")
                 return "verified", assertion
     else:
+        if row["name"] in {"CefSharp.OffScreen.IRenderHandler::OnAcceleratedPaint",
+                           "CefSharp.Internals.IRenderWebBrowser::OnAcceleratedPaint"}:
+            if probes.get("texture") in ("texture:Bgra8888", "texture:Rgba8888"):
+                return "verified", "Shared texture handle, dirty bounds and CEF UI delivery"
+            return "pending", "No accelerated callback observed: " + str(probes.get("texture"))
         for assertion, methods in OFFSCREEN.items():
             if row["name"] in methods:
                 require(assertion in claims, f"Missing {host} assertion {assertion}")

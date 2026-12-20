@@ -7,6 +7,12 @@ from runtime_findings import check
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_texture_requires_accelerated_delivery(self):
+        row = dict(interface="CefSharp.OffScreen.IRenderHandler", asset="ref/CefSharp.OffScreen.dll",
+                   token="test", name="CefSharp.OffScreen.IRenderHandler::OnAcceleratedPaint", cases=[])
+        for mode, expected in [("texture:Bgra8888", "verified"), ("cpu", "pending"), ("unsupported", "pending")]:
+            self.assertEqual(expected, classify(row, "Desktop OffScreen", [], set(), {"texture": mode})[0])
+
     def test_control_host_evidence(self):
         row = dict(interface="CefSharp.WinForms.IWinFormsChromiumWebBrowser", asset="ref/CefSharp.WinForms.dll",
                    token="0x14000001", name="CefSharp.WinForms.IWinFormsChromiumWebBrowser::TitleChanged", cases=[])

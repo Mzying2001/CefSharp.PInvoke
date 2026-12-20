@@ -158,22 +158,84 @@ namespace SharedOffScreen
             }
         }
 
+        private sealed class TextureProbe(ChromiumWebBrowser owner) : CefSharp.OffScreen.DefaultRenderHandler(owner)
+        {
+            internal readonly TaskCompletionSource<string> Frame = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public override void OnAcceleratedPaint(PaintElementType type, CefSharp.Structs.Rect dirty, AcceleratedPaintInfo info)
+            {
+                if (type != PaintElementType.View) { return; }
+                if (info.SharedTextureHandle == IntPtr.Zero || dirty.Width <= 0 || dirty.Height <= 0 ||
+                    !Cef.CurrentlyOnThread(CefThreadIds.TID_UI))
+                    Frame.TrySetException(new InvalidOperationException("Invalid accelerated frame"));
+                else
+                    Frame.TrySetResult("texture:" + info.Format);
+            }
+
+            public override void OnPaint(PaintElementType type, CefSharp.Structs.Rect dirty, IntPtr buffer, int width, int height)
+            {
+                if (type == PaintElementType.View && buffer != IntPtr.Zero && width > 0 && height > 0)
+                    Frame.TrySetResult("cpu");
+            }
+        }
+
+        private static async Task<string> VerifyTextureAsync(string url)
+        {
+            using var browser = new ChromiumWebBrowser(url + "?texture=1", automaticallyCreateBrowser: false,
+                useLegacyRenderHandler: false);
+            var probe = new TextureProbe(browser);
+            browser.RenderHandler = probe;
+            using var window = new WindowInfo();
+            window.SetAsWindowless(IntPtr.Zero);
+            window.SharedTextureEnabled = true;
+            var loaded = browser.WaitForInitialLoadAsync();
+            browser.CreateBrowser(window);
+            if (!(await loaded.WaitAsync(TimeSpan.FromSeconds(15))).Success)
+                throw new InvalidOperationException("Shared texture navigation failed.");
+            return await probe.Frame.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+
+        private sealed class FrameProbe(ChromiumWebBrowser owner) : DefaultRenderHandler(owner)
+        {
+            internal readonly TaskCompletionSource<bool> Frame = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            private bool viewRect;
+            private bool screen;
+
+            public override CefSharp.Structs.Rect GetViewRect()
+            {
+                var rect = base.GetViewRect();
+                viewRect = rect.Width == 160 && rect.Height == 120;
+                return rect;
+            }
+
+            public override CefSharp.Structs.ScreenInfo? GetScreenInfo()
+            {
+                var info = base.GetScreenInfo();
+                screen = info?.DeviceScaleFactor == 1;
+                return info;
+            }
+
+            public override void OnPaint(PaintElementType type, CefSharp.Structs.Rect dirty, IntPtr buffer, int width, int height)
+            {
+                if (type != PaintElementType.View || width != 160 || height != 120) { return; }
+                if ((Marshal.ReadInt32(buffer, (60 * width + 80) * 4) & 0xffffff) == 0x1583ae)
+                    Frame.TrySetResult(viewRect && screen && dirty.Width > 0 && dirty.Height > 0 &&
+                        Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
+            }
+        }
+
         private static async Task VerifyExternalFramesAsync(string url)
         {
-            using var view = new ChromiumWebBrowser(url + "?external=1", automaticallyCreateBrowser: false)
+            using var view = new ChromiumWebBrowser(url + "?external=1", automaticallyCreateBrowser: false, useLegacyRenderHandler: false)
             {
                 Size = new Size(160, 120)
             };
             using var window = new WindowInfo();
             window.SetAsWindowless(IntPtr.Zero);
             window.ExternalBeginFrameEnabled = true;
-            var frame = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            view.Paint += (_, paint) =>
-            {
-                if (paint.IsPopup || paint.Width != 160 || paint.Height != 120) { return; }
-                if ((Marshal.ReadInt32(paint.BufferHandle, (60 * 160 + 80) * 4) & 0xffffff) == 0x1583ae)
-                    frame.TrySetResult(Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
-            };
+            var probe = new FrameProbe(view);
+            view.RenderHandler = probe;
+            var frame = probe.Frame;
             var loaded = view.WaitForInitialLoadAsync();
             view.CreateBrowser(window);
             if (!(await loaded.WaitAsync(TimeSpan.FromSeconds(15))).Success)
@@ -295,6 +357,7 @@ namespace SharedOffScreen
             var contracts = ObjectContracts.Managed();
             await VerifyControlLifetimeAsync(browser, url, contracts);
             await VerifyExternalFramesAsync(url);
+            string texture = OperatingSystem.IsWindows() ? await VerifyTextureAsync(url) : "unsupported";
             contracts.Add("render.external");
             var host = browser.GetBrowser().GetHost();
             var rate = await Cef.UIThreadTaskFactory.StartNew(() => host.WindowlessFrameRate);
@@ -363,7 +426,7 @@ namespace SharedOffScreen
             contracts.Sort(StringComparer.Ordinal);
             var process = new
             {
-                probes = new { titles.Tooltip, titles.Status, frameEvents, defaults, defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = "fixture" },
+                probes = new { texture, titles.Tooltip, titles.Status, frameEvents, defaults, defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = "fixture" },
                 contracts,
                 pid = Environment.ProcessId,
                 runtime = RuntimeInformation.FrameworkDescription,
