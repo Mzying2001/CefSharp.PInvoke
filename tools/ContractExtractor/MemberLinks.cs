@@ -13,7 +13,7 @@ namespace CefSharp.PInvoke.ContractExtractor
             .Where(f => f.FieldType == typeof(OpCode)).Select(f => (OpCode)f.GetValue(null)!)
             .ToDictionary(c => c.Value);
 
-        private static IEnumerable<int> Calls(byte[] il)
+        internal static IEnumerable<int> Calls(byte[] il)
         {
             for (int i = 0; i < il.Length;)
             {

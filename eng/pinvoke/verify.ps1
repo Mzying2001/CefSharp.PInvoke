@@ -260,6 +260,12 @@ $coverage | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $run '
 if ($LASTEXITCODE) { throw "Member inventory failed on $Rid." }
 & $python -B "$repoRoot/tests/Contracts/runtime_findings.py" $profileRoot $run
 if ($LASTEXITCODE) { throw "Runtime findings changed on $Rid." }
+if ($IsWindows) {
+    $data = New-Item -ItemType Directory -Path "$run/public-data"
+    Invoke-Dotnet run --project "$repoRoot/tests/Contracts/PublicData" -c Release -- $production $data.FullName "$profileRoot/api.json"
+    & $python -B "$repoRoot/tests/Contracts/PublicData/trace.py" $data.FullName $profileRoot
+    if ($LASTEXITCODE) { throw "Public data verification failed on $Rid." }
+}
 Write-Host "Dispatch and missing Runtime checks passed. Resolved $resolved of $($all.Count) references."
 Write-Host "Production Runtime resolves $productionResolved of $($productionReferences.Count) references."
 Write-Host $reportPath

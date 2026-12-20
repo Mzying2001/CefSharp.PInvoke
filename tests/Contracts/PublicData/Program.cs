@@ -1,0 +1,153 @@
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Text.Json.Nodes;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using System.Security.Cryptography;
+using System.Text.Json;
+using CefSharp.PInvoke.ContractExtractor;
+
+var names = new SignatureNames();
+var methods = new List<object>();
+var hashes = new Dictionary<string, string>();
+foreach (var path in Directory.GetFiles(args[0], "CefSharp*.dll"))
+{
+    var file = Path.GetFileNameWithoutExtension(path);
+    hashes[file] = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+    using var pe = new PEReader(File.OpenRead(path));
+    var reader = pe.GetMetadataReader();
+    foreach (var handle in reader.MethodDefinitions)
+    {
+        var method = reader.GetMethodDefinition(handle);
+        var owner = names.GetTypeFromDefinition(reader, method.GetDeclaringType(), 0);
+        var name = owner + "::" + reader.GetString(method.Name);
+        var edges = new List<string>();
+        if (method.RelativeVirtualAddress != 0 && (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) == MethodImplAttributes.IL)
+        {
+            foreach (int token in MemberLinks.Calls(pe.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!))
+            {
+                EntityHandle target = MetadataTokens.EntityHandle(token);
+                if (target.Kind == HandleKind.MethodSpecification)
+                    target = reader.GetMethodSpecification((MethodSpecificationHandle)target).Method;
+                if (target.Kind == HandleKind.MethodDefinition)
+                    edges.Add(file + "/" + SignatureNames.Token(target));
+                if (target.Kind != HandleKind.MemberReference) { continue; }
+                var reference = reader.GetMemberReference((MemberReferenceHandle)target);
+                if (reference.Parent.Kind != HandleKind.TypeReference) { continue; }
+                var type = names.GetTypeFromReference(reader, (TypeReferenceHandle)reference.Parent, 0);
+                if (!type.StartsWith("[CefSharp", StringComparison.Ordinal)) { continue; }
+                var prefix = type[..(type.IndexOf(']') + 1)];
+                var signature = SignatureNames.Format(reference.DecodeMethodSignature(names, null)).Replace(prefix, "");
+                edges.Add(type + "::" + reader.GetString(reference.Name) + "|" + signature);
+            }
+        }
+        foreach (var h in method.GetCustomAttributes())
+        {
+            var attr = reader.GetCustomAttribute(h);
+            if (attr.Constructor.Kind != HandleKind.MemberReference) { continue; }
+            var parent = reader.GetMemberReference((MemberReferenceHandle)attr.Constructor).Parent;
+            if (parent.Kind != HandleKind.TypeReference ||
+                !names.GetTypeFromReference(reader, (TypeReferenceHandle)parent, 0).EndsWith(".AsyncStateMachineAttribute")) { continue; }
+            var value = reader.GetBlobReader(attr.Value);
+            if (value.ReadUInt16() == 1)
+                edges.Add("state:" + value.ReadSerializedString()?.Split(',')[0] + "::MoveNext");
+        }
+        methods.Add(new { file, token = SignatureNames.Token(handle), name,
+            signature = SignatureNames.Format(method.DecodeSignature(names, null)), edges });
+    }
+}
+File.WriteAllText(Path.Combine(args[1], "graph.json"), JsonSerializer.Serialize(new { hashes, methods }));
+
+var output = new List<object>();
+using var api = JsonDocument.Parse(File.ReadAllText(args[2]));
+foreach (var file in new[] { "CefSharp", "CefSharp.Core.Runtime", "CefSharp.Core", "CefSharp.OffScreen", "CefSharp.Wpf", "CefSharp.WinForms" })
+{
+    var assembly = Assembly.LoadFrom(Path.GetFullPath(Path.Combine(args[0], file + ".dll")));
+    var source = api.RootElement.GetProperty("assemblies").EnumerateArray().Single(a =>
+        a.GetProperty("asset").GetProperty("role").GetString() == "reference" &&
+        Path.GetFileNameWithoutExtension(a.GetProperty("asset").GetProperty("path").GetString()) == file);
+    foreach (var entry in source.GetProperty("types").EnumerateArray().Where(e => e.GetProperty("visible").GetBoolean()))
+    {
+        var typeName = entry.GetProperty("name").GetString()!;
+        Type t;
+        try { t = assembly.GetType(typeName, true)!; }
+        catch (FileNotFoundException e) when (typeName == "CefSharp.WinForms.ChromiumWebBrowserDesigner" && e.FileName?.StartsWith("Microsoft.DotNet.DesignTools.Server,") == true)
+        {
+            output.Add(new { file, type = typeName, status = "load failure", error = e.Message });
+            continue;
+        }
+        if (t.IsEnum)
+        {
+            foreach (var name in Enum.GetNames(t))
+            {
+                var value = Enum.Parse(t, name);
+                string encoded = JsonSerializer.Serialize(value, t);
+                if (!value.Equals(JsonSerializer.Deserialize(encoded, t))) { throw new InvalidDataException(name); }
+                output.Add(new { file, type = t.FullName, field = name, encoded, status = "enum" });
+            }
+            continue;
+        }
+        if (t.IsAbstract || !t.IsClass) { continue; }
+        bool dataContract = t.IsDefined(typeof(DataContractAttribute), false);
+        if (!dataContract && !typeName.StartsWith("CefSharp.DevTools.")) { continue; }
+        var sample = Sample(t, dataContract, 2);
+        int nonNull = sample.Count(pair => pair.Value != null);
+        if (sample.Count == 0) { continue; }
+        try
+        {
+            var serializer = new DataContractJsonSerializer(t);
+            JsonNode RoundTrip(JsonNode node)
+            {
+                if (!dataContract)
+                    return JsonSerializer.SerializeToNode(node.Deserialize(t), t)!;
+                using var stream = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(node));
+                var instance = serializer.ReadObject(stream);
+                using var result = new MemoryStream();
+                serializer.WriteObject(result, instance);
+                return JsonNode.Parse(result.ToArray())!;
+            }
+            var first = RoundTrip(sample);
+            bool stable = JsonNode.DeepEquals(first, RoundTrip(first));
+            bool match = sample.All(pair => first.AsObject().ContainsKey(pair.Key) && JsonNode.DeepEquals(pair.Value, first[pair.Key]));
+            output.Add(new { file, type = t.FullName, sample, nonNull, status = stable && match && nonNull > 0 ? "sample" : "review", first });
+        }
+        catch (Exception error)
+        {
+            output.Add(new { file, type = t.FullName, sample, status = "review", error = error.GetBaseException().Message });
+        }
+    }
+}
+File.WriteAllText(Path.Combine(args[1], "roundtrip.json"), JsonSerializer.Serialize(output, new JsonSerializerOptions { WriteIndented = true }));
+
+static JsonObject Sample(Type t, bool dataContract, int depth)
+{
+    var sample = new JsonObject();
+
+    foreach (var p in t.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+    {
+        var a = p.GetCustomAttribute<DataMemberAttribute>();
+        var json = p.GetCustomAttribute<System.Text.Json.Serialization.JsonPropertyNameAttribute>();
+        if (dataContract ? a == null : json == null) { continue; }
+        Type type = Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType;
+        string key = json?.Name ?? a?.Name ?? p.Name;
+        JsonNode? item = type == typeof(string) ? JsonValue.Create("test-测试") :
+            type == typeof(bool) ? JsonValue.Create(true) :
+            type == typeof(double) || type == typeof(float) ? JsonValue.Create(12.25) :
+            type == typeof(int) || type == typeof(long) || type == typeof(uint) ? JsonValue.Create(7) :
+            type.IsArray || type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IList<>) ? new JsonArray() : null;
+        if (type.IsEnum) { item = JsonSerializer.SerializeToNode(Enum.GetValues(type).GetValue(0), type); }
+        if (type == typeof(byte[])) { item = JsonValue.Create("AAEC/w=="); }
+        if (!dataContract && type == typeof(object)) { item = JsonValue.Create("payload"); }
+        if (!dataContract && depth > 0 && type.IsClass && type.FullName!.StartsWith("CefSharp.DevTools."))
+        {
+            var child = Sample(type, false, depth - 1);
+            if (child.Count > 0) { item = child; }
+        }
+        if (!dataContract && key == "headers" && item == null) { item = new JsonObject { ["X-Sample"] = "test" }; }
+        sample[key] = item;
+
+    }
+    return sample;
+}
