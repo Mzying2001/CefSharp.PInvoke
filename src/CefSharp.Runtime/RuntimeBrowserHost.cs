@@ -39,7 +39,13 @@ namespace CefSharp.Core
         public unsafe bool TryCloseBrowser() => Read((host, self) => host->try_close_browser_fn(self) != 0);
         public unsafe IntPtr GetWindowHandle() => Read((host, self) => (nint)host->get_window_handle_fn(self));
         public unsafe IntPtr GetOpenerWindowHandle() => Read((host, self) => (nint)host->get_opener_window_handle_fn(self));
-        public unsafe void SetFocus(bool focus) => Queue((host, self) => host->set_focus_fn(self, focus ? 1 : 0));
+        public unsafe void SetFocus(bool focus)
+        {
+#if CEF_WINDOWS
+            if (WindowRenderingDisabled && !IsDisposed) { TrackImeFocus(focus); }
+#endif
+            Queue((host, self) => host->set_focus_fn(self, focus ? 1 : 0));
+        }
         public void SendFocusEvent(bool focus) => SetFocus(focus);
         public unsafe void WasResized() => Queue((host, self) => host->was_resized_fn(self));
         public unsafe void WasHidden(bool hidden) => Queue((host, self) => host->was_hidden_fn(self, hidden ? 1 : 0));
