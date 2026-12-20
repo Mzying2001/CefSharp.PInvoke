@@ -155,12 +155,14 @@ class EvidenceTests(unittest.TestCase):
         for host in ("WinForms", ".NET 8 OffScreen"):
             self.assertEqual("pending", classify(row, host, ["input.touch"], set(), {})[0])
 
-    def test_desktop_callbacks_require_evidence(self):
+    def test_process_callbacks_require_evidence(self):
         row = dict(interface="CefSharp.IBrowserProcessHandler", asset="ref/CefSharp.dll",
                    token="0x06000108", name="CefSharp.IBrowserProcessHandler::OnScheduleMessagePumpWork", cases=[])
         with self.assertRaisesRegex(ValueError, "process.schedule"):
             classify(row, "WPF", [], set(), {})
-        self.assertEqual("pending", classify(row, ".NET 8 OffScreen", [], set(), {})[0])
+        with self.assertRaisesRegex(ValueError, "process.schedule"):
+            classify(row, ".NET 8 OffScreen", [], set(), {})
+        self.assertEqual("verified", classify(row, ".NET 8 OffScreen", ["process.schedule"], set(), {})[0])
 
     def test_devtools_client_requires_core_asset(self):
         row = dict(interface="CefSharp.DevTools.IDevToolsClient", asset="ref/CefSharp.Core.dll", token="0x06000173",

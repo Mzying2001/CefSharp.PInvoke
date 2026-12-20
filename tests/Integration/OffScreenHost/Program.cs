@@ -38,6 +38,7 @@ if (OperatingSystem.IsLinux() && args.Contains("--managed"))
 }
 
 SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
+if (args.Contains("--callbacks")) { return ProcessCallbacks.Run(settings, output, args.Contains("--managed"), args.Contains("--pump")); }
 if (args.Contains("--relaunch"))
 {
     return Host.Run(settings, () => throw new InvalidOperationException("Relaunch entered application code."));

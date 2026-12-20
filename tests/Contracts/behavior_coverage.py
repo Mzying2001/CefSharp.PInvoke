@@ -233,7 +233,7 @@ def classify(row, host, claims, direct, probes):
         return "verified", event
     callback = {"0x17000078": "process.context", "0x06000107": "process.context",
                 "0x06000108": "process.schedule", "0x06000109": "process.relaunch"}.get(row["token"])
-    if callback and row["asset"].endswith("/CefSharp.dll") and host != ".NET 8 OffScreen":
+    if callback and row["asset"].endswith("/CefSharp.dll"):
         require(callback in claims, f"Missing {host} assertion {callback}")
         return "verified", callback
     if name == "CefSharp.IBrowserSettings" and len(row.get("accessors", [])) == 2:
@@ -314,8 +314,11 @@ def summarize(inventory, sources, runs):
         for host, claims in hosts.items():
             validate_contracts(claims, host != "WinForms")
             # All controls in the desktop fixture share one CEF process and task schedulers.
-            if desktop:
-                require(process["callbacks"] == official["process"]["callbacks"], "Process callbacks differ")
+            require(process["callbacks"] == official["process"]["callbacks"], "Process callbacks differ")
+            if not desktop:
+                require("callbackProbe" in process, "Missing console callbacks")
+                claims = sorted(set(claims) | set(process["callbacks"]))
+            else:
                 shared = [event for event in process["contracts"] if event.startswith("process.")]
                 claims = sorted(set(claims) | set(shared) | set(process["callbacks"]))
             label = run["rid"] + " " + host

@@ -55,6 +55,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 int owner = Environment.CurrentManagedThreadId;
                 var handler = new LoopHandler();
                 var app = new LoopApp(handler);
+                Require(ReferenceEquals(((IApp)app).BrowserProcessHandler, handler), "IApp handler identity");
                 Require(Cef.Initialize(settings, false, app), "IApp initialization");
                 bool dispatched = false;
                 Require(Cef.PostDelayedAction(CefThreadIds.TID_UI, () =>

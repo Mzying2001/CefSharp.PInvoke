@@ -40,6 +40,20 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             checks.compare(rows)
 
+    def test_callback_evidence(self):
+        row = next(row for row in self.rows if row["backend"] == "console")
+        probe = dict(uiThread=1, contextThread=1, schedules=3, lastDelay=0, notified=24, shutdown=True)
+        row["process"].update(callbackProbe=probe, callbacks=checks.CALLBACKS.copy())
+        checks.compare(self.rows)
+        for key, value in (("schedules", 0), ("contextThread", 2), ("notified", 0), ("shutdown", False)):
+            row["process"]["callbackProbe"] = dict(probe, **{key: value})
+            with self.assertRaises(ValueError):
+                checks.compare(self.rows)
+        row["process"]["callbackProbe"] = probe
+        row["process"]["callbacks"].pop()
+        with self.assertRaises(ValueError):
+            checks.compare(self.rows)
+
     def test_invalid_evidence(self):
         for key, value in (("contracts", []), ("commit", "stale"), ("rid", "wrong"), ("events", checks.EVENTS[:2]),
                            ("events", ["CefSharp/0x060004ae:script-result", *checks.EVENTS[1:]])):

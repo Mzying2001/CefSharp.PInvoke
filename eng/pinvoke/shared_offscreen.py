@@ -117,8 +117,21 @@ def validate_contracts(events, windowless=True):
         raise ValueError(f"Missing or duplicate object assertions: {required - set(events)}")
 
 
+CALLBACKS = ["process.context", "process.schedule", "process.relaunch"]
+
+
+def validate_callbacks(data):
+    if (data["uiThread"] <= 0 or data["uiThread"] != data["contextThread"] or data["schedules"] <= 0
+            or type(data["lastDelay"]) is not int or data["notified"] != 24 or data["shutdown"] is not True):
+        raise ValueError("Incomplete console callback evidence")
+
+
 def validate_process(row):
     process = row["process"]
+    if "callbackProbe" in process:
+        if row["backend"] != "console" or process.get("callbacks") != CALLBACKS:
+            raise ValueError("Unexpected callback host or assertions")
+        validate_callbacks(process["callbackProbe"])
     validate_contracts(process["contracts"])
     if "desktop" in process:
         if (row["backend"] == "console" or "wpf.control" not in process["desktop"]["WPF"]
@@ -134,7 +147,7 @@ def validate_process(row):
         raise ValueError("Invalid process or assertion evidence")
 
 
-def record_shared(directory, rid, backend, expected):
+def record_shared(directory, rid, backend, expected, callbacks=None):
     observations, full, clip, left, right = check_capture(directory)
     images = json.loads((directory / "images.json").read_text(encoding="utf-8-sig"))
     if images != expected:
@@ -150,6 +163,11 @@ def record_shared(directory, rid, backend, expected):
                   observations=observations, pngSha256=[hashlib.sha256(path.read_bytes()).hexdigest() for path in (full, clip)],
                   pixels={"full": [320, 240, left.hex(), right.hex()], "clip": [64, 40, left.hex()]},
                   exitCode=0, forcedCleanup=False, remainingHelpers=0)
+    if callbacks is not None:
+        report["process"]["callbackProbe"] = json.loads(callbacks.read_text(encoding="utf-8"))
+        if rid != "osx-arm64":
+            report["process"]["callbackProbe"].update(json.loads((callbacks.parents[1] / "pump/pump.json").read_text()))
+        report["process"]["callbacks"] = CALLBACKS.copy()
     if backend != "console" and (directory / "browser.json").exists():
         desktop = json.loads((directory / "browser.json").read_text(encoding="utf-8-sig"))
         if "wpfContracts" in desktop:
@@ -159,7 +177,7 @@ def record_shared(directory, rid, backend, expected):
                 raise ValueError("Incomplete application callback evidence")
             if desktop["relaunch"] != {"sync": 24, "async": 24}:
                 raise ValueError("Unexpected relaunch exit codes")
-            report["process"]["callbacks"] = ["process.context", "process.schedule", "process.relaunch"]
+            report["process"]["callbacks"] = CALLBACKS.copy()
             report["process"]["desktop"] = dict(WPF=desktop["wpfContracts"],
                                                 WinForms=desktop["gui"]["checks"]["formsContracts"])
     validate_process(report)

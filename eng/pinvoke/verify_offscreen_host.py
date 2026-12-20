@@ -88,7 +88,8 @@ def verify(rid, run, stage):
             server.shutdown()
             worker.join()
     record_shared(run / "browser", rid, "console", dict(business=sha256(business),
-                  control=expected["CefSharp.OffScreen"], runtime=expected["CefSharp.Core.Runtime"]))
+                  control=expected["CefSharp.OffScreen"], runtime=expected["CefSharp.Core.Runtime"]),
+                  callbacks=run / "callbacks" / "callbacks.json")
     profile = REPO / "contracts" / versions["contractProfile"] / "verified-members.json"
     for group in json.loads(profile.read_text(encoding="utf-8"))["portable"]:
         evidence = run / "browser" / group["evidence"]
@@ -103,6 +104,9 @@ def exercise(app, run, expected, options, environment, url):
         profile.mkdir(parents=True)
         subprocess.run([app, run / "implicit", url, "--implicit", f"--user-data-dir={profile}"],
                        cwd=run, check=True, timeout=40, env=environment)
+    if host_rid() != "osx-arm64":
+        subprocess.run([app, run / "pump", url, *options, "--callbacks", "--pump"], cwd=run, check=True, timeout=40, env=environment)
+    subprocess.run([app, run / "callbacks", url, *options, "--callbacks"], cwd=run, check=True, timeout=60, env=environment)
     for mode in ("--cookie-write", "--cookie-read"):
         subprocess.run([app, run / "cookie-restart", url, *options, mode], cwd=run, check=True, timeout=40, env=environment)
     for case in ("throw", "browser"):
