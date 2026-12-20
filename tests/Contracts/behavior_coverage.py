@@ -99,6 +99,8 @@ OFFSCREEN = {
                      ("OnAddressChanged", "OnTitleChanged", "OnConsoleMessage", "OnLoadingProgressChange")},
 }
 WINDOWS = {
+    "forms.control": {"CefSharp.WinForms.IWinFormsChromiumWebBrowser::" + member for member in
+                      ("TitleChanged", "AddressChanged", "IsBrowserInitializedChanged", "CanSelect", "Select")},
     "wpf.control": {"CefSharp.Wpf.IWpfChromiumWebBrowser::" + member for member in
                     ("Dispatcher", "ZoomInCommand", "ZoomResetCommand", "ZoomLevelIncrement", "Title")},
     "popup.lifecycle": {"CefSharp.ILifeSpanHandler::OnBeforePopup", "CefSharp.ILifeSpanHandler::OnAfterCreated",
@@ -168,7 +170,7 @@ def classify(row, host, claims, direct, probes):
         return "partial", "Defaults, getter, setter and copy checked. Native effect pending."
     if desktop:
         for assertion, methods in WINDOWS.items():
-            if (host == "WPF" or assertion == "popup.lifecycle") and row["name"] in methods:
+            if (assertion == "popup.lifecycle" or (host == "WinForms") == (assertion == "forms.control")) and row["name"] in methods:
                 require(assertion in claims, f"Missing {host} assertion {assertion}")
                 return "verified", assertion
     else:
@@ -223,6 +225,10 @@ def summarize(inventory, gaps, runs):
         members = [r for r in rows if r["interface"] == name]
         require(len(members) == size, name)
         passed = all(r["verified"] for r in members) if members else (
+            (name == "CefSharp.WinForms.IWinFormsWebBrowser" and
+             "forms.control" in results["win-x64 WinForms"]["assertions"]) or
+            (name == "CefSharp.Wpf.HwndHost.IWpfWebBrowser" and
+             "wpf.control" in results["win-x64 WPF"]["assertions"]) or
             name == "CefSharp.IRegistration" and
             all("registration.unregister" in r["assertions"] for r in results.values()))
         interfaces[name] = dict(total=size, passed=passed, verified=sum(r["verified"] for r in members))

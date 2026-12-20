@@ -18,6 +18,11 @@ namespace CefSharp.PInvoke.WindowsControls
 {
     internal static partial class Program
     {
+        private sealed class RecreatedBrowser(string address) : FormsBrowser(address)
+        {
+            internal void RecreateWindow() => RecreateHandle();
+        }
+
         private static async Task<object> VerifyGuiAsync(Window window, ChromiumWebBrowser browser, string url,
             string output, bool interactive, bool official)
         {
@@ -78,7 +83,16 @@ namespace CefSharp.PInvoke.WindowsControls
                 ClientSize = new Size(400, 300), AutoScaleMode = Forms.AutoScaleMode.None,
                 Text = "CefSharp Windows controls"
             };
-            using var forms = new FormsBrowser(url) { Dock = Forms.DockStyle.Fill };
+            using var forms = new RecreatedBrowser(url) { Dock = Forms.DockStyle.Fill };
+            CefSharp.WinForms.IWinFormsWebBrowser publicView = forms;
+            Require(!forms.IsHandleCreated && !forms.IsBrowserInitialized, "WinForms delayed creation");
+            int initialized = 0, addresses = 0, titles = 0;
+            void Initialized(object? sender, EventArgs args) => System.Threading.Interlocked.Increment(ref initialized);
+            void Address(object? sender, AddressChangedEventArgs args) => System.Threading.Interlocked.Increment(ref addresses);
+            void Title(object? sender, TitleChangedEventArgs args) => System.Threading.Interlocked.Increment(ref titles);
+            publicView.IsBrowserInitializedChanged += Initialized;
+            publicView.AddressChanged += Address;
+            publicView.TitleChanged += Title;
             var loaded = forms.WaitForInitialLoadAsync();
             form.Controls.Add(forms);
             form.Show();
@@ -110,6 +124,21 @@ namespace CefSharp.PInvoke.WindowsControls
                 form.ClientSize = new Size(400, 300);
                 await WaitForSizeAsync(child, form.ClientSize);
             });
+            Require(initialized == 1 && addresses > 0 && titles > 0 && publicView.CanSelect, "WinForms control events");
+            publicView.IsBrowserInitializedChanged -= Initialized;
+            publicView.AddressChanged -= Address;
+            publicView.TitleChanged -= Title;
+            publicView.Select();
+            var counts = (initialized, addresses, titles);
+            int browserId = forms.GetBrowser().Identifier;
+            forms.RecreateWindow();
+            Require(IsWindow(child) && GetParent(child) == forms.Handle && forms.GetBrowser().Identifier == browserId,
+                "WinForms reparent after handle recreation");
+            var navigation = await forms.LoadUrlAsync(url + "?recreated=1").WaitAsync(TimeSpan.FromSeconds(10));
+            Require(navigation.Success && counts == (initialized, addresses, titles), "WinForms unsubscribe and navigate");
+            Require(!File.Exists(Path.Combine(AppContext.BaseDirectory, "CefSharp.WinForms.Design.dll")) &&
+                !File.Exists(Path.Combine(AppContext.BaseDirectory, "System.Windows.Forms.Design.dll")), "No designer dependencies");
+            formsContracts.Add("forms.control");
             formsContracts.Add("popup.lifecycle");
             formsContracts.Sort(StringComparer.Ordinal);
             var formsReview = interactive
