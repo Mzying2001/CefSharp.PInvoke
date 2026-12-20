@@ -87,8 +87,16 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(["0", "1", "2"], [item["signature"] for item in result["WPF"]])
         self.assertTrue(all(item["reason"] == "case" for item in result["WPF"]))
 
+    def test_frame_rate_requires_both_accessors(self):
+        row = dict(interface="CefSharp.IBrowserHost", asset="ref/CefSharp.dll", token="0x17000085",
+                   accessors=["0x060001a5"])
+        with self.assertRaisesRegex(ValueError, "frame rate"):
+            classify(row, "WPF", {"host.rate"}, set(), {})
+        row["accessors"].append("0x060001a6")
+        self.assertEqual(("verified", "host.rate"), classify(row, "WPF", {"host.rate"}, set(), {}))
+
     def test_remove_assertion(self):
-        self.assertEqual(195, len(TOKENS))
+        self.assertEqual(199, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):

@@ -53,6 +53,8 @@ ASSERTIONS = {
                        "170000da", "170000db", "170000dc", "170000dd"),
     "frame.enumeration": ("0600016b", "0600016c", "0600016d", "0600016f"),
     "frame.content": ("06000244", "06000245", "06000246", "06000247", "06000441"),
+    "host.mode": ("17000086",),
+    "host.history": ("060001a3", "060001a4", "06000440"),
     "host.zoom": ("06000183", "06000184", "0600019c"),
     "host.mute": ("060001a8", "17000087"),
     "context.identity": ("17000084", "060002e4", "060002fa", "17000104", "17000105"),
@@ -177,6 +179,10 @@ STATES = ("verified", "partial", "missing", "pending", "inapplicable")
 def classify(row, host, claims, direct, probes):
     name = row["interface"]
     desktop = host in ("WPF", "WinForms")
+    if name == "CefSharp.IBrowserHost" and row["token"] == "0x17000085" and host != "WinForms":
+        require(row.get("accessors") == ["0x060001a5", "0x060001a6"] and "host.rate" in claims,
+                f"Missing {host} windowless frame rate read/write")
+        return "verified", "host.rate"
     if name == "CefSharp.IValue" and host == "WinForms":
         return "inapplicable", "Native HWND has no IRenderWebBrowser.AccessibilityHandler"
     if (name.startswith("CefSharp.Wpf.") and host != "WPF" or

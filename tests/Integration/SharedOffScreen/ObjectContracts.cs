@@ -18,7 +18,7 @@ namespace SharedOffScreen
             if (!valid) { throw new InvalidOperationException(name); }
         }
 
-        public static async Task ControlAsync(IWebBrowser view, string url, List<string> results)
+        public static async Task ControlAsync(IWebBrowser view, string url, List<string> results, bool windowless = true)
         {
             var adapter = ((IWebBrowserInternal)view).BrowserAdapter;
             var browser = view.GetBrowser();
@@ -33,7 +33,59 @@ namespace SharedOffScreen
                 !view.TryGetBrowserCoreById(-1, out var missing) && missing == null &&
                 adapter.GetBrowser(-1) == null), "Adapter browser lookup and unknown ID");
             results.Add("control.identity");
+            await VerifyHostAsync(browser.GetHost(), url, windowless, results);
             await BrowserScenario.VerifyNavigationAsync(view, url, results);
+        }
+
+        private sealed class History : INavigationEntryVisitor
+        {
+            internal readonly TaskCompletionSource<bool> Released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal readonly List<(NavigationEntry Entry, bool Current, int Index, int Total)> Entries = new();
+            internal bool OnUi = true;
+
+            public bool Visit(NavigationEntry entry, bool current, int index, int total)
+            {
+                OnUi &= Cef.CurrentlyOnThread(CefThreadIds.TID_UI);
+                Entries.Add((entry, current, index, total));
+                return true;
+            }
+
+            public void Dispose() => Released.TrySetResult(true);
+        }
+
+        private static async Task VerifyHostAsync(IBrowserHost host, string url, bool windowless, List<string> results)
+        {
+            await Cef.UIThreadTaskFactory.StartNew(() =>
+            {
+                Check(host.WindowRenderingDisabled == windowless, "Host rendering mode");
+                var visible = host.GetVisibleNavigationEntry();
+                Check(visible?.Url == url && visible.HttpStatusCode == 200, "Visible navigation entry");
+            });
+            results.Add("host.mode");
+            foreach (bool currentOnly in new[] { false, true })
+            {
+                var history = new History();
+                await Cef.UIThreadTaskFactory.StartNew(() => host.GetNavigationEntries(history, currentOnly));
+                await history.Released.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                var current = history.Entries.Single(e => e.Current);
+                Check(history.OnUi && current.Entry.Url == url && current.Index >= 0 && current.Index < current.Total &&
+                    history.Entries.Count == (currentOnly ? 1 : current.Total), "Current and full navigation history");
+            }
+            results.Add("host.history");
+            if (!windowless) { return; }
+            var rate = await Cef.UIThreadTaskFactory.StartNew(() => host.WindowlessFrameRate);
+            var changed = rate == 25 ? 30 : 25;
+            try
+            {
+                host.WindowlessFrameRate = changed;
+                Check(await Cef.UIThreadTaskFactory.StartNew(() => host.WindowlessFrameRate == changed), "Frame rate update");
+            }
+            finally
+            {
+                host.WindowlessFrameRate = rate;
+            }
+            Check(await Cef.UIThreadTaskFactory.StartNew(() => host.WindowlessFrameRate == rate), "Frame rate restore");
+            results.Add("host.rate");
         }
 
         private static void VerifyDragData(List<string> results)
