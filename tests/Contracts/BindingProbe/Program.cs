@@ -128,6 +128,11 @@ namespace CefSharp.PInvoke.BindingProbe
             throw new InvalidOperationException("A non-Windows host accepted a child window.");
         }
 
+        private sealed class DerivedRequest : Core.Request
+        {
+            internal bool Released => _disposed;
+        }
+
         private sealed class DerivedSettings : Core.RequestContextSettings
         {
             internal bool Released { get; private set; }
@@ -142,6 +147,9 @@ namespace CefSharp.PInvoke.BindingProbe
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void VerifyDirectRuntime()
         {
+            var request = (DerivedRequest)RuntimeHelpers.GetUninitializedObject(typeof(DerivedRequest));
+            request.Dispose();
+            if (!request.Released || !request.IsDisposed) { throw new InvalidOperationException("Disposed state was lost."); }
             _ = new Core.Cef();
             _ = new Core.NativeMethodWrapper();
             using var settings = new Core.CefSettingsBase();

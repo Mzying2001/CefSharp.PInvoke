@@ -61,7 +61,7 @@ namespace CefSharp.PInvoke.ContractExtractor
                 }
                 foreach (var field in type.GetFields().Select(reader.GetFieldDefinition))
                 {
-                    if ((field.Attributes & FieldAttributes.FieldAccessMask) == FieldAttributes.Public)
+                    if ((field.Attributes & FieldAttributes.FieldAccessMask) is FieldAttributes.Public or FieldAttributes.Family or FieldAttributes.FamORAssem)
                     {
                         result.Add($"field {owner}::{reader.GetString(field.Name)} {field.Attributes} {field.DecodeSignature(names, null)}");
                     }
