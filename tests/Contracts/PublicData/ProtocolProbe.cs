@@ -88,7 +88,7 @@ public class ProtocolProbe : DispatchProxy
                     var task = (Task)result!;
                     if (omit ? task.Exception?.InnerException?.Message != probe.command : !task.IsCompletedSuccessfully)
                         throw new InvalidOperationException("Protocol result mismatch: " + expected);
-                    probe.records.Add(new { type = type.FullName, method = method.ToString(), probe.command, omit, keys });
+                    probe.records.Add(new { type = type.FullName, method = method.ToString(), token = $"0x{method.MetadataToken:x8}", probe.command, omit, keys });
                 }
             }
             foreach (var evt in type.GetEvents(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))

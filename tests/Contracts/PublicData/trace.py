@@ -80,6 +80,20 @@ while queue:
         if caller not in paths:
             paths[caller] = [caller] + paths[node]
             queue.append(caller)
+# These links describe the observed operation only. They do not establish native behavior.
+sample_links = {}
+for sample in samples:
+    name = sample['type']
+    if sample['status'] == 'enum':
+        sample_links[sample['file'], 'field', name + '::' + sample['field']] = 'enum numeric round trip'
+    elif sample['status'] == 'sample':
+        sample_links[sample['file'], 'type', name] = 'JSON round trip'
+protocol_links = set()
+for operation in protocol:
+    if 'method' in operation:
+        protocol_links.add('CefSharp.Core/' + operation['token'])
+    else:
+        sample_links['CefSharp.Core', 'event', operation['type'] + '::' + operation['eventName']] = 'client subscription'
 summary = defaultdict(Counter)
 rows = []
 for d in declarations['members']:
@@ -97,12 +111,21 @@ for d in declarations['members']:
             row['path'] = [x + ' ' + methods[x]['name'] for x in paths[key]]
         else:
             state = 'no path observed'
+    link = sample_links.get((Path(d['asset']).stem, d['kind'], d['name']))
+    if row.get('implementation') in protocol_links:
+        link = 'client dispatch'
+    if link:
+        row['sample'] = link
     row['static'] = state
     rows.append(row)
     summary[d['group']][state] += 1
 if len(rows) != len(declarations['members']) or unresolved:
     raise ValueError(f'Incomplete public call graph: {sorted(unresolved)}')
-print(json.dumps(summary,indent=1))
+linked = Counter(row['sample'] for row in rows if 'sample' in row)
+print(linked)
+if sum(linked.values()) != len(sample_links) + len(protocol_links):
+    raise ValueError(f'Missing public sample links: {linked}')
+print(json.dumps(summary, indent=1))
 print(len(unresolved), 'unmatched IL targets')
 (here/'paths.json').write_text(json.dumps(dict(hashes=graph['hashes'], summary=summary,
     unmatched=sorted(unresolved), declarations=rows), indent=2))
