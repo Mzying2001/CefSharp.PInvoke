@@ -142,6 +142,12 @@ PROBE_EXPORT void probe_paint(cef_render_handler_t* handler, int invalid, unsign
   memset(buffer, 0, sizeof(pixels));
 }
 
+PROBE_EXPORT void probe_keyboard(cef_render_handler_t* handler) {
+  fixture_add_ref(&browser.base);
+  handler->on_virtual_keyboard_requested(handler, (cef_browser_t*)&browser,
+                                          CEF_TEXT_INPUT_MODE_EMAIL);
+}
+
 #if defined(OS_WIN)
 PROBE_EXPORT void probe_texture(cef_render_handler_t* handler, void* handle) {
   cef_rect_t rect = {2, 3, 4, 5};

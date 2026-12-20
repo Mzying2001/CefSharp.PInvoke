@@ -123,6 +123,9 @@ namespace Backend.Cef.Tests
         }
 #endif
 
+        [DllImport(Probe, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        private static extern void probe_keyboard(nint renderHandler);
+
         private static void CheckBorrowedPaint()
         {
             int roots = CefCallbackObject.LiveCount;
@@ -130,16 +133,23 @@ namespace Backend.Cef.Tests
             byte* storage = stackalloc byte[4];
             nint buffer = (nint)storage;
             bool matched = false;
+            bool keyboard = false;
+            var page = new CefPageCallbacks
+            {
+                VirtualKeyboard = (id, mode) => keyboard = id == 73 && mode == cef_text_input_mode_t.CEF_TEXT_INPUT_MODE_EMAIL
+            };
             using (var client = CefClient.Create(_ => { }, _ => { }, 1, 1, borrowedPaint: (browserId, popup, dirty, pixels, width, height) =>
             {
                 calls++;
                 matched = browserId == 73 && pixels == buffer && !popup && width == 1 && height == 1 &&
                     dirty.Length == 1 && dirty[0].width == 1 && Marshal.ReadByte(pixels) == 1;
-            }))
+            }, page: page))
             {
                 nint render = client.Use(pointer => ((cef_client_t*)pointer)->get_render_handler_fn(pointer));
                 try
                 {
+                    probe_keyboard(render);
+                    Require(keyboard, "Virtual keyboard browser or input mode mismatch.");
                     probe_paint(render, 1, buffer);
                     probe_paint(render, 0, buffer);
                 }
