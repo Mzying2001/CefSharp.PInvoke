@@ -42,6 +42,51 @@ The [console host probe](build-and-test.md#build) checks the loaded Common, Runt
 
 CI runs Packaging on fresh runners. Each entry restores from the same eight packages into an isolated cache and runs from outside the publish directory. Inspect `artifacts/runtime/<rid>/packaging/<run>/` for publish manifests, loaded modules, file attributes and process reports. CI compares five executions of the same business DLL against the official Windows baseline for both source and package builds.
 
+## API behavior evidence
+
+See [verification and local replay](build-and-test.md#api-behavior-evidence) for commands and required CI artifacts.
+
+### Contract inventory and public data
+
+On each RID, `Contracts` writes `member-inventory.json`, `member-links.json` and `runtime-findings.json` beside `runtime-binding.json`. Each record identifies the reference asset and token. The inventory links decoded method signatures to implementations, call sites and candidate scenarios. Check direct exceptions and declaration differences against `runtime-method-gaps.json` and unresolved references against `runtime-gaps.json`. Review static candidates before classifying them as defects.
+
+On Windows, `Contracts` also writes `public-data/` in the run directory. Join `paths.json` to the inventory by asset and token. Its static paths follow managed calls, async state machines and interface links. Reflection and dynamic dispatch can hide additional paths. Inspect `roundtrip.json` for enum values, serialized inputs and load failures. The design-time WinForms designer needs Microsoft.DotNet.DesignTools.Server, which the runtime deployment omits.
+
+The contract tests also compare public constants, enum storage and ordered instance fields on types with layout metadata across the five locked managed reference and implementation pairs.
+
+### Managed and browser behavior
+
+The [DevTools recording client](../tests/Contracts/PublicData/ProtocolProbe.cs) checks 634 methods with explicit arguments and optional defaults, successful and faulted tasks, and 224 event subscriptions and removals. See `protocol.json` for commands and parameter keys. These tests exercise the generated client independently of Chromium. Only browser observations count in the protocol coverage report.
+
+The Windows controls fixture compares `managed.json` in the two results directories. It exercises 17 event argument types and 74 methods on 19 handler classes with proxy inputs, including valid and invalid frames. These observations cover managed defaults. Native callback delivery needs separate browser assertions.
+
+`WindowsControls` compares child frame events, navigation history, focus and content retrieval with the official desktop implementation. Inspect `official-results/process.json` and `results/process.json` in the reported controls directory for the OffScreen settings, network and page probes. The shared fixture exercises task schedulers, delayed execution, global utilities, cross-origin fetches and a custom scheme page.
+
+Separate Windows processes test the external pump against the official Runtime and the native loop on the replacement. The official 158.0.70 Runtime hit a native breakpoint during shutdown after its blocking loop returned. The network fixture deliberately terminates one isolated renderer and checks the notification. The `cookie-restart-*` directories record separate write and read processes. The console host repeats the cookie restart check under `cookie-restart`.
+
+The Windows fixture checks popup cancellation and handoff, native DevTools, find results, a one-page `search.pdf`, menu commands, file and script dialogs, drag events, shortcut handling, touch coordinates and audio packets. It uses a fake media source and rejects capture. Compare `wpfContracts` and `gui.checks.formsContracts` in the two `browser.json` files. The shared `drag.payload` and `drag.reset` checks cover cloning, file isolation and resetting empty file contents. Check the replacement `runtime.log` for zero callback roots after shutdown.
+
+The shared controls check uncaught exceptions before enabling the DevTools Runtime domain because disabling it can clear V8 stack capture. Run the content size query after the first DevTools observer attaches. Check `renderer.context`, `binding.repository`, `binding.callback`, `binding.message`, `host.protocol` and `devtools.events` in the host assertions. The OffScreen `devtools.domains` check correlates frame and request IDs, DOM mutation, target discovery and typed console events. The Integration `script-lifecycle.json` report includes DevTools cancellation on close and evaluation after renderer replacement.
+
+For non-interface entry points, follow [message loop initialization](../tests/Gui/WindowsControls/MessageLoops.cs), [control creation, script extensions and DisplayHandler dispatch](../tests/Gui/WindowsControls/Interactions.cs), [DevTools client creation and event arguments](../tests/Integration/SharedOffScreen/DevToolsProbe.cs) and [settings, time conversions and request wrappers](../tests/Integration/SharedOffScreen/ObjectContracts.cs). Compare `request.mutable` and `request.wrappers` in both desktop processes. The [frame POST](../tests/Integration/SharedOffScreen/Navigation.cs) checks the new payload after assignment while the getter still returns the original object.
+
+### Rendering and lifecycle
+
+All control hosts check the loaded address, browser ID lookup and shared JavaScript repository in `control.identity`. The shared `control.lifetime` check keeps a browser open while closing two others from a loading callback via the CEF UI queue.
+
+The `render.external` check requests an animation frame and waits for the expected pixel after sending external frames. On Windows, compare `sharedTexture` in both `browser.json` files. Check `probes.texture` in the Windows console host’s `process.json` for the .NET 8 result. A `cpu` result verifies software fallback only. The ABI probe separately checks the borrowed texture handle, popup rectangle and callback cleanup.
+
+### Behavior coverage reports
+
+The CI `compare-controls` job checks the official Windows baseline and five host runs, then publishes `behavior-coverage` as JSON and Markdown. Before aggregation, each RID inventory must match the locked metadata for all 19,160 declarations, including tokens, signatures, constants and accessor relationships. The package lock supplies the expected hashes for the six reference assets.
+
+| Report | What to check |
+| --- | --- |
+| `behavior-coverage.json` | Each interface has a host map. Each host needs assertions for all applicable members or the lifecycle assertion for a marker interface. |
+| `behavior-coverage.declarations.json` | Review the six reference hashes, declaration groups, signatures, constants, accessor links and direct callers or implementations. Pending entries include declarations outside the interface comparison. |
+| `behavior-coverage.outstanding.json` | Find missing, partial and pending interface members by host, including overload signatures, and Runtime findings by RID. |
+| `behavior-coverage.devtools.json` | Compare locked reference and implementation declarations by domain and identify individually observed commands and events. |
+
 ## Performance measurements
 
 On Linux, `python3 -B eng/pinvoke/verify_linux_integration.py --stability-only --performance` runs the [performance checks](build-and-test.md#performance) directly. Omit `-Performance` from the standalone Stability suite for the additional sandbox checks.
@@ -57,6 +102,8 @@ To reproduce the Runtime checks in [CI](../.github/workflows/ci.yml), dispatch t
 Full CI records runner metadata and available diagnostic paths in each `environment-*` artifact. Scheduled and full manual candidate runs check all three package matrices against the host reports and archive `release-verification.json` in `shared-comparison`. The report records the tested macOS configuration under `macOSPreview` and unverified distribution scenarios under `deferred`. This check does not publish packages.
 
 For [candidate replay](build-and-test.md#candidate-verification), preserve all paths listed in `release-verification.json`. The verifier checks the commit, working contract inputs and report hashes. Interactive reviews and the three paired WPF measurements run separately.
+
+For candidate verification, match the commit in `source-comparison`, `package-comparison` and `shared-comparison/host-verification.json`. Check the business DLL hash across both sets of runs. Compare the package digests, frozen plugin and restored phase in each Windows `switch-report.json` with `candidate-verification.json`. Check `desktopReview` separately from the automated result.
 
 ## Official baselines and contracts
 
