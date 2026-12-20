@@ -10,7 +10,7 @@ Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host wit
 
 | RID | Automatic checks | Evidence under `artifacts/<rid>/` |
 | --- | --- | --- |
-| win-x64 | Official and replacement WPF CPU paint at two sizes, editor hover cursor, both key overloads, composition updates and callback bounds, WinForms HWND parent, resize, PNG, key input and disposal | `controls/<run>/results/gui.json`, `contracts.json` and PNGs in both result directories |
+| win-x64 | Official and replacement WPF template properties, zoom commands, HwndHost, CPU paint at two sizes, editor hover cursor, both key overloads, composition updates and callback bounds, WinForms deferred creation, event removal, HWND recreation, resize, PNG, key input and disposal | `controls/<run>/results/gui.json`, `contracts.json` and PNGs in both result directories |
 | linux-x64 | X11 via Xvfb, 1× and 2× OSR, scaled popup bounds and dismissal | `integration/<run>/gui.json` and per-case PNGs |
 | osx-arm64 | Signed lifecycle app, scaled OSR and popup, AppKit modal and event tracking loops | `integration/<run>/gui.json` and per-case PNGs |
 
