@@ -225,6 +225,7 @@ namespace BrowserLifecycle
                     currentRenderers[info.BrowserId] = info;
                     renderer.TrySetResult(info);
                 }, error => renderer.TrySetException(error),
+                switches: WindowsTestBrowserSettings.BackendSwitches,
                 noSandbox: macLoop != null ? mode == "unsandboxed" : !Sandboxed && mode != "sandboxed", macLoop: macLoop,
                 schemes: customScheme ? SchemeFixture.Schemes : null);
             CefPaintFrame frame;
@@ -585,7 +586,8 @@ namespace BrowserLifecycle
             var host = new CefHostCallbacks(_ => { }, () => Array.Empty<int>(), Width, Height, null);
             try
             {
-                BrowserSession.InitializeOffScreen(host, directory, Path.Combine(directory, "cef.log"), missing, _ => { }, _ => { });
+                BrowserSession.InitializeOffScreen(host, directory, Path.Combine(directory, "cef.log"), missing, _ => { }, _ => { },
+                    switches: WindowsTestBrowserSettings.BackendSwitches);
             }
             catch (FileNotFoundException error) when (error.FileName == missing)
             {

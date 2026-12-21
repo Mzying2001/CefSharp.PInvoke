@@ -6,6 +6,8 @@ Set up [`$source`](../../docs/build-and-test.md#package-verification) in the sam
 
 ## Official baselines
 
+Windows test hosts disable `AutofillAiWalletPrivatePasses` and `AutofillAmbientAutofill` for both providers to avoid [Windows password probes on fresh profiles](https://issues.chromium.org/issues/541310282). Keep each profile isolated. When evaluating removal, use a dedicated Windows test account in a VM and check Security events 4625 and 4740 after each launch. Stop on the first related authentication failure.
+
 Run from the repository root on an interactive Windows x64 desktop with the [pinned SDK and desktop runtime](../../docs/build-and-test.md#prerequisites). The official runs use only CefSharp 158.0.70 .NETCore packages and their CEF 158.0.7 dependencies. The WindowsControls suite reuses each published host in an isolated replacement directory with the managed helper. It records browser and process reports and loaded file hashes under the comparison directory. Package switching and rollback require separate verification.
 
 | Host | Direct references | Host-specific checks |
@@ -30,7 +32,7 @@ Omit `-NuGetSource` to restore from NuGet.org. Use `-Control Wpf`, `-Control Win
 
 ### Reading the report
 
-The [two recorded runs](evidence/win-x64/acceptance.json) include the dependency graph, package member hashes, loaded modules, helper and renderer observations, ordered events, JavaScript value and exception, PNG dimensions and center color, and clean shutdown. The comparison uses decoded pixels. PNG byte hashes and timings are diagnostic. Each fresh run writes `deployment.json`, `environment.json` and a `smoke` directory under the host name.
+The [two recorded runs](evidence/win-x64/acceptance.json) cover loaded modules, helper and renderer observations, ordered events, JavaScript value and exception, PNG dimensions and center color, and clean shutdown. These historical smoke results predate the Autofill switches. The deployment manifests are regenerated separately from the current locked sources and record the dependency graph and package member hashes. The comparison uses decoded pixels. PNG byte hashes and timings are diagnostic. Each fresh run writes `deployment.json`, `environment.json` and a `smoke` directory under the host name.
 
 ### WPF
 

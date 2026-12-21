@@ -11,12 +11,35 @@ using System.Linq;
 using System.Threading.Tasks;
 using Host = CefSharp.PInvoke.Hosting.OffScreenHost;
 
+BrowserSettingsChecks.Run();
+if (args is ["--check-browser-settings"]) { return 0; }
 RenderChecks.Run();
 if (args is ["--render"]) { return 0; }
 var output = Path.GetFullPath(args[0]);
 Directory.CreateDirectory(output);
 if (args.Contains("--implicit"))
 {
+    // Preserve implicit initialization, which has no CefSettings hook.
+    if (OperatingSystem.IsWindows())
+    {
+        var configured = WindowsTestBrowserSettings.ImplicitArguments(args);
+        if (!args.SequenceEqual(configured))
+        {
+            var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+            if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+            {
+                start.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
+            }
+            foreach (var argument in configured) { start.ArgumentList.Add(argument); }
+            using var child = Process.Start(start)!;
+            if (!child.WaitForExit(30000))
+            {
+                child.Kill(entireProcessTree: true);
+                throw new TimeoutException("Implicit browser initialization timed out.");
+            }
+            return child.ExitCode;
+        }
+    }
     using (var implicitBrowser = new ChromiumWebBrowser(args[1]))
     {
         var load = implicitBrowser.WaitForInitialLoadAsync().WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
@@ -37,6 +60,7 @@ if (OperatingSystem.IsLinux() && args.Contains("--managed"))
     settings.CefCommandLineArgs.Add("no-zygote");
 }
 
+WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
 SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
 if (args.Contains("--callbacks")) { return ProcessCallbacks.Run(settings, output, args.Contains("--managed"), args.Contains("--pump")); }
 if (args.Contains("--relaunch"))

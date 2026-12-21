@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Integration/OffScreenHost/WindowsTestBrowserSettings.cs" Link="WindowsTestBrowserSettings.cs" />
     <PackageReference Include="CefSharp.PInvoke.OffScreen" Version="[$(CefSharpPInvokePackageVersion)]" />
     <PackageReference Include="CefSharp.PInvoke.Native.$(RuntimeIdentifier)" Version="[$(CefSharpPInvokePackageVersion)]" />
     <Reference Include="SharedOffScreen" HintPath="$(CefSharedOffScreen)" />

@@ -51,6 +51,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 {
                     settings.BrowserSubprocessPath = Path.Combine(AppContext.BaseDirectory, "CefSharp.BrowserSubprocess.exe");
                 }
+                WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
                 settings.CefCommandLineArgs.Add("disable-background-networking");
                 int owner = Environment.CurrentManagedThreadId;
                 var handler = new LoopHandler();

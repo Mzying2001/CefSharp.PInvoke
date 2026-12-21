@@ -69,6 +69,11 @@ namespace CefSharp.PInvoke.PackageConsumer
             using (var settings = new CefSettings())
             {
                 var output = Environment.GetEnvironmentVariable("CONSUMER_WORK") ?? Environment.CurrentDirectory;
+                // Standalone Windows fixture. https://issues.chromium.org/issues/541310282
+                settings.CefCommandLineArgs.TryGetValue("disable-features", out var disabled);
+                settings.CefCommandLineArgs["disable-features"] = string.Join(",",
+                    (disabled ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Union(new[] { "AutofillAiWalletPrivatePasses", "AutofillAmbientAutofill" }));
                 settings.RootCachePath = Path.Combine(output, "profile");
                 settings.LogFile = Path.Combine(output, "cef.log");
 #if CONSOLE_HOST

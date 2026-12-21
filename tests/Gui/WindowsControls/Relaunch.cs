@@ -29,6 +29,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 {
                     settings.BrowserSubprocessPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CefSharp.BrowserSubprocess.exe");
                 }
+                WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
                 bool initialized = args[2] == "sync" ? Cef.Initialize(settings) :
                     Cef.InitializeAsync(settings).GetAwaiter().GetResult();
                 if (initialized) { Cef.Shutdown(); }

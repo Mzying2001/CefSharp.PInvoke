@@ -109,6 +109,7 @@ namespace BrowserLifecycle
             var cef = BrowserSession.InitializeOffScreen(callbacks, Path.Combine(directory, "profile"), Path.Combine(directory, "cef.log"),
                 helper, info => Volatile.Read(ref current)?.Renderer.TrySetResult(info),
                 error => Volatile.Read(ref current)?.Renderer.TrySetException(error),
+                switches: WindowsTestBrowserSettings.BackendSwitches,
                 noSandbox: Program.Sandboxed ? false : null, macLoop: macLoop);
             session = cef;
             string? screenshotRace = null;
