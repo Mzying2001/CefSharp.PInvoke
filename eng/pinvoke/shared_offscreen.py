@@ -108,7 +108,8 @@ EVENTS = ["CefSharp/0x060004ad:script-result", "CefSharp/0x060004aa:promise-resu
           "CefSharp.OffScreen/0x14000008:loaded:CEF_UI", "CefSharp.OffScreen/0x0600008c:reload-result"]
 
 
-NETWORK = {"network.scheme", "network.request", "network.resolve", "network.tab", "network.protocol"}
+NETWORK = {"network.scheme", "network.request", "network.resolve", "network.tab", "network.protocol",
+           "network.resource", "network.close", "network.filter", "request.auth", "request.certificate"}
 MANAGED = NETWORK | {"drag.payload", "drag.reset", "time.roundtrip", "counter.cancel", "counter.lifecycle", "registration.unregister"}
 VALUES = {"value." + kind for kind in ("Bool", "Dictionary", "Double", "Int", "List", "String", "disposed")}
 

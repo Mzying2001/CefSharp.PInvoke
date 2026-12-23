@@ -41,6 +41,8 @@ namespace SharedOffScreen
                 if (Authorize.Value) { callback.Continue("user", "pass"); }
                 else { callback.Cancel(); }
                 AuthReleased = callback.IsDisposed;
+                ResourceFixture.Repeat(callback.Cancel, "URL authentication");
+                callback.Dispose();
                 return true;
             }
             public void OnDownloadData(IUrlRequest request, Stream data) => data.CopyTo(Body);
@@ -81,7 +83,7 @@ namespace SharedOffScreen
 
         private static async Task VerifyUploadsAsync(IFrame frame, string url)
         {
-            const string payload = "field=测试+%20";
+            const string payload = "field=娴嬭瘯+%20";
             var bytes = System.Text.Encoding.UTF8.GetBytes(payload);
             var path = Path.GetTempFileName();
             try
@@ -450,22 +452,11 @@ namespace SharedOffScreen
             await DevToolsProbe.VerifyDomainsAsync(browser.GetBrowser(), contracts);
             await VerifyEditingAsync(browser, titles);
             var frameEvents = await VerifyFramesAsync(browser, url, lifecycle);
-            foreach (bool allow in new[] { false, true })
-            {
-                using var request = new Request { Url = new Uri(new Uri(url), "/basic-auth").AbsoluteUri,
-                    Method = "GET", Flags = UrlRequestFlags.AllowStoredCredentials | UrlRequestFlags.SkipCache };
-                var client = new FrameClient { Authorize = allow };
-                using var operation = await Cef.UIThreadTaskFactory.StartNew(() => new UrlRequest(request, client));
-                string result = await client.Done.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                if (!client.AuthReleased || client.Completions != 1 || (result == "authenticated") != allow)
-                    throw new InvalidOperationException($"Basic auth {allow} {client.AuthReleased} {result}");
-            }
-            await VerifyCertificatesAsync();
             if (!sandbox) { await VerifyRendererAsync(url); }
             contracts.Add("process.tasks");
             contracts.Add("process.schemes");
             contracts.Add("request.renderer");
-            contracts.AddRange(new[] { "request.auth", "request.certificate", "request.upload", "settings.effects", "frame.lifecycle", "frame.navigation", "frame.edit", "page.display" });
+            contracts.AddRange(new[] { "request.upload", "settings.effects", "frame.lifecycle", "frame.navigation", "frame.edit", "page.display" });
             contracts.Sort(StringComparer.Ordinal);
             var process = new
             {

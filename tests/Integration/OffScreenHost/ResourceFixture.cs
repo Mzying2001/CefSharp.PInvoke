@@ -11,8 +11,18 @@ using System.Threading.Tasks;
 
 internal sealed class ResourceFixture
 {
+    internal static void Repeat(Action complete, string name)
+    {
+        try { complete(); }
+        catch (ObjectDisposedException) { return; }
+        throw new InvalidOperationException("Repeated completion accepted: " + name);
+    }
+
     private const string Body = "one-two-three";
     private static readonly byte[] BodyBytes = Encoding.UTF8.GetBytes(Body);
+    private readonly TestResource rangeResource = new(known: true);
+    private readonly TestResource legacyResource = new(legacy: true);
+    private readonly TestResource aborted = new(legacy: true, abort: true);
     private readonly TestResource unknown = new TestResource(defer: true);
     private readonly TestResource navigation = new TestResource(defer: true);
     private readonly TestResource closing = new TestResource(defer: true);
@@ -81,10 +91,11 @@ internal sealed class ResourceFixture
     internal IResourceRequestHandler Select(string path) => new ResourceSelection(path switch
     {
         "/resource-unknown" => unknown,
-        "/resource-range" => new TestResource(known: true),
+        "/resource-range" => rangeResource,
         "/resource-known" => new TestResource(known: true),
         "/resource-failure" => new TestResource(fail: true),
-        "/resource-legacy" => new TestResource(legacy: true),
+        "/resource-legacy" => legacyResource,
+        "/resource-abort" => aborted,
         "/resource-navigation" => navigation,
         "/resource-close" => closing,
         _ => null
@@ -109,11 +120,18 @@ internal sealed class ResourceFixture
         var response = await Await(result);
         const string expected = "[\"" + Body + "\",\"" + Body + "\",\"" + Body + "\",\"failed\",\"" + Body + "\",\"" + Body + "\"]";
         Require(response.Success && response.Result as string == expected, "Resource responses " + response.Result + " " + response.Message);
+        Require(legacyResource.Processed && legacyResource.LegacyReads > 1, "Legacy request/read fallback");
+        var abort = await evaluate("""
+            try { await (await fetch('/resource-abort')).text(); return false; }
+            catch { return true; }
+            """);
+        Require(abort.Result is true && aborted.Processed && aborted.LegacyReads == 0, "Legacy cancellation");
         Require(unknown.Reads >= 3, "Resource was not delivered in multiple reads");
         var selected = await evaluate("return await (await fetch('/factory-resource')).text();");
         Require(selected.Result as string == "factory", "Control factory priority: " + selected.Result);
         var range = await evaluate("return await (await fetch('/resource-range', {headers:{Range:'bytes=4-'}})).text();");
         Require(range.Success && range.Result as string == "two-three", "Resource skip: " + range.Result);
+        Require(await Await(rangeResource.Skipped.Task), "Skip callback release");
         await StartPending(evaluate, navigation, "/resource-navigation", abortOnPageHide: true);
         await navigate();
         await VerifyCancelled(navigation);
@@ -173,15 +191,21 @@ internal sealed class ResourceFixture
         internal void Resume()
         {
             output.Write(BodyBytes, 0, 4);
+            Require(!callback.IsDisposed, "Premature read disposal");
             callback.Continue(4);
+            Repeat(() => callback.Continue(4), "read");
+            Require(callback.IsDisposed, "Pending read callback");
+            callback.Dispose();
         }
         internal void CompleteAfterCancel() => callback.Continue(0);
     }
 
-    private sealed class TestResource(bool known = false, bool defer = false, bool fail = false, bool legacy = false) : IResourceHandler
+    private sealed class TestResource(bool known = false, bool defer = false, bool fail = false, bool legacy = false, bool abort = false) : IResourceHandler
     {
         private int cursor;
-        internal int Reads;
+        internal int Reads, LegacyReads;
+        internal bool Processed;
+        internal readonly TaskCompletionSource<bool> Skipped = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource<PausedRead> Started = new TaskCompletionSource<PausedRead>(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource<bool> Cancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource<bool> Disposed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -194,7 +218,12 @@ internal sealed class ResourceFixture
 
         public bool ProcessRequest(IRequest request, ICallback callback)
         {
-            callback.Continue();
+            Require(!callback.IsDisposed, "Premature legacy disposal");
+            if (abort) { callback.Cancel(); }
+            else { callback.Continue(); }
+            Processed = callback.IsDisposed;
+            Repeat(abort ? callback.Continue : callback.Cancel, "legacy");
+            callback.Dispose();
             return true;
         }
 
@@ -221,7 +250,17 @@ internal sealed class ResourceFixture
             _ = Task.Run(async () =>
             {
                 await Task.Delay(20);
-                using (callback) { callback.Continue(count); }
+                try
+                {
+                    using (callback)
+                    {
+                        bool pending = !callback.IsDisposed;
+                        callback.Continue(count);
+                        Repeat(() => callback.Continue(count), "skip");
+                        Skipped.TrySetResult(pending && callback.IsDisposed);
+                    }
+                }
+                catch (Exception error) { Skipped.TrySetException(error); }
             });
             return true;
         }
@@ -241,7 +280,11 @@ internal sealed class ResourceFixture
             return ReadChunk(dataOut, out bytesRead);
         }
 
-        public bool ReadResponse(Stream dataOut, out int bytesRead, ICallback callback) => ReadChunk(dataOut, out bytesRead);
+        public bool ReadResponse(Stream dataOut, out int bytesRead, ICallback callback)
+        {
+            LegacyReads++;
+            return ReadChunk(dataOut, out bytesRead);
+        }
 
         private bool ReadChunk(Stream output, out int count)
         {

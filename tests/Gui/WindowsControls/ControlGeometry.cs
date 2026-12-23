@@ -85,14 +85,14 @@ namespace CefSharp.PInvoke.WindowsControls
             };
             var formsContracts = SharedOffScreen.ObjectContracts.Managed();
             using (var probe = new SharedOffScreen.NetworkProbe())
+            using (var networkForm = new Forms.Form { ClientSize = new Size(320, 240) })
             using (var network = new FormsBrowser("about:blank", probe.Context) { RequestHandler = probe.Requests, Dock = Forms.DockStyle.Fill })
             {
                 var ready = network.WaitForInitialLoadAsync();
-                form.Controls.Add(network);
-                form.Show();
+                networkForm.Controls.Add(network);
+                networkForm.Show();
                 await Within(ready, "Network WinForms");
                 await probe.VerifyAsync(network, url, formsContracts);
-                form.Controls.Remove(network);
             }
             using var forms = new RecreatedBrowser(url) { Dock = Forms.DockStyle.Fill };
             CefSharp.WinForms.IWinFormsWebBrowser publicView = forms;

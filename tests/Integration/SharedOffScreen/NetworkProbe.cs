@@ -30,6 +30,10 @@ namespace SharedOffScreen
                 const get = async path => (await fetch(path, {cache:'no-store'})).text();
                 return await get('/scheme-resource') + ':' + await get('/context-resource');
                 """);
+            view.ResourceRequestHandlerFactory = new ResourceFixture.Factory();
+            await requests.Resources.VerifyAsync(Evaluate, () => view.LoadUrlAsync(url + "?resource-navigation=1"));
+            await BrowserScenario.WaitForScriptContextAsync(view);
+            results.Add("network.resource");
             if (first.Result is not "one-two-three:one-two-three" || !Context.ClearSchemeHandlerFactories())
                 throw new InvalidOperationException("Scheme/context selection " + first.Result + first.Message);
             var cleared = await Evaluate("return (await fetch('/scheme-resource', {cache:'no-store'})).status;");
@@ -37,6 +41,17 @@ namespace SharedOffScreen
             results.Add("network.scheme");
             await requests.VerifyAsync(Evaluate);
             results.Add("network.request");
+            await requests.VerifyFilterAsync(Evaluate);
+            results.Add("network.filter");
+            foreach (bool allow in new[] { false, true })
+            {
+                requests.AllowCredentials = allow;
+                var result = await Evaluate("const r = await fetch('/basic-auth', {cache:'no-store'}); return r.status + ':' + await r.text();");
+                if (result.Result as string != (allow ? "200:authenticated" : "401:") || requests.Credentials != (allow ? 2 : 1))
+                    throw new InvalidOperationException($"Browser authentication {allow}/{requests.Credentials}: {result.Result} {result.Message}");
+            }
+            await BrowserScenario.VerifyUrlAuthAsync(url);
+            results.Add("request.auth");
 
             var resolved = await Context.ResolveHostAsync(new Uri("http://localhost/")).WaitAsync(timeout);
             if (resolved.Result != CefErrorCode.None || !resolved.ResolvedIpAddresses.Any(ip =>
@@ -71,9 +86,24 @@ namespace SharedOffScreen
             });
             if (!await requests.TabBlocked.Task.WaitAsync(timeout)) throw new InvalidOperationException("New tab request");
             results.Add("network.tab");
-            await view.EvaluateScriptAsync("location.href='probe-denied://fixture/'; true");
+            var blocked = await view.LoadUrlAsync("probe-denied://fixture/").WaitAsync(timeout);
+            if (blocked.ErrorCode != CefErrorCode.UnknownUrlScheme)
+                throw new InvalidOperationException("Unexpected protocol result " + blocked.ErrorCode);
             if (!await requests.ProtocolBlocked.Task.WaitAsync(timeout)) throw new InvalidOperationException("Protocol request");
             results.Add("network.protocol");
+            await BrowserScenario.VerifyCertificatesAsync(view);
+            results.Add("request.certificate");
+
+            view.RequestHandler = requests;
+            var returned = await view.LoadUrlAsync(url + "?before-close=1").WaitAsync(timeout);
+            if (!returned.Success) throw new InvalidOperationException("Return from TLS fixture");
+            await BrowserScenario.WaitForScriptContextAsync(view);
+            await requests.Resources.VerifyCloseAsync(Evaluate, () =>
+            {
+                view.Dispose();
+                return Task.CompletedTask;
+            });
+            results.Add("network.close");
         }
     }
 }

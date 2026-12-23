@@ -25,6 +25,36 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
     }
 
     internal bool MainNavigation;
+    internal bool AllowCredentials;
+    internal int Credentials;
+
+    protected override bool GetAuthCredentials(IWebBrowser control, IBrowser browser, string originUrl,
+        bool isProxy, string host, int port, string realm, string scheme, IAuthCallback callback)
+    {
+        if (isProxy || host != "127.0.0.1" || realm != "loopback" || callback.IsDisposed ||
+            !string.Equals(scheme, "basic", StringComparison.OrdinalIgnoreCase)) return false;
+        CheckThread();
+        using (callback)
+        {
+            if (AllowCredentials) callback.Continue("user", "pass");
+            else callback.Cancel();
+            if (callback.IsDisposed) System.Threading.Interlocked.Increment(ref Credentials);
+            ResourceFixture.Repeat(callback.Cancel, "auth");
+        }
+        return true;
+    }
+
+    private readonly UppercaseFilter chunks = new(true);
+    internal async Task VerifyFilterAsync(Func<string, Task<JavascriptResponse>> evaluate)
+    {
+        var response = await evaluate("""
+            const text = await (await fetch('/request-chunks')).text();
+            return text === 'ABC'.repeat(65536) + '!' || [text.length,text.indexOf('!'),text.slice(-8)].join('/');
+            """);
+        Require(response.Result is true && chunks.Initialized && chunks.Blocks > 1 && chunks.Flushed,
+            $"Filter chunks {response.Result}/{chunks.Initialized}/{chunks.Blocks}/{chunks.Flushed}");
+    }
+
     internal readonly TaskCompletionSource<bool> ProtocolBlocked = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal readonly TaskCompletionSource<bool> TabBlocked = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -205,25 +235,41 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
         }
 
         protected override IResponseFilter? GetResourceResponseFilter(IWebBrowser browserControl, IBrowser browser, IFrame frame,
-            IRequest request, IResponse response) => Path(request) == "/request-filter" ? new UppercaseFilter() : null;
+            IRequest request, IResponse response) => Path(request) == "/request-filter" ? new UppercaseFilter() :
+                Path(request) == "/request-chunks" ? fixture.chunks : null;
     }
 
-    private sealed class UppercaseFilter : IResponseFilter
+    private sealed class UppercaseFilter(bool flush = false) : IResponseFilter
     {
-        public bool InitFilter() => true;
+        internal bool Initialized, Flushed;
+        internal int Blocks;
+        private long consumed;
+        public bool InitFilter() => Initialized = true;
 
         public FilterStatus Filter(Stream? dataIn, out long dataInRead, Stream dataOut, out long dataOutWritten)
         {
             dataInRead = dataOutWritten = 0;
-            if (dataIn == null) { return FilterStatus.Done; }
+            if (dataIn == null || dataIn.Length == 0)
+            {
+                // CEF can request a flush between chunks as well as at end of input.
+                if (flush && consumed == 3 * 65536 && !Flushed)
+                {
+                    dataOut.WriteByte((byte)'!');
+                    dataOutWritten = 1;
+                    Flushed = true;
+                }
+                return FilterStatus.Done;
+            }
+            Blocks++;
             long amount = Math.Min(dataIn.Length, dataOut.Length);
             for (long i = 0; i < amount; ++i)
             {
                 int value = dataIn.ReadByte();
                 dataOut.WriteByte((byte)char.ToUpperInvariant((char)value));
             }
+            consumed += amount;
             dataInRead = dataOutWritten = amount;
-            return amount == dataIn.Length ? FilterStatus.Done : FilterStatus.NeedMoreData;
+            return !flush && amount == dataIn.Length ? FilterStatus.Done : FilterStatus.NeedMoreData;
         }
 
         public void Dispose() { }

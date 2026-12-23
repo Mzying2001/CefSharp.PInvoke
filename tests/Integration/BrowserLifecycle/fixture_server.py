@@ -67,6 +67,8 @@ class FixtureHandler(SimpleHTTPRequestHandler):
             self.reply(self.headers.get("X-Fixture", "missing"))
         elif path == "/request-failure":
             self.close_connection = True
+        elif path == "/request-chunks":
+            self.reply("abc" * 65536)
         elif path == "/request-filter":
             self.reply("filter body")
         elif path in ("/request-original", "/request-cancel"):

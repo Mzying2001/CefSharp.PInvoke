@@ -77,8 +77,11 @@ namespace SharedOffScreen
                 string host, int port, X509Certificate2Collection certificates, ISelectClientCertificateCallback callback)
             {
                 if (proxy || host != "127.0.0.1") { return false; }
+                if (callback.IsDisposed || port != new Uri(url).Port) { return false; }
                 callback.Select(null);
                 Selected = callback.IsDisposed;
+                ResourceFixture.Repeat(() => callback.Select(null), "select");
+                callback.Dispose();
                 return true;
             }
 
@@ -94,11 +97,29 @@ namespace SharedOffScreen
                 if (accept) { callback.Continue(true); }
                 else { callback.Cancel(); }
                 Decision.TrySetResult(valid && callback.IsDisposed);
+                ResourceFixture.Repeat(callback.Cancel, "certificate");
+                callback.Dispose();
                 return true;
             }
         }
 
-        private static async Task VerifyCertificatesAsync()
+        internal static async Task VerifyUrlAuthAsync(string url)
+        {
+            using var context = new RequestContext();
+            using var ready = await context.GetCookieManagerAsync();
+            foreach (bool allow in new[] { false, true })
+            {
+                using var request = new Request { Url = new Uri(new Uri(url), "/basic-auth").AbsoluteUri,
+                    Method = "GET", Flags = UrlRequestFlags.AllowStoredCredentials | UrlRequestFlags.SkipCache };
+                var client = new FrameClient { Authorize = allow };
+                using var operation = await Cef.UIThreadTaskFactory.StartNew(() => new UrlRequest(request, client, context));
+                string result = await client.Done.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                if (!client.AuthReleased || client.Completions != 1 || (result == "authenticated") != allow)
+                    throw new InvalidOperationException($"Basic auth {allow} {client.AuthReleased} {result}");
+            }
+        }
+
+        internal static async Task VerifyCertificatesAsync(IWebBrowser browser)
         {
             using var key = RSA.Create(2048);
             var request = new CertificateRequest("CN=127.0.0.1", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -119,12 +140,7 @@ namespace SharedOffScreen
                 {
                     string address = $"https://{server.LocalEndpoint}/{accept}";
                     var handler = new CertificateHandler(address, certificate.Thumbprint, accept);
-                    using var context = new RequestContext();
-                    using var browser = new ChromiumWebBrowser("about:blank", requestContext: context, automaticallyCreateBrowser: false);
                     browser.RequestHandler = handler;
-                    var ready = browser.WaitForInitialLoadAsync();
-                    browser.CreateBrowser();
-                    await ready.WaitAsync(token);
                     var load = browser.LoadUrlAsync(address);
                     if (await Task.WhenAny(handler.Decision.Task, load, Task.Delay(5000)) != handler.Decision.Task)
                         throw new InvalidOperationException($"No certificate callback {address} {load.Status} {(load.IsCompletedSuccessfully ? load.Result.ErrorCode : null)}");
