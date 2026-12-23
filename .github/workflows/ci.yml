@@ -4,6 +4,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      macos26:
+        description: Use macOS 26 arm64 instead of macOS 15 for this run
+        type: boolean
+        default: false
       runtimeOnly:
         description: Check the Runtime, ABI, controls and integration. Disable candidate to omit packaging.
         type: boolean
@@ -31,7 +35,7 @@ jobs:
         include:
           - { rid: win-x64, os: windows-2022 }
           - { rid: linux-x64, os: ubuntu-24.04 }
-          - { rid: osx-arm64, os: macos-15 }
+          - { rid: osx-arm64, os: "${{ inputs.macos26 && 'macos-26' || 'macos-15' }}" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -134,7 +138,7 @@ jobs:
         include:
           - { rid: win-x64, os: windows-2022 }
           - { rid: linux-x64, os: ubuntu-24.04 }
-          - { rid: osx-arm64, os: macos-15 }
+          - { rid: osx-arm64, os: "${{ inputs.macos26 && 'macos-26' || 'macos-15' }}" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -238,7 +242,7 @@ jobs:
         include:
           - { rid: win-x64, os: windows-2022 }
           - { rid: linux-x64, os: ubuntu-24.04 }
-          - { rid: osx-arm64, os: macos-15 }
+          - { rid: osx-arm64, os: "${{ inputs.macos26 && 'macos-26' || 'macos-15' }}" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -374,6 +378,7 @@ jobs:
     uses: ./.github/workflows/gui.yml
     with:
       windows_feed: true
+      macos26: ${{ inputs.macos26 || false }}
       automated_drag: ${{ github.event_name != 'pull_request' }}
   stability:
     needs: packaging
@@ -381,6 +386,7 @@ jobs:
     uses: ./.github/workflows/stability.yml
     with:
       windows_feed: true
+      macos26: ${{ inputs.macos26 || false }}
   switch:
     needs: packaging
     env:

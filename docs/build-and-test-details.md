@@ -99,7 +99,7 @@ For the separate WPF repeatability check, set up [`@source`](build-and-test.md#p
 
 ## CI workflows and candidate evidence
 
-To reproduce the Runtime checks in [CI](../.github/workflows/ci.yml), dispatch the workflow with `runtimeOnly` enabled and both `officialOnly` and `candidate` disabled. It runs Debug and Release builds, Abi, Contracts and Integration on each RID, WindowsControls on Windows and the console host on all platforms. Enable `candidate` as well for shared-feed assembly, package verification and Windows switching. For official baselines, enable only `officialOnly`.
+To reproduce the Runtime checks in [CI](../.github/workflows/ci.yml), dispatch the workflow with `runtimeOnly` enabled and both `officialOnly` and `candidate` disabled. It runs Debug and Release builds, Abi, Contracts and Integration on each RID, WindowsControls on Windows and the console host on all platforms. Enable `candidate` as well for shared-feed assembly, package verification and Windows switching. For official baselines, enable only `officialOnly`. Manual CI runs can enable `macos26` to use the macOS 26 arm64 image for all macOS jobs, including GUI and stability checks. The default remains macOS 15.
 
 Full CI records runner metadata and available diagnostic paths in each `environment-*` artifact. Scheduled and full manual candidate runs check all three package matrices against the host reports and archive `release-verification.json` in `shared-comparison`. The report records the tested macOS configuration under `macOSPreview` and unverified distribution scenarios under `deferred`. This check does not publish packages.
 
