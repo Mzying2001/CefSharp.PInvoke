@@ -12,15 +12,21 @@ namespace SharedOffScreen
         private readonly ResourceFixture.ContextHandler handler = new();
         private readonly RequestFixture requests = new(() => Cef.CurrentlyOnThread(CefThreadIds.TID_IO));
         public RequestContext Context { get; }
-        public IRequestHandler Requests => requests;
+        private readonly BrowserScenario.RendererEvents renderer = new();
+        public IRequestHandler InitialHandler => renderer;
 
         public NetworkProbe() => Context = new RequestContext(handler);
 
         public void Dispose() => Context.Dispose();
 
-        public async Task VerifyAsync(IWebBrowser view, string url, List<string> results)
+        public async Task VerifyAsync(IWebBrowser view, string url, List<string> results, string sandboxOutput = null)
         {
             var timeout = TimeSpan.FromSeconds(10);
+            var initial = await view.LoadUrlAsync(url + "?renderer=1").WaitAsync(timeout);
+            if (!initial.Success) throw new InvalidOperationException("Initial renderer navigation");
+            await BrowserScenario.VerifyRendererAsync(view, renderer, url, sandboxOutput);
+            results.Add("request.renderer");
+            view.RequestHandler = requests;
             await ResourceFixture.RegisterAsync(url, Context, handler);
             var loaded = await view.LoadUrlAsync(url + "?network=1").WaitAsync(timeout);
             if (!loaded.Success || !requests.MainNavigation) throw new InvalidOperationException("Network navigation");

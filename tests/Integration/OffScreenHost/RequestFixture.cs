@@ -25,7 +25,7 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
     }
 
     internal bool MainNavigation;
-    internal bool AllowCredentials;
+    internal bool AllowCredentials { get; set; }
     internal int Credentials;
 
     protected override bool GetAuthCredentials(IWebBrowser control, IBrowser browser, string originUrl,

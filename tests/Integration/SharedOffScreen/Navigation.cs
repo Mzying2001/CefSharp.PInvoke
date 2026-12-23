@@ -83,7 +83,7 @@ namespace SharedOffScreen
 
         private static async Task VerifyUploadsAsync(IFrame frame, string url)
         {
-            const string payload = "field=娴嬭瘯+%20";
+            const string payload = "field=测试+%20";
             var bytes = System.Text.Encoding.UTF8.GetBytes(payload);
             var path = Path.GetTempFileName();
             try
@@ -355,7 +355,16 @@ namespace SharedOffScreen
         {
             // Start the sandbox probe before opening any other browser in the consumer process.
             bool sandbox = OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("CEF_PINVOKE_TEST_SANDBOX") == "1";
-            if (sandbox) { await VerifyRendererAsync(url, output); }
+            var contracts = ObjectContracts.Managed();
+            using (var probe = new NetworkProbe())
+            using (var network = new ChromiumWebBrowser("about:blank", requestContext: probe.Context, automaticallyCreateBrowser: false))
+            {
+                network.RequestHandler = probe.InitialHandler;
+                var ready = network.WaitForInitialLoadAsync();
+                network.CreateBrowser();
+                await ready.WaitAsync(TimeSpan.FromSeconds(10));
+                await probe.VerifyAsync(network, url, contracts, sandbox ? output : null);
+            }
             using var browser = new ChromiumWebBrowser(url, automaticallyCreateBrowser: false)
             {
                 Size = new Size(320, 240)
@@ -386,17 +395,7 @@ namespace SharedOffScreen
             await VerifyTasksAsync();
             await VerifyGlobalsAsync(browser, url);
             await VerifySchemeAsync();
-            var contracts = ObjectContracts.Managed();
             await ObjectContracts.ControlAsync(browser, url, contracts);
-            using (var probe = new NetworkProbe())
-            using (var network = new ChromiumWebBrowser("about:blank", requestContext: probe.Context, automaticallyCreateBrowser: false))
-            {
-                network.RequestHandler = probe.Requests;
-                var ready = network.WaitForInitialLoadAsync();
-                network.CreateBrowser();
-                await ready.WaitAsync(TimeSpan.FromSeconds(10));
-                await probe.VerifyAsync(network, url, contracts);
-            }
             await VerifyCloseAsync(url);
             contracts.Add("browser.close");
             contracts.Add("popup.lifecycle");
@@ -452,10 +451,8 @@ namespace SharedOffScreen
             await DevToolsProbe.VerifyDomainsAsync(browser.GetBrowser(), contracts);
             await VerifyEditingAsync(browser, titles);
             var frameEvents = await VerifyFramesAsync(browser, url, lifecycle);
-            if (!sandbox) { await VerifyRendererAsync(url); }
             contracts.Add("process.tasks");
             contracts.Add("process.schemes");
-            contracts.Add("request.renderer");
             contracts.AddRange(new[] { "request.upload", "settings.effects", "frame.lifecycle", "frame.navigation", "frame.edit", "page.display" });
             contracts.Sort(StringComparer.Ordinal);
             var process = new

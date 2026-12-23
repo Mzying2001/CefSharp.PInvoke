@@ -73,6 +73,7 @@ ASSERTIONS = {
                          "06000771", "17000238", "06000773", "17000239"),
     "network.close": ("0600014e",),
     "network.filter": ("06000154", "0600030c", "0600030d"),
+    "request.renderer": ("0600013f", "06000140", "06000146", "06000147"),
     "request.auth": ("06000143", "06000314", "06000014", "06000015", "17000006"),
     "request.certificate": ("06000144", "06000145", "06000034", "06000035", "17000012", "0600003c",
                             "17000015", "1700010e", "1700010f"),
@@ -164,8 +165,6 @@ OFFSCREEN = {
                         for member in ("GetScreenInfo", "GetViewRect", "OnPaint")},
     "control.lifetime": {"CefSharp.IChromiumWebBrowserBase::FrameLoadStart", "CefSharp.IWebBrowser::DisplayHandler",
                          "CefSharp.IWebBrowser::Load", "CefSharp.IWebBrowser::WaitForInitialLoadAsync"},
-    "request.renderer": {"CefSharp.IRequestHandler::" + method for method in
-                         ("OnRenderViewReady", "OnDocumentAvailableInMainFrame", "OnRenderProcessTerminated", "OnBeforeBrowse")},
     "frame.lifecycle": {"CefSharp.IFrameHandler::" + method for method in
                         ("OnFrameCreated", "OnFrameAttached", "OnFrameDetached")},
     "frame.navigation": {"CefSharp.IFrame::LoadRequest", "CefSharp.IFrame::CreateUrlRequest"},

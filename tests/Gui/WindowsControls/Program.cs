@@ -202,7 +202,7 @@ namespace CefSharp.PInvoke.WindowsControls
             report["cefUiThread"] = await painted.Task;
             var wpfContracts = SharedOffScreen.ObjectContracts.Managed();
             using (var probe = new SharedOffScreen.NetworkProbe())
-            using (var network = new ChromiumWebBrowser("about:blank") { RequestContext = probe.Context, RequestHandler = probe.Requests })
+            using (var network = new ChromiumWebBrowser("about:blank") { RequestContext = probe.Context, RequestHandler = probe.InitialHandler })
             {
                 var ready = network.WaitForInitialLoadAsync();
                 var popup = new Window { Width = 320, Height = 240, Content = network, Owner = window };

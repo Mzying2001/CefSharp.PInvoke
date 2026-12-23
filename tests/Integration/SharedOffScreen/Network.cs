@@ -1,7 +1,6 @@
 using CefSharp;
 using CefSharp.Handler;
 using CefSharp.DevTools;
-using CefSharp.OffScreen;
 using System;
 using System.IO;
 using System.Net;
@@ -17,43 +16,41 @@ namespace SharedOffScreen
 {
     public static partial class BrowserScenario
     {
-        private sealed class RendererEvents : RequestHandler
+        internal sealed class RendererEvents : RequestHandler
         {
             internal readonly TaskCompletionSource<int> Terminated = new(TaskCreationOptions.RunContinuationsAsynchronously);
             internal bool Ready, Document, Browsed;
+            internal int Terminations;
 
             protected override void OnRenderViewReady(IWebBrowser control, IBrowser browser) =>
                 Ready = Cef.CurrentlyOnThread(CefThreadIds.TID_UI);
 
             protected override void OnDocumentAvailableInMainFrame(IWebBrowser control, IBrowser browser) =>
-                Document = browser.HasDocument && browser.GetHost() != null;
+                Document = browser.HasDocument && browser.GetHost() != null && Cef.CurrentlyOnThread(CefThreadIds.TID_UI);
 
             protected override bool OnBeforeBrowse(IWebBrowser control, IBrowser browser, IFrame frame, IRequest request,
                 bool userGesture, bool redirect)
             {
-                Browsed = frame.IsMain && request.IsReadOnly && browser.GetHost() != null;
+                Browsed = frame.IsMain && request.IsReadOnly && browser.GetHost() != null && Cef.CurrentlyOnThread(CefThreadIds.TID_UI);
                 return false;
             }
 
             protected override void OnRenderProcessTerminated(IWebBrowser control, IBrowser browser, CefTerminationStatus status,
-                int errorCode, string errorMessage) =>
+                int errorCode, string errorMessage)
+            {
+                Interlocked.Increment(ref Terminations);
                 Terminated.TrySetResult(Cef.CurrentlyOnThread(CefThreadIds.TID_UI) ? browser.Identifier : -1);
+            }
         }
 
-        private static async Task VerifyRendererAsync(string url, string sandboxOutput = null)
+        internal static async Task VerifyRendererAsync(IWebBrowser browser, RendererEvents events, string url, string sandboxOutput = null)
         {
-            using var context = new RequestContext();
-            var events = new RendererEvents();
-            using var browser = new ChromiumWebBrowser(url, requestContext: context, automaticallyCreateBrowser: false);
-            browser.RequestHandler = events;
-            var ready = browser.WaitForInitialLoadAsync();
-            browser.CreateBrowser();
-            await ready.WaitAsync(TimeSpan.FromSeconds(10));
+            var timeout = TimeSpan.FromSeconds(10);
             if (!events.Ready || !events.Document || !events.Browsed)
                 throw new InvalidOperationException($"Renderer events {events.Ready}/{events.Document}/{events.Browsed}");
             int id = browser.GetBrowser().Identifier;
             bool sandbox = sandboxOutput != null;
-            using var tools = sandbox ? null : browser.GetDevToolsClient();
+            using var tools = sandbox ? null : browser.GetBrowser().GetDevToolsClient();
             if (sandbox)
             {
                 // The PID reported inside a renderer namespace cannot identify the child in the runner.
@@ -66,6 +63,20 @@ namespace SharedOffScreen
             }
             if (await events.Terminated.Task.WaitAsync(TimeSpan.FromSeconds(10)) != id)
                 throw new InvalidOperationException("Unexpected renderer termination");
+
+            events.Ready = events.Browsed = events.Document = false;
+            var recovery = await browser.LoadUrlAsync(url + "?recovered=1").WaitAsync(timeout);
+            if (!recovery.Success || browser.GetBrowser().Identifier != id)
+                throw new InvalidOperationException($"Renderer recovery {recovery.ErrorCode} for browser {id}");
+            await WaitForScriptContextAsync(browser);
+            var result = await browser.EvaluateScriptAsPromiseAsync("""
+                const body = await (await fetch('/request-final', {cache:'no-store'})).text();
+                return [location.search, 6 * 7, body].join('|');
+                """, timeout);
+            if (result.Result is not "?recovered=1|42|redirected" || events.Terminations != 1 ||
+                !events.Ready || !events.Browsed || !events.Document)
+                throw new InvalidOperationException($"Renderer recovery {result.Result} {result.Message} " +
+                    $"events={events.Terminations}/{events.Ready}/{events.Browsed}/{events.Document}");
         }
 
         private sealed class CertificateHandler(string url, string thumbprint, bool accept) : RequestHandler

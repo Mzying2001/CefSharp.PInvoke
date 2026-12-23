@@ -86,7 +86,7 @@ namespace CefSharp.PInvoke.WindowsControls
             var formsContracts = SharedOffScreen.ObjectContracts.Managed();
             using (var probe = new SharedOffScreen.NetworkProbe())
             using (var networkForm = new Forms.Form { ClientSize = new Size(320, 240) })
-            using (var network = new FormsBrowser("about:blank", probe.Context) { RequestHandler = probe.Requests, Dock = Forms.DockStyle.Fill })
+            using (var network = new FormsBrowser("about:blank", probe.Context) { RequestHandler = probe.InitialHandler, Dock = Forms.DockStyle.Fill })
             {
                 var ready = network.WaitForInitialLoadAsync();
                 networkForm.Controls.Add(network);
