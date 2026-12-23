@@ -130,7 +130,7 @@ namespace SharedOffScreen
             }
         }
 
-        internal static async Task VerifyCertificatesAsync(IWebBrowser browser)
+        internal static async Task VerifyCertificatesAsync(NetworkProbe.RunBrowser run)
         {
             using var key = RSA.Create(2048);
             var request = new CertificateRequest("CN=127.0.0.1", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -151,16 +151,20 @@ namespace SharedOffScreen
                 {
                     string address = $"https://{server.LocalEndpoint}/{accept}";
                     var handler = new CertificateHandler(address, certificate.Thumbprint, accept);
-                    browser.RequestHandler = handler;
-                    var load = browser.LoadUrlAsync(address);
-                    if (await Task.WhenAny(handler.Decision.Task, load, Task.Delay(5000)) != handler.Decision.Task)
-                        throw new InvalidOperationException($"No certificate callback {address} {load.Status} {(load.IsCompletedSuccessfully ? load.Result.ErrorCode : null)}");
+                    // A rejected TLS navigation can leave a pending error page in the old browser.
+                    using var context = new RequestContext();
+                    await run(context, handler, async browser =>
+                    {
+                        var load = browser.LoadUrlAsync(address);
+                        if (await Task.WhenAny(handler.Decision.Task, load, Task.Delay(5000)) != handler.Decision.Task)
+                            throw new InvalidOperationException($"No certificate callback {address} {load.Status} {(load.IsCompletedSuccessfully ? load.Result.ErrorCode : null)}");
 
-                    if (await Task.WhenAny(load, Task.Delay(5000)) != load)
-                        throw new InvalidOperationException($"No load after decision {accept} {await handler.Decision.Task}");
-                    var result = await load;
-                    if (!await handler.Decision.Task.WaitAsync(token) || result.Success != accept || (accept && !handler.Selected))
-                        throw new InvalidOperationException($"Certificate decision {accept}: {result.ErrorCode}");
+                        if (await Task.WhenAny(load, Task.Delay(5000)) != load)
+                            throw new InvalidOperationException($"No load after decision {accept} {await handler.Decision.Task}");
+                        var result = await load;
+                        if (!await handler.Decision.Task.WaitAsync(token) || result.Success != accept || (accept && !handler.Selected))
+                            throw new InvalidOperationException($"Certificate decision {accept}: {result.ErrorCode}");
+                    });
                 }
             }
             finally

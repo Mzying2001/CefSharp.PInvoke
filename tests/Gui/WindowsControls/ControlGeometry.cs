@@ -84,16 +84,16 @@ namespace CefSharp.PInvoke.WindowsControls
                 Text = "CefSharp Windows controls"
             };
             var formsContracts = SharedOffScreen.ObjectContracts.Managed();
-            using (var probe = new SharedOffScreen.NetworkProbe())
-            using (var networkForm = new Forms.Form { ClientSize = new Size(320, 240) })
-            using (var network = new FormsBrowser("about:blank", probe.Context) { RequestHandler = probe.InitialHandler, Dock = Forms.DockStyle.Fill })
+            await SharedOffScreen.NetworkProbe.VerifyAsync(url, formsContracts, async (context, handler, verify) =>
             {
+                using var networkForm = new Forms.Form { ClientSize = new Size(320, 240) };
+                using var network = new FormsBrowser("about:blank", context) { RequestHandler = handler, Dock = Forms.DockStyle.Fill };
                 var ready = network.WaitForInitialLoadAsync();
                 networkForm.Controls.Add(network);
                 networkForm.Show();
                 await Within(ready, "Network WinForms");
-                await probe.VerifyAsync(network, url, formsContracts);
-            }
+                await verify(network);
+            });
             using var forms = new RecreatedBrowser(url) { Dock = Forms.DockStyle.Fill };
             CefSharp.WinForms.IWinFormsWebBrowser publicView = forms;
             Require(!forms.IsHandleCreated && !forms.IsBrowserInitialized, "WinForms delayed creation");

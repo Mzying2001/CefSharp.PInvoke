@@ -356,15 +356,15 @@ namespace SharedOffScreen
             // Start the sandbox probe before opening any other browser in the consumer process.
             bool sandbox = OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("CEF_PINVOKE_TEST_SANDBOX") == "1";
             var contracts = ObjectContracts.Managed();
-            using (var probe = new NetworkProbe())
-            using (var network = new ChromiumWebBrowser("about:blank", requestContext: probe.Context, automaticallyCreateBrowser: false))
+            await NetworkProbe.VerifyAsync(url, contracts, async (context, handler, verify) =>
             {
-                network.RequestHandler = probe.InitialHandler;
+                using var network = new ChromiumWebBrowser("about:blank", requestContext: context, automaticallyCreateBrowser: false);
+                network.RequestHandler = handler;
                 var ready = network.WaitForInitialLoadAsync();
                 network.CreateBrowser();
                 await ready.WaitAsync(TimeSpan.FromSeconds(10));
-                await probe.VerifyAsync(network, url, contracts, sandbox ? output : null);
-            }
+                await verify(network);
+            }, sandbox ? output : null);
             using var browser = new ChromiumWebBrowser(url, automaticallyCreateBrowser: false)
             {
                 Size = new Size(320, 240)

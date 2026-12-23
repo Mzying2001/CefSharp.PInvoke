@@ -7,27 +7,34 @@ using System.Threading.Tasks;
 
 namespace SharedOffScreen
 {
-    public sealed class NetworkProbe : IDisposable
+    public static class NetworkProbe
     {
-        private readonly ResourceFixture.ContextHandler handler = new();
-        private readonly RequestFixture requests = new(() => Cef.CurrentlyOnThread(CefThreadIds.TID_IO));
-        public RequestContext Context { get; }
-        private readonly BrowserScenario.RendererEvents renderer = new();
-        public IRequestHandler InitialHandler => renderer;
+        public delegate Task RunBrowser(RequestContext context, IRequestHandler handler, Func<IWebBrowser, Task> verify);
 
-        public NetworkProbe() => Context = new RequestContext(handler);
-
-        public void Dispose() => Context.Dispose();
-
-        public async Task VerifyAsync(IWebBrowser view, string url, List<string> results, string sandboxOutput = null)
+        public static async Task VerifyAsync(string url, List<string> results, RunBrowser run, string sandboxOutput = null)
         {
+            var handler = new ResourceFixture.ContextHandler();
+            using (var context = new RequestContext(handler))
+            {
+                var renderer = new BrowserScenario.RendererEvents();
+                await run(context, renderer, view => VerifyRequestsAsync(view, context, handler, renderer, url, results, sandboxOutput));
+            }
+            await BrowserScenario.VerifyCertificatesAsync(run);
+            results.Add("request.certificate");
+        }
+
+        private static async Task VerifyRequestsAsync(IWebBrowser view, RequestContext context,
+            ResourceFixture.ContextHandler handler, BrowserScenario.RendererEvents renderer, string url,
+            List<string> results, string sandboxOutput)
+        {
+            var requests = new RequestFixture(() => Cef.CurrentlyOnThread(CefThreadIds.TID_IO));
             var timeout = TimeSpan.FromSeconds(10);
             var initial = await view.LoadUrlAsync(url + "?renderer=1").WaitAsync(timeout);
             if (!initial.Success) throw new InvalidOperationException("Initial renderer navigation");
             await BrowserScenario.VerifyRendererAsync(view, renderer, url, sandboxOutput);
             results.Add("request.renderer");
             view.RequestHandler = requests;
-            await ResourceFixture.RegisterAsync(url, Context, handler);
+            await ResourceFixture.RegisterAsync(url, context, handler);
             var loaded = await view.LoadUrlAsync(url + "?network=1").WaitAsync(timeout);
             if (!loaded.Success || !requests.MainNavigation) throw new InvalidOperationException("Network navigation");
             await BrowserScenario.WaitForScriptContextAsync(view);
@@ -40,7 +47,7 @@ namespace SharedOffScreen
             await requests.Resources.VerifyAsync(Evaluate, () => view.LoadUrlAsync(url + "?resource-navigation=1"));
             await BrowserScenario.WaitForScriptContextAsync(view);
             results.Add("network.resource");
-            if (first.Result is not "one-two-three:one-two-three" || !Context.ClearSchemeHandlerFactories())
+            if (first.Result is not "one-two-three:one-two-three" || !context.ClearSchemeHandlerFactories())
                 throw new InvalidOperationException("Scheme/context selection " + first.Result + first.Message);
             var cleared = await Evaluate("return (await fetch('/scheme-resource', {cache:'no-store'})).status;");
             if (cleared.Result is not 404) throw new InvalidOperationException("Scheme clear " + cleared.Result);
@@ -59,11 +66,11 @@ namespace SharedOffScreen
             await BrowserScenario.VerifyUrlAuthAsync(url);
             results.Add("request.auth");
 
-            var resolved = await Context.ResolveHostAsync(new Uri("http://localhost/")).WaitAsync(timeout);
+            var resolved = await context.ResolveHostAsync(new Uri("http://localhost/")).WaitAsync(timeout);
             if (resolved.Result != CefErrorCode.None || !resolved.ResolvedIpAddresses.Any(ip =>
                 System.Net.IPAddress.IsLoopback(System.Net.IPAddress.Parse(ip))))
                 throw new InvalidOperationException("Expected loopback address");
-            var failed = await Context.ResolveHostAsync(new Uri("http://nonexistent.invalid/")).WaitAsync(timeout);
+            var failed = await context.ResolveHostAsync(new Uri("http://nonexistent.invalid/")).WaitAsync(timeout);
             if (failed.Result == CefErrorCode.None || failed.ResolvedIpAddresses?.Count > 0)
                 throw new InvalidOperationException("Expected resolver failure");
             var resolver = new TaskResolveCallback();
@@ -97,12 +104,9 @@ namespace SharedOffScreen
                 throw new InvalidOperationException("Unexpected protocol result " + blocked.ErrorCode);
             if (!await requests.ProtocolBlocked.Task.WaitAsync(timeout)) throw new InvalidOperationException("Protocol request");
             results.Add("network.protocol");
-            await BrowserScenario.VerifyCertificatesAsync(view);
-            results.Add("request.certificate");
 
-            view.RequestHandler = requests;
             var returned = await view.LoadUrlAsync(url + "?before-close=1").WaitAsync(timeout);
-            if (!returned.Success) throw new InvalidOperationException("Return from TLS fixture");
+            if (!returned.Success) throw new InvalidOperationException("Return from blocked protocol");
             await BrowserScenario.WaitForScriptContextAsync(view);
             await requests.Resources.VerifyCloseAsync(Evaluate, () =>
             {
