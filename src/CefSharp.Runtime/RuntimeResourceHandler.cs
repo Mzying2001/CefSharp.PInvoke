@@ -237,7 +237,8 @@ namespace CefSharp.Core
             {
                 if (bytesSkipped > maximum) { bytesSkipped = -2; }
                 using var reference = Interlocked.Exchange(ref native, null);
-                reference?.Use(pointer =>
+                ObjectDisposedException.ThrowIf(reference == null, this);
+                reference.Use(pointer =>
                 {
                     ((cef_resource_skip_callback_t*)pointer)->cont_fn(pointer, bytesSkipped);
                     return 0;
@@ -276,7 +277,9 @@ namespace CefSharp.Core
             {
                 lock (gate)
                 {
-                    if (native == null || queued.HasValue) { return; }
+                    ObjectDisposedException.ThrowIf(queued.HasValue, this);
+                    // Cancellation may retire a deferred buffer before its first completion.
+                    if (native == null) { return; }
                     queued = bytesRead > buffer.Length ? -2 : bytesRead;
                     if (deferred) { Post(); }
                 }

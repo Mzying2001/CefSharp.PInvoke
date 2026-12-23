@@ -74,7 +74,11 @@ namespace CefSharp.Core
         private void Finish(bool select, int index)
         {
             using var owner = Interlocked.Exchange(ref callback, null);
-            if (owner == null) { return; }
+            if (owner == null)
+            {
+                ObjectDisposedException.ThrowIf(select, this);
+                return;
+            }
             try
             {
                 if (!select) { return; }

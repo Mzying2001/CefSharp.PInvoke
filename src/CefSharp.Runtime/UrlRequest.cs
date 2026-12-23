@@ -3,6 +3,7 @@ using Backend.Cef.Interop;
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace CefSharp.Core
 {
@@ -141,25 +142,28 @@ namespace CefSharp.Core
             return handled;
         };
 
-        internal sealed class Authentication(CefReference callback) : IAuthCallback
+        internal sealed class Authentication(CefReference reference) : IAuthCallback
         {
-            public bool IsDisposed => callback.IsDisposed;
-            public void Dispose() => callback.Dispose();
+            private CefReference? pending = reference;
+            public bool IsDisposed => Volatile.Read(ref pending) == null;
+            public void Dispose() => Interlocked.Exchange(ref pending, null)?.Dispose();
+            private CefReference Take() => Interlocked.Exchange(ref pending, null)
+                ?? throw new ObjectDisposedException(nameof(IAuthCallback));
+
             public void Continue(string username, string password)
             {
-                using (callback)
+                using var callback = Take();
+                callback.Use(p =>
                 {
-                    callback.Use(p =>
-                    {
-                        MessageHeaders.WithString(username, user => MessageHeaders.WithString(password,
-                            secret => ((cef_auth_callback_t*)p)->cont_fn(p, user, secret)));
-                        return 0;
-                    });
-                }
+                    MessageHeaders.WithString(username, user => MessageHeaders.WithString(password,
+                        secret => ((cef_auth_callback_t*)p)->cont_fn(p, user, secret)));
+                    return 0;
+                });
             }
             public void Cancel()
             {
-                using (callback) { callback.Use(p => { ((cef_auth_callback_t*)p)->cancel_fn(p); return 0; }); }
+                using var callback = Take();
+                callback.Use(p => { ((cef_auth_callback_t*)p)->cancel_fn(p); return 0; });
             }
         }
     }

@@ -291,7 +291,11 @@ namespace CefSharp.Core
         private void Finish(bool? allow)
         {
             using var callback = Interlocked.Exchange(ref reference, null);
-            if (callback == null) { return; }
+            if (callback == null)
+            {
+                ObjectDisposedException.ThrowIf(allow.HasValue, this);
+                return;
+            }
             try
             {
                 if (allow.HasValue)
