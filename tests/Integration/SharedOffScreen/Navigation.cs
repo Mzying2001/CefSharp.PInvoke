@@ -386,6 +386,15 @@ namespace SharedOffScreen
             await VerifySchemeAsync();
             var contracts = ObjectContracts.Managed();
             await ObjectContracts.ControlAsync(browser, url, contracts);
+            using (var probe = new NetworkProbe())
+            using (var network = new ChromiumWebBrowser("about:blank", requestContext: probe.Context, automaticallyCreateBrowser: false))
+            {
+                network.RequestHandler = probe.Requests;
+                var ready = network.WaitForInitialLoadAsync();
+                network.CreateBrowser();
+                await ready.WaitAsync(TimeSpan.FromSeconds(10));
+                await probe.VerifyAsync(network, url, contracts);
+            }
             await VerifyCloseAsync(url);
             contracts.Add("browser.close");
             contracts.Add("popup.lifecycle");

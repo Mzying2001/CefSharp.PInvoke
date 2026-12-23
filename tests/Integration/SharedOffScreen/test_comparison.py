@@ -31,6 +31,11 @@ class ComparisonTests(unittest.TestCase):
                                   pid=1, runtime=".NET 8.0", host="CefSharp.OffScreen.ChromiumWebBrowser",
                                   contracts=sorted(checks.MANAGED | checks.VALUES), events=checks.EVENTS.copy())
 
+    def test_missing_network_callback_even_on_both_sides(self):
+        for claim in checks.NETWORK:
+            with self.subTest(claim=claim), self.assertRaisesRegex(ValueError, claim):
+                checks.validate_contracts(sorted((checks.MANAGED | checks.VALUES) - {claim}))
+
     def test_swapped_desktop_claims(self):
         rows = copy.deepcopy(self.rows)
         for row in rows:

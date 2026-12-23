@@ -83,6 +83,17 @@ namespace CefSharp.PInvoke.WindowsControls
                 ClientSize = new Size(400, 300), AutoScaleMode = Forms.AutoScaleMode.None,
                 Text = "CefSharp Windows controls"
             };
+            var formsContracts = SharedOffScreen.ObjectContracts.Managed();
+            using (var probe = new SharedOffScreen.NetworkProbe())
+            using (var network = new FormsBrowser("about:blank", probe.Context) { RequestHandler = probe.Requests, Dock = Forms.DockStyle.Fill })
+            {
+                var ready = network.WaitForInitialLoadAsync();
+                form.Controls.Add(network);
+                form.Show();
+                await Within(ready, "Network WinForms");
+                await probe.VerifyAsync(network, url, formsContracts);
+                form.Controls.Remove(network);
+            }
             using var forms = new RecreatedBrowser(url) { Dock = Forms.DockStyle.Fill };
             CefSharp.WinForms.IWinFormsWebBrowser publicView = forms;
             Require(!forms.IsHandleCreated && !forms.IsBrowserInitialized, "WinForms delayed creation");
@@ -99,7 +110,6 @@ namespace CefSharp.PInvoke.WindowsControls
             await Within(loaded, "WinForms navigation");
             Require((await loaded).Success, "WinForms initial load");
             var host = forms.GetBrowser().GetHost();
-            var formsContracts = SharedOffScreen.ObjectContracts.Managed();
             await SharedOffScreen.ObjectContracts.ControlAsync(forms, url, formsContracts, windowless: false);
             await SharedOffScreen.RendererProbe.VerifyAsync(forms, formsContracts);
             await SharedOffScreen.ObjectContracts.RegistrationAsync(forms, formsContracts);

@@ -65,6 +65,11 @@ ASSERTIONS = {
                   "0600010a", "0600010b", "0600010c", "0600010d",
                   *(f"1700{token:04x}" for token in range(0xad, 0xc1)),  # IContextMenuParams
                   "170000e5", *(f"0600{token:04x}" for token in range(0x26f, 0x29f))),  # IMenuModel
+    "network.scheme": ("060002e8", "060002e9", "0600013d", "0600013e", "060003ff"),
+    "network.request": ("06000142", "0600014f", "06000150", "06000152", "06000153", "06000155", "0600010e", "0600010f"),
+    "network.resolve": ("06000037", "17000013"),
+    "network.tab": ("06000141",),
+    "network.protocol": ("06000156",),
     "resource.response": ("17000120", "060002fc", "17000106", "06000151", "06000148", "0600014a", "0600014c",
                           "0600030b", "17000107", "17000108", "17000109", "1700010b", "1700010c", "1700010d"),
     "window.configuration": ("0600036c", "0600036d", *(f"1700{token:04x}" for token in range(0x129, 0x136))),

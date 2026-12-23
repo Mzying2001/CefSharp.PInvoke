@@ -201,6 +201,19 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(await loaded.Task == 200 && browser.IsBrowserInitialized, "navigation status and browser initialization");
             report["cefUiThread"] = await painted.Task;
             var wpfContracts = SharedOffScreen.ObjectContracts.Managed();
+            using (var probe = new SharedOffScreen.NetworkProbe())
+            using (var network = new ChromiumWebBrowser("about:blank") { RequestContext = probe.Context, RequestHandler = probe.Requests })
+            {
+                var ready = network.WaitForInitialLoadAsync();
+                var popup = new Window { Width = 320, Height = 240, Content = network, Owner = window };
+                popup.Show();
+                try
+                {
+                    await Within(ready, "Network WPF");
+                    await probe.VerifyAsync(network, url, wpfContracts);
+                }
+                finally { popup.Close(); }
+            }
             await SharedOffScreen.ObjectContracts.ControlAsync(browser, url, wpfContracts);
             await SharedOffScreen.RendererProbe.VerifyAsync(browser, wpfContracts);
             await browser.EvaluateScriptAsync("setTimeout(function fixtureThrow(){ throw new Error('fixture-uncaught'); }, 0)");

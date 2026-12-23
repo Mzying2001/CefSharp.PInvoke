@@ -14,7 +14,7 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
         internal bool Sent, Saved;
         public bool CanSendCookie(IWebBrowser control, IBrowser browser, IFrame frame, IRequest request, Cookie cookie)
         {
-            Sent = cookie.Name == "outgoing";
+            Sent |= cookie.Name == "outgoing";
             return false;
         }
         public bool CanSaveCookie(IWebBrowser control, IBrowser browser, IFrame frame, IRequest request, IResponse response, Cookie cookie)
@@ -24,6 +24,20 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
         }
     }
 
+    internal bool MainNavigation;
+    internal readonly TaskCompletionSource<bool> ProtocolBlocked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal readonly TaskCompletionSource<bool> TabBlocked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    protected override bool OnOpenUrlFromTab(IWebBrowser control, IBrowser browser, IFrame frame, string url,
+        WindowOpenDisposition disposition, bool userGesture)
+    {
+        TabBlocked.TrySetResult(frame.IsMain && url.EndsWith("/probe-tab", StringComparison.Ordinal) &&
+            Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
+        return true;
+    }
+
+    private readonly ConcurrentQueue<string> events = new();
+    private readonly ConcurrentDictionary<string, ulong> ids = new();
     private readonly DenyCookies filter = new();
     private readonly ConcurrentDictionary<string, UrlRequestStatus> completed = new ConcurrentDictionary<string, UrlRequestStatus>();
     private readonly ConcurrentDictionary<int, byte> threads = new ConcurrentDictionary<int, byte>();
@@ -34,6 +48,9 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
         IRequest request, bool isNavigation, bool isDownload, string requestInitiator, ref bool disableDefaultHandling)
     {
         string path = Path(request);
+        if (isNavigation && frame.IsMain && request.Url.EndsWith("?network=1", StringComparison.Ordinal))
+            MainNavigation = !isDownload && request.IsReadOnly;
+        if (request.Url.StartsWith("probe-denied:", StringComparison.Ordinal)) return new ResourceHandler(this);
         if (currentThreadIsIo != null && path.StartsWith("/request-", StringComparison.Ordinal))
         {
             Require(browserControl != null && browserControl.GetBrowser().Identifier == browser.Identifier,
@@ -64,6 +81,7 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
             }
         }
         Require(request.IsReadOnly && browser.Identifier > 0 && frame.IsMain, "Request selector arguments");
+        ids[path] = request.Identifier;
         return new ResourceHandler(this);
     }
 
@@ -89,11 +107,13 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
             """);
         const string expected = "[\"redirected\",\"continued\",\"failed\",\"failed\",\"FILTER BODY\"]";
         Require(result.Success && result.Result as string == expected, "Request outcomes " + result.Result + " " + result.Message);
-        for (int i = 0; i < 100 && completed.Count < 5; ++i) { await Task.Delay(20); }
+        for (int i = 0; i < 100 && (!completed.ContainsKey("/request-final") || !completed.ContainsKey("/request-delayed") ||
+                !completed.ContainsKey("/request-cancel") || !completed.ContainsKey("/request-failure")); ++i) { await Task.Delay(20); }
         Require(completed.TryGetValue("/request-final", out var redirect) && redirect == UrlRequestStatus.Success, "Redirect completion");
         Require(completed.TryGetValue("/request-delayed", out var resume) && resume == UrlRequestStatus.Success, "Continue completion");
         Require(completed.TryGetValue("/request-cancel", out var cancel) && cancel != UrlRequestStatus.Success, "Cancel completion");
         Require(completed.TryGetValue("/request-failure", out var failure) && failure != UrlRequestStatus.Success, "Failure completion");
+        Require(events.ToArray() is ["redirect", "response", "complete"], "Redirect order: " + string.Join(",", events));
         Require(threads.Count == 1, "Resource callbacks must share the CEF IO thread");
         return new Dictionary<string, object>
         {
@@ -123,6 +143,13 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
 
     private sealed class ResourceHandler(RequestFixture fixture) : ResourceRequestHandler
     {
+        protected override bool OnProtocolExecution(IWebBrowser control, IBrowser browser, IFrame frame, IRequest request)
+        {
+            fixture.CheckThread();
+            fixture.ProtocolBlocked.TrySetResult(request.Url.StartsWith("probe-denied:", StringComparison.Ordinal));
+            return false;
+        }
+
         protected override ICookieAccessFilter? GetCookieAccessFilter(IWebBrowser control, IBrowser browser, IFrame frame,
             IRequest request) => Path(request) == "/request-cookie" ? fixture.filter : null;
 
@@ -152,14 +179,28 @@ internal sealed class RequestFixture(Func<bool>? onIo = null) : RequestHandler
         {
             fixture.CheckThread();
             Require(request.IsReadOnly && response.IsReadOnly, "Redirect response must be read-only");
+            if (Path(request) == "/request-redirect" && response.StatusCode == 302 &&
+                new Uri(newUrl).AbsolutePath == "/request-original" && request.Identifier == fixture.ids[Path(request)])
+                fixture.events.Enqueue("redirect");
             CheckReadOnly(() => response.StatusCode = 200);
             CheckReadOnly(() => response.Headers.Clear());
+        }
+
+        protected override bool OnResourceResponse(IWebBrowser browserControl, IBrowser browser, IFrame frame,
+            IRequest request, IResponse response)
+        {
+            fixture.CheckThread();
+            if (Path(request) == "/request-final" && response.StatusCode == 200 && response.IsReadOnly)
+                fixture.events.Enqueue("response");
+            return false;
         }
 
         protected override void OnResourceLoadComplete(IWebBrowser browserControl, IBrowser browser, IFrame frame,
             IRequest request, IResponse response, UrlRequestStatus status, long receivedContentLength)
         {
             fixture.CheckThread();
+            if (Path(request) == "/request-final" && receivedContentLength == "redirected".Length &&
+                request.Identifier == fixture.ids["/request-redirect"]) fixture.events.Enqueue("complete");
             fixture.completed[Path(request)] = status;
         }
 

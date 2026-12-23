@@ -88,7 +88,8 @@ def text_hash(path):
 
 
 def source_hashes():
-    return {path.name: text_hash(path) for path in sorted(PROJECT.glob("*.cs"))}
+    linked = [PROJECT.parent / "OffScreenHost" / name for name in ("CookieFixture.cs", "RequestFixture.cs", "ResourceFixture.cs")]
+    return {path.name: text_hash(path) for path in sorted([*PROJECT.glob("*.cs"), *linked])}
 
 
 def check_capture(directory):
@@ -107,7 +108,8 @@ EVENTS = ["CefSharp/0x060004ad:script-result", "CefSharp/0x060004aa:promise-resu
           "CefSharp.OffScreen/0x14000008:loaded:CEF_UI", "CefSharp.OffScreen/0x0600008c:reload-result"]
 
 
-MANAGED = {"drag.payload", "drag.reset", "time.roundtrip", "counter.cancel", "counter.lifecycle", "registration.unregister"}
+NETWORK = {"network.scheme", "network.request", "network.resolve", "network.tab", "network.protocol"}
+MANAGED = NETWORK | {"drag.payload", "drag.reset", "time.roundtrip", "counter.cancel", "counter.lifecycle", "registration.unregister"}
 VALUES = {"value." + kind for kind in ("Bool", "Dictionary", "Double", "Int", "List", "String", "disposed")}
 
 

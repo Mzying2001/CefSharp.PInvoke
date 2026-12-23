@@ -42,6 +42,12 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(state, classify(row, host, {"host.dictionary.noSelection"}, set(),
                                              {"dictionary": ["cefwpfword"], "officialDictionary": ["cefwpfword"]})[0])
 
+    def test_redirect_does_not_prove_protocol_dispatch(self):
+        row = dict(asset="ref/CefSharp.dll", name="CefSharp.IResourceRequestHandler::OnProtocolExecution",
+                   token="0x06000156", interface="CefSharp.IResourceRequestHandler", cases=[])
+        with self.assertRaisesRegex(ValueError, "network.protocol"):
+            classify(row, "WinForms", {"network.request"}, set(), {})
+
     def test_lifetime_evidence_is_host_specific(self):
         for name, assertion in (("ILifeSpanHandler::DoClose", "popup.lifecycle"),
                                 ("IPopupFeatures::X", "popup.lifecycle"), ("IBrowserHost::IsDisposed", "browser.close")):
@@ -144,7 +150,7 @@ class EvidenceTests(unittest.TestCase):
             classify(row, "WPF", {"control.navigation"}, set(), {})
 
     def test_remove_assertion(self):
-        self.assertEqual(334, len(TOKENS))
+        self.assertEqual(351, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):

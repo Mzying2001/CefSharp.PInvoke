@@ -6,6 +6,8 @@
     <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../artifacts/runtime/netcore'))</CefSharpRuntimeInputs>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../OffScreenHost/RequestFixture.cs" Link="RequestFixture.cs" />
+    <Compile Include="../OffScreenHost/ResourceFixture.cs" Link="ResourceFixture.cs" />
     <Compile Include="../OffScreenHost/CookieFixture.cs" Link="CookieFixture.cs" />
     <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" Private="false" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" Private="false" />
