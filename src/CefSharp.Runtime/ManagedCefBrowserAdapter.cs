@@ -249,7 +249,10 @@ namespace CefSharp.Core
             target.Queue(() =>
             {
                 const uint noMoveOrZOrderOrActivation = 0x0002 | 0x0004 | 0x0010;
-                var handle = host.GetWindowHandle();
+                // The control can release its host before CEF closes the browser.
+                IntPtr handle;
+                try { handle = host.GetWindowHandle(); }
+                catch (ObjectDisposedException) when (host.IsDisposed) { return; }
                 if (handle != IntPtr.Zero && !SetWindowPos(handle, IntPtr.Zero, 0, 0, width, height, noMoveOrZOrderOrActivation))
                 {
                     Trace.TraceError("Resize of browser {0} failed with Win32 error {1}.", target.Identifier, Marshal.GetLastWin32Error());
