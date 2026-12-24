@@ -33,8 +33,13 @@ def deploy(rid, run, common, native, runtime, business):
 
         # The helper app needs its own embedded Common and Runtime assemblies.
         subprocess.run(["dotnet", "publish", project, "-o", helper, *options, "-p:RendererHelper=true",
-                        "-p:AssemblyName=Backend.Subprocess", f"-p:CefCommonDir={common}",
+                        "-p:AssemblyName=Backend.Subprocess", "-p:AllowedReferenceRelatedFileExtensions=.config",
+                        "-p:PublishReferencesDocumentationFiles=false", f"-p:CefCommonDir={common}",
                         f"-p:CefRuntimeDir={runtime}", f"-p:CefSharedOffScreen={business}"], check=True)
+        # codesign treats XML and PDB sidecars under Contents/MacOS as nested executables.
+        unexpected = [p.name for p in helper.iterdir() if p.name != "Backend.Subprocess" and p.suffix != ".dylib"]
+        if unexpected:
+            raise ValueError(f"Unexpected files in the single-file renderer helper: {unexpected}")
         bridge = run / "libBackend.AppKit.dylib"
         subprocess.run(["xcrun", "clang++", "-std=c++20", "-fobjc-arc", "-dynamiclib", "-framework", "AppKit",
                         "-I", native, REPO / "src/Backend.Platform/MacAppKit.mm", "-o", bridge], check=True)
