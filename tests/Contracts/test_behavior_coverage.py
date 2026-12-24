@@ -42,6 +42,13 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(state, classify(row, host, {"host.dictionary.noSelection"}, set(),
                                              {"dictionary": ["cefwpfword"], "officialDictionary": ["cefwpfword"]})[0])
 
+    def test_frame_transition_requires_main_and_child_evidence(self):
+        for i, name in enumerate(("OnFrameAttached", "OnFrameCreated", "OnFrameDetached", "OnMainFrameChanged")):
+            row = dict(asset="ref/CefSharp.dll", name="CefSharp.IFrameHandler::" + name,
+                       token=f"0x060001{0x24+i:02x}", interface="CefSharp.IFrameHandler", cases=[])
+            with self.subTest(method=name), self.assertRaisesRegex(ValueError, "frame.transition"):
+                classify(row, "WPF", {"frame.lifecycle", "frame.post"}, set(), {})
+
     def test_frame_effects_require_independent_evidence(self):
         for token, method, assertion in (("06000248", "LoadRequest", "frame.post"),
                                          ("0600023e", "Cut", "frame.clipboard"),
@@ -160,7 +167,7 @@ class EvidenceTests(unittest.TestCase):
             classify(row, "WPF", {"control.navigation"}, set(), {})
 
     def test_remove_assertion(self):
-        self.assertEqual(393, len(TOKENS))
+        self.assertEqual(397, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):
