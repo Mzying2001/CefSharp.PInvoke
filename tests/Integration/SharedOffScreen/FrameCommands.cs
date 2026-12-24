@@ -141,10 +141,13 @@ namespace SharedOffScreen
             if (!source.Contains(marker)) throw new InvalidOperationException("Missing source marker");
             if (OperatingSystem.IsMacOS())
             {
-                // The Cocoa delegate does not implement ViewText.
                 frame.ViewSource();
-                await ExpectAsync(frame, $"document.body.dataset.source === '{marker}'");
-                return;
+                for (int i = 0; i < 100; i++)
+                {
+                    if (await Cef.UIThreadTaskFactory.StartNew(() => MacSourceWindow.CheckAndClose(source))) return;
+                    await Task.Delay(30);
+                }
+                throw new InvalidOperationException("Missing AppKit source window " + marker);
             }
             string path = OperatingSystem.IsWindows() ? Path.GetTempPath() : "/tmp";
             string pattern = OperatingSystem.IsWindows() ? "*.txt" : "CEFSource*.txt";

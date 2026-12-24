@@ -294,8 +294,6 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
     if (client and row["token"] in CLIENT) or (row["asset"].endswith("/CefSharp.dll") and row["token"] in TOKENS):
         event = "devtools.events" if client else TOKENS[row["token"]]
         require(event in claims, f"Missing {host} assertion {event}")
-        if event == "frame.source" and rid == "osx-arm64":
-            return "partial", "ViewSource invoked. Cocoa ViewText has no external viewer."
         expected = (CLIENT_ACCESSORS if client else ACCESSORS).get(row["token"])
         require(row.get("accessors") == expected if expected else len(row.get("accessors", [])) <= 1,
                 "Incomplete accessor coverage")

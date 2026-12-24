@@ -72,6 +72,14 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(method=name), self.assertRaisesRegex(ValueError, "frame.transition"):
                 classify(row, "WPF", {"frame.lifecycle", "frame.post"}, set(), {})
 
+    def test_macos_source_requires_viewer(self):
+        row = dict(asset="ref/CefSharp.dll", name="CefSharp.IFrame::ViewSource", token="0x06000243",
+                   interface="CefSharp.IFrame", cases=[])
+        with self.assertRaisesRegex(ValueError, "frame.source"):
+            classify(row, ".NET 8 OffScreen", {"frame.content"}, set(), {}, "osx-arm64")
+        self.assertEqual(("verified", "frame.source"),
+                         classify(row, ".NET 8 OffScreen", {"frame.source"}, set(), {}, "osx-arm64"))
+
     def test_frame_effects_require_independent_evidence(self):
         for token, method, assertion in (("06000248", "LoadRequest", "frame.post"),
                                          ("0600023e", "Cut", "frame.clipboard"),
