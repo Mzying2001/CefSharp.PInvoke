@@ -42,6 +42,16 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(state, classify(row, host, {"host.dictionary.noSelection"}, set(),
                                              {"dictionary": ["cefwpfword"], "officialDictionary": ["cefwpfword"]})[0])
 
+    def test_frame_effects_require_independent_evidence(self):
+        for token, method, assertion in (("06000248", "LoadRequest", "frame.post"),
+                                         ("0600023e", "Cut", "frame.clipboard"),
+                                         ("06000243", "ViewSource", "frame.source"),
+                                         ("170000d8", "IsFocused", "frame.focus")):
+            row = dict(asset="ref/CefSharp.dll", name="CefSharp.IFrame::" + method,
+                       token="0x" + token, interface="CefSharp.IFrame", cases=[])
+            with self.subTest(method=method), self.assertRaisesRegex(ValueError, assertion):
+                classify(row, "WinForms", {"frame.content", "frame.edit"}, set(), {})
+
     def test_redirect_does_not_prove_protocol_dispatch(self):
         row = dict(asset="ref/CefSharp.dll", name="CefSharp.IResourceRequestHandler::OnProtocolExecution",
                    token="0x06000156", interface="CefSharp.IResourceRequestHandler", cases=[])
@@ -150,7 +160,7 @@ class EvidenceTests(unittest.TestCase):
             classify(row, "WPF", {"control.navigation"}, set(), {})
 
     def test_remove_assertion(self):
-        self.assertEqual(383, len(TOKENS))
+        self.assertEqual(393, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):
@@ -225,8 +235,8 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual("pending", classify(dict(row, accessors=["getter"]), "WPF", claims, set(), {})[0])
 
     def test_unverified_is_not_inapplicable(self):
-        row = dict(interface="CefSharp.IFrame", name="CefSharp.IFrame::Undo", asset="ref/CefSharp.dll",
-                   token="0x06000242", cases=[])
+        row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::DragTargetDragEnter",
+                   asset="ref/CefSharp.dll", token="0x0600017a", cases=[])
         self.assertEqual("missing", classify(row, "WinForms", [], {row["token"]}, {})[0])
         self.assertEqual("pending", classify(row, "WinForms", [], set(), {})[0])
 

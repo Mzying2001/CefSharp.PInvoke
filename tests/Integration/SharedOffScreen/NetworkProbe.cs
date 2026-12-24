@@ -33,6 +33,7 @@ namespace SharedOffScreen
             if (!initial.Success) throw new InvalidOperationException("Initial renderer navigation");
             await BrowserScenario.VerifyRendererAsync(view, renderer, url, sandboxOutput);
             results.Add("request.renderer");
+            await FrameCommands.VerifyAsync(view, url, results);
             view.RequestHandler = requests;
             await ResourceFixture.RegisterAsync(url, context, handler);
             var loaded = await view.LoadUrlAsync(url + "?network=1").WaitAsync(timeout);

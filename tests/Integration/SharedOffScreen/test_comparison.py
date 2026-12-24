@@ -31,8 +31,8 @@ class ComparisonTests(unittest.TestCase):
                                   pid=1, runtime=".NET 8.0", host="CefSharp.OffScreen.ChromiumWebBrowser",
                                   contracts=sorted(checks.MANAGED | checks.VALUES), events=checks.EVENTS.copy())
 
-    def test_missing_network_callback_even_on_both_sides(self):
-        for claim in checks.NETWORK:
+    def test_missing_shared_callback_even_on_both_sides(self):
+        for claim in checks.NETWORK | checks.FRAME:
             with self.subTest(claim=claim), self.assertRaisesRegex(ValueError, claim):
                 checks.validate_contracts(sorted((checks.MANAGED | checks.VALUES) - {claim}))
 

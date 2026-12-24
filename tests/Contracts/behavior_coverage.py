@@ -59,6 +59,11 @@ ASSERTIONS = {
     "control.size": ("0600034d",),
     "control.navigation": ("060001f2", "060001f3", "060001f4", "170000a9", "170000aa", "17000127",
                            "14000004", "14000005", "14000006"),
+    "frame.post": ("06000248",),
+    "frame.focus": ("170000d8",),
+    "frame.history": ("0600023c", "0600023d", "06000241", "06000242"),
+    "frame.clipboard": ("0600023e", "0600023f", "06000240"),
+    "frame.source": ("06000243",),
     "frame.load": ("06000249",),
     "host.protocol": ("06000175", "06000176", "06000177", "06000178", "06000179"),
     "menu.link": ("1700011e", "06000196", "06000039", "0600003a", "17000014",
@@ -285,6 +290,8 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
     if (client and row["token"] in CLIENT) or (row["asset"].endswith("/CefSharp.dll") and row["token"] in TOKENS):
         event = "devtools.events" if client else TOKENS[row["token"]]
         require(event in claims, f"Missing {host} assertion {event}")
+        if event == "frame.source" and rid == "osx-arm64":
+            return "partial", "ViewSource invoked. Cocoa ViewText has no external viewer."
         expected = (CLIENT_ACCESSORS if client else ACCESSORS).get(row["token"])
         require(row.get("accessors") == expected if expected else len(row.get("accessors", [])) <= 1,
                 "Incomplete accessor coverage")
