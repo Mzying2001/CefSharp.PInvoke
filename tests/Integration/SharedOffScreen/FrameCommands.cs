@@ -1,6 +1,7 @@
 using CefSharp;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
@@ -44,7 +45,7 @@ namespace SharedOffScreen
             results.Add("frame.post");
 
             // External viewers and system clipboard writes belong on disposable desktops.
-            bool external = Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" ||
+            bool external = Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted" ||
                 Environment.GetEnvironmentVariable("CEF_PINVOKE_TEST_DESKTOP_EFFECTS") == "1";
             foreach (var frame in new[] { child, main })
             {
@@ -158,12 +159,40 @@ namespace SharedOffScreen
                     try
                     {
                         if (new FileInfo(file).Length == Encoding.UTF8.GetByteCount(source) &&
-                            File.ReadAllText(file) == source) return;
+                            File.ReadAllText(file) == source)
+                        {
+                            if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted")
+                                await CloseSourceWindowAsync(file);
+                            return;
+                        }
                     }
                     catch (IOException) { }
                 }
             }
             throw new InvalidOperationException("Missing external frame source " + marker);
+        }
+
+        private static async Task CloseSourceWindowAsync(string file)
+        {
+            // Hosted Windows runners open a new Notepad window for each CEF export.
+            string name = Path.GetFileNameWithoutExtension(file);
+            for (int i = 0; i < 100; i++)
+            {
+                var editors = Process.GetProcessesByName("notepad");
+                try
+                {
+                    foreach (var editor in editors)
+                    {
+                        if (!editor.MainWindowTitle.Contains(name, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!editor.CloseMainWindow()) throw new InvalidOperationException("Cannot close viewer " + name);
+                        await editor.WaitForExitAsync().WaitAsync(Timeout);
+                        return;
+                    }
+                }
+                finally { foreach (var editor in editors) editor.Dispose(); }
+                await Task.Delay(50);
+            }
+            throw new InvalidOperationException("Missing source window " + name);
         }
 
         private static async Task ExpectAsync(IFrame frame, string expression)
