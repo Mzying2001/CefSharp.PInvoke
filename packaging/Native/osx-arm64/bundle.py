@@ -59,21 +59,26 @@ def set_apphost_uuid(executable, identifier):
     raise ValueError(f"Missing Mach-O LC_UUID: {executable}")
 
 
+def stage_sidecars(contents, name):
+    resources = contents / "Resources"
+    resources.mkdir()
+    # codesign treats regular files in MacOS as nested code. Keep .NET sidecars
+    # in Resources and preserve their apphost-relative names with internal links.
+    for item in (contents / "MacOS").iterdir():
+        if item.name == name or item.suffix == ".dylib" or item.is_symlink():
+            continue
+        item.rename(resources / item.name)
+        item.symlink_to(Path("../Resources") / item.name)
+    return resources
+
+
 def assemble_bundle(run, native, main_publish, helper_publish, name, portable, bridge):
     app = run / f"{name}.app"
     contents = app / "Contents"
     main = contents / "MacOS"
     contents.mkdir(parents=True)
     shutil.copytree(main_publish, main, symlinks=True, ignore=shutil.ignore_patterns(app.name))
-    resources = contents / "Resources"
-    resources.mkdir()
-    # codesign treats regular files in MacOS as nested code. Keep .NET sidecars
-    # in Resources and preserve their apphost-relative names with internal links.
-    for item in main.iterdir():
-        if item.name == name or item.suffix == ".dylib" or item.is_symlink():
-            continue
-        item.rename(resources / item.name)
-        item.symlink_to(Path("../Resources") / item.name)
+    resources = stage_sidecars(contents, name)
     identifier = "org.cefsharp.pinvoke." + name.lower()
     write_plist(contents, name, identifier)
     identities = {identifier: set_apphost_uuid(main / name, identifier)} if portable else {}
@@ -97,7 +102,13 @@ def assemble_bundle(run, native, main_publish, helper_publish, name, portable, b
         helper_executables = helper_contents / "MacOS"
         helper_contents.mkdir(parents=True)
         shutil.copytree(helper_publish, helper_executables, symlinks=True)
-        (helper_executables / "Backend.Subprocess").rename(helper_executables / helper_name)
+        if helper_publish == main_publish:
+            # The managed test apphost also handles subprocess roles. Common needs
+            # an on-disk assembly location during its module initializer.
+            (helper_executables / name).rename(helper_executables / helper_name)
+            stage_sidecars(helper_contents, helper_name)
+        else:
+            (helper_executables / "Backend.Subprocess").rename(helper_executables / helper_name)
         helper_id = identifier + ".helper" + plist_suffix
         write_plist(helper_contents, helper_name, helper_id, helper=True)
         if portable:
