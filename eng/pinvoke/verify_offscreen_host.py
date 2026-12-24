@@ -21,7 +21,7 @@ from shared_offscreen import check_png, record_shared
 def deploy(rid, run, common, native, runtime, business):
     project = REPO / "tests/Integration/OffScreenHost"
     main = run / "app"
-    helper = run / "helper" if rid == "osx-arm64" else main / "subprocess"
+    helper = main / "subprocess"
     options = ["-c", "Release", f"-p:CefRid={rid}", "--artifacts-path", run / "build"]
     if rid == "osx-arm64":
         options += ["--self-contained", "true", "-p:PublishSingleFile=true", "-p:DebugType=embedded"]
@@ -31,19 +31,10 @@ def deploy(rid, run, common, native, runtime, business):
         sys.path.insert(0, str(REPO / "packaging/Native/osx-arm64"))
         from bundle import assemble_bundle
 
-        # The helper app needs its own embedded Common and Runtime assemblies.
-        subprocess.run(["dotnet", "publish", project, "-o", helper, *options, "-p:RendererHelper=true",
-                        "-p:AssemblyName=Backend.Subprocess", "-p:AllowedReferenceRelatedFileExtensions=.config",
-                        "-p:PublishReferencesDocumentationFiles=false", f"-p:CefCommonDir={common}",
-                        f"-p:CefRuntimeDir={runtime}", f"-p:CefSharedOffScreen={business}"], check=True)
-        # codesign treats XML and PDB sidecars under Contents/MacOS as nested executables.
-        unexpected = [p.name for p in helper.iterdir() if p.name != "Backend.Subprocess" and p.suffix != ".dylib"]
-        if unexpected:
-            raise ValueError(f"Unexpected files in the single-file renderer helper: {unexpected}")
         bridge = run / "libBackend.AppKit.dylib"
         subprocess.run(["xcrun", "clang++", "-std=c++20", "-fobjc-arc", "-dynamiclib", "-framework", "AppKit",
                         "-I", native, REPO / "src/Backend.Platform/MacAppKit.mm", "-o", bridge], check=True)
-        return assemble_bundle(run, native, main, helper, project.name, True, bridge)
+        return assemble_bundle(run, native, main, main, project.name, True, bridge)
 
     shutil.copytree(runtime.parent / "subprocess", helper)
     for root in (main, helper):

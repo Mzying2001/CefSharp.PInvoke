@@ -14,6 +14,29 @@ import bundle
 
 
 class BundleLayout(unittest.TestCase):
+    def test_custom_renderer_uses_its_own_common_assembly(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            publish = root / "publish"
+            publish.mkdir()
+            for name in ("Demo", "CefSharp.Core.dll", "Backend.Cef.xml", "SharedOffScreen.pdb"):
+                (publish / name).write_text(name)
+            framework = root / "Release" / bundle.FRAMEWORK
+            framework.mkdir(parents=True)
+            (framework / "Chromium Embedded Framework").touch()
+            bridge = root / "libBackend.AppKit.dylib"
+            bridge.touch()
+            with patch.object(bundle.subprocess, "run"):
+                bundle.assemble_bundle(root, root, publish, publish, "Demo", False, bridge)
+            folder = root / "Demo.app/Contents/Frameworks"
+            for suffix in bundle.HELPER_ROLES:
+                name = "Demo Helper" + suffix
+                binary = folder / (name + ".app") / "Contents/MacOS"
+                self.assertEqual((binary / name).read_text(), "Demo")
+                for asset in ("CefSharp.Core.dll", "Backend.Cef.xml", "SharedOffScreen.pdb"):
+                    self.assertEqual((binary / asset).resolve(strict=True), binary.parent / "Resources" / asset)
+                    self.assertEqual((binary / asset).read_text(), asset)
+
     def test_version_links_and_distinct_apphosts_on_republish(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
