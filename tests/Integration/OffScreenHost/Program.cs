@@ -11,6 +11,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using Host = CefSharp.PInvoke.Hosting.OffScreenHost;
 
+if (args.Any(arg => arg.StartsWith("--type=", StringComparison.Ordinal)))
+    return CefSharp.PInvoke.Hosting.RendererProcess.Run(new SharedOffScreen.RenderProcessProbe(true));
+
 BrowserSettingsChecks.Run();
 if (args is ["--check-browser-settings"]) { return 0; }
 RenderChecks.Run();
@@ -62,6 +65,17 @@ if (OperatingSystem.IsLinux() && args.Contains("--managed"))
 
 WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
 SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
+if (args.Contains("--renderer-probe"))
+{
+    if (!OperatingSystem.IsMacOS()) settings.BrowserSubprocessPath = Environment.ProcessPath;
+    return Host.Run(settings, async () =>
+    {
+        using var browser = new ChromiumWebBrowser("about:blank");
+        await browser.WaitForInitialLoadAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        var evidence = await SharedOffScreen.RenderProcessProbe.VerifyAsync(browser, args[1]);
+        File.WriteAllText(Path.Combine(output, "renderer.json"), JsonSerializer.Serialize(evidence));
+    });
+}
 if (args.Contains("--callbacks")) { return ProcessCallbacks.Run(settings, output, args.Contains("--managed"), args.Contains("--pump")); }
 if (args.Contains("--relaunch"))
 {

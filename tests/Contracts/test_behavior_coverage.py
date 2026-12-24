@@ -2,7 +2,7 @@ import unittest
 
 from devtools_coverage import compare_domains
 
-from behavior_coverage import direct_tokens, ASSERTIONS, PROFILE, TOKENS, classify, declarations, interface_results, outstanding, read, verify_inventory
+from behavior_coverage import renderer_evidence, direct_tokens, ASSERTIONS, PROFILE, TOKENS, classify, declarations, interface_results, outstanding, read, verify_inventory
 from runtime_findings import check
 
 
@@ -41,6 +41,23 @@ class EvidenceTests(unittest.TestCase):
         for host, state in (("WPF", "verified"), ("WinForms", "partial")):
             self.assertEqual(state, classify(row, host, {"host.dictionary.noSelection"}, set(),
                                              {"dictionary": ["cefwpfword"], "officialDictionary": ["cefwpfword"]})[0])
+
+    def test_managed_renderer_requires_its_own_process_and_release(self):
+        row = dict(browser=1, parent=7, renderer=8, events=["webkit", "created", "execute", "exception", "released", "recreated"])
+        observed = dict(pid=8, browser=1, initialized=1, sameThread=True, expired=True, failed=True, error=dict(LineNumber=7))
+        row["observations"] = [dict(observed, frame="a", count=0), dict(observed, frame="b", previous="a", count=1)]
+        run = dict(backend="console", process=dict(renderer={".NET 8 OffScreen": row}))
+        renderer_evidence(run)
+        row["parent"] = 8
+        with self.assertRaisesRegex(ValueError, "Invalid custom renderer"):
+            renderer_evidence(run)
+        row["parent"] = 7
+        row["events"].remove("released")
+        with self.assertRaisesRegex(ValueError, "Invalid custom renderer"):
+            renderer_evidence(run)
+        with self.assertRaisesRegex(ValueError, "renderer.execute"):
+            classify(dict(asset="ref/CefSharp.dll", interface="CefSharp.RenderProcess.IV8Context", token="0x0600051a"),
+                     "WPF", {"renderer.context", "renderer.handler"}, set(), {})
 
     def test_frame_transition_requires_main_and_child_evidence(self):
         for i, name in enumerate(("OnFrameAttached", "OnFrameCreated", "OnFrameDetached", "OnMainFrameChanged")):
@@ -167,7 +184,7 @@ class EvidenceTests(unittest.TestCase):
             classify(row, "WPF", {"control.navigation"}, set(), {})
 
     def test_remove_assertion(self):
-        self.assertEqual(397, len(TOKENS))
+        self.assertEqual(401, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):

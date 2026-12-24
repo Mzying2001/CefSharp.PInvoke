@@ -40,6 +40,8 @@ ASSERTIONS = {
     "binding.callback": ("06000028", "06000029", "1700000d", "1700000e", "1700000f", "060005ba", "0600055e"),
     "devtools.events": ("0600076b", "0600076d", "0600076e"),
     "registration.unregister": ("0600076c",),
+    "renderer.handler": ("06000517", "06000518", "06000519"),
+    "renderer.execute": ("0600051a",),
     "renderer.context": ("06000139", "0600013a", "0600013b", "0600013c"),
     "process.tasks": ("060005e0",),
     "process.schemes": ("06000158", "0600030e"),
@@ -366,6 +368,25 @@ def direct_tokens(sources, rid):
     return {s.split()[0] for s in gaps["direct"]}
 
 
+def renderer_evidence(run):
+    hosts = {".NET 8 OffScreen"} if run["backend"] == "console" else {"WPF", "WinForms", "Desktop OffScreen"}
+    records = run["process"].get("renderer", {})
+    require(set(records) == hosts, "Missing custom renderer hosts")
+    require(len({r["browser"] for r in records.values()}) == len(hosts), "Reused renderer browser")
+    for host, row in records.items():
+        first, second = row["observations"]
+        require(first["frame"] and first["frame"] != second["frame"] and second["previous"] == first["frame"] and
+                first["count"] == 0 and second["count"] == 1 and
+                second["expired"] is (None if run["backend"] == "official" else True) and all(
+                    o["pid"] == row["renderer"] and o["browser"] == row["browser"] and o["initialized"] == 1 and
+                    o["sameThread"] and o["failed"] and o["error"]["LineNumber"] == 7
+                    for o in (first, second)), f"Invalid V8 observations on {host}")
+        require(row["browser"] > 0 and row["renderer"] > 0 and row["parent"] > 0 and row["parent"] != row["renderer"] and
+                row["events"] == ["webkit", "created", "execute", "exception", "released", "recreated"],
+                f"Invalid custom renderer on {host}")
+    return records
+
+
 def summarize(inventory, sources, runs):
     official = next(r for r in runs if r["backend"] == "official")
     reference = official["process"]["probes"]
@@ -374,6 +395,10 @@ def summarize(inventory, sources, runs):
     require(len(rows) == 682 and len(inventory["interfaces"]) == 102, "Invalid denominators")
     results = {}
     for run in runs:
+        renderer = renderer_evidence(run)
+        for record in renderer.values():
+            reference_error = official["process"]["renderer"]["Desktop OffScreen"]["observations"][0]["error"]
+            require(all(o["error"] == reference_error for o in record["observations"]), "Renderer V8 exception mismatch")
         if run["backend"] == "official":
             continue
         direct = direct_tokens(sources, run["rid"])
@@ -395,6 +420,8 @@ def summarize(inventory, sources, runs):
             else:
                 shared = [event for event in process["contracts"] if event.startswith("process.")]
                 claims = sorted(set(claims) | set(shared) | set(process["callbacks"]))
+            require(host in renderer, f"Missing renderer for {host}")
+            claims = sorted(set(claims) | {"renderer.handler", "renderer.execute"})
             label = run["rid"] + " " + host
             counts = Counter()
             for row in rows:

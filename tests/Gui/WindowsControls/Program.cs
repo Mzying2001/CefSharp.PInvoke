@@ -53,6 +53,8 @@ namespace CefSharp.PInvoke.WindowsControls
         [STAThread]
         private static int Main(string[] args)
         {
+            if (args.Any(arg => arg.StartsWith("--type=", StringComparison.Ordinal)))
+                return RunRenderer(args);
             if (args[0] == "loop") { return RunLoop(args); }
             if (args[0] == "relaunch") { return RunSecondInstance(args); }
             string url = args[0];
@@ -121,7 +123,8 @@ namespace CefSharp.PInvoke.WindowsControls
                 LogFile = Path.Combine(output, "cef.log")
             })
             {
-                if (officialJavascript)
+                if (mode == "--renderer-probe") settings.BrowserSubprocessPath = Environment.ProcessPath;
+                else if (officialJavascript)
                 {
                     settings.BrowserSubprocessPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CefSharp.BrowserSubprocess.exe");
                 }
@@ -129,6 +132,11 @@ namespace CefSharp.PInvoke.WindowsControls
                 settings.CefCommandLineArgs.Add("use-fake-device-for-media-stream");
                 SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
                 Require(Cef.Initialize(settings, true, handler), "Cef.Initialize");
+                if (mode == "--renderer-probe")
+                {
+                    await VerifyRendererAsync(window, url, report);
+                    return;
+                }
                 if (!officialJavascript)
                 {
                     bool duplicateRejected = false;

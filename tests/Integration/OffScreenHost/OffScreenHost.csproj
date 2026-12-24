@@ -17,4 +17,7 @@
     <Reference Include="$(CefRuntimeDir)/Backend.*.dll" />
     <Reference ExcludeFromSingleFile="true" Include="CefSharp.Core" HintPath="$(CefCommonDir)/CefSharp.Core.dll" />
   </ItemGroup>
+  <ItemGroup Condition="'$(RendererHelper)' == 'true'">
+    <Reference Update="@(Reference)" ExcludeFromSingleFile="false" />
+  </ItemGroup>
 </Project>

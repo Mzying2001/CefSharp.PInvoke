@@ -31,8 +31,10 @@ def deploy(rid, run, common, native, runtime, business):
         sys.path.insert(0, str(REPO / "packaging/Native/osx-arm64"))
         from bundle import assemble_bundle
 
-        subprocess.run(["dotnet", "publish", REPO / "src/Backend.Subprocess", "-o", helper, *options,
-                        f"-p:CefBindings={REPO / 'artifacts' / rid / 'generated'}"], check=True)
+        # The helper app needs its own embedded Common and Runtime assemblies.
+        subprocess.run(["dotnet", "publish", project, "-o", helper, *options, "-p:RendererHelper=true",
+                        "-p:AssemblyName=Backend.Subprocess", f"-p:CefCommonDir={common}",
+                        f"-p:CefRuntimeDir={runtime}", f"-p:CefSharedOffScreen={business}"], check=True)
         bridge = run / "libBackend.AppKit.dylib"
         subprocess.run(["xcrun", "clang++", "-std=c++20", "-fobjc-arc", "-dynamiclib", "-framework", "AppKit",
                         "-I", native, REPO / "src/Backend.Platform/MacAppKit.mm", "-o", bridge], check=True)
@@ -99,6 +101,8 @@ def verify(rid, run, stage):
 
 
 def exercise(app, run, expected, options, environment, url):
+    subprocess.run([app, run / "renderer", url, *options, "--renderer-probe"], cwd=run,
+                   check=True, timeout=45, env=environment)
     if host_rid() == "win-x64":
         profile = run / "implicit" / "profile"
         profile.mkdir(parents=True)

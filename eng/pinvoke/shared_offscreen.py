@@ -173,7 +173,9 @@ def record_shared(directory, rid, backend, expected, callbacks=None):
                   observations=observations, pngSha256=[hashlib.sha256(path.read_bytes()).hexdigest() for path in (full, clip)],
                   pixels={"full": [320, 240, left.hex(), right.hex()], "clip": [64, 40, left.hex()]},
                   exitCode=0, forcedCleanup=False, remainingHelpers=0)
+    renderer = directory.parent / "renderer" / "renderer.json"
     if callbacks is not None:
+        report["process"]["renderer"] = {".NET 8 OffScreen": json.loads(renderer.read_text())}
         report["process"]["callbackProbe"] = json.loads(callbacks.read_text(encoding="utf-8"))
         if rid != "osx-arm64":
             report["process"]["callbackProbe"].update(json.loads((callbacks.parents[1] / "pump/pump.json").read_text()))
@@ -182,6 +184,12 @@ def record_shared(directory, rid, backend, expected, callbacks=None):
         desktop = json.loads((directory / "browser.json").read_text(encoding="utf-8-sig"))
         if "wpfContracts" in desktop:
             provider = "official" if backend == "official" else "replacement"
+            custom = directory.parent / f"renderer-{provider}" / "browser.json"
+            if custom.exists():
+                observed = json.loads(custom.read_text(encoding="utf-8-sig"))
+                if observed["exitCode"] or not observed["isShutdown"] or observed["shutdownThread"] != observed["ownerThread"]:
+                    raise ValueError("Custom renderer fixture did not shut down")
+                report["process"]["renderer"] = {h: observed[h] for h in ("WPF", "WinForms", "Desktop OffScreen")}
             loop = directory.parent / f"loop-{provider}-external" / "loop.json"
             if json.loads(loop.read_text()) != dict(external=True, scheduled=True, initialized=True, shutdown=True):
                 raise ValueError("Incomplete application callback evidence")

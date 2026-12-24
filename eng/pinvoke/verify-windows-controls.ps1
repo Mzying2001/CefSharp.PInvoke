@@ -48,10 +48,11 @@ else {
     $bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
     if ($env:CefControlRuntime) {
         Copy-Item -LiteralPath (Join-Path $env:CefControlRuntime $runtimeName) -Destination $app
+        Copy-Item -LiteralPath "$env:CefControlRuntime/CefSharp.PInvoke.Hosting.dll" -Destination $app
         Copy-Item -Path "$env:CefControlRuntime/Backend.*.dll" -Destination $app
     }
     else {
-        Invoke-Dotnet build $runtimeProject -c Release -o $app @runtimeProperties
+        Invoke-Dotnet build (Join-Path $repoRoot 'src/CefSharp.PInvoke.Hosting') -c Release -o $app @runtimeProperties
     }
     Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c Release -o $helper --artifacts-path (Join-Path $run 'subprocess-build') '-p:CefRid=win-x64' "-p:CefBindings=$bindings"
     $targets += $app, $helper
@@ -104,6 +105,17 @@ try {
 
     foreach ($target in @($officialApp, $app)) {
         $provider = if ($target -eq $officialApp) { 'official' } else { 'replacement' }
+        if (!$PackageFeed) {
+            $rendererOutput = Join-Path $run "renderer-$provider"
+            New-Item -ItemType Directory -Path $rendererOutput | Out-Null
+            $rendererArguments = @("http://127.0.0.1:$port/index.html", ('"{0}"' -f $rendererOutput),
+                $(if ($provider -eq 'official') { 'official-javascript' } else { 'replacement' }), '--renderer-probe')
+            $probe = Start-Process (Join-Path $target 'WindowsControls.exe') -WorkingDirectory $target -WindowStyle Hidden -ArgumentList $rendererArguments -PassThru
+            try {
+                if (!$probe.WaitForExit(45000) -or $probe.ExitCode -ne 0) { throw "Renderer probe failed in '$rendererOutput'." }
+            }
+            finally { if (!$probe.HasExited) { $probe.Kill($true) } }
+        }
         # The official Runtime pumps after RunMessageLoop returns and hits a native breakpoint on shutdown.
         $modes = if ($provider -eq 'official') { @('external') } else { @('native', 'external') }
         foreach ($mode in $modes) {
