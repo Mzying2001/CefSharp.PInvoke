@@ -4,6 +4,8 @@ The `osx-arm64` host runs in a macOS `.app` with the locked CEF framework in `Co
 
 The main process creates an `NSApplication` that implements `CefAppProtocol`. A Core Foundation run-loop source wakes the main thread for CEF work and for shutdown. The external message pump coalesces deadlines, guards against reentrant work, and supplies a periodic fallback. CEF UI callbacks and final Shutdown run on the AppKit main thread.
 
+`IFrame.ViewSource()` opens a read-only AppKit window on the main thread. It uses the selected frame’s source as plain text, keeps it in memory and closes any remaining source windows at shutdown.
+
 The helpers use the original Darwin argument vector and resolve the framework relative to their executable. With the sandbox enabled, each applicable helper initializes the distribution's `libcef_sandbox.dylib` before loading the CEF framework and entering `cef_execute_process`. The test suite has separate sandboxed and unsandboxed cases.
 
 ## Verification

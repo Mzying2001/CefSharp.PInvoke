@@ -12,6 +12,50 @@
 }
 @end
 
+// The CEF Cocoa platform delegate does not implement ViewText. Keep source in
+// memory and present it as plain text, without interpreting page markup.
+static NSMutableSet<NSWindow*>* sourceWindows;
+
+@interface CefSharpSourceWindow : NSWindow <NSWindowDelegate>
+@end
+
+@implementation CefSharpSourceWindow
+- (void)windowWillClose:(NSNotification*)notification {
+    [sourceWindows removeObject:self];
+}
+@end
+
+extern "C" void CefSharpShowSource(const unichar* characters, int length) {
+    @autoreleasepool {
+        if (![NSThread isMainThread] || !NSApp || !NSScreen.mainScreen) return;
+        NSRect bounds = NSMakeRect(0, 0, 780, 520);
+        CefSharpSourceWindow* window = [[CefSharpSourceWindow alloc] initWithContentRect:bounds
+            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+                      NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
+            backing:NSBackingStoreBuffered defer:NO];
+        window.releasedWhenClosed = NO;
+        window.delegate = window;
+        window.title = @"View Source";
+        NSScrollView* scroll = [[NSScrollView alloc] initWithFrame:bounds];
+        scroll.hasVerticalScroller = YES;
+        NSTextView* text = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, scroll.contentSize.width, bounds.size.height)];
+        text.autoresizingMask = NSViewWidthSizable;
+        text.verticallyResizable = YES;
+        text.textContainer.widthTracksTextView = YES;
+        text.richText = NO;
+        text.editable = NO;
+        text.selectable = YES;
+        text.font = [NSFont userFixedPitchFontOfSize:12];
+        text.string = [[NSString alloc] initWithCharacters:characters length:length];
+        scroll.documentView = text;
+        window.contentView = scroll;
+        if (!sourceWindows) sourceWindows = [NSMutableSet set];
+        [sourceWindows addObject:window];
+        [window center];
+        [window makeKeyAndOrderFront:nil];
+    }
+}
+
 extern "C" CFRunLoopSourceRef CefSharpCreateRunLoopSource(void (*callback)(void*), void* info) {
     @autoreleasepool {
         if (![NSThread isMainThread]) {
@@ -39,6 +83,8 @@ extern "C" void CefSharpWakeRunLoop(CFRunLoopSourceRef source) {
 }
 
 extern "C" void CefSharpReleaseRunLoopSource(CFRunLoopSourceRef source) {
+    for (NSWindow* window in sourceWindows.allObjects) [window close];
+    sourceWindows = nil;
     CFRunLoopSourceInvalidate(source);
     CFRelease(source);
 }

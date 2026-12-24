@@ -66,7 +66,18 @@ namespace CefSharp.Core
         public void Paste() => Valid((frame, self) => { frame->paste_fn(self); return 0; });
         public void Delete() => Valid((frame, self) => { frame->del_fn(self); return 0; });
         public void SelectAll() => Valid((frame, self) => { frame->select_all_fn(self); return 0; });
-        public void ViewSource() => Valid((frame, self) => { frame->view_source_fn(self); return 0; });
+        public void ViewSource()
+        {
+            if (OperatingSystem.IsMacOS()) { GetSource(new SourceWindow()); }
+            else { Valid((frame, self) => { frame->view_source_fn(self); return 0; }); }
+        }
+
+        private sealed class SourceWindow : IStringVisitor
+        {
+            public void Visit(string str) => MacMessageLoop.ShowSource(str, str.Length);
+            public void Dispose() { }
+        }
+
         public void GetSource(IStringVisitor visitor) => Visit(visitor, true);
         public Task<string> GetSourceAsync() => ReadString(true);
         public void GetText(IStringVisitor visitor) => Visit(visitor, false);
