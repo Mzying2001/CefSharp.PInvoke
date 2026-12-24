@@ -32,7 +32,7 @@ class ComparisonTests(unittest.TestCase):
                                   contracts=sorted(checks.MANAGED | checks.VALUES), events=checks.EVENTS.copy())
 
     def test_missing_shared_callback_even_on_both_sides(self):
-        for claim in checks.NETWORK | checks.FRAME:
+        for claim in checks.NETWORK | checks.FRAME | {"devtools.detach"}:
             with self.subTest(claim=claim), self.assertRaisesRegex(ValueError, claim):
                 checks.validate_contracts(sorted((checks.MANAGED | checks.VALUES) - {claim}))
 

@@ -15,6 +15,8 @@ namespace SharedOffScreen
     {
         private const string Event = "Runtime.consoleAPICalled";
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(8);
+        private readonly TaskCompletionSource<int> detached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int attachedId, attachCount, detachCount;
         private bool attached;
         private bool message;
         private bool observed;
@@ -35,10 +37,51 @@ namespace SharedOffScreen
                 item.TryGetProperty("value", out var value) && value.ToString() == "fixture-typed");
         }
 
-        public void OnDevToolsAgentAttached(IBrowser browser) => attached = Cef.CurrentlyOnThread(CefThreadIds.TID_UI);
-        public void OnDevToolsAgentDetached(IBrowser browser) { }
+        public void OnDevToolsAgentAttached(IBrowser browser)
+        {
+            attachCount++;
+            attachedId = browser.Identifier;
+            attached = Cef.CurrentlyOnThread(CefThreadIds.TID_UI);
+        }
+
+        public void OnDevToolsAgentDetached(IBrowser browser)
+        {
+            detachCount++;
+            detached.TrySetResult(Cef.CurrentlyOnThread(CefThreadIds.TID_UI) ? browser.Identifier : -1);
+        }
         public void OnDevToolsMethodResult(IBrowser browser, int id, bool success, Stream result) { }
         public void Dispose() { }
+
+        internal static async Task VerifyDetachAsync(IWebBrowser view)
+        {
+            var browser = view.GetBrowser();
+            var host = browser.GetHost();
+            int id = browser.Identifier;
+            using var live = new DevToolsProbe();
+            using var removed = new DevToolsProbe();
+            using var active = await Cef.UIThreadTaskFactory.StartNew(() => host.AddDevToolsMessageObserver(live));
+            using var retired = await Cef.UIThreadTaskFactory.StartNew(() => host.AddDevToolsMessageObserver(removed));
+            using var tools = browser.GetDevToolsClient();
+            await tools.Runtime.EnableAsync().WaitAsync(Timeout);
+            if (!live.attached || !removed.attached || live.attachedId != id || removed.attachedId != id ||
+                live.attachCount != 1 || removed.attachCount != 1)
+                throw new InvalidOperationException("DevTools observer attachment");
+            await Cef.UIThreadTaskFactory.StartNew(() =>
+            {
+                retired.Dispose();
+                retired.Dispose();
+            });
+            await tools.Runtime.EvaluateAsync("console.log('fixture-typed')").WaitAsync(Timeout);
+            if (!live.observed || removed.observed || removed.message)
+                throw new InvalidOperationException("DevTools dispatch after unregister");
+            await Cef.UIThreadTaskFactory.StartNew(() => host.CloseBrowser(true));
+            int detachedId = await live.detached.Task.WaitAsync(Timeout);
+            await Cef.UIThreadTaskFactory.StartNew(() =>
+            {
+                if (detachedId != id || live.detachCount != 1 || removed.detachCount != 0)
+                    throw new InvalidOperationException($"DevTools detach {detachedId}/{id}, {live.detachCount}/{removed.detachCount}");
+            });
+        }
 
         internal static async Task VerifyDomainsAsync(IBrowser browser, List<string> results)
         {

@@ -42,6 +42,12 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(state, classify(row, host, {"host.dictionary.noSelection"}, set(),
                                              {"dictionary": ["cefwpfword"], "officialDictionary": ["cefwpfword"]})[0])
 
+    def test_detachment_requires_live_observer(self):
+        row = dict(interface="CefSharp.Callback.IDevToolsMessageObserver", asset="ref/CefSharp.dll",
+                   token="0x0600076f", name="CefSharp.Callback.IDevToolsMessageObserver::OnDevToolsAgentDetached", cases=[])
+        with self.assertRaisesRegex(ValueError, "devtools.detach"):
+            classify(row, "WinForms", {"registration.unregister", "devtools.events"}, set(), {})
+
     def test_managed_renderer_requires_its_own_process_and_release(self):
         row = dict(browser=1, parent=7, renderer=8, events=["webkit", "created", "execute", "exception", "released", "recreated"])
         observed = dict(pid=8, browser=1, initialized=1, sameThread=True, expired=True, failed=True, error=dict(LineNumber=7))
@@ -184,7 +190,7 @@ class EvidenceTests(unittest.TestCase):
             classify(row, "WPF", {"control.navigation"}, set(), {})
 
     def test_remove_assertion(self):
-        self.assertEqual(401, len(TOKENS))
+        self.assertEqual(402, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):

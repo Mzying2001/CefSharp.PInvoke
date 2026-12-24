@@ -19,6 +19,11 @@ namespace SharedOffScreen
                 var renderer = new BrowserScenario.RendererEvents();
                 await run(context, renderer, view => VerifyRequestsAsync(view, context, handler, renderer, url, results, sandboxOutput));
             }
+            using (var context = new RequestContext())
+            {
+                await run(context, new BrowserScenario.RendererEvents(), DevToolsProbe.VerifyDetachAsync);
+            }
+            results.Add("devtools.detach");
             await BrowserScenario.VerifyCertificatesAsync(run);
             results.Add("request.certificate");
         }

@@ -111,7 +111,7 @@ EVENTS = ["CefSharp/0x060004ad:script-result", "CefSharp/0x060004aa:promise-resu
 NETWORK = {"network.scheme", "network.request", "network.resolve", "network.tab", "network.protocol",
            "network.resource", "network.close", "network.filter", "request.renderer", "request.auth", "request.certificate"}
 FRAME = {"frame.transition", "frame.post", "frame.focus", "frame.history"}
-MANAGED = NETWORK | FRAME | {"drag.payload", "drag.reset", "time.roundtrip", "counter.cancel", "counter.lifecycle", "registration.unregister"}
+MANAGED = NETWORK | FRAME | {"devtools.detach", "drag.payload", "drag.reset", "time.roundtrip", "counter.cancel", "counter.lifecycle", "registration.unregister"}
 VALUES = {"value." + kind for kind in ("Bool", "Dictionary", "Double", "Int", "List", "String", "disposed")}
 
 
