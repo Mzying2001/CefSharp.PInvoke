@@ -12,8 +12,10 @@ using CefCallConv = System.Runtime.CompilerServices.CallConvCdecl;
 
 namespace Backend.Renderer
 {
-    internal sealed unsafe class CefRenderer
+    internal sealed unsafe class CefRenderer(Action? initialized, Action<nint, nint, nint, bool>? contextChanged)
     {
+        private readonly Action? webKit = initialized;
+        private readonly Action<nint, nint, nint, bool>? notify = contextChanged;
         private readonly Dictionary<(int Browser, string Frame), RendererScriptContext> contexts = new();
         private sealed class BrowserBinding(BindingSettings settings)
         {
@@ -24,11 +26,13 @@ namespace Backend.Renderer
 
         private readonly Dictionary<int, BrowserBinding> bindings = new();
 
-        internal static CefReference CreateHandler()
+        internal static CefReference CreateHandler(Action? initialized, Action<nint, nint, nint, bool>? contextChanged)
         {
-            nint handler = CefCallbackObject.Create<cef_render_process_handler_t>(new CefRenderer());
+            nint handler = CefCallbackObject.Create<cef_render_process_handler_t>(new CefRenderer(initialized, contextChanged));
             var callbacks = (cef_render_process_handler_t*)handler;
 #if CEF_WINDOWS
+            if (initialized != null)
+                callbacks->on_web_kit_initialized = (nint)(delegate* unmanaged[Stdcall]<nint, void>)&OnWebKitInitialized;
             callbacks->on_browser_created = (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, void>)&OnBrowserCreated;
             callbacks->on_context_created =
                 (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, nint, void>)&OnContextCreated;
@@ -42,6 +46,8 @@ namespace Backend.Renderer
                 (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, cef_process_id_t, nint, int>)&OnMessage;
             callbacks->on_browser_destroyed = (nint)(delegate* unmanaged[Stdcall]<nint, nint, void>)&OnBrowserDestroyed;
 #else
+            if (initialized != null)
+                callbacks->on_web_kit_initialized = (nint)(delegate* unmanaged[Cdecl]<nint, void>)&OnWebKitInitialized;
             callbacks->on_browser_created = (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, void>)&OnBrowserCreated;
             callbacks->on_context_created =
                 (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, nint, void>)&OnContextCreated;
@@ -57,6 +63,15 @@ namespace Backend.Renderer
 #endif
             return CefReference.Take(handler);
         }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
+        private static void OnWebKitInitialized(nint self) =>
+            CefCallbackObject.Invoke<CefRenderer, int>(self, "on_web_kit_initialized", 0, state =>
+            {
+                CefThreads.Require(cef_thread_id_t.TID_RENDERER);
+                state.webKit?.Invoke();
+                return 0;
+            }, 0);
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static void OnBrowserCreated(nint self, nint browser, nint extraInfo)
@@ -218,6 +233,7 @@ namespace Backend.Renderer
                             return 0;
                         });
                     }
+                    state.notify?.Invoke(browser, frame, context, true);
                     return 0;
                 }, 0);
             }
@@ -250,6 +266,7 @@ namespace Backend.Renderer
                         current.Dispose();
                         ScriptMessage.Send(frame, cef_process_id_t.PID_BROWSER, ScriptMessageKind.ContextReleased,
                             current.Address);
+                        state.notify?.Invoke(browser, frame, context, false);
                     }
                     return 0;
                 }, 0);

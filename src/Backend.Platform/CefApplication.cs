@@ -73,10 +73,11 @@ namespace Backend.Platform
                 register == null ? null : registrar => register(registrar, registered!));
         }
 
-        internal static CefReference CreateForChild(bool renderer, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes)
+        internal static CefReference CreateForChild(bool renderer, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes,
+            Action? initialized, Action<nint, nint, nint, bool>? contextChanged)
         {
             var registered = CefCustomSchemes.Snapshot(schemes);
-            return Create(renderer ? CefRenderer.CreateHandler() : null, renderer, null, registered);
+            return Create(renderer ? CefRenderer.CreateHandler(initialized, contextChanged) : null, renderer, null, registered);
         }
 
         private static CefReference Create(CefReference? handler, bool renderer,
