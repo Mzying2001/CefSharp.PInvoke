@@ -37,7 +37,6 @@ namespace SharedOffScreen
                 Unsupported(() => info.SetAsChild(IntPtr.Zero, bounds));
                 Unsupported(() => info.SetAsChild(IntPtr.Zero, 5, 6, 105, 107));
                 Unsupported(() => info.SetAsPopup(IntPtr.Zero, "Popup"));
-                Unsupported(() => host.SendKeyEvent(0x102, 'w', 0x110001));
                 Unsupported(() => host.SendKeyEvent(-1, 0, 0));
                 if (info.X != 17 || info.Style != 0 || info.ParentWindowHandle != IntPtr.Zero || info.Width != 0)
                     throw new InvalidOperationException("Rejected window options modified the wrapper");
@@ -136,7 +135,7 @@ namespace SharedOffScreen
                 host.StopFinding(true);
                 var result = await view.EvaluateScriptAsync("document.querySelector('#host-probe input').value === '' && getSelection().isCollapsed");
                 if (result.Result is not true || !browser.IsValid) { throw new InvalidOperationException("Stop finding or unsolicited editing"); }
-                if (OperatingSystem.IsWindows() && host.WindowRenderingDisabled)
+                if (host.WindowRenderingDisabled)
                 {
                     await view.EvaluateScriptAsync("document.querySelector('#host-probe input').focus()");
                     host.SetFocus(true);

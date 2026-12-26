@@ -32,11 +32,15 @@ class EvidenceTests(unittest.TestCase):
     def test_platform_and_overload_evidence(self):
         row = dict(interface="CefSharp.IBrowserHost", asset="ref/CefSharp.dll",
                    name="CefSharp.IBrowserHost::SendKeyEvent", token="0x06000195", cases=[])
-        claims = {"host.winmessage"}
+        claims = {"host.winmessage", "input.messages"}
         self.assertEqual("verified", classify(row, "WPF", claims, set(), {})[0])
-        self.assertEqual("pending", classify(row, ".NET 8 OffScreen", claims, set(), {}, "linux-x64")[0])
+        for rid in ("linux-x64", "osx-arm64"):
+            self.assertEqual("verified", classify(row, ".NET 8 OffScreen", claims, set(), {}, rid)[0])
+            with self.assertRaisesRegex(ValueError, "message sequence"):
+                classify(row, ".NET 8 OffScreen", {"host.winmessage"}, set(), {}, rid)
         row["token"] = "0x06000194"
-        self.assertEqual("pending", classify(row, "WPF", claims, set(), {})[0])
+        with self.assertRaisesRegex(ValueError, "input.keyEvent"):
+            classify(row, "WPF", claims, set(), {})
         row.update(name="CefSharp.IBrowserHost::AddWordToDictionary", token="test")
         for host, state in (("WPF", "verified"), ("WinForms", "partial")):
             self.assertEqual(state, classify(row, host, {"host.dictionary.noSelection"}, set(),
@@ -212,7 +216,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual("verified", classify(row, "WPF", {"wpf.commands"}, set(), {})[0])
 
     def test_remove_assertion(self):
-        self.assertEqual(457, len(TOKENS))
+        self.assertEqual(461, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):

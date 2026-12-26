@@ -62,6 +62,8 @@ ASSERTIONS = {
     "control.handlerReplacement": ("17000115", "17000116", "17000119", "1700011a", "1700011b", "1700011c", "1700011d",
                          "1700011f", "17000122", "17000123", "17000124", "17000125", "06000120",
                          "06000121", "06000122", "06000123", "0600012c", "0600012d"),
+    "control.focus": ("060001fb", "06000193", "0600019b"),
+    "input.keyEvent": ("06000194",),
     "control.display": ("06000111", "06000112", "06000113", "06000114", "06000115", "06000116", "06000117",
                         "06000119", "0600011a", "0600019a", "17000117", "17000126", "170000a8",
                         "060005e2", "060005e3", "060005e4", "060005e5", "060005e6", "060005e8", "060005e9",
@@ -271,10 +273,10 @@ def host_operation(row, host, claims, probes, rid):
         return None
     method = name.split("::")[-1]
     if method == "SendKeyEvent" and row["token"] == "0x06000195":
-        require("host.winmessage" in claims, "Missing window message test")
-        if rid != "win-x64":
-            return "pending", "WM_CHAR and invalid message rejected without input. Portable mapping unverified."
-        return "verified", "host.winmessage"
+        require("input.messages" in claims, "Missing keyboard message sequence")
+        if host != "WinForms":
+            require("host.winmessage" in claims, "Missing window message test")
+        return "verified", "input.messages"
     if method == "AddWordToDictionary":
         word = {"WinForms": "cefformsword", "WPF": "cefwpfword"}.get(host, "cefoffscreenword")
         require("host.dictionary.noSelection" in claims, "Missing dictionary call")
