@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 namespace SharedOffScreen
 {
-    internal static class FrameCommands
+    public static class FrameCommands
     {
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
@@ -111,7 +111,7 @@ namespace SharedOffScreen
             finally { view.FrameLoadEnd -= End; }
         }
 
-        private static async Task ClipboardAsync(IFrame frame, string marker)
+        public static async Task ClipboardAsync(IFrame frame, string marker, Action cut = null, Action copy = null, Action paste = null)
         {
             foreach (var operation in new[] { "copy", "cut" })
             {
@@ -119,29 +119,29 @@ namespace SharedOffScreen
                 await ExpectAsync(frame, $"(document.activeElement.value = '{value}', document.activeElement.select(), true)");
                 if (operation == "cut")
                 {
-                    frame.Cut();
+                    (cut ?? frame.Cut)();
                     await ExpectAsync(frame, "document.activeElement.value === ''");
                 }
                 else
                 {
-                    frame.Copy();
+                    (copy ?? frame.Copy)();
                     await ExpectAsync(frame, $"document.activeElement.value === '{value}'");
                     frame.Delete();
                     await ExpectAsync(frame, "document.activeElement.value === ''");
                 }
-                frame.Paste();
+                (paste ?? frame.Paste)();
                 await ExpectAsync(frame, $"document.activeElement.value === '{value}'");
             }
             await ExpectAsync(frame, "(document.activeElement.value = '', true)");
         }
 
-        private static async Task ViewSourceAsync(IFrame frame, string marker)
+        public static async Task ViewSourceAsync(IFrame frame, string marker, Action show = null)
         {
             string source = await frame.GetSourceAsync().WaitAsync(Timeout);
             if (!source.Contains(marker)) throw new InvalidOperationException("Missing source marker");
             if (OperatingSystem.IsMacOS())
             {
-                frame.ViewSource();
+                (show ?? frame.ViewSource)();
                 for (int i = 0; i < 100; i++)
                 {
                     if (await Cef.UIThreadTaskFactory.StartNew(() => MacSourceWindow.CheckAndClose(source))) return;
@@ -152,7 +152,7 @@ namespace SharedOffScreen
             string path = OperatingSystem.IsWindows() ? Path.GetTempPath() : "/tmp";
             string pattern = OperatingSystem.IsWindows() ? "*.txt" : "CEFSource*.txt";
             var existing = new HashSet<string>(Directory.GetFiles(path, pattern));
-            frame.ViewSource();
+            (show ?? frame.ViewSource)();
             for (int i = 0; i < 100; i++)
             {
                 await Task.Delay(30);

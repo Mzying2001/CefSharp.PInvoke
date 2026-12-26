@@ -213,6 +213,12 @@ LIFETIME = {
 WINDOWS = {
     "forms.control": {"CefSharp.WinForms.IWinFormsChromiumWebBrowser::" + member for member in
                       ("TitleChanged", "AddressChanged", "IsBrowserInitializedChanged", "CanSelect", "Select")},
+    "wpf.commands": {"CefSharp.Wpf.IWpfChromiumWebBrowser::" + member for member in
+                     ("BackCommand", "ForwardCommand", "ReloadCommand", "StopCommand", "CleanupCommand",
+                      "SelectAllCommand", "UndoCommand", "RedoCommand", "ToggleAudioMuteCommand", "ZoomLevel", "ZoomOutCommand")},
+    "wpf.externalCommands": {"CefSharp.Wpf.IWpfChromiumWebBrowser::" + member for member in
+                             ("CutCommand", "CopyCommand", "PasteCommand", "ViewSourceCommand")},
+    "wpf.print": {"CefSharp.Wpf.IWpfChromiumWebBrowser::PrintCommand"},
     "wpf.control": {"CefSharp.Wpf.IWpfChromiumWebBrowser::" + member for member in
                     ("Dispatcher", "ZoomInCommand", "ZoomResetCommand", "ZoomLevelIncrement", "Title")},
     "host.search": {"CefSharp.IFindHandler::OnFindResult",
@@ -358,6 +364,13 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
             if host == "WinForms" and assertion not in ("forms.control", "input.keyboard"):
                 continue
             if row["name"] in methods:
+                if assertion in ("wpf.commands", "wpf.externalCommands", "wpf.print"):
+                    index = int(row["token"], 16) - 0x1700003e
+                    expected = [f"0x{0x060000d1 + index:08x}"]
+                    if row["name"].endswith("::ZoomLevel"):
+                        expected.append("0x060000e4")
+                    require(row["asset"].endswith("/CefSharp.Wpf.dll") and row.get("accessors") == expected,
+                            "Incorrect WPF command accessors")
                 require(assertion in claims, f"Missing {host} assertion {assertion}")
                 return "verified", assertion
     else:

@@ -203,6 +203,14 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "detachment"):
             classify(row, "WPF", {"control.event.StatusMessage.received"}, set(), {})
 
+    def test_wpf_zoom_requires_both_accessors(self):
+        row = dict(interface="CefSharp.Wpf.IWpfChromiumWebBrowser", asset="ref/CefSharp.Wpf.dll",
+                   token="0x17000050", name="CefSharp.Wpf.IWpfChromiumWebBrowser::ZoomLevel", accessors=["0x060000e3"])
+        with self.assertRaisesRegex(ValueError, "accessors"):
+            classify(row, "WPF", {"wpf.commands"}, set(), {})
+        row["accessors"].append("0x060000e4")
+        self.assertEqual("verified", classify(row, "WPF", {"wpf.commands"}, set(), {})[0])
+
     def test_remove_assertion(self):
         self.assertEqual(457, len(TOKENS))
         for token, assertion in TOKENS.items():
