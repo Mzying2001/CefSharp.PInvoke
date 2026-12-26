@@ -153,7 +153,10 @@ def setting_result(name, samples, host, rid):
     if name in ("DefaultFixedFontSize", "MinimumFontSize", "MinimumLogicalFontSize"):
         check(inputs == ["0", "23"] and values[0] == values[1])
         computed, width, control = values[0]
-        check(0 < width < 230 and abs(width - computed) <= 1 and control == 310)
+        expected = {"DefaultFixedFontSize": 130, "MinimumFontSize": 50, "MinimumLogicalFontSize": 64}[name]
+        # On macOS the 40% sample reports 9px in CSSOM while its 10em layout remains 64px.
+        css = 90 if rid == "osx-arm64" and name == "MinimumLogicalFontSize" else expected
+        check((computed, width, control) == (css, expected, 310))
         return "unchanged 10em layout, explicit 31px control"
     if name == "DefaultEncoding":
         check(inputs == ["windows-1252", "UTF-8"])

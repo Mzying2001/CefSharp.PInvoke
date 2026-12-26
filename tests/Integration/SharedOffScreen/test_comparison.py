@@ -75,6 +75,16 @@ class ComparisonTests(unittest.TestCase):
         samples[0]["result"] = "0,255,0,255"
         self.assertTrue(checks.setting_result("WebGl", samples, "OffScreen", "linux-x64"))
 
+    def test_logical_size_cssom_is_platform_specific_but_layout_is_shared(self):
+        samples = [dict(input=size, result=[90, 64, 310]) for size in ("0", "23")]
+        check = checks.setting_result
+        self.assertTrue(check("MinimumLogicalFontSize", samples, "OffScreen", "osx-arm64"))
+        with self.assertRaises(ValueError):
+            check("MinimumLogicalFontSize", samples, "OffScreen", "win-x64")
+        samples[1]["result"][1] = 90
+        with self.assertRaises(ValueError):
+            check("MinimumLogicalFontSize", samples, "OffScreen", "osx-arm64")
+
     def test_settings_host_identity(self):
         record = dict(control="CefSharp.WinForms.ChromiumWebBrowser", rid="win-x64", observations={})
         for host, rid in (("WPF", "win-x64"), ("WinForms", "linux-x64"), ("WinForms", "win-x64")):
