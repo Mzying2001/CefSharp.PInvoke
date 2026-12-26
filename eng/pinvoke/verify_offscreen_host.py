@@ -97,6 +97,9 @@ def verify(rid, run, stage):
 
 
 def exercise(app, run, expected, options, environment, url):
+    if host_rid() == "linux-x64":
+        subprocess.run(["xvfb-run", "-a", app, run / "display", url, *options, "--display-permissions"],
+                       cwd=run, check=True, timeout=40, env=environment)
     subprocess.run([app, run / "renderer", url, *options, "--renderer-probe"], cwd=run,
                    check=True, timeout=45, env=environment)
     if host_rid() == "win-x64":

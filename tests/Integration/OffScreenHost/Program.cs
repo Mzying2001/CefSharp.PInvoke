@@ -65,6 +65,10 @@ if (OperatingSystem.IsLinux() && args.Contains("--managed"))
 
 WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
 SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
+if (args.Contains("--display-permissions"))
+{
+    return Host.Run(settings, () => SharedOffScreen.BrowserScenario.VerifyDisplayPermissionsAsync(args[1], output));
+}
 if (args.Contains("--renderer-probe"))
 {
     if (!OperatingSystem.IsMacOS()) settings.BrowserSubprocessPath = Environment.ProcessPath;

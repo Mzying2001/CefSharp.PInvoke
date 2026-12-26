@@ -116,7 +116,7 @@ EVENTS = ["CefSharp/0x060004ad:script-result", "CefSharp/0x060004aa:promise-resu
 NETWORK = {"network.scheme", "network.request", "network.resolve", "network.tab", "network.protocol",
            "network.resource", "network.close", "network.filter", "request.renderer", "request.auth", "request.certificate"}
 FRAME = {"frame.transition", "frame.post", "frame.focus", "frame.history"}
-INTERACTIONS = {"download.transfer", "dialog.selection", "dialog.navigation", "dialog.close", "print.pdf", "permission.requests"}
+INTERACTIONS = {"download.transfer", "dialog.selection", "dialog.navigation", "dialog.close", "print.pdf", "permission.requests", "permission.prompt"}
 MANAGED = NETWORK | FRAME | INTERACTIONS | {"devtools.detach", "drag.payload", "drag.reset", "time.roundtrip", "counter.cancel", "counter.lifecycle", "registration.unregister"}
 VALUES = {"value." + kind for kind in ("Bool", "Dictionary", "Double", "Int", "List", "String", "disposed")}
 
@@ -275,6 +275,8 @@ def validate_callbacks(data):
 def validate_process(row):
     process = row["process"]
     probes = process.get("probes", {})
+    if row["rid"] == "linux-x64" and probes.get("displayPermissions") != ["permission.requests", "permission.prompt"]:
+        raise ValueError("Missing X11 permission assertions")
     if "texture" in probes:
         accelerated = probes["texture"] in ("texture:Bgra8888", "texture:Rgba8888")
         if (accelerated and (row["rid"] != "win-x64" or probes.get("textureWidth", 0) <= 0
@@ -341,6 +343,13 @@ def record_shared(directory, rid, backend, expected, callbacks=None):
             report["process"]["desktopSettings"] = dict(WPF=desktop["wpfSettings"], WinForms=desktop["gui"]["formsSettings"])
             report["process"]["desktop"] = dict(WPF=desktop["wpfContracts"],
                                                 WinForms=desktop["gui"]["checks"]["formsContracts"])
+    if rid == "linux-x64":
+        display = json.loads((directory.parent / "display/permissions.json").read_text())
+        claims = report["process"]["contracts"]
+        if display != ["permission.requests", "permission.prompt"] or "permission.prompt" in claims:
+            raise ValueError("Missing or misplaced X11 permission prompt")
+        claims.insert(claims.index("permission.requests"), display[1])
+        report["process"]["probes"]["displayPermissions"] = display
     dictionary = directory / "profile/Default/Custom Dictionary.txt"
     words = dictionary.read_text(encoding="utf-8").splitlines() if dictionary.exists() else []
     report["process"]["probes"]["dictionary"] = sorted(set(words) & {"cefoffscreenword", "cefwpfword", "cefformsword"})

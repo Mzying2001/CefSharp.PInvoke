@@ -36,6 +36,15 @@ class ComparisonTests(unittest.TestCase):
                                   pid=1, runtime=".NET 8.0", host="CefSharp.OffScreen.ChromiumWebBrowser",
                                   contracts=sorted(checks.MANAGED | checks.VALUES), events=checks.EVENTS.copy())
 
+            if row["rid"] == "linux-x64":
+                row["process"]["probes"] = dict(displayPermissions=["permission.requests", "permission.prompt"])
+
+    def test_linux_requires_separate_x11_confirmation(self):
+        row = next(row for row in self.rows if row["rid"] == "linux-x64")
+        row["process"]["probes"]["displayPermissions"].pop()
+        with self.assertRaisesRegex(ValueError, "X11 permission"):
+            checks.compare(self.rows)
+
     def test_control_evidence_is_local_and_paired(self):
         base = sorted(checks.MANAGED | checks.VALUES)
         pair = ["control.event.ConsoleMessage." + side for side in ("received", "detached")]

@@ -18,6 +18,11 @@ using var settings = LoadedModules.Settings(directory);
 SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
 return CefSharp.PInvoke.Hosting.OffScreenHost.Run(settings, async () =>
 {
+    if (Environment.GetEnvironmentVariable("CEF_PINVOKE_TEST_DISPLAY_PERMISSIONS") == "1")
+    {
+        await SharedOffScreen.BrowserScenario.VerifyDisplayPermissionsAsync(url, directory);
+        return;
+    }
     await SharedOffScreen.BrowserScenario.RunAsync(url, directory);
     await OffScreenHost.ControlChecks.BehaviorAsync(url, directory, async () =>
     {

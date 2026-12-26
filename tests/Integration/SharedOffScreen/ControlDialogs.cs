@@ -9,6 +9,20 @@ using System.Threading.Tasks;
 
 namespace SharedOffScreen
 {
+    public static partial class BrowserScenario
+    {
+        public static async Task VerifyDisplayPermissionsAsync(string url, string output)
+        {
+            using var view = new CefSharp.OffScreen.ChromiumWebBrowser(url);
+            var loaded = await view.WaitForInitialLoadAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            if (!loaded.Success) throw new InvalidOperationException("Permission fixture navigation");
+            await WaitForScriptContextAsync(view);
+            var results = new List<string>();
+            await ControlProbe.PermissionsAsync(view, results);
+            File.WriteAllText(Path.Combine(output, "permissions.json"), System.Text.Json.JsonSerializer.Serialize(results));
+        }
+    }
+
     internal static partial class ControlProbe
     {
         // Let the owning control close while the application still holds unanswered callbacks.
@@ -224,7 +238,7 @@ namespace SharedOffScreen
             }
         }
 
-        private static async Task PermissionsAsync(IWebBrowser view, List<string> results)
+        internal static async Task PermissionsAsync(IWebBrowser view, List<string> results)
         {
             var previous = view.PermissionHandler;
             var probe = new Permissions();
@@ -248,10 +262,14 @@ namespace SharedOffScreen
                     return allowed + ":" + denied + ":" + code;
                     """, Timeout);
                 await Cef.UIThreadTaskFactory.StartNew(() => { });
+                // Chromium denies geolocation without prompting on headless Ozone.
+                bool headless = OperatingSystem.IsLinux() && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"));
+                int expected = headless ? 0 : 1;
                 Require(response.Result is "live-ended:NotAllowedError:1" && probe.Valid &&
-                    probe.Requests == 2 && probe.Prompts == 1 && probe.Dismissals == 1,
+                    probe.Requests == 2 && probe.Prompts == expected && probe.Dismissals == expected,
                     $"permissions {response.Result} {probe.Valid} {probe.Requests}/{probe.Prompts}/{probe.Dismissals}");
                 results.Add("permission.requests");
+                if (!headless) results.Add("permission.prompt");
             }
             finally { view.PermissionHandler = previous; }
         }
