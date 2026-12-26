@@ -59,6 +59,13 @@ ASSERTIONS = {
     "frame.content": ("06000244", "06000245", "06000246", "06000247", "06000441"),
     "control.handlers": ("17000118", "06000132", "06000133", "06000134", "06000135"),
     "renderer.node": ("17000121", "0600021a", "170000c2", "170000c3", "170000c4"),
+    "control.display": ("06000111", "06000112", "06000113", "06000114", "06000115", "06000116", "06000117",
+                        "06000119", "0600011a", "0600019a", "17000117", "17000126", "170000a8",
+                        "060005e2", "060005e3", "060005e4", "060005e5", "060005e6", "060005e8", "060005e9",
+                        "060005ea", "060005eb", "060005ec"),
+    "control.event.ConsoleMessage.received": ("14000001",),
+    "control.event.StatusMessage.received": ("14000002",),
+    "control.event.FrameLoadStart.received": ("14000003",),
     "control.created": ("060005ab", "060005af", "060005e1"),
     "control.services": ("170001eb", "170001ed"),
     "control.context": ("17000128", "170001f3", "170001f4"),
@@ -119,6 +126,10 @@ CLIENT_ACCESSORS = {
     "0x14000004": ["0x0600016d", "0x0600016e"], "0x14000005": ["0x0600016f", "0x06000170"],
 }
 ACCESSORS = {
+    "0x17000117": ["0x0600032a", "0x0600032b"],
+    "0x14000001": ["0x060001e6", "0x060001e7"],
+    "0x14000002": ["0x060001e8", "0x060001e9"],
+    "0x14000003": ["0x060001ea", "0x060001eb"],
     "0x170001f3": ["0x060005ee", "0x060005ef"],
     "0x170001f4": ["0x060005f0", "0x060005f1"],
     "0x1700011e": ["0x06000338", "0x06000339"],
@@ -301,10 +312,17 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
     if (client and row["token"] in CLIENT) or (row["asset"].endswith("/CefSharp.dll") and row["token"] in TOKENS):
         event = "devtools.events" if client else TOKENS[row["token"]]
         require(event in claims, f"Missing {host} assertion {event}")
+        if event.startswith("control.event."):
+            require(event.removesuffix("received") + "detached" in claims, f"Missing detachment for {event}")
         expected = (CLIENT_ACCESSORS if client else ACCESSORS).get(row["token"])
         require(row.get("accessors") == expected if expected else len(row.get("accessors", [])) <= 1,
                 "Incomplete accessor coverage")
         return "verified", event
+    if row["asset"].endswith("/CefSharp.dll") and row["token"] == "0x06000118":
+        if host == "WinForms":
+            return "pending", "Native HWND tooltip dispatch not observed"
+        require("control.tooltip" in claims, "Missing OSR tooltip")
+        return "verified", "control.tooltip"
     callback = {"0x17000078": "process.context", "0x06000107": "process.context",
                 "0x06000108": "process.schedule", "0x06000109": "process.relaunch"}.get(row["token"])
     if callback and row["asset"].endswith("/CefSharp.dll"):

@@ -197,8 +197,14 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "accessor"):
             classify(row, "WPF", {"control.navigation"}, set(), {})
 
+    def test_control_event_needs_live_and_detached_observations(self):
+        row = dict(interface="CefSharp.IChromiumWebBrowserBase", asset="ref/CefSharp.dll", token="0x14000002",
+                   accessors=["0x060001e8", "0x060001e9"])
+        with self.assertRaisesRegex(ValueError, "detachment"):
+            classify(row, "WPF", {"control.event.StatusMessage.received"}, set(), {})
+
     def test_remove_assertion(self):
-        self.assertEqual(413, len(TOKENS))
+        self.assertEqual(439, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):
