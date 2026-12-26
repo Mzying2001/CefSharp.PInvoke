@@ -170,6 +170,39 @@ namespace SharedOffScreen
                 await closed.WaitAsync(Timeout);
                 return "host";
             });
+            foreach (var permission in new[] { "JavascriptAccessClipboard", "JavascriptDomPaste" })
+            {
+                await Pair(permission, CefState.Enabled, CefState.Disabled, "/settings-font", async view =>
+                {
+                    var host = view.GetBrowser().GetHost();
+                    await Cef.UIThreadTaskFactory.StartNew(() => host.SetFocus(true));
+                    // Cancel before insertion. Neither read clipboard data nor replace the user's clipboard.
+                    var script = await Read<bool[]>(view, """
+                        (() => {
+                          document.body.innerHTML = '<textarea></textarea>';
+                          document.querySelector('textarea').focus();
+                          window.pastes = 0;
+                          document.onpaste = e => { e.preventDefault(); if (e.isTrusted) pastes++; };
+                          const ok = document.execCommand('paste');
+                          window.beforeHost = pastes;
+                          return [ok, pastes === 1];
+                        })()
+                        """);
+                    using var frame = view.GetBrowser().MainFrame;
+                    frame.Paste();
+                    var control = await view.EvaluateScriptAsPromiseAsync("""
+                        for (let i = 0; i < 100 && window.pastes === window.beforeHost; i++) await new Promise(r => setTimeout(r, 20));
+                        return window.pastes;
+                        """, Timeout);
+                    if (!control.Success || !Equals(control.Result, script[1] ? 2 : 1))
+                        throw new InvalidOperationException("Missing host paste event");
+                    return new { script, total = control.Result };
+                }, settings =>
+                {
+                    settings.JavascriptAccessClipboard = CefState.Enabled;
+                    settings.JavascriptDomPaste = CefState.Enabled;
+                });
+            }
             return observations;
         }
 
