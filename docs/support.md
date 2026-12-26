@@ -26,22 +26,24 @@ Window message and HWND checks use Win32 on Windows. Linux and macOS probe rejec
 
 The CI behavior report tracks 682 direct members of 102 interfaces separately from the 19,160 reference metadata entries. A member counts globally when all applicable hosts have passing assertions. The report keeps lifecycle checks for interfaces without direct members, including `IRegistration`. Existing scenario mappings remain pending until backed by individual assertions. See [API behavior evidence](build-and-test.md#api-behavior-evidence) for reproduction.
 
-The [158.0.70 comparison at `11329c4`](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/51957728494/attempts/2) verified **587 of 682 members** and **81 of 102 interfaces** across all applicable hosts. The remaining 95 members lack complete evidence. Each row uses its own applicable denominator. The same run verified 1,040 digests for candidate `158.0.70-candidate.51957728494.1` and passed all three Windows control switch and rollback checks.
+The [158.0.70 comparison at `04be93c`](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/51982437600/attempts/6) verified **619 of 682 members** and **93 of 102 interfaces** across all applicable hosts. The remaining 63 members lack complete evidence. Each row uses its own applicable denominator. The same run verified 1,043 digests for candidate `158.0.70-candidate.51982437600.1` and passed all three Windows control switch and rollback checks.
 
 | Host | Verified | Partial | Missing | Pending | Inapplicable | Coverage | Verified interfaces |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| linux-x64 .NET 8 OffScreen | 558 | 3 | 0 | 84 | 37 | 86.51% | 74/94 |
-| osx-arm64 .NET 8 OffScreen | 558 | 3 | 0 | 84 | 37 | 86.51% | 74/94 |
-| win-x64 .NET 8 OffScreen | 562 | 3 | 0 | 81 | 36 | 87.00% | 75/94 |
-| win-x64 Desktop OffScreen | 562 | 3 | 0 | 81 | 36 | 87.00% | 75/94 |
-| win-x64 WPF | 611 | 4 | 0 | 50 | 17 | 91.88% | 82/99 |
-| win-x64 WinForms | 550 | 3 | 0 | 77 | 52 | 87.30% | 76/94 |
+| linux-x64 .NET 8 OffScreen | 590 | 3 | 0 | 52 | 37 | 91.47% | 86/94 |
+| osx-arm64 .NET 8 OffScreen | 590 | 3 | 0 | 52 | 37 | 91.47% | 86/94 |
+| win-x64 .NET 8 OffScreen | 595 | 3 | 0 | 48 | 36 | 92.11% | 87/94 |
+| win-x64 Desktop OffScreen | 595 | 3 | 0 | 48 | 36 | 92.11% | 87/94 |
+| win-x64 WPF | 633 | 4 | 0 | 28 | 17 | 95.19% | 92/99 |
+| win-x64 WinForms | 583 | 3 | 0 | 44 | 52 | 92.54% | 88/94 |
 
 All 30 `IBrowserSettings` members passed, including paired observations of all 27 writable properties on each host. Coverage includes agreement on settings that have no visible effect in the tested configuration. The remaining partial entries concern window and screen notifications, spelling replacement and Chrome command execution. Windows OffScreen used CPU rendering in CI. The local Windows desktop comparison observed BGRA textures with both runtimes. The CI totals exclude those local observations. The missing column counts unconditional `NotSupportedException` bodies in the five primary implementations scanned by [Runtime findings](../tests/Contracts/runtime_findings.py). Both `IBrowserHost.SendKeyEvent` overloads produced page keyboard events and text on all six hosts. On Linux and macOS, `IWindowInfo.SetAsChild(IntPtr)` is inapplicable because it requires a Windows HWND. The two overloads with explicit bounds remain pending on those platforms.
 
 Production consumers resolved 143/143 Runtime references on Windows and 141/141 on each other RID. The Runtime comparison found no unmatched declarations. Of 19,160 public entries, 1,542 link directly to a caller or implementation. The eight static review candidates per RID include two settings lifetime properties, a wrapper constructor and five disposal methods. The OffScreen fixture verifies that disposing the host wrapper twice leaves the browser valid and rejects subsequent host calls.
 
 The shared request checks cover header replacement, referrer policy, request classification, wrapper identity, post elements and disposal. After the first non-null `IRequest.PostData` read, assigning another body changes the submitted data but leaves the cached wrapper in place, even after that wrapper is disposed. The frame navigation fixture checks the submitted bytes against the loopback response.
+
+All six hosts verified downloads, file selection, JavaScript dialogs, PDF generation, media requests and permission prompts. Linux required Xvfb for prompt delivery. Native `IBrowserHost.Print` cancellation passed on all four Windows hosts. Linux and macOS still lack verified cancellation.
 
 The link context menu test exercises all 49 menu model members through command and index operations. It verifies link parameters, cancellation, command delivery and callback disposal.
 
