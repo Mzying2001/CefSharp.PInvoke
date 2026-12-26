@@ -235,7 +235,7 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual("verified" if rid == "win-x64" else "pending", status)
 
     def test_remove_assertion(self):
-        self.assertEqual(495, len(TOKENS))
+        self.assertEqual(501, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):

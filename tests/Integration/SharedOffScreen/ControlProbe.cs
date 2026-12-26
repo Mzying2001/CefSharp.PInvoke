@@ -85,14 +85,21 @@ namespace SharedOffScreen
                     Require(response.Success && response.HttpStatusCode == 200, "Load " + next);
                     await BrowserScenario.WaitForScriptContextAsync(view);
                     Require((await view.EvaluateScriptAsync("location.href")).Result as string == next, "loaded URL");
-                    if (iteration == 0) await ScriptsAsync(view, url, results);
-                    if (iteration == 0) await WindowsPrint.VerifyAsync(view, results);
-                    if (iteration == 0) await PdfAsync(view, results);
-                    if (iteration == 0) await FilesAsync(view, results);
-                    if (iteration == 0) await DownloadsAsync(view, url, results);
-                    if (iteration == 1) await InputAsync(view, results);
-                    if (iteration == 1) await HandlersAsync(view, url, results);
-                    if (iteration == 0) await DisplayAsync(view, url, results);
+                    if (iteration == 0)
+                    {
+                        await ScriptsAsync(view, url, results);
+                        await WindowsPrint.VerifyAsync(view, results);
+                        await PdfAsync(view, results);
+                        await PermissionsAsync(view, results);
+                        await FilesAsync(view, results);
+                        await DownloadsAsync(view, url, results);
+                        await DisplayAsync(view, url, results);
+                    }
+                    else
+                    {
+                        await InputAsync(view, results);
+                        await HandlersAsync(view, url, results);
+                    }
                     // Both probes navigate after clearing handlers. The new document needs its own V8 context.
                     await BrowserScenario.WaitForScriptContextAsync(view);
                     if (view is CefSharp.OffScreen.ChromiumWebBrowser)

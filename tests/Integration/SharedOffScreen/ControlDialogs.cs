@@ -117,6 +117,73 @@ namespace SharedOffScreen
             finally { directory.Delete(true); }
         }
 
+        private sealed class Permissions : IPermissionHandler
+        {
+            internal int Requests, Prompts, Dismissals;
+            internal bool Valid = true;
+            private ulong promptId;
+
+            public bool OnRequestMediaAccessPermission(IWebBrowser view, IBrowser browser, IFrame frame,
+                string origin, MediaAccessPermissionType permissions, IMediaAccessCallback callback)
+            {
+                Valid &= Cef.CurrentlyOnThread(CefThreadIds.TID_UI) && frame.IsMain &&
+                    origin.StartsWith("http://127.0.0.1:", StringComparison.Ordinal) &&
+                    permissions == MediaAccessPermissionType.AudioCapture;
+                if (++Requests == 1) callback.Continue(MediaAccessPermissionType.AudioCapture);
+                else callback.Cancel();
+                return true;
+            }
+
+            public bool OnShowPermissionPrompt(IWebBrowser view, IBrowser browser, ulong id, string origin,
+                PermissionRequestType permissions, IPermissionPromptCallback callback)
+            {
+                Valid &= Cef.CurrentlyOnThread(CefThreadIds.TID_UI) && permissions == PermissionRequestType.Geolocation &&
+                    origin.StartsWith("http://127.0.0.1:", StringComparison.Ordinal);
+                promptId = id;
+                Prompts++;
+                callback.Continue(PermissionRequestResult.Deny);
+                return true;
+            }
+
+            public void OnDismissPermissionPrompt(IWebBrowser view, IBrowser browser, ulong id, PermissionRequestResult result)
+            {
+                Valid &= Cef.CurrentlyOnThread(CefThreadIds.TID_UI) && id == promptId && result == PermissionRequestResult.Deny;
+                Dismissals++;
+            }
+        }
+
+        private static async Task PermissionsAsync(IWebBrowser view, List<string> results)
+        {
+            var previous = view.PermissionHandler;
+            var probe = new Permissions();
+            view.PermissionHandler = probe;
+            try
+            {
+                var response = await view.EvaluateScriptAsPromiseAsync("""
+                    async function request() {
+                        try {
+                            const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+                            const [track] = stream.getAudioTracks();
+                            const state = track.readyState;
+                            track.stop();
+                            return state + "-" + track.readyState;
+                        } catch (e) { return e.name; }
+                    }
+                    const allowed = await request();
+                    const denied = await request();
+                    const code = await new Promise(resolve =>
+                        navigator.geolocation.getCurrentPosition(() => resolve(0), e => resolve(e.code), {timeout: 5000}));
+                    return allowed + ":" + denied + ":" + code;
+                    """, Timeout);
+                await Cef.UIThreadTaskFactory.StartNew(() => { });
+                Require(response.Result is "live-ended:NotAllowedError:1" && probe.Valid &&
+                    probe.Requests == 2 && probe.Prompts == 1 && probe.Dismissals == 1,
+                    $"permissions {response.Result} {probe.Valid} {probe.Requests}/{probe.Prompts}/{probe.Dismissals}");
+                results.Add("permission.requests");
+            }
+            finally { view.PermissionHandler = previous; }
+        }
+
         private sealed class Selection(List<string> files) : IDialogHandler, IRunFileDialogCallback
         {
             internal readonly TaskCompletionSource<bool> Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
