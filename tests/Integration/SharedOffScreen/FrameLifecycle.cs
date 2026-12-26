@@ -38,6 +38,9 @@ namespace SharedOffScreen
             var load = await owner.LoadUrlAsync(target.Uri.AbsoluteUri).WaitAsync(TimeSpan.FromSeconds(10));
             using var replacement = owner.GetBrowser().MainFrame;
             string after = replacement.Identifier;
+            // The load task can finish before the new renderer reports its attachment.
+            for (int i = 0; load.Success && i < 200 && !events.Any(e => e.Action == "attached" && e.Id == after); i++)
+                await Task.Delay(25);
             var trace = events.ToArray();
             string[] Events(string id) => trace.Where(e => e.Id == id).Select(e => e.Action).ToArray();
             if (!load.Success || child.IsValid || before == after || current.IsValid || !replacement.IsValid ||

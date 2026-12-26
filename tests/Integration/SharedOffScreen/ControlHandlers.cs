@@ -167,12 +167,13 @@ namespace SharedOffScreen
         {
             var host = view.GetBrowser().GetHost();
             Handlers previous = null;
-            string snapshot = null;
             for (int i = 0; i < 2; i++)
             {
                 // Denial is cached per origin. Use a fresh loopback origin for the replacement.
                 var h = new Handlers(view);
                 h.Assign(h);
+                // Callbacks before the last property is replaced still belong to the previous handler.
+                string snapshot = previous?.Summary;
                 Require((await view.LoadUrlAsync((i == 0 ? url : url.Replace("127.0.0.1", "localhost")) + "?handlers=" + i).WaitAsync(Timeout)).Success, "handler navigation");
                 await BrowserScenario.WaitForScriptContextAsync(view);
                 var prompt = await view.EvaluateScriptAsync("""
@@ -235,13 +236,14 @@ namespace SharedOffScreen
                 await view.EvaluateScriptAsPromiseAsync("await sound.close();return true;", Timeout);
                 var expected = "request find frame life download prompt dialog dismissed permission drag audio stopped focus got take pre key".Split(' ');
                 await UntilAsync(() => expected.All(h.Has), () => $"{view.GetType()} {i}: {h.Summary}");
-                Require(!h.Has("foreign") && !h.Has("error") && previous?.Summary == snapshot, "replaced handler");
+                Require(!h.Has("foreign") && !h.Has("error") && previous?.Summary == snapshot,
+                    $"{view.GetType()} {i} replaced handler: {snapshot} -> {previous?.Summary}, current: {h.Summary}");
                 previous = h;
-                snapshot = h.Summary;
             }
             previous.Assign(null);
+            string cleared = previous.Summary;
             Require((await view.LoadUrlAsync(url + "?handlers=clear").WaitAsync(Timeout)).Success &&
-                previous.Summary == snapshot, "cleared handler");
+                previous.Summary == cleared, "cleared handler");
             results.Add("control.handlerReplacement");
         }
     }
