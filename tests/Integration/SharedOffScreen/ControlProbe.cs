@@ -59,6 +59,8 @@ namespace SharedOffScreen
                     if (iteration == 1) await InputAsync(view, results);
                     if (iteration == 1) await HandlersAsync(view, url, results);
                     if (iteration == 0) await DisplayAsync(view, url, results);
+                    // Both probes navigate after clearing handlers. The new document needs its own V8 context.
+                    await BrowserScenario.WaitForScriptContextAsync(view);
                     if (view is CefSharp.OffScreen.ChromiumWebBrowser)
                     {
                         // Windowless geometry belongs to the view, not the HWND size arguments.
