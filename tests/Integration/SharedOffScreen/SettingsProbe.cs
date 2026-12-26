@@ -128,7 +128,60 @@ namespace SharedOffScreen
                     throw new InvalidOperationException("Encoding controls");
                 return text;
             });
+            await Pair("Javascript", CefState.Enabled, CefState.Disabled, "/settings-page", async view =>
+            {
+                using var frame = view.GetBrowser().MainFrame;
+                return (await frame.GetTextAsync().WaitAsync(Timeout)).Trim();
+            });
+            foreach (var name in new[] { "ImageLoading", "RemoteFonts" })
+            {
+                await Pair(name, CefState.Enabled, CefState.Disabled, "/settings-font", async view =>
+                {
+                    // Observe the request independently of font parsing or image decoding.
+                    var key = Guid.NewGuid().ToString("N");
+                    var script = name == "ImageLoading"
+                        ? "const img = new Image(); img.src = url; await img.decode().catch(() => {});"
+                        : "await new FontFace('fixture', 'url(' + url + ')').load().catch(() => {});";
+                    var response = await view.EvaluateScriptAsPromiseAsync($$"""
+                        const url = '/frame-image?{{key}}';
+                        await Promise.race([(async () => { {{script}} })(), new Promise(resolve => setTimeout(resolve, 600))]);
+                        const count = () => fetch('/frame-image-count?{{key}}').then(r => r.text());
+                        const observed = await count();
+                        await fetch(url);
+                        return observed + '/' + await count();
+                        """, Timeout);
+                    if (!response.Success || response.Result is not ("0/1" or "1/1"))
+                        throw new InvalidOperationException(response.Message + " " + response.Result);
+                    return response.Result;
+                });
+            }
+            await Pair("JavascriptCloseWindows", CefState.Enabled, CefState.Disabled, "/settings-font", async view =>
+            {
+                var close = new CloseHandler();
+                view.LifeSpanHandler = close;
+                if (!(await view.LoadUrlAsync(view.Address + "?second").WaitAsync(Timeout)).Success)
+                    throw new InvalidOperationException("Second history entry");
+                if (!await Read<bool>(view, "(() => { setTimeout(() => window.close(), 50); return history.length === 2; })()"))
+                    throw new InvalidOperationException("Expected two history entries");
+                var closed = close.Closed.Task;
+                if (await Task.WhenAny(closed, Task.Delay(800)) == closed) return "script";
+                if (await Read<bool>(view, "window.closed")) return "window.closed";
+                view.GetBrowser().GetHost().CloseBrowser(true);
+                await closed.WaitAsync(Timeout);
+                return "host";
+            });
             return observations;
+        }
+
+        private sealed class CloseHandler : CefSharp.Handler.LifeSpanHandler
+        {
+            internal readonly TaskCompletionSource<bool> Closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            protected override bool DoClose(IWebBrowser control, IBrowser browser)
+            {
+                Closed.TrySetResult(true);
+                return false;
+            }
+            protected override void OnBeforeClose(IWebBrowser control, IBrowser browser) => Closed.TrySetResult(true);
         }
 
         private static async Task<T> Read<T>(IWebBrowser view, string expression)
