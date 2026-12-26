@@ -85,6 +85,7 @@ namespace SharedOffScreen
                     Require(response.Success && response.HttpStatusCode == 200, "Load " + next);
                     await BrowserScenario.WaitForScriptContextAsync(view);
                     Require((await view.EvaluateScriptAsync("location.href")).Result as string == next, "loaded URL");
+                    if (iteration == 0) await FilesAsync(view, results);
                     if (iteration == 0) await DownloadsAsync(view, url, results);
                     if (iteration == 1) await InputAsync(view, results);
                     if (iteration == 1) await HandlersAsync(view, url, results);
