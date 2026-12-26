@@ -60,6 +60,14 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "settings"):
             checks.compare(self.rows)
 
+    def test_frame_timing_needs_distinct_steady_state_callbacks(self):
+        samples = [dict(input=str(rate), result=dict(windowless=False, rate=rate, times=[0, 15, 30, 46, 61, 77, 93]))
+                   for rate in (5, 30)]
+        self.assertTrue(checks.setting_result("WindowlessFrameRate", samples, "WinForms", "win-x64"))
+        samples[0]["result"]["times"] = [0, 0, 14, 29, 45, 60, 76]
+        with self.assertRaisesRegex(ValueError, "WindowlessFrameRate"):
+            checks.setting_result("WindowlessFrameRate", samples, "WinForms", "win-x64")
+
     def test_webgl_needs_a_working_context(self):
         samples = [dict(input=state, result="unavailable") for state in ("Enabled", "Disabled")]
         with self.assertRaisesRegex(ValueError, "WebGl"):

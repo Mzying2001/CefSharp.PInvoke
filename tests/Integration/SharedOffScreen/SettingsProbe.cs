@@ -26,6 +26,8 @@ namespace SharedOffScreen
                     {
                         control ??= view.GetType().FullName;
                         if (view.GetType().FullName != control) throw new InvalidOperationException("Mixed control evidence");
+                        if (settings.Javascript != CefState.Disabled)
+                            await BrowserScenario.WaitForScriptContextAsync(view);
                         await inspect(view);
                     });
                 }
@@ -231,22 +233,37 @@ namespace SharedOffScreen
                 var start = await Read<string>(view, """
                     (() => {
                       document.body.innerHTML = '<input id="first"><a href="#" id="link">Link</a><input id="last">';
+                      window.tabEvents = 0;
+                      document.addEventListener('keydown', e => {
+                        if (e.isTrusted && e.key === 'Tab') tabEvents++;
+                      });
                       first.focus();
                       return document.activeElement.id;
                     })()
                     """);
-                foreach (var type in new[] { "rawKeyDown", "keyUp" })
+                for (int attempt = 0; attempt < 2; attempt++)
                 {
-                    await tools.ExecuteDevToolsMethodAsync("Input.dispatchKeyEvent", new Dictionary<string, object>
+                    var ready = await view.EvaluateScriptAsPromiseAsync("""
+                        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                        return document.hasFocus() && document.activeElement === first && tabEvents === 0;
+                        """, Timeout);
+                    if (ready.Result is not true) throw new InvalidOperationException("Tab focus precondition");
+                    foreach (var type in new[] { "rawKeyDown", "keyUp" })
                     {
-                        ["type"] = type, ["key"] = "Tab", ["code"] = "Tab", ["windowsVirtualKeyCode"] = 9
-                    }).WaitAsync(Timeout);
+                        await tools.ExecuteDevToolsMethodAsync("Input.dispatchKeyEvent", new Dictionary<string, object>
+                        {
+                            ["type"] = type, ["key"] = "Tab", ["code"] = "Tab", ["windowsVirtualKeyCode"] = 9
+                        }).WaitAsync(Timeout);
+                    }
+                    var events = await view.EvaluateScriptAsPromiseAsync("""
+                        for (let i = 0; i < 50 && tabEvents === 0; i++) await new Promise(r => setTimeout(r, 20));
+                        return tabEvents;
+                        """, Timeout);
+                    if (events.Result is 1)
+                        return new[] { start, await Read<string>(view, "document.activeElement.id") };
+                    if (events.Result is not 0) throw new InvalidOperationException("Unexpected Tab count");
                 }
-                var focus = await view.EvaluateScriptAsPromiseAsync("""
-                    for (let i = 0; i < 100 && document.activeElement === first; i++) await new Promise(r => setTimeout(r, 20));
-                    return document.activeElement.id;
-                    """, Timeout);
-                return new[] { start, focus.Result };
+                throw new InvalidOperationException("Tab key was not delivered");
             });
             await Pair("TextAreaResize", CefState.Enabled, CefState.Disabled, "/settings-font", async view =>
             {
@@ -328,6 +345,9 @@ namespace SharedOffScreen
                 var host = view.GetBrowser().GetHost();
                 var rate = await Cef.UIThreadTaskFactory.StartNew(() => host.WindowlessFrameRate);
                 var timing = await view.EvaluateScriptAsPromiseAsync("""
+                    // A newly shown HWND can deliver two initial callbacks with the same frame timestamp.
+                    await new Promise(requestAnimationFrame);
+                    await new Promise(requestAnimationFrame);
                     const frames = [];
                     for (let i = 0; i < 7; i++) {
                       document.body.style.background = i % 2 ? 'red' : 'blue';
