@@ -10,7 +10,7 @@ from runtime_findings import check
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "eng/pinvoke"))
-from shared_offscreen import compare, validate_contracts, VERSIONS
+from shared_offscreen import compare, settings_by_host, validate_contracts, SETTINGS, VERSIONS
 
 PROFILE = ROOT / "contracts" / VERSIONS["contractProfile"]
 ASSERTIONS = {
@@ -304,13 +304,16 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
         require(callback in claims, f"Missing {host} assertion {callback}")
         return "verified", callback
     if name == "CefSharp.IBrowserSettings" and len(row.get("accessors", [])) == 2:
-        require("settings.roundtrip" in claims, f"Missing {host} settings accessors")
-        if not desktop and row["name"] == "CefSharp.IBrowserSettings::DefaultFontSize":
-            return "partial", "Requested 23px, observed " + probes["defaultFontSize"]
-        if not desktop and row["name"].split("::")[-1] in ("WindowlessFrameRate", "ImageLoading", "WebGl", "LocalStorage"):
-            require("settings.effects" in claims, f"Missing {host} settings effects")
-            return "verified", "settings.roundtrip + settings.effects"
-        return "partial", "Defaults, getter, setter and copy checked. Native effect pending."
+        prop = row["name"].split("::")[-1]
+        require(prop in SETTINGS and row["asset"].endswith("/CefSharp.dll"), f"Unexpected setting {prop}")
+        index = SETTINGS.index(prop)
+        require(row["token"] == f"0x{0x17000089 + index:08x}" and
+                row["accessors"] == [f"0x{0x060001ad + 2 * index + i:08x}" for i in (0, 1)] and
+                "settings.roundtrip" in claims, f"Invalid {host} settings accessors for {prop}")
+        effect = probes.get("settings", {}).get(prop)
+        if not effect:
+            return "partial", f"Missing {host} {prop} effect"
+        return "verified", f"settings.roundtrip + {host} settingsEffects.{prop}: {effect}"
     operation = host_operation(row, host, claims, probes, rid)
     if operation:
         return operation
@@ -409,7 +412,9 @@ def summarize(inventory, sources, runs):
         if desktop:
             hosts.update({k: process["desktop"][k] for k in ("WPF", "WinForms")})
         probes = dict(process["probes"], officialDictionary=reference.get("dictionary", []))
+        effects = settings_by_host(run)
         for host, claims in hosts.items():
+            probes["settings"] = effects[host if host in ("WPF", "WinForms") else "OffScreen"]
             validate_contracts(claims, host != "WinForms")
             # All controls in the desktop fixture share one CEF process and task schedulers.
             require(process["callbacks"] == official["process"]["callbacks"], "Process callbacks differ")

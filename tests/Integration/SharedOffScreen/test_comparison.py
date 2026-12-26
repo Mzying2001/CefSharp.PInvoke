@@ -4,6 +4,7 @@ import copy
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "eng/pinvoke"))
 import shared_offscreen as checks
@@ -11,6 +12,10 @@ import shared_offscreen as checks
 
 class ComparisonTests(unittest.TestCase):
     def setUp(self):
+        # Synthetic process fixtures exercise the other report checks independently of browser measurements.
+        self.settings = patch.object(checks, "settings_by_host", return_value={})
+        self.settings.start()
+        self.addCleanup(self.settings.stop)
         self.rows = [dict(rid=rid, backend=backend, os="test", commit="same",
                           apiHash=checks.VERSIONS["cef"]["distributions"][rid]["apiHash"],
                           tfm="net8.0" if backend == "console" else "net8.0-windows",
@@ -30,6 +35,36 @@ class ComparisonTests(unittest.TestCase):
             row["process"] = dict(rid=row["rid"], commit=row["commit"], images=row["images"].copy(),
                                   pid=1, runtime=".NET 8.0", host="CefSharp.OffScreen.ChromiumWebBrowser",
                                   contracts=sorted(checks.MANAGED | checks.VALUES), events=checks.EVENTS.copy())
+
+    def test_setting_controls(self):
+        pair = [{"input": "Enabled", "result": "1/1"}, {"input": "Disabled", "result": "0/1"}]
+        check = checks.setting_result
+        self.assertTrue(check("ImageLoading", pair, "WPF", "win-x64"))
+        for bad in (pair[:1], pair[::-1], [pair[0], dict(pair[1], result="1/1")],
+                    [dict(pair[0], result="0/1"), pair[1]], [pair[0], dict(pair[1], result="0/0")]):
+            with self.assertRaises(ValueError):
+                check("ImageLoading", bad, "WPF", "win-x64")
+        with self.assertRaises(ValueError):
+            check("Javascript", pair, "WPF", "win-x64")
+
+    def test_ignored_setting_requires_positive_control(self):
+        samples = [dict(requested=value, metrics=[1, 16, 160, 310, 100], preference=16, changed=270)
+                   for value in (0, 23)]
+        self.assertTrue(checks.setting_result("DefaultFontSize", samples, "WPF", "win-x64"))
+        samples[1]["changed"] = 160
+        with self.assertRaises(ValueError):
+            checks.setting_result("DefaultFontSize", samples, "WPF", "win-x64")
+
+    def test_missing_effects_even_on_both_sides(self):
+        self.settings.stop()
+        with self.assertRaisesRegex(ValueError, "settings"):
+            checks.compare(self.rows)
+
+    def test_settings_host_identity(self):
+        record = dict(control="CefSharp.WinForms.ChromiumWebBrowser", rid="win-x64", observations={})
+        for host, rid in (("WPF", "win-x64"), ("WinForms", "linux-x64"), ("WinForms", "win-x64")):
+            with self.assertRaises(ValueError):
+                checks.settings_evidence(record, host, rid)
 
     def test_missing_shared_callback_even_on_both_sides(self):
         for claim in checks.NETWORK | checks.FRAME | {"devtools.detach"}:

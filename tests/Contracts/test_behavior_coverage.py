@@ -264,13 +264,19 @@ class EvidenceTests(unittest.TestCase):
     def test_settings_require_both_accessors_and_effects(self):
         row = dict(interface="CefSharp.IBrowserSettings", name="CefSharp.IBrowserSettings::ImageLoading",
                    asset="ref/CefSharp.dll", token="0x17000099", accessors=["getter", "setter"], cases=[])
-        claims = ["settings.roundtrip"]
-        self.assertEqual("partial", classify(row, "WPF", claims, set(), {})[0])
-        with self.assertRaisesRegex(ValueError, "effects"):
-            classify(row, ".NET 8 OffScreen", claims, set(), {})
-        claims.append("settings.effects")
-        self.assertEqual("verified", classify(row, ".NET 8 OffScreen", claims, set(), {})[0])
-        self.assertEqual("pending", classify(dict(row, accessors=["getter"]), "WPF", claims, set(), {})[0])
+        row["accessors"] = ["0x060001cd", "0x060001ce"]
+        claims = ["settings.roundtrip", "settings.effects"]
+        evidence = {"settings": {"ImageLoading": "requests"}}
+        for host in ("WPF", "WinForms", ".NET 8 OffScreen", "Desktop OffScreen"):
+            self.assertEqual("partial", classify(row, host, claims, set(), {})[0])
+            self.assertEqual("verified", classify(row, host, claims, set(), evidence)[0])
+            with self.assertRaisesRegex(ValueError, "accessor"):
+                classify(dict(row, accessors=list(reversed(row["accessors"]))), host, claims, set(), evidence)
+            with self.assertRaisesRegex(ValueError, "accessor"):
+                classify(row, host, [], set(), evidence)
+            with self.assertRaisesRegex(ValueError, "accessor"):
+                classify(dict(row, token="0x17000098"), host, claims, set(), evidence)
+        self.assertEqual("pending", classify(dict(row, accessors=["getter"]), "WPF", claims, set(), evidence)[0])
 
     def test_unverified_is_not_inapplicable(self):
         row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::DragTargetDragEnter",

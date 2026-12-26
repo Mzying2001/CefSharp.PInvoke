@@ -1,5 +1,6 @@
 """Record the same OffScreen scenario after the host has verified process shutdown."""
 
+import base64
 import hashlib
 import json
 from pathlib import Path
@@ -36,7 +37,10 @@ def hashes(directory):
 
 
 def check_png(path, width, height, points):
-    image = path.read_bytes()
+    return check_png_bytes(path.read_bytes(), width, height, points)
+
+
+def check_png_bytes(image, width, height, points):
     if image[:8] != b"\x89PNG\r\n\x1a\n" or image[12:16] != b"IHDR":
         raise ValueError("DevTools did not return a PNG")
     actual_width, actual_height, depth, color_type, compression, filter_method, interlace = struct.unpack_from(">IIBBBBB", image, 16)
@@ -89,6 +93,7 @@ def text_hash(path):
 
 def source_hashes():
     linked = [PROJECT.parent / "OffScreenHost" / name for name in ("CookieFixture.cs", "RequestFixture.cs", "ResourceFixture.cs")]
+    linked.append(PROJECT.parent / "BrowserLifecycle/fixture_server.py")
     return {path.name: text_hash(path) for path in sorted([*PROJECT.glob("*.cs"), *linked])}
 
 
@@ -113,6 +118,130 @@ NETWORK = {"network.scheme", "network.request", "network.resolve", "network.tab"
 FRAME = {"frame.transition", "frame.post", "frame.focus", "frame.history"}
 MANAGED = NETWORK | FRAME | {"devtools.detach", "drag.payload", "drag.reset", "time.roundtrip", "counter.cancel", "counter.lifecycle", "registration.unregister"}
 VALUES = {"value." + kind for kind in ("Bool", "Dictionary", "Double", "Int", "List", "String", "disposed")}
+
+
+# Property order in the locked CefSharp.dll. The coverage report also checks property and accessor tokens.
+SETTINGS = """StandardFontFamily FixedFontFamily SerifFontFamily SansSerifFontFamily CursiveFontFamily FantasyFontFamily
+DefaultFontSize DefaultFixedFontSize MinimumFontSize MinimumLogicalFontSize DefaultEncoding RemoteFonts Javascript
+JavascriptCloseWindows JavascriptAccessClipboard JavascriptDomPaste ImageLoading ImageShrinkStandaloneToFit
+TextAreaResize TabToLinks LocalStorage Databases WebGl ChromeStatusBubble ChromeZoomBubble BackgroundColor
+WindowlessFrameRate""".split()
+
+
+def setting_result(name, samples, host, rid):
+    """Validate both inputs and their independent controls before comparing host outcomes."""
+    def check(valid):
+        if not valid:
+            raise ValueError(f"Invalid {rid} {host} setting {name}: {samples}")
+
+    check(isinstance(samples, list) and len(samples) == 2)
+    if name == "DefaultFontSize":
+        check([s["requested"] for s in samples] == [0, 23])
+        for s in samples:
+            check(s["metrics"][:4] == [1, 16, 160, 310] and s["preference"] == 16 and s["changed"] == 270)
+        check(samples[0]["metrics"][4] == samples[1]["metrics"][4] > 0)
+        return "16px for both inputs, 27px with profile preference"
+
+    inputs = [s["input"] for s in samples]
+    values = [s["result"] for s in samples]
+    if name.endswith("FontFamily"):
+        check(inputs == (["DejaVu Sans", "DejaVu Sans Mono"] if rid == "linux-x64" else ["Arial", "Courier New"]))
+        for index, widths in enumerate(values):
+            check(len(widths) == 3 and min(widths) > 0 and widths[1] != widths[2] and widths[0] == widths[index + 1])
+        check(values[0][1:] == values[1][1:])
+        return "glyph widths match explicit families"
+    if name in ("DefaultFixedFontSize", "MinimumFontSize", "MinimumLogicalFontSize"):
+        check(inputs == ["0", "23"] and values[0] == values[1])
+        computed, width, control = values[0]
+        check(0 < width < 230 and abs(width - computed) <= 1 and control == 310)
+        return "unchanged 10em layout, explicit 31px control"
+    if name == "DefaultEncoding":
+        check(inputs == ["windows-1252", "UTF-8"])
+        check(values == [[encoding, "caf" + suffix, "Ã©", "é"] for encoding, suffix in zip(inputs, ("Ã©", "é"))])
+        return "decoded fallback text"
+    if name == "BackgroundColor":
+        colors = [0xff275c94, 0xffa94625]
+        check(inputs == list(map(str, colors)))
+        for image, color in zip(values, colors):
+            png = base64.b64decode(image, validate=True)
+            w, h = struct.unpack_from(">II", png, 16)
+            check(0 < w == h <= 64)
+            check_png_bytes(png, w, h, [(x, y, color.to_bytes(4)[1:]) for x in range(w) for y in range(h)])
+        return "decoded background pixels"
+    if name == "WindowlessFrameRate":
+        check(inputs == ["5", "30"])
+        for rate, result in zip(inputs, values):
+            check(result["rate"] == int(rate) and result["windowless"] is (host != "WinForms"))
+            times = result["times"]
+            check(len(times) == 7 and times[0] == 0 and all(b > a for a, b in zip(times, times[1:])))
+        slow, fast = (v["times"][-1] for v in values)
+        if host == "WinForms":
+            check(slow < 1000 and fast < 1000)
+            return "HWND readback, native refresh independent of OSR limit"
+        check(slow >= 1000 and fast * 1.5 < slow)
+        return "OSR rate readback and callback intervals"
+
+    check(inputs == ["Enabled", "Disabled"])
+    if name == "ImageShrinkStandaloneToFit":
+        for natural, before, viewport, clicked in values:
+            check(natural == clicked == 1200 and 0 < before == viewport < natural)
+        return "both fit viewport, click restores intrinsic width"
+    if name == "TextAreaResize":
+        for index, sample in enumerate(values):
+            before, after = sample["before"], sample["after"]
+            check(len(before) == len(after) == 2 and min(before) > 0)
+            check(all(abs(b - a - 30) <= 2 for a, b in zip(before, after)) if index == 0 else before == after)
+        return "drag changes enabled geometry only"
+    if name in ("ChromeStatusBubble", "ChromeZoomBubble"):
+        for result in values:
+            check(result["windowless"] is (host != "WinForms") and result["handle"] is (host in ("WinForms", "WPF")))
+            check(not result["command"] and result["added"] == 0)
+            if host in ("WinForms", "WPF"):
+                check(result["windows"] > 0)
+            if name == "ChromeStatusBubble":
+                check((result["hover"] or result["status"]) and result["zoom"] == 0)
+            else:
+                check(abs(result["zoom"] - 1) < .001 and not result["hover"])
+        return "embedded host without Chrome UI, hover or zoom confirmed"
+
+    paste = [dict(script=[allowed, allowed], total=1 + int(allowed)) for allowed in (True, False)]
+    expected = {
+        "ImageLoading": ["1/1", "0/1"], "RemoteFonts": ["1/1", "0/1"],
+        "Javascript": ["enabled", "disabled"], "JavascriptCloseWindows": ["script", "host"],
+        "JavascriptAccessClipboard": paste, "JavascriptDomPaste": paste,
+        "TabToLinks": [["first", "link"], ["first", "last"]], "LocalStorage": ["stored", "blocked"],
+        "Databases": ["undefined/stored"] * 2, "WebGl": ["0,255,0,255", "unavailable"],
+    }
+    check(values == expected.get(name))
+    return "Web SQL absent, IndexedDB read/write in both groups" if name == "Databases" else "enabled/disabled controls"
+
+
+def settings_evidence(record, host, rid):
+    component = host if host == "WinForms" else "Wpf" if host == "WPF" else "OffScreen"
+    if (record.get("rid") != rid or record.get("control") != f"CefSharp.{component}.ChromiumWebBrowser"
+            or set(record.get("observations", {})) != set(SETTINGS)):
+        raise ValueError(f"Missing or mismatched {rid} {host} settings")
+    results = {}
+    for name, pair in record["observations"].items():
+        reason = setting_result(name, pair, host, rid)
+        # Compare effective sizes and glyph selection independently of device scale and installed fonts.
+        if name == "DefaultFontSize":
+            reason += f" ({pair[1]['metrics'][2]}px at 10em)"
+        elif name in ("DefaultFixedFontSize", "MinimumFontSize", "MinimumLogicalFontSize"):
+            reason += f" ({pair[1]['result'][1]}px at 10em)"
+        elif name.endswith("FontFamily"):
+            reason += " (proportional then fixed)"
+        results[name] = reason
+    return results
+
+
+def settings_by_host(row):
+    process = row["process"]
+    records = {"OffScreen": process.get("probes", {}).get("settingsEffects", {})}
+    if row["backend"] != "console":
+        for host in ("WPF", "WinForms"):
+            records[host] = process.get("desktopSettings", {}).get(host, {})
+    return {host: settings_evidence(record, host, row["rid"]) for host, record in records.items()}
 
 
 def validate_contracts(events, windowless=True):
@@ -196,6 +325,7 @@ def record_shared(directory, rid, backend, expected, callbacks=None):
             if desktop["relaunch"] != {"sync": 24, "async": 24}:
                 raise ValueError("Unexpected relaunch exit codes")
             report["process"]["callbacks"] = CALLBACKS.copy()
+            report["process"]["desktopSettings"] = dict(WPF=desktop["wpfSettings"], WinForms=desktop["gui"]["formsSettings"])
             report["process"]["desktop"] = dict(WPF=desktop["wpfContracts"],
                                                 WinForms=desktop["gui"]["checks"]["formsContracts"])
     dictionary = directory / "profile/Default/Custom Dictionary.txt"
@@ -215,7 +345,11 @@ def compare(reports, targets=TARGETS):
             or baseline["upstreamCommit"] != VERSIONS["upstreamCommit"]
             or baseline["cefVersion"] != VERSIONS["cef"]["version"] or baseline["apiVersion"] != VERSIONS["cef"]["apiVersion"]):
         raise ValueError("Shared OffScreen inputs differ from this checkout")
+    reference = settings_by_host(baseline)
     for (rid, backend), row in by_target.items():
+        for host, effects in settings_by_host(row).items():
+            if effects != reference[host]:
+                raise ValueError(f"Settings differ on {rid} {backend} {host}")
         validate_process(row)
         if (row["process"]["contracts"] != baseline["process"]["contracts"]
                 or backend != "console" and row["process"].get("desktop") != baseline["process"].get("desktop")):

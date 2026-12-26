@@ -13,15 +13,21 @@ namespace SharedOffScreen
         public delegate Task RunBrowser(string address, RequestContext context, BrowserSettings settings, Func<IWebBrowser, Task> inspect);
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
-        public static async Task<Dictionary<string, object>> VerifyAsync(string url, RunBrowser run)
+        public static async Task<object> VerifyAsync(string url, RunBrowser run)
         {
+            string control = null;
             var observations = new Dictionary<string, object>();
             async Task Inspect(string path, BrowserSettings settings, Func<IWebBrowser, Task> inspect)
             {
                 using var context = new RequestContext();
                 using (settings)
                 {
-                    await run(new Uri(new Uri(url), path).AbsoluteUri, context, settings, inspect);
+                    await run(new Uri(new Uri(url), path).AbsoluteUri, context, settings, async view =>
+                    {
+                        control ??= view.GetType().FullName;
+                        if (view.GetType().FullName != control) throw new InvalidOperationException("Mixed control evidence");
+                        await inspect(view);
+                    });
                 }
             }
 
@@ -387,7 +393,7 @@ namespace SharedOffScreen
                         command, status, hover, zoom, windows = before.Count, added = added.Count };
                 });
             }
-            return observations;
+            return new { control, rid = RuntimeInformation.RuntimeIdentifier, observations };
         }
 
         private sealed class LinkDisplay : CefSharp.Handler.DisplayHandler

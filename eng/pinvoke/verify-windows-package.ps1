@@ -177,7 +177,7 @@ $reports = foreach ($entryName in $entries) {
         $browser = Start-Process -FilePath "$folder/$name.exe" -WorkingDirectory $work -PassThru -WindowStyle Hidden `
             -Environment $environment -ArgumentList '"中文 空格" "" -- x' -RedirectStandardOutput $stdout -RedirectStandardError $stderr
         try {
-            if (!$browser.WaitForExit(45000)) {
+            if (!$browser.WaitForExit($(if ($consoleHost) { 120000 } else { 45000 }))) {
                 Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $browser.Id } |
                     Select-Object ProcessId, ParentProcessId, ExecutablePath, CommandLine | ConvertTo-Json | Set-Content "$work/failure-tree.json"
                 $browser.Kill($true)

@@ -178,7 +178,7 @@ def case(run, install, url, name, mode, display, switches, experimental=False, c
         try:
             ready = directory / "ready.json"
             expects_browser = mode in ("dedicated-helper", "same-entry", "scaled", "sandboxed", "popup", "custom-scheme", "script-lifecycle")
-            wait_limit = 180 if mode == "repeated" else 45
+            wait_limit = 180 if mode == "repeated" else 120 if mode == "offscreen" else 45
             while mode != "stress" and browser.poll() is None and not ready.is_file() and time.monotonic() - start < wait_limit:
                 if (mode == "offscreen" and require_sandbox and "terminatedProbePids" not in report and
                         (directory / "renderer-ready").is_file()):
