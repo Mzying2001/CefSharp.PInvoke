@@ -247,7 +247,16 @@ def settings_by_host(row):
     return {host: settings_evidence(record, host, row["rid"]) for host, record in records.items()}
 
 
-def validate_contracts(events, windowless=True):
+def validate_contracts(events, windowless=True, host="OffScreen"):
+    for event in events:
+        if event.startswith("control.") and event.split(".")[1] in {"WPF", "WinForms", "OffScreen"}:
+            if event.split(".")[1] != host:
+                raise ValueError(f"Foreign control assertion on {host}: {event}")
+        if event.startswith("control.event."):
+            prefix, _, phase = event.rpartition(".")
+            if phase not in {"received", "detached"} or any(
+                    prefix + "." + side not in events for side in ("received", "detached")):
+                raise ValueError(f"Incomplete event evidence: {event}")
     required = MANAGED | VALUES if windowless else MANAGED
     if len(events) != len(set(events)) or not required.issubset(events):
         raise ValueError(f"Missing or duplicate object assertions: {required - set(events)}")
@@ -279,8 +288,8 @@ def validate_process(row):
         if (row["backend"] == "console" or "wpf.control" not in process["desktop"]["WPF"]
                 or "forms.control" not in process["desktop"]["WinForms"]):
             raise ValueError("Wrong desktop host assertions")
-        validate_contracts(process["desktop"]["WPF"])
-        validate_contracts(process["desktop"]["WinForms"], False)
+        validate_contracts(process["desktop"]["WPF"], host="WPF")
+        validate_contracts(process["desktop"]["WinForms"], False, "WinForms")
     if (process["rid"] != row["rid"] or process["commit"] != row["commit"]
             or process["images"] != row["images"] or process["pid"] <= 0
             or not process["runtime"].startswith(".NET 8.")

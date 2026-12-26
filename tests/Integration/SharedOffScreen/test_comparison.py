@@ -36,6 +36,16 @@ class ComparisonTests(unittest.TestCase):
                                   pid=1, runtime=".NET 8.0", host="CefSharp.OffScreen.ChromiumWebBrowser",
                                   contracts=sorted(checks.MANAGED | checks.VALUES), events=checks.EVENTS.copy())
 
+    def test_control_evidence_is_local_and_paired(self):
+        base = sorted(checks.MANAGED | checks.VALUES)
+        pair = ["control.event.ConsoleMessage." + side for side in ("received", "detached")]
+        checks.validate_contracts(base + pair)
+        for invalid in (pair[:1], pair[1:], pair * 2, ["control.WPF.created"], ["control.WinForms.created"]):
+            with self.assertRaises(ValueError):
+                checks.validate_contracts(base + invalid)
+        with self.assertRaises(ValueError):
+            checks.validate_contracts(base + ["control.OffScreen.created"], host="WPF")
+
     def test_setting_controls(self):
         pair = [{"input": "Enabled", "result": "1/1"}, {"input": "Disabled", "result": "0/1"}]
         check = checks.setting_result

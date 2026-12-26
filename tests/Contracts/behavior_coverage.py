@@ -415,7 +415,7 @@ def summarize(inventory, sources, runs):
         effects = settings_by_host(run)
         for host, claims in hosts.items():
             probes["settings"] = effects[host if host in ("WPF", "WinForms") else "OffScreen"]
-            validate_contracts(claims, host != "WinForms")
+            validate_contracts(claims, host != "WinForms", host if host in ("WPF", "WinForms") else "OffScreen")
             # All controls in the desktop fixture share one CEF process and task schedulers.
             require(process["callbacks"] == official["process"]["callbacks"], "Process callbacks differ")
             if not desktop:
