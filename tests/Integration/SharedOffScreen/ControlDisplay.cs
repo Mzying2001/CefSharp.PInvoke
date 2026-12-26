@@ -22,7 +22,7 @@ namespace SharedOffScreen
         private sealed class Display(IWebBrowser owner, string address, string tip) : IDisplayHandler
         {
             internal volatile bool Address, Title, Progress, Console, Status, Tooltip, Cursor, Icon, Entered, Exited, Resized;
-            internal int Starts, Ends, Messages, Links;
+            internal int Starts, Ends, Messages, Links, Tips;
             internal volatile bool Loading, Idle, Error;
             internal void Start(object sender, FrameLoadStartEventArgs args)
             {
@@ -91,6 +91,7 @@ namespace SharedOffScreen
             }
             public bool OnTooltipChanged(IWebBrowser view, ref string text)
             {
+                if (view == owner && !string.IsNullOrEmpty(text)) Tips++;
                 if (view == owner && text == tip) Tooltip = true;
                 return true;
             }
@@ -146,8 +147,21 @@ namespace SharedOffScreen
                     host.SendMouseMoveEvent(new MouseEvent(20, 20, CefEventFlags.None), false);
                     if (!host.WindowRenderingDisabled)
                     {
-                        // Native tooltips can bypass the OSR callback. Exercise the managed
-                        // setter separately without counting it as a native notification.
+                        // Chrome owns HWND tooltips. Confirm the hovered title and silence before
+                        // independently testing the managed setter and its clearing behavior.
+                        using var tools = view.GetBrowser().GetDevToolsClient();
+                        for (int move = 0; move < 4; move++)
+                        {
+                            await tools.ExecuteDevToolsMethodAsync("Input.dispatchMouseEvent", new Dictionary<string, object>
+                            {
+                                ["type"] = "mouseMoved", ["x"] = 24 + move, ["y"] = 20
+                            }).WaitAsync(Timeout);
+                            await Task.Delay(75);
+                        }
+                        await Task.Delay(750);
+                        var hover = await view.EvaluateScriptAsync("document.querySelector('a:hover')?.title");
+                        Require(Equals(hover.Result, tip) && d.Tips == 0 && string.IsNullOrEmpty(view.TooltipText),
+                            $"native hover {hover.Result} / {d.Tips} / {view.TooltipText}");
                         ((CefSharp.Internals.IWebBrowserInternal)view).SetTooltipText(tip);
                     }
                     await UntilAsync(() => d.Address && d.Title && d.Console && d.Status && (d.Tooltip || !host.WindowRenderingDisabled) && d.Cursor &&
@@ -157,6 +171,11 @@ namespace SharedOffScreen
                             $"status={d.Status}/{d.Links} tooltip={d.Tooltip}/{view.TooltipText} cursor={d.Cursor} " +
                             $"progress={d.Progress} icon={d.Icon} frames={d.Starts}/{d.Ends}");
                     await UntilAsync(() => view.Address == next && !view.IsLoading, () => $"idle {view.Address} {view.IsLoading}");
+                    if (!host.WindowRenderingDisabled)
+                    {
+                        ((CefSharp.Internals.IWebBrowserInternal)view).SetTooltipText(string.Empty);
+                        Require(view.TooltipText == string.Empty, "clear managed tooltip");
+                    }
                     var point = new MouseEvent(20, 20, CefEventFlags.None);
                     host.SendMouseClickEvent(point, MouseButtonType.Left, false, 1);
                     host.SendMouseClickEvent(point, MouseButtonType.Left, true, 1);
@@ -185,7 +204,7 @@ namespace SharedOffScreen
                 results.Add($"control.event.{name}.received");
                 results.Add($"control.event.{name}.detached");
             }
-            if (host.WindowRenderingDisabled) results.Add("control.tooltip");
+            results.Add(host.WindowRenderingDisabled ? "control.tooltip" : "control.WinForms.nativeTooltip");
             results.Add("control.display");
         }
     }

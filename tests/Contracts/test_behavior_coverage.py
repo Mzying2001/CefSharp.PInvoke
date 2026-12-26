@@ -207,6 +207,16 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "detachment"):
             classify(row, "WPF", {"control.event.StatusMessage.received"}, set(), {})
 
+    def test_tooltip_requires_the_control_specific_observation(self):
+        row = dict(interface="CefSharp.IDisplayHandler", asset="ref/CefSharp.dll",
+                   token="0x06000118", name="CefSharp.IDisplayHandler::OnTooltipChanged")
+        hwnd = {"control.WinForms.nativeTooltip", "control.display"}
+        with self.assertRaisesRegex(ValueError, "OSR tooltip"):
+            classify(row, "WPF", hwnd, set(), {})
+        with self.assertRaisesRegex(ValueError, "HWND hover"):
+            classify(row, "WinForms", {"control.tooltip", "control.display"}, set(), {})
+        self.assertEqual("verified", classify(row, "WinForms", hwnd, set(), {})[0])
+
     def test_wpf_zoom_requires_both_accessors(self):
         row = dict(interface="CefSharp.Wpf.IWpfChromiumWebBrowser", asset="ref/CefSharp.Wpf.dll",
                    token="0x17000050", name="CefSharp.Wpf.IWpfChromiumWebBrowser::ZoomLevel", accessors=["0x060000e3"])

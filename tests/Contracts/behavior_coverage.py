@@ -341,7 +341,9 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
         return "verified", event
     if row["asset"].endswith("/CefSharp.dll") and row["token"] == "0x06000118":
         if host == "WinForms":
-            return "pending", "Native HWND tooltip dispatch not observed"
+            require("control.WinForms.nativeTooltip" in claims and "control.display" in claims and
+                    "control.tooltip" not in claims, "Missing native HWND hover comparison")
+            return "verified", "Two titled HWND hovers: cursor and status received, no tooltip callback on either runtime"
         require("control.tooltip" in claims, "Missing OSR tooltip")
         return "verified", "control.tooltip"
     callback = {"0x17000078": "process.context", "0x06000107": "process.context",
