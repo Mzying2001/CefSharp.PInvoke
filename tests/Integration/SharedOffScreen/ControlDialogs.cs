@@ -71,6 +71,52 @@ namespace SharedOffScreen
             finally { view.JsDialogHandler = previous; }
         }
 
+        private sealed class PdfResult : IPrintToPdfCallback
+        {
+            internal readonly TaskCompletionSource<(string Path, bool Success, bool Ui)> Done =
+                new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal int Calls;
+            private readonly IPrintToPdfCallback inner = new TaskPrintToPdfCallback();
+            public bool IsDisposed => inner.IsDisposed;
+            public void Dispose() => inner.Dispose();
+
+            public void OnPdfPrintFinished(string path, bool ok)
+            {
+                Interlocked.Increment(ref Calls);
+                inner.OnPdfPrintFinished(path, ok);
+                Done.TrySetResult((path, ok, Cef.CurrentlyOnThread(CefThreadIds.TID_UI)));
+            }
+        }
+
+        private static async Task PdfAsync(IWebBrowser view, List<string> results)
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            try
+            {
+                var host = view.GetBrowser().GetHost();
+                foreach (bool success in new[] { true, false })
+                {
+                    string path = success ? Path.Combine(directory.FullName, "sample.pdf") : directory.FullName;
+                    using var callback = new PdfResult();
+                    Require(!callback.IsDisposed, "initial PDF callback");
+                    host.PrintToPdf(path, new PdfPrintSettings { PageRanges = "1" }, callback);
+                    var result = await callback.Done.Task.WaitAsync(Timeout);
+                    await Cef.UIThreadTaskFactory.StartNew(() => { });
+                    callback.Dispose();
+                    Require(result == (path, success, true) && callback.Calls == 1 && callback.IsDisposed &&
+                        File.Exists(path) == success, $"PDF {success}: {result}, calls {callback.Calls}, disposed {callback.IsDisposed}");
+                    if (success)
+                    {
+                        string pdf = System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(path));
+                        Require(pdf.StartsWith("%PDF-", StringComparison.Ordinal) &&
+                            System.Text.RegularExpressions.Regex.Matches(pdf, @"/Type\s*/Page\b").Count == 1, "PDF page count");
+                    }
+                }
+                results.Add("print.pdf");
+            }
+            finally { directory.Delete(true); }
+        }
+
         private sealed class Selection(List<string> files) : IDialogHandler, IRunFileDialogCallback
         {
             internal readonly TaskCompletionSource<bool> Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
