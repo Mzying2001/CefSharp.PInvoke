@@ -26,6 +26,7 @@ namespace SharedOffScreen
             results.Add("devtools.detach");
             await BrowserScenario.VerifyCertificatesAsync(run);
             results.Add("request.certificate");
+            await ControlProbe.VerifyAsync(url, results, run);
         }
 
         private static async Task VerifyRequestsAsync(IWebBrowser view, RequestContext context,

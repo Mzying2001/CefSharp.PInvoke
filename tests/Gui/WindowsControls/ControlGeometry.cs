@@ -128,6 +128,12 @@ namespace CefSharp.PInvoke.WindowsControls
             var child = host.GetWindowHandle();
             Require(child != IntPtr.Zero && GetParent(child) == forms.Handle, "WinForms child HWND parent");
             await WaitForSizeAsync(child, form.ClientSize);
+            var adapter = ((CefSharp.Internals.IWebBrowserInternal)forms).BrowserAdapter;
+            adapter.Resize(213, 157);
+            await WaitForSizeAsync(child, new Size(213, 157));
+            adapter.Resize(form.ClientSize.Width, form.ClientSize.Height);
+            await WaitForSizeAsync(child, form.ClientSize);
+            formsContracts.Add("control.resize");
             // Use an even number of CSS pixels on both sides of the split at 150%.
             form.ClientSize = GetDpiForWindow(form.Handle) == 144 ? new Size(360, 270) : new Size(320, 240);
             await WaitForSizeAsync(child, form.ClientSize);
