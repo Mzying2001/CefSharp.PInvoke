@@ -16,6 +16,10 @@ namespace CefSharp.Core
                 modifiers = (uint)value.Modifiers,
                 windows_key_code = value.WindowsKeyCode,
                 native_key_code = value.NativeKeyCode,
+#if !CEF_WINDOWS
+                character = value.Type == KeyEventType.Char ? unchecked((ushort)value.WindowsKeyCode) : (ushort)0,
+                unmodified_character = value.Type == KeyEventType.Char ? unchecked((ushort)value.WindowsKeyCode) : (ushort)0,
+#endif
                 is_system_key = value.IsSystemKey ? 1 : 0,
                 focus_on_editable_field = value.FocusOnEditableField ? 1 : 0
             };
@@ -24,15 +28,21 @@ namespace CefSharp.Core
 
         public void SendKeyEvent(int message, int wParam, int lParam)
         {
-#if CEF_WINDOWS
             const int keyDown = 0x100, keyUp = 0x101, sysDown = 0x104, sysUp = 0x105, sysChar = 0x106;
             var type = message switch
             {
                 keyDown or sysDown => KeyEventType.RawKeyDown,
                 keyUp or sysUp => KeyEventType.KeyUp,
+                0x102 or sysChar => KeyEventType.Char,
+#if CEF_WINDOWS
                 _ => KeyEventType.Char
+#else
+                _ => throw new System.PlatformNotSupportedException("Unsupported keyboard message.")
+#endif
             };
+#if CEF_WINDOWS
             // Sample the input queue and layout on the window thread before dispatching to CEF.
+            int native = lParam;
             var flags = KeyboardModifiers(wParam, (lParam & (1 << 24)) != 0);
             if (type == KeyEventType.Char && (flags & CefEventFlags.AltDown) != 0)
             {
@@ -42,14 +52,17 @@ namespace CefSharp.Core
                     flags = (flags & ~(CefEventFlags.ControlDown | CefEventFlags.AltDown)) | CefEventFlags.AltGrDown;
                 }
             }
+#else
+            // Only the message and its context bit are portable. The Win32 scan code
+            // and repeat count are not a native XKB or macOS virtual key code.
+            var flags = (lParam & (1 << 29)) != 0 ? CefEventFlags.AltDown : CefEventFlags.None;
+            const int native = 0;
+#endif
             SendKeyEvent(new KeyEvent
             {
-                Type = type, WindowsKeyCode = wParam, NativeKeyCode = lParam, Modifiers = flags,
+                Type = type, WindowsKeyCode = wParam, NativeKeyCode = native, Modifiers = flags,
                 IsSystemKey = message is sysDown or sysUp or sysChar
             });
-#else
-            throw new System.PlatformNotSupportedException("Window messages require Windows.");
-#endif
         }
 
 #if CEF_WINDOWS
