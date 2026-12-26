@@ -363,7 +363,10 @@ def compare(reports, targets=TARGETS):
             if effects != reference[host]:
                 raise ValueError(f"Settings differ on {rid} {backend} {host}")
         validate_process(row)
-        if (row["process"]["contracts"] != baseline["process"]["contracts"]
+        expected_contracts = baseline["process"]["contracts"]
+        if rid != "win-x64":
+            expected_contracts = [claim for claim in expected_contracts if claim != "print.windows"]
+        if (row["process"]["contracts"] != expected_contracts
                 or backend != "console" and row["process"].get("desktop") != baseline["process"].get("desktop")):
             raise ValueError("Object assertions differ from official Windows")
         images = row.get("images", {})

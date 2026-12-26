@@ -46,6 +46,16 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             checks.validate_contracts(base + ["control.OffScreen.created"], host="WPF")
 
+    def test_native_print_evidence_is_windows_only(self):
+        for row in self.rows:
+            if row["rid"] == "win-x64":
+                row["process"]["contracts"].append("print.windows")
+        checks.compare(self.rows)
+        other = next(row for row in self.rows if row["rid"] != "win-x64")
+        other["process"]["contracts"].append("print.windows")
+        with self.assertRaisesRegex(ValueError, "Object assertions"):
+            checks.compare(self.rows)
+
     def test_setting_controls(self):
         pair = [{"input": "Enabled", "result": "1/1"}, {"input": "Disabled", "result": "0/1"}]
         check = checks.setting_result

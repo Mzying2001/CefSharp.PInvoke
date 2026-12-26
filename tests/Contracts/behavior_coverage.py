@@ -281,6 +281,11 @@ def host_operation(row, host, claims, probes, rid):
     if row["interface"] != "CefSharp.IBrowserHost":
         return None
     method = name.split("::")[-1]
+    if method == "Print" and row["token"] == "0x0600018c":
+        if rid != "win-x64":
+            return "pending", "No controlled native print dialog cancellation on this host"
+        require("print.windows" in claims, f"Missing {host} print cancellation")
+        return "verified", "print.windows"
     if method == "SendKeyEvent" and row["token"] == "0x06000195":
         require("input.messages" in claims, "Missing keyboard message sequence")
         if host != "WinForms":

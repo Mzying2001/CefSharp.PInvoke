@@ -86,6 +86,7 @@ namespace SharedOffScreen
                     await BrowserScenario.WaitForScriptContextAsync(view);
                     Require((await view.EvaluateScriptAsync("location.href")).Result as string == next, "loaded URL");
                     if (iteration == 0) await ScriptsAsync(view, url, results);
+                    if (iteration == 0) await WindowsPrint.VerifyAsync(view, results);
                     if (iteration == 0) await PdfAsync(view, results);
                     if (iteration == 0) await FilesAsync(view, results);
                     if (iteration == 0) await DownloadsAsync(view, url, results);

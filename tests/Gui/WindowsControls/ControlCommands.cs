@@ -4,8 +4,6 @@ using SharedOffScreen;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -14,52 +12,6 @@ namespace CefSharp.PInvoke.WindowsControls
 {
     internal static partial class Program
     {
-        private delegate bool VisitWindow(IntPtr window, IntPtr data);
-
-        [DllImport("user32.dll")]
-        private static extern bool EnumWindows(VisitWindow visit, IntPtr data);
-        [DllImport("user32.dll")]
-        private static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern int GetClassName(IntPtr window, StringBuilder text, int capacity);
-        [DllImport("user32.dll")]
-        private static extern bool IsWindowVisible(IntPtr window);
-        [DllImport("user32.dll")]
-        private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
-
-        private static HashSet<IntPtr> VisibleDialogs()
-        {
-            var dialogs = new HashSet<IntPtr>();
-            EnumWindows((window, _) =>
-            {
-                GetWindowThreadProcessId(window, out int process);
-                if (process != Environment.ProcessId || !IsWindowVisible(window)) return true;
-                var name = new StringBuilder(128);
-                GetClassName(window, name, name.Capacity);
-                if (name.ToString() == "#32770") dialogs.Add(window);
-                return true;
-            }, IntPtr.Zero);
-            return dialogs;
-        }
-
-        private static async Task CancelPrintDialogAsync(HashSet<IntPtr> existing)
-        {
-            // CEF can block its UI thread in the Windows modal print dialog.
-            for (int i = 0; i < 200; i++)
-            {
-                var dialogs = VisibleDialogs();
-                dialogs.ExceptWith(existing);
-                foreach (var dialog in dialogs)
-                {
-                    Trace.TraceInformation("Cancelling print dialog {0}", dialog);
-                    Require(PostMessage(dialog, 0x0010, IntPtr.Zero, IntPtr.Zero), "close print dialog");
-                    return;
-                }
-                await Task.Delay(50).ConfigureAwait(false);
-            }
-            throw new TimeoutException("No native print dialog in the browser process");
-        }
-
         private static async Task VerifyCommandsAsync(Window owner, string url, List<string> results)
         {
             using var view = new ChromiumWebBrowser(url + "?command=first");
@@ -175,10 +127,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 {
                     Trace.TraceInformation("Starting WPF print command");
                     await Expect("(window.onbeforeprint=()=>window.printStarted=true,window.onafterprint=()=>window.printEnded=true,true)");
-                    var existing = VisibleDialogs();
-                    var cancelled = Task.Run(() => CancelPrintDialogAsync(existing));
-                    Run(commands.PrintCommand);
-                    await cancelled;
+                    await WindowsPrint.CancelAsync(() => Run(commands.PrintCommand));
                     await Expect("window.printStarted===true && window.printEnded===true");
                     results.Add("wpf.print");
                 }

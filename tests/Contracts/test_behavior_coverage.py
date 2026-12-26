@@ -225,6 +225,15 @@ class EvidenceTests(unittest.TestCase):
         row["accessors"].append("0x060000e4")
         self.assertEqual("verified", classify(row, "WPF", {"wpf.commands"}, set(), {})[0])
 
+    def test_print_requires_host_dialog_cancellation(self):
+        row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::Print",
+                   token="0x0600018c", asset="ref/CefSharp.dll")
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            classify(row, "WPF", {"wpf.print"}, set(), {})
+        for rid in ("win-x64", "linux-x64", "osx-arm64"):
+            status, _ = classify(row, ".NET 8 OffScreen", {"print.windows"}, set(), {}, rid)
+            self.assertEqual("verified" if rid == "win-x64" else "pending", status)
+
     def test_remove_assertion(self):
         self.assertEqual(495, len(TOKENS))
         for token, assertion in TOKENS.items():
