@@ -3,6 +3,7 @@ using CefSharp.DevTools;
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
 namespace SharedOffScreen
@@ -308,7 +309,123 @@ namespace SharedOffScreen
                       return data.join(',');
                     })()
                     """));
+            await Pair("BackgroundColor", 0xff275c94u, 0xffa94625u, "/settings-font", async view =>
+            {
+                await Read<bool>(view, "(document.body.replaceChildren(), true)");
+                var clip = new CefSharp.DevTools.Page.Viewport { X = 0, Y = 0, Width = 8, Height = 8, Scale = 1 };
+                using var tools = view.GetBrowser().GetDevToolsClient();
+                var bytes = (await tools.Page.CaptureScreenshotAsync(CefSharp.DevTools.Page.CaptureScreenshotFormat.Png, clip: clip).WaitAsync(Timeout)).Data;
+                return Convert.ToBase64String(bytes);
+            });
+            await Pair("WindowlessFrameRate", 5, 30, "/settings-font", async view =>
+            {
+                var host = view.GetBrowser().GetHost();
+                var rate = await Cef.UIThreadTaskFactory.StartNew(() => host.WindowlessFrameRate);
+                var timing = await view.EvaluateScriptAsPromiseAsync("""
+                    const frames = [];
+                    for (let i = 0; i < 7; i++) {
+                      document.body.style.background = i % 2 ? 'red' : 'blue';
+                      frames.push(await new Promise(requestAnimationFrame));
+                    }
+                    return JSON.stringify(frames.map(t => Math.round(t - frames[0])));
+                    """, Timeout);
+                if (timing.Result is not string times) throw new InvalidOperationException("Missing animation frames");
+                return new { rate, windowless = host.WindowRenderingDisabled, times = JsonSerializer.Deserialize<int[]>(times) };
+            });
+            foreach (var name in new[] { "ChromeStatusBubble", "ChromeZoomBubble" })
+            {
+                await Pair(name, CefState.Enabled, CefState.Disabled, "/settings-font", async view =>
+                {
+                    var host = view.GetBrowser().GetHost();
+                    var handle = await Cef.UIThreadTaskFactory.StartNew(() => host.GetWindowHandle());
+                    var command = await Cef.UIThreadTaskFactory.StartNew(() =>
+                        host.CanExecuteChromeCommand(Cef.MapChromeCommandNameToId("IDC_ZOOM_PLUS")));
+                    var before = VisibleWindows();
+                    bool status = false;
+                    bool hover = false;
+                    double zoom = 0;
+                    if (name == "ChromeStatusBubble")
+                    {
+                        var display = new LinkDisplay();
+                        view.DisplayHandler = display;
+                        await Read<bool>(view, """
+                            (() => {
+                              document.body.innerHTML = '<a href="/status-probe" style="position:fixed;inset:0">hover</a>';
+                              return document.querySelector('a').offsetWidth > 0;
+                            })()
+                            """);
+                        using var tools = view.GetBrowser().GetDevToolsClient();
+                        for (int i = 0; i < 8 && !display.Status.Task.IsCompleted; i++)
+                        {
+                            await Task.Delay(70);
+                            await tools.ExecuteDevToolsMethodAsync("Input.dispatchMouseEvent", new Dictionary<string, object>
+                            {
+                                ["type"] = "mouseMoved", ["x"] = 30 + i, ["y"] = 30
+                            }).WaitAsync(Timeout);
+                        }
+                        status = display.Status.Task.IsCompleted;
+                        hover = await Read<bool>(view, "document.querySelector('a').matches(':hover')");
+                        if (!status && !hover)
+                            throw new InvalidOperationException("Missing hover");
+                    }
+                    else
+                    {
+                        var initial = await host.GetZoomLevelAsync();
+                        host.SetZoomLevel(initial + 1);
+                        zoom = await host.GetZoomLevelAsync() - initial;
+                        if (Math.Abs(zoom - 1) > 0.001)
+                            throw new InvalidOperationException("Zoom change");
+                    }
+                    var added = new HashSet<IntPtr>();
+                    for (int i = 0; i < 8; i++)
+                    {
+                        await Task.Delay(50);
+                        added.UnionWith(VisibleWindows());
+                    }
+                    added.ExceptWith(before);
+                    return new { windowless = host.WindowRenderingDisabled, handle = handle != IntPtr.Zero,
+                        command, status, hover, zoom, windows = before.Count, added = added.Count };
+                });
+            }
             return observations;
+        }
+
+        private sealed class LinkDisplay : CefSharp.Handler.DisplayHandler
+        {
+            internal readonly TaskCompletionSource<bool> Status = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            protected override void OnStatusMessage(IWebBrowser control, StatusMessageEventArgs args)
+            {
+                if (args.Value?.EndsWith("/status-probe", StringComparison.Ordinal) == true) Status.TrySetResult(true);
+            }
+        }
+
+        private delegate bool Visit(IntPtr window, IntPtr data);
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(Visit callback, IntPtr data);
+        [DllImport("user32.dll")]
+        private static extern bool EnumChildWindows(IntPtr parent, Visit callback, IntPtr data);
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+
+        private static HashSet<IntPtr> VisibleWindows()
+        {
+            var result = new HashSet<IntPtr>();
+            if (!OperatingSystem.IsWindows()) return result;
+            bool Collect(IntPtr window, IntPtr data)
+            {
+                GetWindowThreadProcessId(window, out var process);
+                if (process == Environment.ProcessId && IsWindowVisible(window)) result.Add(window);
+                return true;
+            }
+            EnumWindows((window, data) =>
+            {
+                Collect(window, data);
+                if (result.Contains(window)) EnumChildWindows(window, Collect, data);
+                return true;
+            }, IntPtr.Zero);
+            return result;
         }
 
         private sealed class CloseHandler : CefSharp.Handler.LifeSpanHandler
