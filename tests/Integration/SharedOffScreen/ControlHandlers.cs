@@ -182,15 +182,19 @@ namespace SharedOffScreen
                 Require(prompt.Result is "answer", "handler prompt " + prompt.Message);
                 host.SetFocus(false);
                 host.SetFocus(true);
-                void Click(int y)
+                // Drive the two handler triggers with user activation independently of compositor hit testing.
+                using (var tools = view.GetBrowser().GetDevToolsClient())
                 {
-                    var point = new MouseEvent(15, y, CefEventFlags.None);
-                    host.SendMouseClickEvent(point, MouseButtonType.Left, false, 1);
-                    host.SendMouseClickEvent(point, MouseButtonType.Left, true, 1);
+                    async Task ClickAsync(string selector, string callback)
+                    {
+                        var response = await tools.Runtime.EvaluateAsync(
+                            $"document.querySelector('{selector}').click()", userGesture: true).WaitAsync(Timeout);
+                        Require(response.ExceptionDetails == null, "handler click " + selector);
+                        await UntilAsync(() => h.Has(callback), () => $"{view.GetType()} {i} {callback}: {h.Summary}");
+                    }
+                    await ClickAsync("button", "life");
+                    await ClickAsync("a", "download");
                 }
-                Click(15);
-                await UntilAsync(() => h.Has("life"), () => "popup " + h.Summary);
-                Click(60);
                 host.Find("matchMe", true, true, false);
                 await UntilAsync(() => h.Has("find"), () => "find " + h.Summary);
                 host.StopFinding(true);
