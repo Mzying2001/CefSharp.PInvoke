@@ -213,6 +213,11 @@ LIFETIME = {
 WINDOWS = {
     "forms.control": {"CefSharp.WinForms.IWinFormsChromiumWebBrowser::" + member for member in
                       ("TitleChanged", "AddressChanged", "IsBrowserInitializedChanged", "CanSelect", "Select")},
+    "wpf.hooks": {"CefSharp.Wpf.IWpfKeyboardHandler::" + method for method in
+                  ("Setup", "HandleKeyPress", "HandleTextInput")} |
+                 {"CefSharp.Wpf.Internals.IMousePositionTransform::" + method for method in
+                  ("UpdatePopupSizeAndPosition", "OnPopupShow", "TransformMousePoint")} |
+                 {"CefSharp.Wpf.IWpfWebBrowser::Paint", "CefSharp.Wpf.IWpfWebBrowser::VirtualKeyboardRequested"},
     "wpf.commands": {"CefSharp.Wpf.IWpfChromiumWebBrowser::" + member for member in
                      ("BackCommand", "ForwardCommand", "ReloadCommand", "StopCommand", "CleanupCommand",
                       "SelectAllCommand", "UndoCommand", "RedoCommand", "ToggleAudioMuteCommand", "ZoomLevel", "ZoomOutCommand")},
@@ -364,6 +369,11 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
             if host == "WinForms" and assertion not in ("forms.control", "input.keyboard"):
                 continue
             if row["name"] in methods:
+                if assertion == "wpf.hooks":
+                    require(row["asset"].endswith("/CefSharp.Wpf.dll"), "Wrong WPF hook asset")
+                    if row["interface"] == "CefSharp.Wpf.IWpfWebBrowser":
+                        first = 0x060000eb if row["name"].endswith("::Paint") else 0x060000ed
+                        require(row.get("accessors") == [f"0x{first:08x}", f"0x{first + 1:08x}"], "WPF event accessors")
                 if assertion in ("wpf.commands", "wpf.externalCommands", "wpf.print"):
                     index = int(row["token"], 16) - 0x1700003e
                     expected = [f"0x{0x060000d1 + index:08x}"]
