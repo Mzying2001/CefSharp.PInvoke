@@ -111,6 +111,7 @@ namespace SharedOffScreen
             public bool OnRequestMediaAccessPermission(IWebBrowser view, IBrowser browser, IFrame frame,
                 string origin, MediaAccessPermissionType permissions, IMediaAccessCallback callback)
             {
+                if (permissions != 0 && origin.StartsWith("http://", StringComparison.Ordinal)) Seen(view, "permission");
                 callback.Cancel();
                 return true;
             }
@@ -208,7 +209,11 @@ namespace SharedOffScreen
                 void Key(int code)
                 {
                     foreach (var type in new[] { KeyEventType.RawKeyDown, KeyEventType.KeyUp })
-                        host.SendKeyEvent(new KeyEvent { WindowsKeyCode = code, Type = type });
+                        host.SendKeyEvent(new KeyEvent
+                        {
+                            WindowsKeyCode = code, Type = type,
+                            NativeKeyCode = OperatingSystem.IsMacOS() ? (code == 9 ? 48 : 100) : 0
+                        });
                 }
                 Key(0x77);
                 await view.EvaluateScriptAsync("document.querySelector('a').focus()");
@@ -218,10 +223,10 @@ namespace SharedOffScreen
                     const tone = sound.createOscillator();
                     const gain = sound.createGain(); gain.gain.value = 0.05;
                     tone.connect(gain).connect(sound.destination); tone.start(); sound.resume();
-                    return await new Promise(resolve => navigator.geolocation.getCurrentPosition(
-                        () => resolve(0), error => resolve(error.code), {timeout:3000}));
+                    try { await navigator.mediaDevices.getUserMedia({audio:true}); return "allowed"; }
+                    catch (error) { return error.name; }
                     """, Timeout);
-                Require(permission.Result is 1, "permission denial " + permission.Result);
+                Require(permission.Result is "NotAllowedError", "permission denial " + permission.Result);
                 await UntilAsync(() => h.Has("audio"), () => "audio " + h.Summary);
                 await view.EvaluateScriptAsPromiseAsync("await sound.close();return true;", Timeout);
                 var expected = "request find frame life download prompt dialog dismissed permission drag audio stopped focus got take pre key".Split(' ');

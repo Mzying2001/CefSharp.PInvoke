@@ -60,6 +60,9 @@ namespace SharedOffScreen
                 settings.CefCommandLineArgs["use-gl"] = "angle";
                 settings.CefCommandLineArgs["use-angle"] = "swiftshader";
             }
+            // OffScreen defaults to --mute-audio, which suppresses the audio handler.
+            settings.CefCommandLineArgs.Remove("mute-audio");
+            settings.CefCommandLineArgs["use-fake-device-for-media-stream"] = "";
             settings.UncaughtExceptionStackSize = 8;
             CefSharpSettings.FocusedNodeChangedEnabled = true;
             settings.UserAgentProduct = "Fixture/1";

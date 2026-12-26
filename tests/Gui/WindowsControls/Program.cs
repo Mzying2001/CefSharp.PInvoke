@@ -129,7 +129,6 @@ namespace CefSharp.PInvoke.WindowsControls
                     settings.BrowserSubprocessPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CefSharp.BrowserSubprocess.exe");
                 }
                 WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
-                settings.CefCommandLineArgs.Add("use-fake-device-for-media-stream");
                 SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
                 Require(Cef.Initialize(settings, true, handler), "Cef.Initialize");
                 if (mode == "--renderer-probe")

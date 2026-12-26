@@ -38,6 +38,12 @@ namespace CefSharp.PInvoke.WindowsControls
                 }
                 async Task Navigate(ICommand command, string page)
                 {
+                    // The WPF dispatcher applies history properties after CEF completes navigation.
+                    for (int i = 0; !command.CanExecute(null); i++)
+                    {
+                        if (i == 100) throw new TimeoutException("Command unavailable for " + page);
+                        await Task.Delay(25);
+                    }
                     var ready = view.WaitForNavigationAsync(TimeSpan.FromSeconds(10));
                     Run(command);
                     Require((await ready).Success, "command navigation " + page);
