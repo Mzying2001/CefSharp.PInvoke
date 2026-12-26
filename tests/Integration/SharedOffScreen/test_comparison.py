@@ -60,6 +60,13 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "settings"):
             checks.compare(self.rows)
 
+    def test_webgl_needs_a_working_context(self):
+        samples = [dict(input=state, result="unavailable") for state in ("Enabled", "Disabled")]
+        with self.assertRaisesRegex(ValueError, "WebGl"):
+            checks.setting_result("WebGl", samples, "OffScreen", "linux-x64")
+        samples[0]["result"] = "0,255,0,255"
+        self.assertTrue(checks.setting_result("WebGl", samples, "OffScreen", "linux-x64"))
+
     def test_settings_host_identity(self):
         record = dict(control="CefSharp.WinForms.ChromiumWebBrowser", rid="win-x64", observations={})
         for host, rid in (("WPF", "win-x64"), ("WinForms", "linux-x64"), ("WinForms", "win-x64")):

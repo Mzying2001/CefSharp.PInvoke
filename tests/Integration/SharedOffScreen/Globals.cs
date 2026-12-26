@@ -54,6 +54,12 @@ namespace SharedOffScreen
 
         public static void ConfigureGlobals(CefSettingsBase settings)
         {
+            if (OperatingSystem.IsLinux())
+            {
+                // The headless runner has no GPU. Use the bundled ANGLE software device for the WebGL control.
+                settings.CefCommandLineArgs["use-gl"] = "angle";
+                settings.CefCommandLineArgs["use-angle"] = "swiftshader";
+            }
             settings.UncaughtExceptionStackSize = 8;
             CefSharpSettings.FocusedNodeChangedEnabled = true;
             settings.UserAgentProduct = "Fixture/1";
