@@ -15,6 +15,35 @@ namespace SharedOffScreen
             if (!condition) throw new InvalidOperationException("Control: " + message);
         }
 
+        private static async Task DownloadsAsync(IWebBrowser view, string url, List<string> results)
+        {
+            var directory = System.IO.Directory.CreateTempSubdirectory();
+            var original = view.DownloadHandler;
+            try
+            {
+                var downloads = new DownloadFixture(url, directory.FullName, () => Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
+                view.DownloadHandler = downloads;
+                using var tools = view.GetBrowser().GetDevToolsClient();
+                await downloads.VerifyAsync(address =>
+                {
+                    view.GetBrowser().GetHost().StartDownload(address);
+                    return Task.CompletedTask;
+                }, async address =>
+                {
+                    var response = await tools.Runtime.EvaluateAsync(
+                        $"var a = document.createElement('a'); a.download = ''; a.href = '{address}'; a.click()",
+                        userGesture: true).WaitAsync(Timeout);
+                    Require(response.ExceptionDetails == null, "download link");
+                });
+                results.Add("download.transfer");
+            }
+            finally
+            {
+                view.DownloadHandler = original;
+                directory.Delete(true);
+            }
+        }
+
         internal static async Task VerifyAsync(string url, List<string> results, NetworkProbe.RunBrowser run)
         {
             int previous = 0;
@@ -56,6 +85,7 @@ namespace SharedOffScreen
                     Require(response.Success && response.HttpStatusCode == 200, "Load " + next);
                     await BrowserScenario.WaitForScriptContextAsync(view);
                     Require((await view.EvaluateScriptAsync("location.href")).Result as string == next, "loaded URL");
+                    if (iteration == 0) await DownloadsAsync(view, url, results);
                     if (iteration == 1) await InputAsync(view, results);
                     if (iteration == 1) await HandlersAsync(view, url, results);
                     if (iteration == 0) await DisplayAsync(view, url, results);
