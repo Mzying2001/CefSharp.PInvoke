@@ -65,7 +65,7 @@ class FixtureHandler(SimpleHTTPRequestHandler):
                 count = self.image_requests.pop(target.query, 0)
             self.reply(str(count))
         elif path == "/frame-delay":
-            Event().wait(0.1)
+            Event().wait(1 if target.query == "stop" else 0.1)
             self.reply("ready")
         elif path == "/request-cookie":
             self.send_response(200)

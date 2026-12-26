@@ -3,6 +3,9 @@ using CefSharp.Wpf;
 using SharedOffScreen;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -11,6 +14,52 @@ namespace CefSharp.PInvoke.WindowsControls
 {
     internal static partial class Program
     {
+        private delegate bool VisitWindow(IntPtr window, IntPtr data);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(VisitWindow visit, IntPtr data);
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr window, StringBuilder text, int capacity);
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")]
+        private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+        private static HashSet<IntPtr> VisibleDialogs()
+        {
+            var dialogs = new HashSet<IntPtr>();
+            EnumWindows((window, _) =>
+            {
+                GetWindowThreadProcessId(window, out int process);
+                if (process != Environment.ProcessId || !IsWindowVisible(window)) return true;
+                var name = new StringBuilder(128);
+                GetClassName(window, name, name.Capacity);
+                if (name.ToString() == "#32770") dialogs.Add(window);
+                return true;
+            }, IntPtr.Zero);
+            return dialogs;
+        }
+
+        private static async Task CancelPrintDialogAsync(HashSet<IntPtr> existing)
+        {
+            // CEF can block its UI thread in the Windows modal print dialog.
+            for (int i = 0; i < 200; i++)
+            {
+                var dialogs = VisibleDialogs();
+                dialogs.ExceptWith(existing);
+                foreach (var dialog in dialogs)
+                {
+                    Trace.TraceInformation("Cancelling print dialog {0}", dialog);
+                    Require(PostMessage(dialog, 0x0010, IntPtr.Zero, IntPtr.Zero), "close print dialog");
+                    return;
+                }
+                await Task.Delay(50).ConfigureAwait(false);
+            }
+            throw new TimeoutException("No native print dialog in the browser process");
+        }
+
         private static async Task VerifyCommandsAsync(Window owner, string url, List<string> results)
         {
             using var view = new ChromiumWebBrowser(url + "?command=first");
@@ -57,18 +106,6 @@ namespace CefSharp.PInvoke.WindowsControls
                 await view.EvaluateScriptAsync("window.beforeReload = true");
                 await Navigate(commands.ReloadCommand, "next");
                 await Expect("!window.beforeReload");
-                var stopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                void Stop(object? sender, LoadingStateChangedEventArgs args)
-                {
-                    if (args.IsLoading) view.Dispatcher.InvokeAsync(() =>
-                    {
-                        if (view.IsLoading && !commands.ReloadCommand.CanExecute(null))
-                        {
-                            Run(commands.StopCommand);
-                            stopped.TrySetResult(true);
-                        }
-                    });
-                }
                 var slow = new Uri(new Uri(url), "/frame-delay?stop").AbsoluteUri;
                 var aborted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 void Failed(object? sender, LoadErrorEventArgs args)
@@ -76,18 +113,21 @@ namespace CefSharp.PInvoke.WindowsControls
                     if (args.Frame.IsMain && args.FailedUrl == slow)
                         aborted.TrySetResult(args.ErrorCode == CefErrorCode.Aborted);
                 }
-                view.LoadingStateChanged += Stop;
                 view.LoadError += Failed;
                 try
                 {
                     view.Load(slow);
-                    await Within(stopped.Task, "stop command");
+                    for (int i = 0; !view.IsLoading || commands.ReloadCommand.CanExecute(null); i++)
+                    {
+                        if (i == 100) throw new TimeoutException("Loading state for stop command");
+                        await Task.Delay(5);
+                    }
+                    Run(commands.StopCommand);
                     Require(await aborted.Task.WaitAsync(TimeSpan.FromSeconds(10)), "stop aborted navigation");
                     await Expect("location.search === '?command=next'");
                 }
                 finally
                 {
-                    view.LoadingStateChanged -= Stop;
                     view.LoadError -= Failed;
                 }
                 Require((await view.LoadUrlAsync(url + "?command=edit")).Success, "command editor");
@@ -130,11 +170,16 @@ namespace CefSharp.PInvoke.WindowsControls
                     await FrameCommands.ViewSourceAsync(frame, marker, () => Run(commands.ViewSourceCommand));
                     results.Add("wpf.externalCommands");
                 }
-                if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted")
+                if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted" ||
+                    Environment.GetEnvironmentVariable("CEF_PINVOKE_TEST_PRINT_DIALOG") == "1")
                 {
-                    await Expect("(window.onbeforeprint=()=>window.printStarted=true,true)");
+                    Trace.TraceInformation("Starting WPF print command");
+                    await Expect("(window.onbeforeprint=()=>window.printStarted=true,window.onafterprint=()=>window.printEnded=true,true)");
+                    var existing = VisibleDialogs();
+                    var cancelled = Task.Run(() => CancelPrintDialogAsync(existing));
                     Run(commands.PrintCommand);
-                    await Expect("window.printStarted===true");
+                    await cancelled;
+                    await Expect("window.printStarted===true && window.printEnded===true");
                     results.Add("wpf.print");
                 }
                 Run(commands.CleanupCommand);
