@@ -8,9 +8,6 @@ on:
         default: true
   workflow_call:
     inputs:
-      macos26:
-        type: boolean
-        default: false
       windows_feed:
         type: boolean
         default: false
@@ -29,7 +26,7 @@ jobs:
         include:
           - { rid: win-x64, os: windows-2022 }
           - { rid: linux-x64, os: ubuntu-24.04 }
-          - { rid: osx-arm64, os: "${{ inputs.macos26 && 'macos-26' || 'macos-15' }}" }
+          - { rid: osx-arm64, os: macos-26 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
