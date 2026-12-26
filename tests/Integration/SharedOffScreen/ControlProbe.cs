@@ -50,6 +50,7 @@ namespace SharedOffScreen
             for (int iteration = 0; iteration < 2; iteration++)
             {
                 using var context = new RequestContext();
+                var pendingDialogs = new PendingDialogs();
                 IWebBrowserInternal control = null;
                 IBrowserAdapter adapter = null;
                 await run(context, new BrowserScenario.RendererEvents(), async view =>
@@ -128,9 +129,12 @@ namespace SharedOffScreen
                         }
                         if (iteration == 1) results.Add("control.resize");
                     }
+                    await pendingDialogs.OpenAsync(view, iteration);
                 });
+                await pendingDialogs.ReleaseAsync(iteration);
                 Require(control.IsDisposed && adapter.IsDisposed, "control and adapter release");
             }
+            results.Add("dialog.close");
             results.AddRange(new[] { "control.created", "control.context", "control.services", "control.initialLoad" });
         }
     }

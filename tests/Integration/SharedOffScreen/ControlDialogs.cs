@@ -11,6 +11,78 @@ namespace SharedOffScreen
 {
     internal static partial class ControlProbe
     {
+        // Let the owning control close while the application still holds unanswered callbacks.
+        private sealed class PendingDialogs : IDialogHandler, IRunFileDialogCallback, IJsDialogHandler, IPermissionHandler
+        {
+            internal readonly TaskCompletionSource<IFileDialogCallback> FileChoice = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal readonly TaskCompletionSource<IJsDialogCallback> Script = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal readonly TaskCompletionSource<IMediaAccessCallback> Media = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal int Dismissals;
+            internal bool Selected;
+
+            public bool OnFileDialog(IWebBrowser view, IBrowser browser, CefFileDialogMode mode, string title,
+                string path, IReadOnlyCollection<string> filters, IReadOnlyCollection<string> extensions,
+                IReadOnlyCollection<string> descriptions, IFileDialogCallback callback) => FileChoice.TrySetResult(callback);
+
+            public void OnFileDialogDismissed(IList<string> paths)
+            {
+                Selected |= paths?.Count > 0;
+                Interlocked.Increment(ref Dismissals);
+            }
+
+            public bool OnJSDialog(IWebBrowser view, IBrowser browser, string origin, CefJsDialogType type,
+                string message, string initial, IJsDialogCallback callback, ref bool suppress) => Script.TrySetResult(callback);
+
+            public bool OnBeforeUnloadDialog(IWebBrowser view, IBrowser browser, string message, bool reload,
+                IJsDialogCallback callback) => false;
+            public void OnResetDialogState(IWebBrowser view, IBrowser browser) { }
+            public void OnDialogClosed(IWebBrowser view, IBrowser browser) { }
+
+            public bool OnRequestMediaAccessPermission(IWebBrowser view, IBrowser browser, IFrame frame,
+                string origin, MediaAccessPermissionType permissions, IMediaAccessCallback callback) => Media.TrySetResult(callback);
+            public bool OnShowPermissionPrompt(IWebBrowser view, IBrowser browser, ulong id, string origin,
+                PermissionRequestType permissions, IPermissionPromptCallback callback) => false;
+            public void OnDismissPermissionPrompt(IWebBrowser view, IBrowser browser, ulong id, PermissionRequestResult result) { }
+            public void Dispose() { }
+
+            internal async Task OpenAsync(IWebBrowser view, int iteration)
+            {
+                if (iteration == 0)
+                {
+                    view.PermissionHandler = this;
+                    view.ExecuteScriptAsync("navigator.mediaDevices.getUserMedia({audio:true}).then(s => s.getTracks().forEach(t => t.stop()), () => {})");
+                    await Media.Task.WaitAsync(Timeout);
+                    view.DialogHandler = this;
+                    view.GetBrowser().GetHost().RunFileDialog(CefFileDialogMode.Open, "Pending", "", new[] { ".txt" }, this);
+                    Require(!(await FileChoice.Task.WaitAsync(Timeout)).IsDisposed, "pending file dialog");
+                }
+                else
+                {
+                    view.JsDialogHandler = this;
+                    view.ExecuteScriptAsync("prompt('pending')");
+                    Require(!(await Script.Task.WaitAsync(Timeout)).IsDisposed, "pending prompt");
+                }
+            }
+
+            internal async Task ReleaseAsync(int iteration)
+            {
+                await Cef.UIThreadTaskFactory.StartNew(() =>
+                {
+                    if (iteration == 0)
+                    {
+                        Media.Task.Result.Dispose();
+                        FileChoice.Task.Result.Dispose();
+                        Require(FileChoice.Task.Result.IsDisposed && Dismissals <= 1 && !Selected, "file callback after close");
+                    }
+                    else
+                    {
+                        Script.Task.Result.Dispose();
+                        Require(Script.Task.Result.IsDisposed, "prompt callback after close");
+                    }
+                });
+            }
+        }
+
         private sealed class Scripts : IJsDialogHandler
         {
             internal int Prompts, Confirms, Unloads, Resets, Closed;
