@@ -231,7 +231,7 @@ namespace CefSharp.Core
             return false;
         }
 
-        /// <summary>Resizes the child window or asks CEF to query the windowless viewport again.</summary>
+        /// <summary>Resizes the browser HWND, or refreshes a windowless viewport without an HWND.</summary>
         /// <param name="width">The child window width in pixels.</param>
         /// <param name="height">The child window height in pixels.</param>
         public virtual void Resize(int width, int height)
@@ -239,12 +239,6 @@ namespace CefSharp.Core
             var target = Volatile.Read(ref mainBrowser);
             if (target == null || target.IsDisposed) { return; }
             var host = target.GetHost();
-            if (host.WindowRenderingDisabled)
-            {
-                host.WasResized();
-                return;
-            }
-
 #if CEF_WINDOWS
             target.Queue(() =>
             {
@@ -253,13 +247,20 @@ namespace CefSharp.Core
                 IntPtr handle;
                 try { handle = host.GetWindowHandle(); }
                 catch (ObjectDisposedException) when (host.IsDisposed) { return; }
-                if (handle != IntPtr.Zero && !SetWindowPos(handle, IntPtr.Zero, 0, 0, width, height, noMoveOrZOrderOrActivation))
+                // WPF supplies an embedding HWND even when rendering off screen.
+                if (handle == IntPtr.Zero)
+                {
+                    if (host.WindowRenderingDisabled) { host.WasResized(); }
+                    return;
+                }
+                if (!SetWindowPos(handle, IntPtr.Zero, 0, 0, width, height, noMoveOrZOrderOrActivation))
                 {
                     Trace.TraceError("Resize of browser {0} failed with Win32 error {1}.", target.Identifier, Marshal.GetLastWin32Error());
                 }
             });
 #else
-            throw new PlatformNotSupportedException();
+            if (!host.WindowRenderingDisabled) { throw new PlatformNotSupportedException(); }
+            host.WasResized();
 #endif
         }
 
