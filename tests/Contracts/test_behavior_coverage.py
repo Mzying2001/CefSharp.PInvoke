@@ -216,7 +216,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual("verified", classify(row, "WPF", {"wpf.commands"}, set(), {})[0])
 
     def test_remove_assertion(self):
-        self.assertEqual(461, len(TOKENS))
+        self.assertEqual(469, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):
@@ -248,7 +248,9 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "input.touch"):
             classify(row, "WPF", [], set(), {})
         for host in ("WinForms", ".NET 8 OffScreen"):
-            self.assertEqual("pending", classify(row, host, ["input.touch"], set(), {})[0])
+            with self.assertRaisesRegex(ValueError, "input.touchSequence"):
+                classify(row, host, ["input.touch"], set(), {})
+            self.assertEqual("verified", classify(row, host, ["input.touchSequence"], set(), {})[0])
 
     def test_process_callbacks_require_evidence(self):
         row = dict(interface="CefSharp.IBrowserProcessHandler", asset="ref/CefSharp.dll",

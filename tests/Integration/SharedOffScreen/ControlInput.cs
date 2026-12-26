@@ -1,5 +1,8 @@
 using CefSharp;
+using CefSharp.Enums;
+using CefSharp.Structs;
 using System;
+using Range = CefSharp.Structs.Range;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -61,6 +64,82 @@ namespace SharedOffScreen
             results.Add("control.focus");
             results.Add("input.messages");
             results.Add("input.keyEvent");
+
+            var invalid = new Range(-1, -1);
+            var underline = new CompositionUnderline(new Range(0, 2), 0xff122334, 0, true);
+            const string selection = "[field.value,field.selectionStart,field.selectionEnd].join(',')";
+            if (host.WindowRenderingDisabled)
+            {
+                host.ImeSetComposition("ni", new[] { underline }, invalid, new Range(2, 2));
+                await Expect(selection, "abni,4,4");
+                host.ImeCommitText("你", invalid, 0);
+                await Expect(selection, "ab你,3,3");
+                host.ImeSetComposition("x", Array.Empty<CompositionUnderline>(), invalid, new Range(1, 1));
+                await Expect(selection, "ab你x,4,4");
+                host.ImeCancelComposition();
+                await Expect(selection, "ab你,3,3");
+                host.ImeSetComposition("好", Array.Empty<CompositionUnderline>(), invalid, new Range(1, 1));
+                await Expect(selection, "ab你好,4,4");
+                host.ImeFinishComposingText(false);
+                const string cycle = ",compositionstart,compositionend";
+                await Expect(state, "ab你好,4,4,keydown,keyup" + cycle + cycle + cycle);
+            }
+            else
+            {
+                // The HWND owns composition. These windowless calls must leave its editor intact.
+                host.ImeSetComposition("ni", new[] { underline }, invalid, new Range(2, 2));
+                await Expect(state, "ab,2,2,keydown,keyup");
+                host.ImeCommitText("你", invalid, 0);
+                await Expect(state, "ab,2,2,keydown,keyup");
+                host.ImeCancelComposition();
+                host.ImeFinishComposingText(false);
+                host.SendKeyEvent(new KeyEvent { Type = KeyEventType.Char, WindowsKeyCode = 'c' });
+                await Expect(state, "abc,3,3,keydown,keyup");
+            }
+            results.Add("input.composition");
+
+            var pointer = await view.EvaluateScriptAsPromiseAsync("""
+                document.body.innerHTML='<main style="height:4000px;touch-action:none"><button style="width:75px;height:60px">test</button></main>';
+                window.moves=[]; window.touches=[]; window.captures=[]; window.wheels=[];
+                addEventListener('pointermove',e=>moves.push([e.clientX,e.clientY,e.buttons].join('/')));
+                addEventListener('wheel',e=>wheels.push([e.clientX,e.clientY,e.deltaY>0].join('/')));
+                const button=document.querySelector('button');
+                button.onpointerdown=e=>{if(e.pointerType==='mouse')button.setPointerCapture(e.pointerId)};
+                for(const type of ['gotpointercapture','lostpointercapture'])
+                    button.addEventListener(type,e=>{if(e.pointerType==='mouse')captures.push(type)});
+                for(const type of ['pointerdown','pointerup'])
+                    addEventListener(type,e=>{if(e.pointerType==='touch')touches.push([type,e.clientX,e.clientY].join('/'))});
+                await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+                return document.elementFromPoint(30,25)===button;
+                """, Timeout);
+            Require(pointer.Result is true, "pointer hit test");
+            var point = new MouseEvent(30, 25, CefEventFlags.None);
+            host.SendMouseMoveEvent(point, false);
+            await Expect("String(moves.includes('30/25/0'))", "true");
+            host.SendMouseClickEvent(point, MouseButtonType.Left, false, 1);
+            host.SendMouseMoveEvent(new MouseEvent(90, 25, CefEventFlags.LeftMouseButton), false);
+            await Expect("captures.join(',')", "gotpointercapture");
+            host.SendCaptureLostEvent();
+            // Blink reports the DOM capture transition on the next unpressed move.
+            host.SendMouseMoveEvent(new MouseEvent(100, 25, CefEventFlags.None), false);
+            await Expect("captures.join(',')", "gotpointercapture,lostpointercapture");
+            await Expect("String(moves.includes('100/25/0'))", "true");
+            host.SendMouseClickEvent(point, MouseButtonType.Left, true, 1);
+            results.Add("input.capture");
+            var touch = new TouchEvent
+            {
+                Id = 1, X = 35, Y = 25, RadiusX = 2, RadiusY = 2, Pressure = 1,
+                Type = TouchEventType.Pressed, PointerType = PointerType.Touch
+            };
+            host.SendTouchEvent(touch);
+            await Expect("touches.join(',')", "pointerdown/35/25");
+            touch.Type = TouchEventType.Released;
+            host.SendTouchEvent(touch);
+            await Expect("touches.join(',')", "pointerdown/35/25,pointerup/35/25");
+            results.Add("input.touchSequence");
+            host.SendMouseWheelEvent(point, 0, -120);
+            await Expect("String(wheels.includes('30/25/true') && scrollY>0)", "true");
+            results.Add("input.wheel");
         }
     }
 }
