@@ -267,6 +267,47 @@ namespace SharedOffScreen
                 }
                 return new { before, after = await Read<int[]>(view, "[area.offsetWidth, area.offsetHeight]") };
             });
+            await Pair("LocalStorage", CefState.Enabled, CefState.Disabled, "/settings-font", async view =>
+                await Read<string>(view, """
+                    (() => {
+                      try {
+                        if (!window.localStorage) return 'blocked';
+                        localStorage.setItem('probe','stored');
+                        return localStorage.getItem('probe');
+                      } catch (e) { if (e.name === 'SecurityError') return 'blocked'; throw e; }
+                    })()
+                    """));
+            await Pair("Databases", CefState.Enabled, CefState.Disabled, "/settings-font", async view =>
+            {
+                var result = await view.EvaluateScriptAsPromiseAsync("""
+                    const request = operation => new Promise((resolve,reject) => {
+                      operation.onsuccess = () => resolve(operation.result);
+                      operation.onerror = () => reject(operation.error);
+                    });
+                    const open = indexedDB.open('probe',1);
+                    open.onupgradeneeded = () => open.result.createObjectStore('items');
+                    const db = await request(open);
+                    try {
+                      const store = mode => db.transaction('items',mode).objectStore('items');
+                      await request(store('readwrite').put('stored',1));
+                      return typeof window.openDatabase + '/' + await request(store('readonly').get(1));
+                    } finally { db.close(); }
+                    """, Timeout);
+                if (!result.Success) throw new InvalidOperationException(result.Message);
+                return result.Result;
+            });
+            await Pair("WebGl", CefState.Enabled, CefState.Disabled, "/settings-font", async view =>
+                await Read<string>(view, """
+                    (() => {
+                      const gl = document.createElement('canvas').getContext('webgl');
+                      if (!gl) return 'unavailable';
+                      gl.clearColor(0,1,0,1);
+                      gl.clear(gl.COLOR_BUFFER_BIT);
+                      const data = new Uint8Array(4);
+                      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,data);
+                      return data.join(',');
+                    })()
+                    """));
             return observations;
         }
 
