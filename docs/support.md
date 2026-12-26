@@ -26,20 +26,20 @@ Window message and HWND checks use Win32 on Windows. Linux and macOS probe rejec
 
 The CI behavior report tracks 682 direct members of 102 interfaces separately from the 19,160 reference metadata entries. A member counts globally when all applicable hosts have passing assertions. The report keeps lifecycle checks for interfaces without direct members, including `IRegistration`. Existing scenario mappings remain pending until backed by individual assertions. See [API behavior evidence](build-and-test.md#api-behavior-evidence) for reproduction.
 
-The [158.0.70 comparison at `ced9911`](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/50628025538) verified **373 of 682 members** and **42 of 102 interfaces** across all applicable hosts. The remaining 309 members lack complete evidence. Each row uses its own applicable denominator. The same run verified 1,035 digests for candidate `158.0.70-candidate.50628025538.1` and passed all three Windows control switch and rollback checks.
+The [158.0.70 comparison at `01e953e`](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/51917712589/attempts/4) verified **494 of 682 members** and **69 of 102 interfaces** across all applicable hosts. The remaining 188 members lack complete evidence. Each row uses its own applicable denominator. The same run verified 1,040 digests for candidate `158.0.70-candidate.51917712589.1` and passed all three Windows control switch and rollback checks.
 
 | Host | Verified | Partial | Missing | Pending | Inapplicable | Coverage | Verified interfaces |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| linux-x64 .NET 8 OffScreen | 403 | 23 | 0 | 220 | 36 | 62.38% | 43/94 |
-| osx-arm64 .NET 8 OffScreen | 403 | 23 | 0 | 220 | 36 | 62.38% | 43/94 |
-| win-x64 .NET 8 OffScreen | 403 | 23 | 0 | 220 | 36 | 62.38% | 43/94 |
-| win-x64 Desktop OffScreen | 407 | 23 | 0 | 216 | 36 | 63.00% | 45/94 |
-| win-x64 WPF | 411 | 27 | 0 | 227 | 17 | 61.80% | 45/99 |
-| win-x64 WinForms | 368 | 27 | 0 | 236 | 51 | 58.32% | 42/94 |
+| linux-x64 .NET 8 OffScreen | 497 | 3 | 0 | 145 | 37 | 77.05% | 66/94 |
+| osx-arm64 .NET 8 OffScreen | 497 | 3 | 0 | 145 | 37 | 77.05% | 66/94 |
+| win-x64 .NET 8 OffScreen | 502 | 3 | 0 | 141 | 36 | 77.71% | 67/94 |
+| win-x64 Desktop OffScreen | 502 | 3 | 0 | 141 | 36 | 77.71% | 67/94 |
+| win-x64 WPF | 522 | 4 | 0 | 139 | 17 | 78.50% | 71/99 |
+| win-x64 WinForms | 483 | 3 | 0 | 144 | 52 | 76.67% | 68/94 |
 
-The partial entries cover browser settings with value and copy checks but incomplete evidence of the native effect. Windows OffScreen used CPU rendering in CI. The local Windows desktop comparison observed BGRA textures with both runtimes. The CI totals exclude those local observations. The missing column counts unconditional `NotSupportedException` bodies in the five primary implementations scanned by [Runtime findings](../tests/Contracts/runtime_findings.py). Linux and macOS throw `PlatformNotSupportedException` for `IBrowserHost.SendKeyEvent(int, int, int)` and `IWindowInfo.SetAsChild(IntPtr)`. Both remain pending in the comparison.
+All 30 `IBrowserSettings` members passed, including paired observations of all 27 writable properties on each host. Coverage includes agreement on settings that have no visible effect in the tested configuration. The remaining partial entries concern window and screen notifications, spelling replacement and Chrome command execution. Windows OffScreen used CPU rendering in CI. The local Windows desktop comparison observed BGRA textures with both runtimes. The CI totals exclude those local observations. The missing column counts unconditional `NotSupportedException` bodies in the five primary implementations scanned by [Runtime findings](../tests/Contracts/runtime_findings.py). Linux and macOS throw `PlatformNotSupportedException` for `IBrowserHost.SendKeyEvent(int, int, int)` and `IWindowInfo.SetAsChild(IntPtr)`. Both remain pending in the comparison.
 
-Production consumers resolved 143/143 Runtime references on Windows and 141/141 on each other RID. The Runtime comparison found no unmatched declarations. Of 19,160 public entries, 1,537 link directly to a caller or implementation. The eight static review candidates per RID include two settings lifetime properties, a wrapper constructor and five disposal methods. In particular, `RuntimeBrowserHost.Dispose()` does nothing and `IsDisposed` follows the browser. Independent host disposal equivalence remains unverified.
+Production consumers resolved 143/143 Runtime references on Windows and 141/141 on each other RID. The Runtime comparison found no unmatched declarations. Of 19,160 public entries, 1,542 link directly to a caller or implementation. The eight static review candidates per RID include two settings lifetime properties, a wrapper constructor and five disposal methods. The OffScreen fixture verifies that disposing the host wrapper twice leaves the browser valid and rejects subsequent host calls.
 
 The shared request checks cover header replacement, referrer policy, request classification, wrapper identity, post elements and disposal. After the first non-null `IRequest.PostData` read, assigning another body changes the submitted data but leaves the cached wrapper in place, even after that wrapper is disposed. The frame navigation fixture checks the submitted bytes against the loopback response.
 
