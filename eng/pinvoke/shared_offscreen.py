@@ -92,7 +92,7 @@ def text_hash(path):
 
 
 def source_hashes():
-    linked = [PROJECT.parent / "OffScreenHost" / name for name in ("CookieFixture.cs", "RequestFixture.cs", "ResourceFixture.cs")]
+    linked = [PROJECT.parent / "OffScreenHost" / name for name in ("CookieFixture.cs", "DownloadFixture.cs", "RequestFixture.cs", "ResourceFixture.cs")]
     linked.append(PROJECT.parent / "BrowserLifecycle/fixture_server.py")
     return {path.name: text_hash(path) for path in sorted([*PROJECT.glob("*.cs"), *linked])}
 
