@@ -1,6 +1,8 @@
 """Static fixture pages and loopback endpoints shared by the CEF verifiers."""
 
 import argparse
+import struct
+import zlib
 from functools import partial
 from html import escape
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -34,6 +36,18 @@ class FixtureHandler(SimpleHTTPRequestHandler):
                 self.send_header("WWW-Authenticate", 'Basic realm="loopback"')
                 self.send_header("Content-Length", "0")
                 self.end_headers()
+        elif path == "/settings-image":
+            def chunk(tag, data):
+                return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+            header = struct.pack(">IIBBBBB", 1200, 120, 8, 0, 0, 0, 0)
+            body = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+                    + chunk(b"IDAT", zlib.compress(bytes(1201 * 120))) + chunk(b"IEND", b""))
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         elif path == "/settings-encoding":
             self.reply("<!doctype html><body>caf\u00e9</body>", "text/html")
         elif path == "/settings-font":

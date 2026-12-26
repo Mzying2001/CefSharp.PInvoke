@@ -1,4 +1,5 @@
 using CefSharp;
+using CefSharp.DevTools;
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
@@ -203,6 +204,69 @@ namespace SharedOffScreen
                     settings.JavascriptDomPaste = CefState.Enabled;
                 });
             }
+            await Pair("ImageShrinkStandaloneToFit", CefState.Enabled, CefState.Disabled, "/settings-image", async view =>
+            {
+                return await Read<int[]>(view, """
+                    (() => {
+                      const img = document.images[0];
+                      const before = img.width;
+                      img.click();
+                      return [img.naturalWidth, before, innerWidth, img.width];
+                    })()
+                    """);
+            });
+            await Pair("TabToLinks", CefState.Enabled, CefState.Disabled, "/settings-font", async view =>
+            {
+                await Cef.UIThreadTaskFactory.StartNew(() => view.GetBrowser().GetHost().SetFocus(true));
+                using var tools = view.GetBrowser().GetDevToolsClient();
+                await tools.ExecuteDevToolsMethodAsync("Emulation.setFocusEmulationEnabled",
+                    new Dictionary<string, object> { ["enabled"] = true }).WaitAsync(Timeout);
+                var start = await Read<string>(view, """
+                    (() => {
+                      document.body.innerHTML = '<input id="first"><a href="#" id="link">Link</a><input id="last">';
+                      first.focus();
+                      return document.activeElement.id;
+                    })()
+                    """);
+                foreach (var type in new[] { "rawKeyDown", "keyUp" })
+                {
+                    await tools.ExecuteDevToolsMethodAsync("Input.dispatchKeyEvent", new Dictionary<string, object>
+                    {
+                        ["type"] = type, ["key"] = "Tab", ["code"] = "Tab", ["windowsVirtualKeyCode"] = 9
+                    }).WaitAsync(Timeout);
+                }
+                var focus = await view.EvaluateScriptAsPromiseAsync("""
+                    for (let i = 0; i < 100 && document.activeElement === first; i++) await new Promise(r => setTimeout(r, 20));
+                    return document.activeElement.id;
+                    """, Timeout);
+                return new[] { start, focus.Result };
+            });
+            await Pair("TextAreaResize", CefState.Enabled, CefState.Disabled, "/settings-font", async view =>
+            {
+                var before = await Read<int[]>(view, """
+                    (() => {
+                      document.body.innerHTML = '<textarea id="area" style="position:absolute;left:0;top:0;width:120px;height:60px"></textarea>';
+                      return [area.offsetWidth, area.offsetHeight];
+                    })()
+                    """);
+                using var tools = view.GetBrowser().GetDevToolsClient();
+                await tools.ExecuteDevToolsMethodAsync("Emulation.setFocusEmulationEnabled",
+                    new Dictionary<string, object> { ["enabled"] = true }).WaitAsync(Timeout);
+                var painted = await view.EvaluateScriptAsPromiseAsync("""
+                    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                    return true;
+                    """, Timeout);
+                if (painted.Result is not true) throw new InvalidOperationException("Resize layout");
+                foreach (var (type, delta) in new[] { ("mouseMoved", -1), ("mousePressed", 0), ("mouseMoved", 15), ("mouseMoved", 30), ("mouseReleased", 30) })
+                {
+                    await tools.ExecuteDevToolsMethodAsync("Input.dispatchMouseEvent", new Dictionary<string, object>
+                    {
+                        ["type"] = type, ["x"] = before[0] - 4 + delta, ["y"] = before[1] - 4 + delta,
+                        ["button"] = "left", ["buttons"] = type == "mouseReleased" || delta < 0 ? 0 : 1, ["clickCount"] = 1
+                    }).WaitAsync(Timeout);
+                }
+                return new { before, after = await Read<int[]>(view, "[area.offsetWidth, area.offsetHeight]") };
+            });
             return observations;
         }
 
