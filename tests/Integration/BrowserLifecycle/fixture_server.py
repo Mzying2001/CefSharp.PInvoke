@@ -34,6 +34,10 @@ class FixtureHandler(SimpleHTTPRequestHandler):
                 self.send_header("WWW-Authenticate", 'Basic realm="loopback"')
                 self.send_header("Content-Length", "0")
                 self.end_headers()
+        elif path == "/settings-font":
+            self.reply('<!doctype html><meta charset="utf-8"><body style="font-family:Arial">'
+                       '<div id="sample" style="width:10em">MMMM</div>'
+                       '<div id="control" style="font-size:31px;width:10em">MMMM</div>', "text/html")
         elif path == "/settings-page":
             self.reply("<body>disabled<script>document.body.textContent='enabled'</script></body>", "text/html")
         elif path == "/frame-image":

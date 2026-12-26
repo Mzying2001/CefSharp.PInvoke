@@ -83,6 +83,16 @@ namespace CefSharp.PInvoke.WindowsControls
                 ClientSize = new Size(400, 300), AutoScaleMode = Forms.AutoScaleMode.None,
                 Text = "CefSharp Windows controls"
             };
+            var formsSettings = await SharedOffScreen.SettingsProbe.VerifyAsync(url, async (address, context, options, inspect) =>
+            {
+                using var host = new Forms.Form { ClientSize = new Size(320, 240) };
+                using var view = new FormsBrowser(address, context) { BrowserSettings = options, Dock = Forms.DockStyle.Fill };
+                var ready = view.WaitForInitialLoadAsync();
+                host.Controls.Add(view);
+                host.Show();
+                Require((await ready.WaitAsync(TimeSpan.FromSeconds(10))).Success, address);
+                await inspect(view);
+            });
             var formsContracts = SharedOffScreen.ObjectContracts.Managed();
             await SharedOffScreen.NetworkProbe.VerifyAsync(url, formsContracts, async (context, handler, verify) =>
             {
@@ -172,6 +182,7 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(!IsWindow(child), "WinForms child destroyed");
             return new
             {
+                formsSettings,
                 checks = new { formsContracts, resized, restored, winForms = new { size.Width, size.Height, input = "w", closed = true }, browserPopups = true },
                 dpi = 96 * scale, rendering = "WPF CPU OSR and WinForms HWND", webgl = renderer.Result,
                 wpfReview, formsReview

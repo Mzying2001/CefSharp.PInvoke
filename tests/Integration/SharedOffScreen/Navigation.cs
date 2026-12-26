@@ -365,6 +365,17 @@ namespace SharedOffScreen
                 await ready.WaitAsync(TimeSpan.FromSeconds(10));
                 await verify(network);
             }, sandbox ? output : null);
+            var settingsEffects = await SettingsProbe.VerifyAsync(url, async (address, context, options, inspect) =>
+            {
+                using var view = new ChromiumWebBrowser(address, requestContext: context, automaticallyCreateBrowser: false)
+                {
+                    Size = new Size(320, 240)
+                };
+                var ready = view.WaitForInitialLoadAsync();
+                view.CreateBrowser(browserSettings: options);
+                if (!(await ready.WaitAsync(TimeSpan.FromSeconds(10))).Success) throw new InvalidOperationException(address);
+                await inspect(view);
+            });
             using var browser = new ChromiumWebBrowser(url, automaticallyCreateBrowser: false)
             {
                 Size = new Size(320, 240)
@@ -457,7 +468,7 @@ namespace SharedOffScreen
             contracts.Sort(StringComparer.Ordinal);
             var process = new
             {
-                probes = new { texture, textureWidth, textureHeight, titles.Tooltip, titles.Status, frameEvents, defaults, defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = "fixture" },
+                probes = new { settingsEffects, texture, textureWidth, textureHeight, titles.Tooltip, titles.Status, frameEvents, defaults, defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = "fixture" },
                 contracts,
                 pid = Environment.ProcessId,
                 runtime = RuntimeInformation.FrameworkDescription,

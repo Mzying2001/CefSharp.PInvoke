@@ -208,6 +208,19 @@ namespace CefSharp.PInvoke.WindowsControls
             await Within(Task.WhenAll(painted.Task, loaded.Task), "official WPF navigation and OnPaint");
             Require(await loaded.Task == 200 && browser.IsBrowserInitialized, "navigation status and browser initialization");
             report["cefUiThread"] = await painted.Task;
+            report["wpfSettings"] = await SharedOffScreen.SettingsProbe.VerifyAsync(url, async (address, context, options, inspect) =>
+            {
+                using var view = new ChromiumWebBrowser(address) { RequestContext = context, BrowserSettings = options };
+                var ready = view.WaitForInitialLoadAsync();
+                var popup = new Window { Width = 320, Height = 240, Content = view, Owner = window };
+                popup.Show();
+                try
+                {
+                    Require((await ready.WaitAsync(TimeSpan.FromSeconds(10))).Success, address);
+                    await inspect(view);
+                }
+                finally { popup.Close(); }
+            });
             var wpfContracts = SharedOffScreen.ObjectContracts.Managed();
             await SharedOffScreen.NetworkProbe.VerifyAsync(url, wpfContracts, async (context, handler, verify) =>
             {
