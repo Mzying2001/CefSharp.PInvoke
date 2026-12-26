@@ -204,7 +204,7 @@ class EvidenceTests(unittest.TestCase):
             classify(row, "WPF", {"control.event.StatusMessage.received"}, set(), {})
 
     def test_remove_assertion(self):
-        self.assertEqual(439, len(TOKENS))
+        self.assertEqual(457, len(TOKENS))
         for token, assertion in TOKENS.items():
             row = dict(interface="CefSharp.IValue", asset="ref/CefSharp.dll", token=token)
             with self.subTest(token=token), self.assertRaisesRegex(ValueError, "Missing"):
