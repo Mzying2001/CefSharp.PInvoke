@@ -117,7 +117,7 @@ On Windows, `Gui` and `WindowsControls` run the same automated checks. Choose `G
 
 ### API behavior evidence
 
-Run `Contracts` on each RID and `WindowsControls` on Windows with the CI SDK. Allow time for 54 isolated browser creations per control for the settings comparisons. See [API behavior evidence](build-and-test-details.md#api-behavior-evidence) for probe details and report interpretation.
+Run `Contracts` on each RID and `WindowsControls` on Windows with the CI SDK. Allow time for 54 isolated browser creations per control for the settings comparisons and two more for control and input probes. Full WPF command coverage requires a GitHub-hosted Windows desktop for the clipboard, source viewer and print checks. See [API behavior evidence](build-and-test-details.md#api-behavior-evidence) for probe details and report interpretation.
 
 To replay coverage locally, check out the tested commit. From the same CI run, extract the three `runtime-contracts-*` artifacts into separate folders under `artifacts/reports/contracts` and `source-comparison` into `artifacts/reports`.
 
