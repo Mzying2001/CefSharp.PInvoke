@@ -34,6 +34,8 @@ class FixtureHandler(SimpleHTTPRequestHandler):
                 self.send_header("WWW-Authenticate", 'Basic realm="loopback"')
                 self.send_header("Content-Length", "0")
                 self.end_headers()
+        elif path == "/settings-encoding":
+            self.reply("<!doctype html><body>caf\u00e9</body>", "text/html")
         elif path == "/settings-font":
             self.reply('<!doctype html><meta charset="utf-8"><body style="font-family:Arial">'
                        '<div id="sample" style="width:10em">MMMM</div>'

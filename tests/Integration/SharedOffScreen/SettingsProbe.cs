@@ -58,6 +58,76 @@ namespace SharedOffScreen
                 return new { requested, metrics, preference, changed };
             }
             observations["DefaultFontSize"] = new[] { await Font(0), await Font(23) };
+            async Task Pair(string name, object first, object second, string path,
+                Func<IWebBrowser, Task<object>> measure, Action<BrowserSettings> prepare = null)
+            {
+                var property = typeof(IBrowserSettings).GetProperty(name);
+                var samples = new List<object>();
+                foreach (var value in new[] { first, second })
+                {
+                    var settings = new BrowserSettings();
+                    prepare?.Invoke(settings);
+                    property.SetValue(settings, value);
+                    if (!Equals(property.GetValue(settings), value)) throw new InvalidOperationException(name);
+                    await Inspect(path, settings, async view =>
+                    {
+                        try { samples.Add(new { input = value.ToString(), result = await measure(view) }); }
+                        catch (Exception error) { throw new InvalidOperationException($"{name}={value}", error); }
+                    });
+                }
+                observations.Add(name, samples);
+            }
+
+            var proportional = OperatingSystem.IsLinux() ? "DejaVu Sans" : "Arial";
+            var mono = OperatingSystem.IsLinux() ? "DejaVu Sans Mono" : "Courier New";
+            foreach (var (name, family) in new[] { ("Standard", "initial"), ("Fixed", "monospace"),
+                ("Serif", "serif"), ("SansSerif", "sans-serif"), ("Cursive", "cursive"), ("Fantasy", "fantasy") })
+            {
+                await Pair(name + "FontFamily", proportional, mono, "/settings-font", async view =>
+                {
+                    var widths = await Read<int[]>(view, $$"""
+                        (() => {
+                          const span = document.createElement('span');
+                          document.body.append(span);
+                          span.style.fontSize = '32px';
+                          span.textContent = 'WWWWWWiiii';
+                          return ['{{family}}', '{{proportional}}', '{{mono}}'].map(font => {
+                            span.style.fontFamily = font;
+                            return span.offsetWidth;
+                          });
+                        })()
+                        """);
+                    if (widths[0] <= 0 || widths[1] == widths[2])
+                        throw new InvalidOperationException("Indistinguishable glyph controls");
+                    return widths;
+                });
+            }
+            foreach (var (name, style) in new[] { ("DefaultFixedFontSize", "font-family:monospace"),
+                ("MinimumFontSize", "font-size:5px"), ("MinimumLogicalFontSize", "font-size:40%") })
+            {
+                await Pair(name, 0, 23, "/settings-font", async view =>
+                {
+                    var sizes = await Read<int[]>(view, $$"""
+                        (() => {
+                          sample.style.cssText += ';{{style}};width:10em';
+                          return [Math.round(parseFloat(getComputedStyle(sample).fontSize) * 10),
+                                  sample.offsetWidth, control.offsetWidth];
+                        })()
+                        """);
+                    if (sizes[0] <= 0 || sizes[1] <= 0 || sizes[2] != 310) throw new InvalidOperationException(name);
+                    return sizes;
+                });
+            }
+            await Pair("DefaultEncoding", "windows-1252", "UTF-8", "/settings-encoding", async view =>
+            {
+                var text = await Read<string[]>(view, """
+                    [document.characterSet, document.body.textContent,
+                     ...['windows-1252','utf-8'].map(e => new TextDecoder(e).decode(new Uint8Array([195,169])))]
+                    """);
+                if (text[1] != "caf" + text[text[0] == "UTF-8" ? 3 : 2] || text[2] == text[3])
+                    throw new InvalidOperationException("Encoding controls");
+                return text;
+            });
             return observations;
         }
 

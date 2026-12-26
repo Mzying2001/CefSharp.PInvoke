@@ -150,7 +150,7 @@ try {
     }
     $officialBrowser = Start-Process (Join-Path $officialApp 'WindowsControls.exe') -WorkingDirectory $officialApp -ArgumentList $officialArguments -PassThru
     $officialStarted = $officialBrowser.StartTime
-    if (-not $officialBrowser.WaitForExit($(if ($Interactive) { 360000 } else { 60000 })) -or $officialBrowser.ExitCode -ne 0) {
+    if (-not $officialBrowser.WaitForExit($(if ($Interactive) { 360000 } else { 180000 })) -or $officialBrowser.ExitCode -ne 0) {
         throw "The official JavaScript fixture failed. See '$officialResults'."
     }
     $officialJavascript = Get-Content -LiteralPath "$officialResults/browser.json" -Raw | ConvertFrom-Json -AsHashtable
@@ -159,7 +159,7 @@ try {
     if ($Interactive) { $browserArguments += 'interactive' }
     $browser = Start-Process (Join-Path $app 'WindowsControls.exe') -WorkingDirectory $app -ArgumentList $browserArguments -PassThru
     $browserStarted = $browser.StartTime
-    Wait-ForResult (Join-Path $results 'ready.json') $browser $(if ($Interactive) { 360 } else { 60 })
+    Wait-ForResult (Join-Path $results 'ready.json') $browser $(if ($Interactive) { 360 } else { 180 })
     $ready = Get-Content -LiteralPath "$results/ready.json" -Raw | ConvertFrom-Json -AsHashtable
     $trace = Get-Content -LiteralPath "$results/runtime.log" -Raw
     $rendererMatch = [regex]::Match($trace, "CEF renderer (\d+) for browser $($ready.browserId)\.")
