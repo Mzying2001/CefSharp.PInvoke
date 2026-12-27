@@ -50,7 +50,7 @@ See [verification and local replay](build-and-test.md#api-behavior-evidence) for
 
 On each RID, `Contracts` writes `member-inventory.json`, `member-links.json` and `runtime-findings.json` beside `runtime-binding.json`. Each record identifies the reference asset and token. The inventory links decoded method signatures to implementations, call sites and candidate scenarios. Check direct exceptions and declaration differences against `runtime-method-gaps.json` and unresolved references against `runtime-gaps.json`. Review static candidates before classifying them as defects.
 
-On Windows, `Contracts` also writes `public-data/` in the run directory. Join `paths.json` to the inventory by asset and token. Its static paths follow managed calls, async state machines and interface links. Reflection and dynamic dispatch can hide additional paths. Inspect `roundtrip.json` for enum values, serialized inputs and load failures. The design-time WinForms designer needs Microsoft.DotNet.DesignTools.Server, which the runtime deployment omits.
+On Windows, `Contracts` also writes `public-data/` in the run directory. The coverage report checks the commit, RID, asset, reference digest, token and signature when joining `paths.json` to the inventory. The `windows` field in each declaration holds static evidence and links to indexed records in `roundtrip.json` and `protocol.json`. Accessor rows point to the host results of the owning property or event. A method with no observed path still needs review. Its static paths follow managed calls, async state machines and interface links. Reflection and dynamic dispatch can hide additional paths. Inspect `roundtrip.json` for enum values, serialized inputs and load failures. The design-time WinForms designer needs Microsoft.DotNet.DesignTools.Server, which the runtime deployment omits.
 
 The contract tests also compare public constants, enum storage and ordered instance fields on types with layout metadata across the five locked managed reference and implementation pairs.
 
@@ -90,9 +90,11 @@ For non-interface entry points, follow [message loop initialization](../tests/Gu
 
 ### Rendering and lifecycle
 
+WPF and OffScreen drag a canvas image, request 1× and 2× exports at the closest available scale, remove the representation and verify a cancelled drag in the page. The drop target checks event order and transferred text separately.
+
 All control hosts check the loaded address, browser ID lookup and shared JavaScript repository in `control.identity`. The shared `control.lifetime` check keeps a browser open while closing two others from a loading callback via the CEF UI queue.
 
-The `render.external` check requests an animation frame and waits for the expected pixel after sending external frames. On Windows, compare `sharedTexture` in both `browser.json` files. Check `probes.texture` in the Windows console host’s `process.json` for the .NET 8 result. A `cpu` result verifies software fallback only. The ABI probe separately checks the borrowed texture handle, popup rectangle and callback cleanup.
+The `render.external` and `wpf.external` checks request an animation frame and inspect the expected pixel on the CEF UI thread. Each view checks screen notifications, invalidation, hidden and restored painting, and the transition from 160×120 to 192×120. The native WinForms child HWND has no corresponding windowless render handler. On Windows, compare `sharedTexture` and `wpfTexture` in both `browser.json` files. The probes open the borrowed D3D11 texture during the callback, compare its DXGI format and dirty bounds, then release the acquired references. Check `probes.texture` in the Windows console host’s `process.json` for the .NET 8 result. A `cpu` result verifies software fallback only. The ABI probe separately checks the borrowed texture handle, popup rectangle and callback cleanup.
 
 ### Behavior coverage reports
 
