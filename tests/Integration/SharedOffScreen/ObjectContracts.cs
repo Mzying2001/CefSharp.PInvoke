@@ -500,6 +500,8 @@ namespace SharedOffScreen
             Check(observer.Calls == 1 && dictionary.Calls == 1 && fence.Calls == 1, "registration after disposal");
             results.Add("host.protocol");
             results.Add("registration.unregister");
+            // Input.insertText attaches DevTools. Run it only after checking the first attachment above.
+            await SpellingProbe.VerifyAsync(control, results);
         }
 
         public sealed class Values : IAccessibilityHandler
