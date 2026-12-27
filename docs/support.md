@@ -30,7 +30,7 @@ Automated acceptance includes Windows popup geometry and hit testing with pixel 
 
 The CI behavior report tracks 682 direct members of 102 interfaces separately from the 19,160 reference metadata entries. A member counts globally when all applicable hosts have passing assertions. The report keeps lifecycle checks for interfaces without direct members, including `IRegistration`. Existing scenario mappings remain pending until backed by individual assertions. See [API behavior evidence](build-and-test.md#api-behavior-evidence) for reproduction.
 
-The [158.0.70 comparison at `5ea24ff`](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52101299454/attempts/1) verified **678 of 682 members** and **98 of 102 interfaces** across applicable hosts. Each row uses its own applicable denominator. The [earlier package run](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52071565853/attempts/1) verified 1,044 digests for candidate `158.0.70-candidate.52071565853.1` and passed all three Windows control switch and rollback checks.
+The [158.0.70 comparison at `5ea24ff`](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52101299454/attempts/1) verified **678 of 682 members** and **98 of 102 interfaces** across applicable hosts. Each row uses its own applicable denominator. The [completed candidate run](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52101299454/attempts/3) passed 24 checks, verified 1,058 digests for `158.0.70-candidate.52101299454.1` and passed all three Windows control switch and rollback checks.
 
 | Host | Verified | Partial | Missing | Pending | Inapplicable | Coverage | Verified interfaces |
 |---|---:|---:|---:|---:|---:|---:|---:|
