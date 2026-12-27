@@ -245,7 +245,7 @@ namespace CefSharp.PInvoke.WindowsControls
             await SharedOffScreen.ObjectContracts.RegistrationAsync(browser, wpfContracts);
             await SharedOffScreen.ObjectContracts.FramesAsync(browser.GetBrowser(), wpfContracts);
             await SharedOffScreen.BindingProbe.VerifyAsync(browser, browser.GetBrowser(), wpfContracts);
-            await accessibility.VerifyAsync(browser.GetBrowser().GetHost(), wpfContracts);
+            await accessibility.VerifyAsync(browser, wpfContracts);
             await VerifyCommandsAsync(window, url, wpfContracts);
             await VerifyHooksAsync(window, url, wpfContracts);
             var textureProbe = new SharedOffScreen.TextureFrame();

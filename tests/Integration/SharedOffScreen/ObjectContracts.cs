@@ -505,14 +505,32 @@ namespace SharedOffScreen
         public sealed class Values : IAccessibilityHandler
         {
             private readonly TaskCompletionSource<IValue> received = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            public void OnAccessibilityLocationChange(IValue value) => value.Dispose();
+            private readonly TaskCompletionSource<bool> moved = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            private volatile bool trackMovement;
+
+            public void OnAccessibilityLocationChange(IValue value)
+            {
+                using (value)
+                {
+                    if (!trackMovement) { return; }
+                    try
+                    {
+                        var data = value.GetObject();
+                        if (data is System.Collections.ICollection changes && changes.Count > 0)
+                            moved.TrySetResult(Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
+                    }
+                    catch (Exception error) { moved.TrySetException(error); }
+                }
+            }
             public void OnAccessibilityTreeChange(IValue value)
             {
                 if (!received.TrySetResult(value)) { value.Dispose(); }
             }
 
-            public async Task VerifyAsync(IBrowserHost host, List<string> results)
+            public async Task VerifyAsync(IWebBrowser view, List<string> results)
             {
+                var host = view.GetBrowser().GetHost();
+                Check(ReferenceEquals(((IRenderWebBrowser)view).AccessibilityHandler, this), "accessibility handler identity");
                 host.SetAccessibilityState(CefState.Enabled);
                 using var root = await received.Task.WaitAsync(TimeSpan.FromSeconds(8));
                 GC.Collect();
@@ -522,6 +540,41 @@ namespace SharedOffScreen
                 Visit(root, kinds);
                 Check(kinds.Contains(Kind.Dictionary) && kinds.Contains(Kind.List), "nested accessibility values");
                 foreach (var kind in kinds) { results.Add("value." + kind); }
+                var placed = await view.EvaluateScriptAsPromiseAsync("""
+                    const container = document.createElement('div');
+                    container.id = 'location-probe';
+                    container.style = 'position:fixed;left:10px;top:10px;width:80px;height:80px;overflow:auto';
+                    container.innerHTML = '<button>Accessible target</button><div style="height:500px"></div>';
+                    document.body.append(container);
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                    return container.offsetHeight;
+                    """);
+                Check(placed.Result is 80, "accessible target placement");
+                trackMovement = true;
+                try
+                {
+                    for (int i = 0; i < 30 && !moved.Task.IsCompleted; i++)
+                    {
+                        var changed = await view.EvaluateScriptAsync($$"""
+                            (() => {
+                                const panel=document.getElementById('location-probe');
+                                panel.scrollTop={{i * 3}};
+                                panel.style.left='{{10 + i * 2}}px';
+                                return panel.offsetLeft;
+                            })()
+                            """);
+                        Check(changed.Success, "accessible target movement");
+                        await Task.Delay(80);
+                    }
+                    Check(await moved.Task.WaitAsync(TimeSpan.FromSeconds(2)), "accessibility location callback");
+                }
+                finally
+                {
+                    trackMovement = false;
+                    await view.EvaluateScriptAsync("document.getElementById('location-probe').remove()");
+                    host.SetAccessibilityState(CefState.Disabled);
+                }
+                results.Add("accessibility.changes");
                 root.Dispose();
                 try { _ = root.Type; }
                 catch (ObjectDisposedException) { results.Add("value.disposed"); return; }

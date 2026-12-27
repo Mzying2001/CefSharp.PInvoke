@@ -404,6 +404,16 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
     if row["name"] in CONTROL_IDENTITY:
         require("control.identity" in claims, f"Missing {host} control identity")
         return "verified", "control.identity"
+    if row.get("name") in {"CefSharp.IAccessibilityHandler::OnAccessibilityTreeChange",
+                           "CefSharp.IAccessibilityHandler::OnAccessibilityLocationChange",
+                           "CefSharp.Internals.IRenderWebBrowser::AccessibilityHandler",
+                           "CefSharp.IBrowserHost::SetAccessibilityState"}:
+        if host == "WinForms":
+            if name == "CefSharp.IAccessibilityHandler":
+                return "inapplicable", "Native accessibility uses the HWND instead of the windowless accessibility handler"
+            return "pending", "Native HWND accessibility tree not inspected"
+        require({"accessibility.changes", "value.disposed"} <= set(claims), f"Missing {host} accessibility changes")
+        return "verified", "accessibility.changes"
     if row["name"] == "CefSharp.IDragHandler::OnDraggableRegionsChanged":
         require("drag.regions" in claims, f"Missing {host} draggable region")
         return "verified", "drag.regions"

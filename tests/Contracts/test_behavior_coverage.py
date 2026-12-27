@@ -396,6 +396,14 @@ class EvidenceTests(unittest.TestCase):
                 classify(row, "WinForms", {"control.handlerReplacement"}, set(), {})
             self.assertEqual("verified", classify(row, "WinForms", {claim}, set(), {})[0])
 
+    def test_accessibility_requires_movement_beyond_tree_disposal(self):
+        row = dict(interface="CefSharp.IAccessibilityHandler", name="CefSharp.IAccessibilityHandler::OnAccessibilityLocationChange",
+                   asset="ref/CefSharp.dll", token="0x06000100", cases=[])
+        with self.assertRaisesRegex(ValueError, "accessibility changes"):
+            classify(row, "WPF", {"value.disposed"}, set(), {})
+        self.assertEqual("inapplicable", classify(row, "WinForms", set(), set(), {})[0])
+        self.assertEqual("verified", classify(row, "WPF", {"accessibility.changes", "value.disposed"}, set(), {})[0])
+
     def test_unverified_is_not_inapplicable(self):
         row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::DragTargetDragEnter",
                    asset="ref/CefSharp.dll", token="0x0600017a", cases=[])
