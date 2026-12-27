@@ -38,6 +38,27 @@ def link(report, probes, managed):
             raise ValueError(f"{key} does not implement {name}")
         add(row, source)
 
+    for source, records in probes.items():
+        if not source.startswith("globals-"):
+            continue
+        _, layer, mode = source.split("-")
+        owner = "CefSharp.Core.Cef" if layer == "runtime" else "CefSharp.Cef"
+        for i, record in enumerate(records):
+            if record["type"] != owner or record["mode"] != mode:
+                raise ValueError(source)
+            location = f"{source}/{i}"
+            name = owner + "::" + record["name"]
+            matches = []
+            for row in names[name]:
+                args = row["signature"].split(" (")[1].split(")")[0]
+                types = [p.rsplit(".", 1)[-1] for p in args.split(", ")] if args else []
+                if types == record["parameters"]:
+                    matches.append(row)
+            row, = matches
+            add(row, location)
+            if record["name"] in ("Initialize", "InitializeAsync"):
+                mark_type(owner, location)
+
     for i, record in enumerate(probes["settings"]):
         source = f"settings/{i}"
         mark_type(record["type"], source)
@@ -111,7 +132,7 @@ def link(report, probes, managed):
         raise ValueError("Incomplete managed pairs")
 
     for row in declarations:
-        if (row["kind"] == "property" or (row["kind"] == "event" and row["group"] == "DevTools")) and row["accessors"]:
+        if (row["kind"] == "property" or (row["kind"] == "event" and row["group"] in ("DevTools", "global"))) and row["accessors"]:
             keys = [(row["asset"], token) for token in row["accessors"]]
             if all(key in hits for key in keys):
                 for key in keys:
@@ -138,6 +159,12 @@ def verify(folder, report_path, controls):
     counts["domain-data"] = 53
     counts["event-stream"] = 224
     counts["binding-members"] = 54
+    for layer in ("runtime", "facade"):
+        for mode in ("default", "handler", "app", "checked", "async"):
+            if layer == "runtime" and mode == "async":
+                continue
+            count = 7 if layer == "runtime" else 9
+            counts[f"globals-{layer}-{mode}"] = count + ((54 if layer == "runtime" else 42) if mode == "default" else 0)
     for mode, count in counts.items():
         left, right = [read(folder / f"{mode}-{side}.json") for side in ("official", "replacement")]
         if len(left) != count or len(right) != count:
@@ -167,8 +194,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 1397:
-        raise ValueError(f"Expected 1397 linked declarations, got {len(links)}")
+    if len(links) != 1514:
+        raise ValueError(f"Expected 1514 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

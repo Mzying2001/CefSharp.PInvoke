@@ -9,6 +9,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
+if (args is ["--globals", var globalLayer, var globalMode, var globalOutput])
+{
+    GlobalProbe.Run(globalLayer, globalMode, globalOutput);
+    return;
+}
+
 #if LIVE_PROTOCOL
 if (args is ["--live-protocol", var liveOutput])
 {
