@@ -9,6 +9,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
+if (args is ["--resources", var resourcePath, var resourceOutput])
+{
+    ResourceProbe.Run(resourcePath, resourceOutput);
+    return;
+}
+
 if (args is ["--structs", var structPath, var structOutput])
 {
     StructProbe.Run(structPath, structOutput);
