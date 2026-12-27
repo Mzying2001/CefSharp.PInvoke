@@ -60,7 +60,7 @@ def link(report, probes, managed):
             if prop["setter"]:
                 mark(name + "::set_" + prop["Name"], prop["setter"], source)
 
-    for probe in ("domain-data", "fields", "resources", "launch", "controls", "values", "callbacks", "payloads"):
+    for probe in ("binding-members", "domain-data", "fields", "resources", "launch", "controls", "values", "callbacks", "payloads"):
         for i, record in enumerate(probes[probe]):
             source = f"{probe}/{i}"
             if probe == "resources" and "rejected" in record:
@@ -137,6 +137,7 @@ def verify(folder, report_path, controls):
                   callbacks=49, payloads=112, fields=27, binding=2, wire=9198)
     counts["domain-data"] = 53
     counts["event-stream"] = 224
+    counts["binding-members"] = 54
     for mode, count in counts.items():
         left, right = [read(folder / f"{mode}-{side}.json") for side in ("official", "replacement")]
         if len(left) != count or len(right) != count:
@@ -166,8 +167,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 1336:
-        raise ValueError(f"Expected 1336 linked declarations, got {len(links)}")
+    if len(links) != 1397:
+        raise ValueError(f"Expected 1397 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

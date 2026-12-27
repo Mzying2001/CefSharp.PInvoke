@@ -29,6 +29,12 @@ if (args is ["--domain-data", var domainPath, var domainOutput])
     return;
 }
 
+if (args is ["--binding-members", var memberPath, var memberOutput])
+{
+    BindingMemberProbe.Run(memberPath, memberOutput);
+    return;
+}
+
 if (args is ["--fields", var fieldPath, var fieldOutput])
 {
     FieldProbe.Run(fieldPath, fieldOutput);
