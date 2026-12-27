@@ -30,26 +30,25 @@ namespace SharedOffScreen
         {
             using IWindowInfo info = new WindowInfo();
             var bounds = new CefSharp.Structs.Rect(5, 6, 100, 101);
-            if (!OperatingSystem.IsWindows())
+            var parent = OperatingSystem.IsWindows() ? GetDesktopWindow() : new IntPtr(1);
+            if (OperatingSystem.IsWindows())
+            {
+                info.SetAsChild(parent);
+                if (parent == IntPtr.Zero || info.ParentWindowHandle != parent || info.Style != 0x56010000 ||
+                    info.X != 0 || info.Y != 0 || info.Width <= 0 || info.Height <= 0)
+                    throw new InvalidOperationException($"Child window style {info.Style:X}, bounds {info.Width}x{info.Height}");
+            }
+            else
             {
                 info.X = 17;
-                Unsupported(() => info.SetAsChild(new IntPtr(1)));
-                Unsupported(() => info.SetAsChild(IntPtr.Zero, bounds));
-                Unsupported(() => info.SetAsChild(IntPtr.Zero, 5, 6, 105, 107));
-                Unsupported(() => info.SetAsPopup(IntPtr.Zero, "Popup"));
+                Unsupported(() => info.SetAsChild(parent));
                 Unsupported(() => host.SendKeyEvent(-1, 0, 0));
                 if (info.X != 17 || info.Style != 0 || info.ParentWindowHandle != IntPtr.Zero || info.Width != 0)
                     throw new InvalidOperationException("Rejected window options modified the wrapper");
-                return;
             }
-
-            var parent = GetDesktopWindow();
-            info.SetAsChild(parent);
-            if (parent == IntPtr.Zero || info.ParentWindowHandle != parent || info.Style != 0x56010000 ||
-                info.X != 0 || info.Y != 0 || info.Width <= 0 || info.Height <= 0)
-                throw new InvalidOperationException($"Child window style {info.Style:X}, bounds {info.Width}x{info.Height}");
             info.SetAsChild(parent, bounds);
-            if ((info.X, info.Y, info.Width, info.Height) != (5, 6, 100, 101))
+            if ((info.X, info.Y, info.Width, info.Height) != (5, 6, 100, 101) || info.Style != 0x56010000 ||
+                info.ParentWindowHandle != parent || info.WindowlessRenderingEnabled)
                 throw new InvalidOperationException("Child rectangle");
             info.SetAsChild(parent, 5, 6, 100, 101);
             if ((info.X, info.Y, info.Width, info.Height) != (5, 6, 95, 95) || info.ParentWindowHandle != parent)
@@ -58,6 +57,16 @@ namespace SharedOffScreen
             if (info.Style != 0x16cf0000 || info.ParentWindowHandle != parent || info.WindowName != "Popup 标题" ||
                 info.X != int.MinValue || info.Y != int.MinValue || info.Width != int.MinValue || info.Height != int.MinValue)
                 throw new InvalidOperationException("Popup defaults");
+            if (!OperatingSystem.IsWindows())
+            {
+                using var view = new CefSharp.OffScreen.ChromiumWebBrowser("about:blank", automaticallyCreateBrowser: false);
+                using var settings = new BrowserSettings();
+                var adapter = ((CefSharp.Internals.IWebBrowserInternal)view).BrowserAdapter;
+                Unsupported(() => adapter.CreateBrowser(info, settings, null, "about:blank"));
+                info.SetAsChild(parent, bounds);
+                Unsupported(() => adapter.CreateBrowser(info, settings, null, "about:blank"));
+                if (view.IsBrowserInitialized) throw new InvalidOperationException("Unexpected native window");
+            }
         }
 
         private static async Task VerifyToolsAsync(IBrowserHost host)
@@ -148,7 +157,7 @@ namespace SharedOffScreen
                     }
                 }
                 if (host.WindowRenderingDisabled) { results.Add("host.winmessage"); }
-                results.AddRange(new[] { "host.windows", "host.commands", "host.find", "host.notifications", "host.dictionary.noSelection" });
+                results.AddRange(new[] { "host.windows", "host.explicitBounds", "host.commands", "host.find", "host.notifications", "host.dictionary.noSelection" });
             }
             finally
             {

@@ -190,6 +190,16 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "0x06000001"):
             declarations(dict(members=[row, row]), dict(members=[]))
 
+    def test_explicit_window_configuration_needs_creation_guard_on_unix(self):
+        for token in ("0x06000369", "0x0600036a", "0x0600036b"):
+            row = dict(interface="CefSharp.IWindowInfo", asset="ref/CefSharp.dll", token=token,
+                       name="CefSharp.IWindowInfo::SetAs" + ("Popup" if token.endswith("b") else "Child"), cases=[])
+            for rid in ("linux-x64", "osx-arm64"):
+                with self.assertRaisesRegex(ValueError, "portable window"):
+                    classify(row, "OffScreen", {"host.windows"}, set(), {}, rid)
+                claims = {"host.windows", "host.explicitBounds"}
+                self.assertEqual("verified", classify(row, "OffScreen", claims, set(), {}, rid)[0])
+
     def test_texture_requires_accelerated_delivery(self):
         row = dict(interface="CefSharp.OffScreen.IRenderHandler", asset="ref/CefSharp.OffScreen.dll",
                    token="test", name="CefSharp.OffScreen.IRenderHandler::OnAcceleratedPaint", cases=[])

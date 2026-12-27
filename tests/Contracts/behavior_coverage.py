@@ -285,7 +285,8 @@ def host_operation(row, host, claims, probes, rid):
         if rid != "win-x64":
             if row["token"] == "0x06000368":
                 return "inapplicable", "The locked SetAsChild(IntPtr) contract requires GetClientRect(HWND)"
-            return "pending", "PlatformNotSupportedException without mutation. No portable native window baseline."
+            require("host.explicitBounds" in claims, "Missing portable window configuration and creation guard")
+            return "verified", "host.explicitBounds: CefSharp metadata matches Windows, native creation rejected"
         return "verified", "host.windows"
     if row["interface"] != "CefSharp.IBrowserHost":
         return None
