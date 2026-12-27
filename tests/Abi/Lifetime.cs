@@ -126,6 +126,9 @@ namespace Backend.Cef.Tests
         [DllImport(Probe, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         private static extern void probe_keyboard(nint renderHandler);
 
+        [DllImport(Probe, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        private static extern int probe_ime_range(nint renderHandler);
+
         private static void CheckBorrowedPaint()
         {
             int roots = CefCallbackObject.LiveCount;
@@ -134,6 +137,7 @@ namespace Backend.Cef.Tests
             nint buffer = (nint)storage;
             bool matched = false;
             bool keyboard = false;
+            cef_rect_t[]? composition = null;
             var page = new CefPageCallbacks
             {
                 VirtualKeyboard = (id, mode) => keyboard = id == 73 && mode == cef_text_input_mode_t.CEF_TEXT_INPUT_MODE_EMAIL
@@ -143,11 +147,16 @@ namespace Backend.Cef.Tests
                 calls++;
                 matched = browserId == 73 && pixels == buffer && !popup && width == 1 && height == 1 &&
                     dirty.Length == 1 && dirty[0].width == 1 && Marshal.ReadByte(pixels) == 1;
+            }, imeRangeChanged: (browserId, start, end, bounds) =>
+            {
+                if (browserId == 73 && start == 3 && end == 5) { composition = bounds; }
             }, page: page))
             {
                 nint render = client.Use(pointer => ((cef_client_t*)pointer)->get_render_handler_fn(pointer));
                 try
                 {
+                    Require(probe_ime_range(render) == 1 && composition is { Length: 2 } &&
+                        composition[0].x == 2 && composition[1].width == 8, "IME range or copied bounds mismatch.");
                     probe_keyboard(render);
                     Require(keyboard, "Virtual keyboard browser or input mode mismatch.");
                     probe_paint(render, 1, buffer);

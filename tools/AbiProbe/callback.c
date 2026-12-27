@@ -142,6 +142,17 @@ PROBE_EXPORT void probe_paint(cef_render_handler_t* handler, int invalid, unsign
   memset(buffer, 0, sizeof(pixels));
 }
 
+PROBE_EXPORT int probe_ime_range(cef_render_handler_t* handler) {
+  if (!handler->on_ime_composition_range_changed) return 0;
+  cef_range_t range = {3, 5};
+  cef_rect_t bounds[] = {{2, 3, 4, 5}, {6, 3, 8, 5}};
+  fixture_add_ref(&browser.base);
+  handler->on_ime_composition_range_changed(handler, (cef_browser_t*)&browser,
+                                            &range, 2, bounds);
+  memset(bounds, 0, sizeof(bounds));
+  return 1;
+}
+
 PROBE_EXPORT void probe_keyboard(cef_render_handler_t* handler) {
   fixture_add_ref(&browser.base);
   handler->on_virtual_keyboard_requested(handler, (cef_browser_t*)&browser,
