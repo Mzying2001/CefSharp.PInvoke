@@ -95,6 +95,26 @@ Keep `protocol.json` beside `roundtrip.json`. The stream probe delivers 224 fixe
 
 The staged checks initialize CEF and exercise 73 handler properties and 41 event subscriptions across WinForms, WPF, WPF HwndHost and OffScreen. Callback delivery needs separate browser tests. The payload checks compare drag clones, request headers and encoded uploads. Both runtimes retain the first materialized `PostData` after reassignment and keep a cached `Elements` list after `RemoveElements()`. A fresh request verifies that the underlying upload was cleared.
 
+For the additional Windows OffScreen protocol comparison, build once against the official staged assemblies. Run the same probe DLL in both disposable copies.
+
+```powershell
+dotnet build $project -c Release "-p:ProtocolInputs=$officialApp"
+if ($LASTEXITCODE) { throw 'Live probe build failed' }
+foreach ($side in 'official', 'replacement') {
+    $app = if ($side -eq 'official') { $officialApp } else { $replacementApp }
+    foreach ($file in 'PublicData.exe', 'PublicData.dll', 'PublicData.runtimeconfig.json') {
+        Copy-Item "$project/bin/Release/net8.0-windows/$file" $app
+    }
+    $target = Join-Path (Resolve-Path $out) "live-$side.json"
+    $process = Start-Process "$app/PublicData.exe" -WorkingDirectory $app -ArgumentList "--live-protocol `"$target`"" -WindowStyle Hidden -PassThru -Wait
+    if ($process.ExitCode) { throw "Live protocol failed for $side" }
+}
+python -B "$project/compare_live_protocol.py" $out $declarations
+if ($LASTEXITCODE) { throw 'Live comparison failed' }
+```
+
+The 167 live calls include 152 typed returns, 14 matching protocol rejections and one shared decoding failure. The page target returns nested arrays for `DOM.getContentQuads`, and both clients raise `JsonException` at `$.quads[0]`. The report links each request ID to the typed method and compares response fields, model types, error details and selected DOM values. Timing, process and heap measurements vary. These Windows observations supplement the cross-platform report.
+
 ### Managed and browser behavior
 
 The [DevTools recording client](../tests/Contracts/PublicData/ProtocolProbe.cs) checks 634 methods with explicit arguments and optional defaults, successful and faulted tasks, and 224 event subscriptions and removals. See `protocol.json` for commands and parameter keys. These tests exercise the generated client independently of Chromium. Only browser observations count in the protocol coverage report.
