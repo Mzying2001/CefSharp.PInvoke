@@ -131,7 +131,9 @@ def exercise(app, run, expected, options, environment, url):
         command = [app, output, url, *options]
         if case == "throw":
             command.append("--throw")
-        subprocess.run(command, cwd=run, check=True, timeout=90, env=environment)
+        # The full fixture creates dozens of isolated browsers and waits for native dialogs.
+        # Keep the individual callback deadlines independent of the process watchdog.
+        subprocess.run(command, cwd=run, check=True, timeout=150, env=environment)
         loaded = json.loads((output / "loaded.json").read_text(encoding="utf-8"))
         if {name: item["sha256"] for name, item in loaded.items()} != expected:
             raise ValueError(f"Unexpected loaded assemblies: {loaded}")
