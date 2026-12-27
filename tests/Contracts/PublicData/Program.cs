@@ -9,6 +9,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
+if (args is ["--message-binding", var bindingPath, var bindingOutput])
+{
+    MessageBindingProbe.Run(bindingPath, bindingOutput);
+    return;
+}
+
 if (args is ["--launch-settings", var launchPath, var launchOutput])
 {
     LaunchSettingsProbe.Run(launchPath, launchOutput);
