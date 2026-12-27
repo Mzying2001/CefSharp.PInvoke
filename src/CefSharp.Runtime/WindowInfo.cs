@@ -77,7 +77,7 @@ namespace CefSharp.Core
         /// <param name="bottom">The bottom edge in parent client pixels.</param>
         public virtual void SetAsChild(IntPtr parentHandle, int left, int top, int right, int bottom)
         {
-            if (!OperatingSystem.IsWindows()) { throw new PlatformNotSupportedException(); }
+            // Keep CefSharp configuration portable. The browser adapter enforces native window support.
             const uint childVisibleClipped = 0x56010000; // WS_CHILD | WS_VISIBLE | WS_CLIP* | WS_TABSTOP
             ParentWindowHandle = parentHandle;
             Style = childVisibleClipped;
@@ -88,12 +88,11 @@ namespace CefSharp.Core
             Height = checked(bottom - top);
         }
 
-        /// <summary>Requests a native popup window through the CefSharp compatibility interface.</summary>
+        /// <summary>Configures the CefSharp popup title, parent and default placement without creating a window.</summary>
         /// <param name="parentHandle">The requested parent window handle.</param>
         /// <param name="windowName">The requested popup title.</param>
         public virtual void SetAsPopup(IntPtr parentHandle, string windowName)
         {
-            if (!OperatingSystem.IsWindows()) { throw new PlatformNotSupportedException(); }
             Style = 0x16cf0000; // Visible overlapped window with child and sibling clipping.
             ParentWindowHandle = parentHandle;
             WindowName = windowName;
