@@ -77,9 +77,9 @@ if (args is ["--launch-settings", var launchPath, var launchOutput])
     return;
 }
 
-if (args is ["--controls" or "--payloads", var controlOutput])
+if (args is ["--controls" or "--payloads" or "--objects", var controlOutput])
 {
-    ControlProbe.Run(controlOutput, args[0] == "--payloads");
+    ControlProbe.Run(controlOutput, args[0]);
     return;
 }
 

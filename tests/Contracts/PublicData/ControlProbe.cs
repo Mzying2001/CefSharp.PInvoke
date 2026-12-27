@@ -11,11 +11,11 @@ internal static class ControlProbe
                 ? Activator.CreateInstance(method.ReturnType) : null;
     }
 
-    public static void Run(string output, bool payloads)
+    public static void Run(string output, string mode)
     {
         var thread = new Thread(() =>
         {
-            try { Verify(output, payloads); }
+            try { Verify(output, mode); }
             catch (Exception ex)
             {
                 File.WriteAllText(output + ".error", ex.ToString());
@@ -30,7 +30,7 @@ internal static class ControlProbe
     private static Type Load(string library, string name) =>
         Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, library + ".dll")).GetType(name, true)!;
 
-    private static void Verify(string output, bool payloads)
+    private static void Verify(string output, string mode)
     {
         var cef = Load("CefSharp.Core", "CefSharp.Cef");
         var settings = Load("CefSharp.Wpf", "CefSharp.Wpf.CefSettings");
@@ -42,7 +42,8 @@ internal static class ControlProbe
         var records = new List<object>();
         try
         {
-            if (payloads) PayloadProbe.Verify(records);
+            if (mode == "--objects") RuntimeObjectProbe.Verify(records);
+            else if (mode == "--payloads") PayloadProbe.Verify(records);
             else VerifyControls(records);
         }
         finally

@@ -39,24 +39,26 @@ def link(report, probes, managed):
         add(row, source)
 
     for source, records in probes.items():
-        if not source.startswith("globals-"):
+        if source != "objects" and not source.startswith("globals-"):
             continue
-        _, layer, mode = source.split("-")
-        owner = "CefSharp.Core.Cef" if layer == "runtime" else "CefSharp.Cef"
         for i, record in enumerate(records):
-            if record["type"] != owner or record["mode"] != mode:
-                raise ValueError(source)
+            owner = record["type"]
+            if source != "objects":
+                _, layer, mode = source.split("-")
+                expected = "CefSharp.Core.Cef" if layer == "runtime" else "CefSharp.Cef"
+                if owner != expected or record["mode"] != mode:
+                    raise ValueError(source)
             location = f"{source}/{i}"
             name = owner + "::" + record["name"]
             matches = []
             for row in names[name]:
                 args = row["signature"].split(" (")[1].split(")")[0]
-                types = [p.rsplit(".", 1)[-1] for p in args.split(", ")] if args else []
+                types = [p.split("<")[0].rsplit(".", 1)[-1] for p in args.split(", ")] if args else []
                 if types == record["parameters"]:
                     matches.append(row)
             row, = matches
             add(row, location)
-            if record["name"] in ("Initialize", "InitializeAsync"):
+            if record["name"] in (".ctor", "Create", "CreateWindowInfo", "Initialize", "InitializeAsync"):
                 mark_type(owner, location)
 
     for source, records in probes.items():
@@ -177,6 +179,7 @@ def verify(folder, report_path, controls):
     probes = {}
     counts = dict(settings=290, structs=17, resources=185, launch=59, controls=232, values=146,
                   callbacks=49, payloads=112, fields=27, binding=2, wire=9198)
+    counts["objects"] = 113
     counts["domain-data"] = 53
     counts["event-stream"] = 224
     counts["binding-members"] = 54
@@ -218,8 +221,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 1778:
-        raise ValueError(f"Expected 1778 linked declarations, got {len(links)}")
+    if len(links) != 1862:
+        raise ValueError(f"Expected 1862 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 
