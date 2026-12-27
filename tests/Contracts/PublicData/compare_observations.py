@@ -59,6 +59,27 @@ def link(report, probes, managed):
             if record["name"] in ("Initialize", "InitializeAsync"):
                 mark_type(owner, location)
 
+    for source, records in probes.items():
+        if not source.startswith("views-"):
+            continue
+        owner = "CefSharp." + source[6:] + ".ChromiumWebBrowser"
+        for i, record in enumerate(records):
+            if record["type"] != owner:
+                raise ValueError(source)
+            name = owner + "::" + record["Name"]
+            location = f"{source}/{i}"
+            if "/0x14" in record["id"]:
+                event, = names[name]
+                if event["kind"] != "event" or not event["accessors"]:
+                    raise ValueError(name)
+                for action in ("add", "remove"):
+                    accessor, = names[owner + "::" + action + "_" + record["Name"]]
+                    if accessor["asset"] != event["asset"] or accessor["token"] not in event["accessors"]:
+                        raise ValueError(name)
+                add(event, location)
+            else:
+                mark(name, record["id"], location)
+
     for i, record in enumerate(probes["settings"]):
         source = f"settings/{i}"
         mark_type(record["type"], source)
@@ -159,6 +180,7 @@ def verify(folder, report_path, controls):
     counts["domain-data"] = 53
     counts["event-stream"] = 224
     counts["binding-members"] = 54
+    counts.update({"views-OffScreen": 37, "views-WinForms": 45, "views-Wpf": 86, "views-Wpf.HwndHost": 80})
     for layer in ("runtime", "facade"):
         counts[f"globals-{layer}-loop"] = 10 if layer == "runtime" else 14
         counts[f"globals-{layer}-external"] = 9 if layer == "runtime" else 13
@@ -196,8 +218,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 1525:
-        raise ValueError(f"Expected 1525 linked declarations, got {len(links)}")
+    if len(links) != 1778:
+        raise ValueError(f"Expected 1778 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

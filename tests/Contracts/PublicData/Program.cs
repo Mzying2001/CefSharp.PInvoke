@@ -9,6 +9,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
+if (args is ["--views", var viewKind, var viewOutput])
+{
+    ViewProbe.Run(viewKind, viewOutput);
+    return;
+}
+
 if (args is ["--globals", var globalLayer, var globalMode, var globalOutput])
 {
     GlobalProbe.Run(globalLayer, globalMode, globalOutput);
