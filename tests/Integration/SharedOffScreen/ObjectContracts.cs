@@ -312,16 +312,21 @@ namespace SharedOffScreen
                 Check(isolated.SetPreference(name, other, out _), "Explicit isolated preference");
                 Check(initial is string && context.GetAllPreferences(true).Count > 0, "Preference defaults");
                 Check(!context.SetPreference(name, 42, out string error) && !string.IsNullOrEmpty(error), "Preference type");
+                // Removing the active dictionary language disables spelling even after the list is restored.
+                const string spelling = "browser.enable_spellchecking";
+                var enabled = context.HasPreference(spelling) ? context.GetPreference(spelling) : null;
+                string changed = "fr-CA," + initial;
                 var observer = new PreferenceObserver();
                 using (context.AddPreferenceObserver(name, observer))
                 {
-                    Check(context.SetPreference(name, "fr-CA", out error), "Preference write " + error);
-                    Check(Equals(shared.GetPreference(name), "fr-CA") && Equals(other, isolated.GetPreference(name)) &&
+                    Check(context.SetPreference(name, changed, out error), "Preference write " + error);
+                    Check(Equals(shared.GetPreference(name), changed) && Equals(other, isolated.GetPreference(name)) &&
                         context.GetAllPreferences(false).Count > 0,
                         $"Shared preference {initial}/{context.GetPreference(name)}/{shared.GetPreference(name)}/{other}/{isolated.GetPreference(name)}");
                 }
                 Check(!context.SetPreference(name, null, out error) && !string.IsNullOrEmpty(error), "Typed preference rejects null");
                 Check(context.SetPreference(name, initial, out error) && Equals(initial, context.GetPreference(name)), "Preference restore " + error);
+                Check(enabled == null || Equals(enabled, context.GetPreference(spelling)), "Language probe changed spelling");
                 Check(observer.Changes.SequenceEqual(new[] { name }), "Preference observer removal");
                 const string site = "https://fixture.invalid/";
                 const CefSharp.Enums.ContentSettingTypes type = CefSharp.Enums.ContentSettingTypes.Images;
