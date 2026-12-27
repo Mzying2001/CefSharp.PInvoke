@@ -77,6 +77,14 @@ foreach ($side in 'official', 'replacement') {
     foreach ($file in 'PublicData.exe', 'PublicData.dll', 'PublicData.runtimeconfig.json') {
         Copy-Item "$project/bin/Release/net8.0-windows/$file" $app
     }
+    foreach ($layer in 'facade', 'runtime') {
+        foreach ($mode in 'default', 'checked', 'app', 'handler', 'async') {
+            if ($layer -eq 'runtime' -and $mode -eq 'async') { continue }
+            $target = Join-Path (Resolve-Path $out) "globals-$layer-$mode-$side.json"
+            $process = Start-Process "$app/PublicData.exe" -WorkingDirectory $app -ArgumentList "--globals $layer $mode `"$target`"" -WindowStyle Hidden -PassThru -Wait
+            if ($process.ExitCode) { throw "$layer $mode failed for $side" }
+        }
+    }
     foreach ($probe in 'controls', 'payloads') {
         $target = Join-Path (Resolve-Path $out) "$probe-$side.json"
         $process = Start-Process "$app/PublicData.exe" -WorkingDirectory $app -ArgumentList "--$probe `"$target`"" -WindowStyle Hidden -PassThru -Wait
@@ -87,7 +95,7 @@ python -B "$project/compare_observations.py" $out $declarations $controls
 if ($LASTEXITCODE) { throw 'Observation comparison failed' }
 ```
 
-The comparison records input hashes and links the paired observations to 1,397 pending declarations in `observations.json`. It leaves the source classifications and browser protocol counts unchanged. Serialization checks cover 9,198 records across 838 types. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations.
+The comparison records input hashes and links the paired observations to 1,514 pending declarations in `observations.json`. It leaves the source classifications and browser protocol counts unchanged. Serialization checks cover 9,198 records across 838 types. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations.
 
 Settings checks compare 290 observations, including the expected subprocess path for each deployment. Additional checks cover launch switches, global state restoration, geometry, navigation results, stream ownership, callback disposal and task timeouts.
 
