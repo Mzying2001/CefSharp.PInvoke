@@ -14,6 +14,8 @@ Use the [console host](runtime-binding.md#windowless-console-host) and `CefSharp
 
 Use `browser.GetBrowser().GetHost().StartDownload(url)` and observe the outcome through `DownloadHandler`. Supply an explicit path to `IBeforeDownloadCallback.Continue` for headless use. Use `browser.GetDevToolsClient()` for method results and events. See the [verified API scope](support.md).
 
+Use `PrintToPdf` for file output. For `IBrowserHost.Print`, the OffScreen client supplies no custom print handler. [CEF delegates dialog selection to Chromium](https://github.com/chromiumembedded/cef/blob/8900448/libcef/browser/printing/print_dialog_linux.cc). On Ubuntu 24.04, a session bus with the XDG desktop portal and its GTK backend opened the system dialog under Xvfb. Clicking Cancel returned portal response 1 and left the isolated CUPS queue empty. Without a working dialog service, the page can still receive both print events even when printing fails. These checks cover cancellation only.
+
 ## Verification
 
 Use `pwsh ./eng/pinvoke/verify.ps1 -Rid linux-x64 -Suite Gui` or `python3 eng/pinvoke/verify_linux_integration.py --gui` for just the Xvfb rendering and popup checks. See [desktop checks](../tests/Gui/README.md) for the scope of these results.

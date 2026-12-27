@@ -38,6 +38,8 @@ The browser checks the default renderer helper and the locked ICU data before CE
 
 Call `CefSharp.PInvoke.Hosting.OffScreenHost.Run(settings, application)` once on the process main thread. Pass a `CefSharp.OffScreen.CefSettings` instance and an asynchronous delegate. The host initializes CEF, dispatches the delegate on a worker after context initialization and coordinates shutdown on the original thread. Dispose browsers inside the delegate. Application exceptions propagate after shutdown. An early CEF exit returns its original code without invoking the delegate. To receive process callbacks, use `OffScreenHost.Run(settings, app, application)` with an `IApp` providing a browser process handler. The host uses the multi-threaded loop on Windows and Linux and drives the external message pump through AppKit on macOS. Treat schedule callbacks as notifications and leave pumping to the host.
 
+When a switch already exists on the command line, the runtime preserves it over an entry in `CefCommandLineArgs`. For `enable-features` and `disable-features`, `CefSharpSettings.MergeFeaturesCommandLineArgs` selects whether to merge CEF's feature list with the configured value or replace it. Preserve CEF's defaults when hosting Chrome child windows.
+
 ### Relaunching a Windows application
 
 CEF allows one browser process per `RootCachePath`. When a second process notifies the first, `Cef.Initialize` returns `false` and `Cef.GetExitCode()` returns `ResultCode.NormalExitProcessNotified` (24). The same early exit completes `Cef.InitializeAsync` with `false`. Exit without creating a browser or calling `Cef.Shutdown`. Check other exit codes separately.

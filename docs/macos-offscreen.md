@@ -14,6 +14,8 @@ Run `pwsh ./eng/pinvoke/build.ps1 -Rid osx-arm64 -Configuration Release` to asse
 
 Integration checks the renderer helper path and Seatbelt launch, navigation, CPU BGRA at 1× and 2×, popup geometry, decoded DevTools PNG colors and process cleanup. [Packaging](build-and-test-details.md#deployment-checks) verifies the signed console app in four publish modes. Its executables receive build UUIDs derived from their bundle identities and published content before signing. Both fixture apps use direct loopback HTTP.
 
+The source host can monitor a new AppKit print panel with `CEF_PINVOKE_TEST_PRINT_PANEL=1`. A pass requires the Cancel button, panel dismissal and both page print events. The monitoring helper is compiled only into the test host.
+
 ### Package deployment
 
 The preview covers four publish modes with ad hoc signatures. Automated runs use `--use-mock-keychain` with disposable profiles to avoid interactive access prompts between builds. Only the test runner sets this flag. The candidate check matches each manifest to a successful sandboxed run with a Seatbelt renderer and clean shutdown. Distribution signing and real Keychain access across upgrades remain unverified and are outside preview acceptance.
