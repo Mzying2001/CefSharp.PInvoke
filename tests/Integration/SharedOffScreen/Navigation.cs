@@ -423,7 +423,7 @@ namespace SharedOffScreen
                 var html = await frame.GetSourceAsync().WaitAsync(TimeSpan.FromSeconds(5));
                 if (!html.Contains("fixtureResult")) { throw new InvalidOperationException("Main frame source missing."); }
             }
-            await DevToolsProbe.VerifyDomainsAsync(browser.GetBrowser(), contracts);
+            var domains = await DevToolsProbe.VerifyDomainsAsync(browser.GetBrowser(), contracts);
             await VerifyEditingAsync(browser, titles);
             var frameEvents = await VerifyFramesAsync(browser, url, lifecycle);
             contracts.Add("process.tasks");
@@ -432,7 +432,7 @@ namespace SharedOffScreen
             contracts.Sort(StringComparer.Ordinal);
             var process = new
             {
-                probes = new { settingsEffects, texture, textureWidth, textureHeight, titles.Tooltip, titles.Status, frameEvents, defaults, defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = "fixture" },
+                probes = new { domains, settingsEffects, texture, textureWidth, textureHeight, titles.Tooltip, titles.Status, frameEvents, defaults, defaultFontSize = font.Result, titleChanged = titles.Seen, frameSource = "fixture" },
                 contracts,
                 pid = Environment.ProcessId,
                 runtime = RuntimeInformation.FrameworkDescription,

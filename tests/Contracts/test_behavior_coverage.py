@@ -52,6 +52,17 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 public_paths(graph, "test", members)
 
+    def test_domain_observations_reject_wrong_token_and_duplicate_response(self):
+        from devtools_coverage import verify_operations
+        expected = {"A.Page.Client::GetAsync": ("token", "method"), "A.Page.Client::Ready": ("event", "event")}
+        method = dict(type="A.Page.Client", name="GetAsync", id=1, token="token")
+        event = dict(type="A.Page.Client", name="Ready", command="Page.ready", token="event")
+        verify_operations("test", [method, event], expected)
+        for rows in ([method], [method, event, method], [dict(method, token="event"), event],
+                     [method, dict(event, command="Network.ready")]):
+            with self.assertRaises(ValueError):
+                verify_operations("test", rows, expected)
+
     def test_direct_findings_follow_host(self):
         sources = {rid: (dict(rid=rid, direct=[token + " method"]), None)
                    for rid, token in (("win-x64", "1"), ("linux-x64", "2"))}

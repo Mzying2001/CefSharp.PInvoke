@@ -31,6 +31,7 @@ namespace SharedOffScreen
 
         public void OnDevToolsEvent(IBrowser browser, string method, Stream parameters)
         {
+            events.TryAdd(method, true);
             if (method != Event) { return; }
             using var json = JsonDocument.Parse(parameters);
             observed |= json.RootElement.GetProperty("args").EnumerateArray().Any(item =>
@@ -49,7 +50,12 @@ namespace SharedOffScreen
             detachCount++;
             detached.TrySetResult(Cef.CurrentlyOnThread(CefThreadIds.TID_UI) ? browser.Identifier : -1);
         }
-        public void OnDevToolsMethodResult(IBrowser browser, int id, bool success, Stream result) { }
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> events = new();
+        private readonly System.Threading.Channels.Channel<(int Id, bool Success, int Browser)> responses =
+            System.Threading.Channels.Channel.CreateUnbounded<(int, bool, int)>();
+
+        public void OnDevToolsMethodResult(IBrowser browser, int id, bool success, Stream result) =>
+            responses.Writer.TryWrite((id, success, browser.Identifier));
         public void Dispose() { }
 
         internal static async Task VerifyDetachAsync(IWebBrowser view)
@@ -83,9 +89,31 @@ namespace SharedOffScreen
             });
         }
 
-        internal static async Task VerifyDomainsAsync(IBrowser browser, List<string> results)
+        internal static async Task<List<object>> VerifyDomainsAsync(IBrowser browser, List<string> results)
         {
+            using var probe = new DevToolsProbe();
+            using var registration = await Cef.UIThreadTaskFactory.StartNew(() => browser.GetHost().AddDevToolsMessageObserver(probe));
             using var tools = browser.GetDevToolsClient();
+            var records = new List<object>();
+            async Task<T> Call<T>(object client, string name, Task<T> operation)
+            {
+                var response = await operation.WaitAsync(Timeout);
+                var raw = await probe.responses.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
+                if (!raw.Success || raw.Id <= 0 || raw.Browser != browser.Identifier ||
+                    response is DevToolsMethodResponse method && (!method.Success || method.MessageId != raw.Id))
+                    throw new InvalidOperationException("DevTools response mismatch " + name);
+                var type = client.GetType();
+                var token = type.GetMethod(name).MetadataToken;
+                records.Add(new { type = type.FullName, name, token = $"0x{token:x8}", id = raw.Id });
+                return response;
+            }
+            void EventSeen(object client, string name, string command)
+            {
+                if (!probe.events.ContainsKey(command)) { throw new InvalidOperationException("Missing event " + command); }
+                var type = client.GetType();
+                records.Add(new { type = type.FullName, name, token = $"0x{type.GetEvent(name).MetadataToken:x8}", command });
+            }
+
             var console = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             tools.Runtime.ConsoleAPICalled += (_, e) =>
             {
@@ -108,22 +136,22 @@ namespace SharedOffScreen
             {
                 if (e.TargetInfo.Type == "page") { target.TrySetResult(e.TargetInfo.TargetId); }
             };
-            await tools.Runtime.EnableAsync().WaitAsync(Timeout);
-            await tools.Page.EnableAsync().WaitAsync(Timeout);
-            await tools.Network.EnableAsync().WaitAsync(Timeout);
-            await tools.DOM.EnableAsync().WaitAsync(Timeout);
-            await tools.Target.SetDiscoverTargetsAsync(true).WaitAsync(Timeout);
-            var targets = await tools.Target.GetTargetsAsync().WaitAsync(Timeout);
+            await Call(tools.Runtime, nameof(tools.Runtime.EnableAsync), tools.Runtime.EnableAsync());
+            await Call(tools.Page, nameof(tools.Page.EnableAsync), tools.Page.EnableAsync());
+            await Call(tools.Network, nameof(tools.Network.EnableAsync), tools.Network.EnableAsync());
+            await Call(tools.DOM, nameof(tools.DOM.EnableAsync), tools.DOM.EnableAsync());
+            await Call(tools.Target, nameof(tools.Target.SetDiscoverTargetsAsync), tools.Target.SetDiscoverTargetsAsync(true));
+            var targets = await Call(tools.Target, nameof(tools.Target.GetTargetsAsync), tools.Target.GetTargetsAsync());
             var id = await target.Task.WaitAsync(Timeout);
             if (!targets.TargetInfos.Any(t => t.TargetId == id)) { throw new InvalidOperationException("Target discovery"); }
-            await tools.Target.SetDiscoverTargetsAsync(false).WaitAsync(Timeout);
-            var tree = await tools.Page.GetFrameTreeAsync().WaitAsync(Timeout);
-            var document = await tools.DOM.GetDocumentAsync().WaitAsync(Timeout);
-            var body = await tools.DOM.QuerySelectorAsync(document.Root.NodeId, "body").WaitAsync(Timeout);
-            await tools.DOM.SetAttributeValueAsync(body.NodeId, "data-domain", "verified").WaitAsync(Timeout);
+            await Call(tools.Target, nameof(tools.Target.SetDiscoverTargetsAsync), tools.Target.SetDiscoverTargetsAsync(false));
+            var tree = await Call(tools.Page, nameof(tools.Page.GetFrameTreeAsync), tools.Page.GetFrameTreeAsync());
+            var document = await Call(tools.DOM, nameof(tools.DOM.GetDocumentAsync), tools.DOM.GetDocumentAsync());
+            var body = await Call(tools.DOM, nameof(tools.DOM.QuerySelectorAsync), tools.DOM.QuerySelectorAsync(document.Root.NodeId, "body"));
+            await Call(tools.DOM, nameof(tools.DOM.SetAttributeValueAsync), tools.DOM.SetAttributeValueAsync(body.NodeId, "data-domain", "verified"));
             if (body.NodeId <= 0 || await dom.Task.WaitAsync(Timeout) != body.NodeId)
                 throw new InvalidOperationException("DOM attribute event");
-            var response = await tools.Runtime.EvaluateAsync("""
+            var response = await Call(tools.Runtime, nameof(tools.Runtime.EvaluateAsync), tools.Runtime.EvaluateAsync("""
                 (() => {
                     console.log('fixture-domain');
                     const frame = document.createElement('iframe');
@@ -134,18 +162,43 @@ namespace SharedOffScreen
                         document.body.append(frame);
                     });
                 })()
-                """, returnByValue: true, awaitPromise: true).WaitAsync(Timeout);
+                """, returnByValue: true, awaitPromise: true));
             await console.Task.WaitAsync(Timeout);
             var frameId = await page.Task.WaitAsync(Timeout);
             if (response.Result.Value?.ToString() != tree.FrameTree.Frame.Url || string.IsNullOrEmpty(frameId) ||
                 await network.Task.WaitAsync(Timeout) != frameId)
                 throw new InvalidOperationException("Page, Network and Runtime disagree on the target frame");
-            await tools.Runtime.EvaluateAsync("document.getElementById('domain-probe').remove(); document.body.removeAttribute('data-domain')").WaitAsync(Timeout);
-            await tools.DOM.DisableAsync().WaitAsync(Timeout);
-            await tools.Page.DisableAsync().WaitAsync(Timeout);
-            await tools.Network.DisableAsync().WaitAsync(Timeout);
-            await tools.Runtime.DisableAsync().WaitAsync(Timeout);
+            await Call(tools.Runtime, nameof(tools.Runtime.EvaluateAsync), tools.Runtime.EvaluateAsync("document.getElementById('domain-probe').remove(); document.body.removeAttribute('data-domain')"));
+            await Call(tools.DOM, nameof(tools.DOM.DisableAsync), tools.DOM.DisableAsync());
+            await Call(tools.Page, nameof(tools.Page.DisableAsync), tools.Page.DisableAsync());
+            await Call(tools.Network, nameof(tools.Network.DisableAsync), tools.Network.DisableAsync());
+            await Call(tools.Runtime, nameof(tools.Runtime.DisableAsync), tools.Runtime.DisableAsync());
+            var isolate = await Call(tools.Runtime, nameof(tools.Runtime.GetIsolateIdAsync), tools.Runtime.GetIsolateIdAsync());
+            var heap = await Call(tools.Runtime, nameof(tools.Runtime.GetHeapUsageAsync), tools.Runtime.GetHeapUsageAsync());
+            var counters = await Call(tools.Memory, nameof(tools.Memory.GetDOMCountersAsync), tools.Memory.GetDOMCountersAsync());
+            var history = await Call(tools.Page, nameof(tools.Page.GetNavigationHistoryAsync), tools.Page.GetNavigationHistoryAsync());
+            var layout = await Call(tools.Page, nameof(tools.Page.GetLayoutMetricsAsync), tools.Page.GetLayoutMetricsAsync());
+            var resources = await Call(tools.Page, nameof(tools.Page.GetResourceTreeAsync), tools.Page.GetResourceTreeAsync());
+            var version = await Call(tools.Browser, nameof(tools.Browser.GetVersionAsync), tools.Browser.GetVersionAsync());
+            if (string.IsNullOrWhiteSpace(isolate.Id) || heap.UsedSize <= 0 || heap.TotalSize < heap.UsedSize ||
+                counters.Documents < 1 || counters.Nodes < 1 || history.CurrentIndex < 0 ||
+                history.Entries[history.CurrentIndex].Url != tree.FrameTree.Frame.Url ||
+                layout.CssLayoutViewport.ClientWidth <= 0 || layout.CssLayoutViewport.ClientHeight <= 0 ||
+                resources.FrameTree.Frame.Id != tree.FrameTree.Frame.Id || string.IsNullOrWhiteSpace(version.ProtocolVersion) ||
+                string.IsNullOrWhiteSpace(version.Product))
+                throw new InvalidOperationException("DevTools isolate, memory, navigation or version mismatch");
+            await Call(tools.Performance, nameof(tools.Performance.EnableAsync), tools.Performance.EnableAsync());
+            var metrics = await Call(tools.Performance, nameof(tools.Performance.GetMetricsAsync), tools.Performance.GetMetricsAsync());
+            await Call(tools.Performance, nameof(tools.Performance.DisableAsync), tools.Performance.DisableAsync());
+            if (!metrics.Metrics.Any(metric => metric.Name == "Documents" && metric.Value >= 1))
+                throw new InvalidOperationException("DevTools performance counters");
+            EventSeen(tools.Page, nameof(tools.Page.FrameAttached), "Page.frameAttached");
+            EventSeen(tools.Network, nameof(tools.Network.RequestWillBeSent), "Network.requestWillBeSent");
+            EventSeen(tools.DOM, nameof(tools.DOM.AttributeModified), "DOM.attributeModified");
+            EventSeen(tools.Target, nameof(tools.Target.TargetCreated), "Target.targetCreated");
+            EventSeen(tools.Runtime, nameof(tools.Runtime.ConsoleAPICalled), "Runtime.consoleAPICalled");
             results.Add("devtools.domains");
+            return records;
         }
 
         internal static async Task VerifyAsync(IBrowser browser, List<string> results)

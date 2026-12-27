@@ -5,12 +5,15 @@ from member_inventory import read, require
 
 
 OBSERVED = {
-    "Page": ("EnableAsync", "GetFrameTreeAsync", "FrameAttached", "DisableAsync"),
+    "Memory": ("GetDOMCountersAsync",),
+    "Browser": ("GetVersionAsync",),
+    "Performance": ("EnableAsync", "GetMetricsAsync", "DisableAsync"),
+    "Page": ("GetNavigationHistoryAsync", "GetResourceTreeAsync", "GetLayoutMetricsAsync", "EnableAsync", "GetFrameTreeAsync", "FrameAttached", "DisableAsync"),
     "Network": ("EnableAsync", "RequestWillBeSent", "DisableAsync"),
     "DOM": ("EnableAsync", "GetDocumentAsync", "QuerySelectorAsync", "SetAttributeValueAsync",
             "AttributeModified", "DisableAsync"),
     "Target": ("SetDiscoverTargetsAsync", "TargetCreated", "GetTargetsAsync"),
-    "Runtime": ("EvaluateAsync", "EnableAsync", "ConsoleAPICalled", "DisableAsync"),
+    "Runtime": ("GetIsolateIdAsync", "GetHeapUsageAsync", "EvaluateAsync", "EnableAsync", "ConsoleAPICalled", "DisableAsync"),
 }
 
 
@@ -26,6 +29,28 @@ def declarations(assembly):
                     # Event TypeSpec tokens are local to each assembly. Compare decoded delegate signatures.
                     signature = methods[member["adder"]] if kind == "event" else member["signature"]["display"]
                     yield member["token"], (t["name"] + "::" + member["name"], kind, signature)
+
+
+def verify_operations(host, records, expected):
+    seen = Counter()
+    ids = set()
+    for record in records:
+        name = record["type"] + "::" + record["name"]
+        require(name in expected, (host, name))
+        token, kind = expected[name]
+        require(record["token"] == token, (host, name, "implementation token"))
+        if kind == "method":
+            request = record.get("id")
+            require(type(request) is int and request > 0 and request not in ids, (host, name, "request ID"))
+            ids.add(request)
+        else:
+            event = record["name"]
+            require(kind == "event" and record.get("command") == record["type"].split(".")[-2] +
+                    "." + event[0].lower() + event[1:], (host, name, "event"))
+        seen[name] += 1
+    expected_counts = Counter({name: 2 if name.endswith(("::EvaluateAsync", "::SetDiscoverTargetsAsync")) else 1
+                               for name in expected})
+    require(seen == expected_counts, (host, "protocol operations", expected_counts - seen, seen - expected_counts))
 
 
 def compare_domains(profile, report, public=None):
@@ -45,6 +70,14 @@ def compare_domains(profile, report, public=None):
             require("devtools.domains" in evidence["assertions"], host)
     observed = {f"CefSharp.DevTools.{domain}.{domain}Client::{name}" for domain, names in OBSERVED.items()
                 for name in names}
+    implementation_entries = {name: (token, kind) for token, (name, kind, _) in declarations(implementation)
+                              if name in observed}
+    require(set(implementation_entries) == observed, "Unresolved DevTools operation")
+    if public is not None:
+        verify_operations("official", report["officialProbes"].get("domains", []), implementation_entries)
+        for host, evidence in report["hosts"].items():
+            if "OffScreen" in host:
+                verify_operations(host, evidence["probes"].get("domains", []), implementation_entries)
     samples = {}
     if public is not None:
         require(public["commit"] == report["commit"], "Stale public samples")
