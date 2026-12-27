@@ -77,6 +77,11 @@ foreach ($side in 'official', 'replacement') {
     foreach ($file in 'PublicData.exe', 'PublicData.dll', 'PublicData.runtimeconfig.json') {
         Copy-Item "$project/bin/Release/net8.0-windows/$file" $app
     }
+    foreach ($kind in 'OffScreen', 'WinForms', 'Wpf', 'Wpf.HwndHost') {
+        $target = Join-Path (Resolve-Path $out) "views-$kind-$side.json"
+        $process = Start-Process "$app/PublicData.exe" -WorkingDirectory $app -ArgumentList "--views $kind `"$target`"" -WindowStyle Hidden -PassThru -Wait
+        if ($process.ExitCode) { throw "$kind navigation failed for $side" }
+    }
     foreach ($layer in 'facade', 'runtime') {
         foreach ($mode in 'default', 'checked', 'app', 'handler', 'async', 'external', 'loop') {
             if ($layer -eq 'runtime' -and $mode -eq 'async') { continue }
@@ -95,7 +100,7 @@ python -B "$project/compare_observations.py" $out $declarations $controls
 if ($LASTEXITCODE) { throw 'Observation comparison failed' }
 ```
 
-The comparison records input hashes and links the paired observations to 1,525 pending declarations in `observations.json`. It leaves the source classifications and browser protocol counts unchanged. Serialization checks cover 9,198 records across 838 types. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations.
+The comparison records input hashes and links the paired observations to 1,778 pending declarations in `observations.json`. It leaves the source classifications and browser protocol counts unchanged. Serialization checks cover 9,198 records across 838 types. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations.
 
 Settings checks compare 290 observations, including the expected subprocess path for each deployment. Additional checks cover launch switches, global state restoration, geometry, navigation results, stream ownership, callback disposal and task timeouts.
 
@@ -103,7 +108,7 @@ Keep `protocol.json` beside `roundtrip.json`. The stream probe delivers 224 fixe
 
 The global probe runs each initialization overload and the external message pump in separate processes. It checks callback thread identity and shutdown. The crash key call checks invocation only when reporting is disabled. In a separate Windows run, the official runtime exited with `0x80000003` during shutdown after `QuitMessageLoop`. The replacement exited normally. For the paired internal loop test, both runtimes dispatch the delayed task on the initializing STA, return from `RunMessageLoop` and exit cleanly with `ShutdownWithoutChecks`. This avoids the additional pump in the official checked shutdown path.
 
-The staged checks initialize CEF and exercise 73 handler properties and 41 event subscriptions across WinForms, WPF, WPF HwndHost and OffScreen. Callback delivery needs separate browser tests. The payload checks compare drag clones, request headers and encoded uploads. Both runtimes retain the first materialized `PostData` after reassignment and keep a cached `Elements` list after `RemoveElements()`. A fresh request verifies that the underlying upload was cleared.
+The staged checks initialize CEF and exercise 73 handler properties and 41 event subscriptions across WinForms, WPF, WPF HwndHost and OffScreen. Separate navigation tests observe 40 events across the four controls, including script messages and missing-file errors. The command checks exercise getter identity and query availability. They do not execute the commands. The payload checks compare drag clones, request headers and encoded uploads. Both runtimes retain the first materialized `PostData` after reassignment and keep a cached `Elements` list after `RemoveElements()`. A fresh request verifies that the underlying upload was cleared.
 
 For the additional Windows OffScreen protocol comparison, build once against the official staged assemblies. Run the same probe DLL in both disposable copies.
 
