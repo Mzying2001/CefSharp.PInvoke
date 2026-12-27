@@ -57,6 +57,11 @@ namespace SharedOffScreen
         private static async Task VerifyCloseAsync(string url)
         {
             var timeout = TimeSpan.FromSeconds(10);
+            async Task<T> Wait<T>(Task<T> task, string stage)
+            {
+                try { return await task.WaitAsync(timeout); }
+                catch (TimeoutException ex) { throw new TimeoutException($"Popup timed out during {stage}", ex); }
+            }
             var parent = new PopupHandler();
             var child = new PopupHandler();
             using var view = new ChromiumWebBrowser(url, automaticallyCreateBrowser: false) { LifeSpanHandler = parent };
@@ -64,12 +69,20 @@ namespace SharedOffScreen
             parent.Destination = destination;
             var initial = view.WaitForInitialLoadAsync();
             view.CreateBrowser();
-            if (!(await initial.WaitAsync(timeout)).Success) { throw new InvalidOperationException("Close probe navigation"); }
+            if (!(await Wait(initial, "parent load")).Success) { throw new InvalidOperationException("Close probe navigation"); }
             await WaitForScriptContextAsync(view);
-            var browser = await parent.Created.Task.WaitAsync(timeout);
+            var browser = await Wait(parent.Created.Task, "parent creation");
             var host = browser.GetHost();
             if (host.IsDisposed || host.GetWindowHandle() != IntPtr.Zero || host.GetOpenerWindowHandle() != IntPtr.Zero)
                 throw new InvalidOperationException("Windowless parent handles");
+
+            host.SetFocus(true);
+            // A live V8 context can precede the first frame available for hit testing.
+            var ready = await Wait(view.EvaluateScriptAsPromiseAsync("""
+                return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
+                    resolve(document.elementFromPoint(20, 20) !== null))));
+                """), "first frame");
+            if (ready.Result is not true) throw new InvalidOperationException("Popup click target");
 
             async Task Open(string mode)
             {
@@ -84,10 +97,10 @@ namespace SharedOffScreen
             }
 
             await Open("cancel");
-            if (!await parent.Cancelled.Task.WaitAsync(timeout) || child.Created.Task.IsCompleted)
+            if (!await Wait(parent.Cancelled.Task, "cancellation") || child.Created.Task.IsCompleted)
                 throw new InvalidOperationException("Cancelled popup features");
             await Open("adopt");
-            var popup = await child.Created.Task.WaitAsync(timeout);
+            var popup = await Wait(child.Created.Task, "adoption");
             var adopted = popup.GetHost();
             if (!popup.IsPopup || popup.Identifier == browser.Identifier || destination.GetBrowser().Identifier != popup.Identifier ||
                 adopted.GetWindowHandle() != IntPtr.Zero || adopted.GetOpenerWindowHandle() != host.GetWindowHandle())
@@ -95,7 +108,7 @@ namespace SharedOffScreen
             await WaitForScriptContextAsync(destination);
             if (await Cef.UIThreadTaskFactory.StartNew(() => adopted.TryCloseBrowser()))
                 throw new InvalidOperationException("Expected asynchronous popup close");
-            if (await child.Closed.Task.WaitAsync(timeout) != popup.Identifier || !browser.IsValid || parent.Closed.Task.IsCompleted)
+            if (await Wait(child.Closed.Task, "child close") != popup.Identifier || !browser.IsValid || parent.Closed.Task.IsCompleted)
                 throw new InvalidOperationException("Popup close order");
             await Cef.UIThreadTaskFactory.StartNew(() =>
             {
@@ -103,7 +116,7 @@ namespace SharedOffScreen
                 host.CloseBrowser(true);
                 host.CloseBrowser(true);
             });
-            if (await parent.Closed.Task.WaitAsync(timeout) != browser.Identifier)
+            if (await Wait(parent.Closed.Task, "parent close") != browser.Identifier)
                 throw new InvalidOperationException("Parent close order");
             await Cef.UIThreadTaskFactory.StartNew(() => { });
             if (parent.CloseCount != 1 || child.CloseCount != 1 || host.IsDisposed || browser.IsValid)
