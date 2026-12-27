@@ -60,7 +60,7 @@ def link(report, probes, managed):
             if prop["setter"]:
                 mark(name + "::set_" + prop["Name"], prop["setter"], source)
 
-    for probe in ("fields", "resources", "launch", "controls", "values", "callbacks", "payloads"):
+    for probe in ("domain-data", "fields", "resources", "launch", "controls", "values", "callbacks", "payloads"):
         for i, record in enumerate(probes[probe]):
             source = f"{probe}/{i}"
             if probe == "resources" and "rejected" in record:
@@ -111,7 +111,7 @@ def link(report, probes, managed):
         raise ValueError("Incomplete managed pairs")
 
     for row in declarations:
-        if row["kind"] == "property" and row["accessors"]:
+        if (row["kind"] == "property" or (row["kind"] == "event" and row["group"] == "DevTools")) and row["accessors"]:
             keys = [(row["asset"], token) for token in row["accessors"]]
             if all(key in hits for key in keys):
                 for key in keys:
@@ -135,6 +135,7 @@ def verify(folder, report_path, controls):
     probes = {}
     counts = dict(settings=290, structs=17, resources=185, launch=59, controls=232, values=146,
                   callbacks=49, payloads=112, fields=27, binding=2, wire=9198)
+    counts["domain-data"] = 53
     for mode, count in counts.items():
         left, right = [read(folder / f"{mode}-{side}.json") for side in ("official", "replacement")]
         if len(left) != count or len(right) != count:
@@ -150,8 +151,8 @@ def verify(folder, report_path, controls):
     if len(official) != 206 or official != replacement:
         raise ValueError("Different or incomplete managed records")
     links = link(report, probes, official)
-    if len(links) != 1274:
-        raise ValueError(f"Expected 1274 linked declarations, got {len(links)}")
+    if len(links) != 1336:
+        raise ValueError(f"Expected 1336 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links)
 
 

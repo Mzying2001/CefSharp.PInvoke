@@ -9,6 +9,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
+if (args is ["--domain-data", var domainPath, var domainOutput])
+{
+    DomainDataProbe.Run(domainPath, domainOutput);
+    return;
+}
+
 if (args is ["--fields", var fieldPath, var fieldOutput])
 {
     FieldProbe.Run(fieldPath, fieldOutput);
