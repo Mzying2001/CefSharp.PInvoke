@@ -9,6 +9,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
+if (args is ["--wire", var inputsPath, var samplesPath, var wireOutput])
+{
+    WireProbe.Run(inputsPath, samplesPath, wireOutput);
+    return;
+}
+
 if (args is ["--managed", var directory, var outputPath])
 {
     ManagedProbe.Run(directory, outputPath);
