@@ -160,6 +160,7 @@ def verify(folder, report_path, controls):
     counts["event-stream"] = 224
     counts["binding-members"] = 54
     for layer in ("runtime", "facade"):
+        counts[f"globals-{layer}-loop"] = 10 if layer == "runtime" else 14
         counts[f"globals-{layer}-external"] = 9 if layer == "runtime" else 13
         for mode in ("default", "handler", "app", "checked", "async"):
             if layer == "runtime" and mode == "async":
@@ -195,8 +196,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 1521:
-        raise ValueError(f"Expected 1521 linked declarations, got {len(links)}")
+    if len(links) != 1525:
+        raise ValueError(f"Expected 1525 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

@@ -59,7 +59,7 @@ internal static class GlobalProbe
 
         using var config = (IDisposable)Activator.CreateInstance(settings)!;
         settings.GetProperty("RootCachePath")!.SetValue(config, Path.Combine(AppContext.BaseDirectory, "profile-" + Guid.NewGuid().ToString("N")));
-        bool pump = mode == "external";
+        bool pump = mode is "external" or "loop";
         if (pump)
         {
             var switches = (IDictionary<string, string>)settings.GetProperty("CefCommandLineArgs")!.GetValue(config)!;
@@ -71,7 +71,7 @@ internal static class GlobalProbe
             if (File.Exists(helper)) settings.GetProperty("BrowserSubprocessPath")!.SetValue(config, helper);
             Check("ExecuteProcess", -1);
             settings.GetProperty("MultiThreadedMessageLoop")!.SetValue(config, false);
-            settings.GetProperty("ExternalMessagePump")!.SetValue(config, true);
+            settings.GetProperty("ExternalMessagePump")!.SetValue(config, mode == "external");
         }
         if (!pump) Call("EnableWaitForBrowsersToClose");
         int shutdown = 0;
@@ -87,7 +87,7 @@ internal static class GlobalProbe
             object?[] inputs = mode switch
             {
                 "default" => [config],
-                "external" => [config, true, DispatchProxy.Create(
+                "external" or "loop" => [config, true, DispatchProxy.Create(
                     Load("CefSharp", "CefSharp.IBrowserProcessHandler"), typeof(ControlProbe.Handler))],
                 "checked" => [config, true],
                 "handler" or "app" => [config, true, null],
@@ -124,15 +124,20 @@ internal static class GlobalProbe
                 {
                     dispatched = Environment.CurrentManagedThreadId == owner &&
                         (bool)cef.GetMethod("CurrentlyOnThread")!.Invoke(null, [thread])!;
+                    if (mode == "loop") Call("QuitMessageLoop");
                 };
                 Check("PostDelayedAction", true, thread, dispatch, 800);
-                var work = cef.GetMethod("DoMessageLoopWork")!;
-                var watch = System.Diagnostics.Stopwatch.StartNew();
-                Call("DoMessageLoopWork");
-                while (!dispatched && watch.Elapsed < TimeSpan.FromSeconds(10))
+                if (mode == "loop") Call("RunMessageLoop");
+                else
                 {
-                    work.Invoke(null, null);
-                    Thread.Sleep(1);
+                    var work = cef.GetMethod("DoMessageLoopWork")!;
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    Call("DoMessageLoopWork");
+                    while (!dispatched && watch.Elapsed < TimeSpan.FromSeconds(10))
+                    {
+                        work.Invoke(null, null);
+                        Thread.Sleep(1);
+                    }
                 }
                 if (!dispatched) throw new InvalidDataException("Message loop dispatch");
             }
@@ -218,7 +223,8 @@ internal static class GlobalProbe
         {
             if (mode == "default") Call("WaitForBrowsersToClose");
             else if (!pump) Call("WaitForBrowsersToClose", 500);
-            Call(mode == "checked" ? "ShutdownWithoutChecks" : "Shutdown");
+            // The official checked shutdown pumps Chromium again after its loop has exited.
+            Call(mode is "checked" or "loop" ? "ShutdownWithoutChecks" : "Shutdown");
         }
         Check("get_IsShutdown", true);
         if (!runtime)
