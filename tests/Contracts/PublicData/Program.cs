@@ -105,20 +105,58 @@ foreach (var file in new[] { "CefSharp", "CefSharp.Core.Runtime", "CefSharp.Core
         try
         {
             var serializer = new DataContractJsonSerializer(t);
-            JsonNode RoundTrip(JsonNode node)
+            object Deserialize(JsonNode node)
             {
-                if (!dataContract)
-                    return JsonSerializer.SerializeToNode(node.Deserialize(t), t)!;
+                if (!dataContract) { return node.Deserialize(t)!; }
                 using var stream = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(node));
-                var instance = serializer.ReadObject(stream);
+                return serializer.ReadObject(stream)!;
+            }
+
+            JsonNode Serialize(object instance)
+            {
+                if (!dataContract) { return JsonSerializer.SerializeToNode(instance, t)!; }
                 using var result = new MemoryStream();
                 serializer.WriteObject(result, instance);
                 return JsonNode.Parse(result.ToArray())!;
             }
-            var first = RoundTrip(sample);
-            bool stable = JsonNode.DeepEquals(first, RoundTrip(first));
+            var model = Deserialize(sample);
+            var first = Serialize(model);
+            bool stable = JsonNode.DeepEquals(first, Serialize(Deserialize(first)));
+            var properties = new List<object>();
+            foreach (var property in t.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            {
+                var data = property.GetCustomAttribute<DataMemberAttribute>();
+                var json = property.GetCustomAttribute<System.Text.Json.Serialization.JsonPropertyNameAttribute>();
+                if ((dataContract ? data == null : json == null) || property.GetMethod?.IsPublic != true) { continue; }
+                string key = json?.Name ?? data?.Name ?? property.Name;
+                if (sample[key] == null || !JsonNode.DeepEquals(sample[key], first[key])) { continue; }
+                var value = property.GetValue(model);
+                if (value == null) { throw new InvalidDataException(typeName + "." + property.Name); }
+                var getter = $"0x{property.GetMethod.MetadataToken:x8}";
+                string? setter = null;
+                if (property.SetMethod?.IsPublic == true)
+                {
+                    var blank = property.PropertyType.IsValueType ? Activator.CreateInstance(property.PropertyType) : null;
+                    if (Equals(blank, value) && property.PropertyType.IsEnum)
+                        blank = Enum.GetValues(property.PropertyType).Cast<object>().FirstOrDefault(candidate => !Equals(candidate, value)) ?? blank;
+                    if (Equals(blank, value))
+                    {
+                        // A one-value enum admits no different named value. Exercise its numeric wire representation.
+                        if (!property.PropertyType.IsEnum) { throw new InvalidDataException(key + " has no alternate value"); }
+                        blank = Enum.ToObject(property.PropertyType, 1);
+                    }
+                    property.SetValue(model, blank);
+                    if (Equals(blank, value) || !Equals(blank, property.GetValue(model)))
+                        throw new InvalidDataException(key + " reset");
+                    property.SetValue(model, value);
+                    if (!Equals(value, property.GetValue(model)) || !JsonNode.DeepEquals(first, Serialize(model)))
+                        throw new InvalidDataException(key + " restore");
+                    setter = $"0x{property.SetMethod.MetadataToken:x8}";
+                }
+                properties.Add(new { name = property.Name, key, getter, setter });
+            }
             bool match = sample.All(pair => first.AsObject().ContainsKey(pair.Key) && JsonNode.DeepEquals(pair.Value, first[pair.Key]));
-            output.Add(new { file, type = t.FullName, sample, nonNull, status = stable && match && nonNull > 0 ? "sample" : "review", first });
+            output.Add(new { file, type = t.FullName, sample, properties, nonNull, status = stable && match && nonNull > 0 ? "sample" : "review", first });
         }
         catch (Exception error)
         {

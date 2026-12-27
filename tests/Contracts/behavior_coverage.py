@@ -582,7 +582,7 @@ def markdown(report):
     lines.extend(f"- {name} ({count})" for name, count in report["declarationCounts"].items())
     lines += ["", "### Windows call graph and samples", "",
               "Static paths and proxy calls do not prove native behavior. Accessors link to their owning member.", ""]
-    for field in ("windowsStatic", "windowsSamples"):
+    for field in ("windowsStatic", "windowsSamples", "windowsSerialization"):
         lines.extend(f"- {name} ({count})" for name, count in sorted(report[field].items()))
     lines += ["", "## Runtime", ""]
     lines.extend(f"- {rid} {count} {name}" for rid, gaps in report["gaps"].items() for name, count in gaps.items())
@@ -613,8 +613,23 @@ def public_paths(data, commit, members):
         if entry.get("path"):
             require(entry["path"][0].split(" ")[0] == entry["implementation"] and
                     entry["path"][-1].startswith("CefSharp.Core.Runtime/"), (key, "path"))
-        paths[key] = {k: entry[k] for k in ("static", "implementation", "path", "sample", "records", "loadFailure") if k in entry}
+        paths[key] = {k: entry[k] for k in ("static", "implementation", "path", "sample", "records", "loadFailure", "serialization") if k in entry}
     require(paths.keys() == members.keys(), "Incomplete public call graph")
+    for key, path in paths.items():
+        data = path.get("serialization")
+        if not data:
+            continue
+        row = members[key]
+        require("roundtrip.json#/" in data["record"] and data["key"], (key, "record"))
+        if row["kind"] == "property":
+            require(data["complete"] and data["observed"] == row["accessors"], (key, "accessors"))
+            for token in row["accessors"]:
+                accessor = paths[key[0], token].get("serialization", {})
+                require(all(accessor.get(k) == data[k] for k in ("record", "key")), (key, token))
+        else:
+            require(row["kind"] == "method" and "accessorOf" in row and
+                    data["operation"] in ("getter", "setter") and
+                    row["name"].split("::")[-1].startswith(data["operation"][:3] + "_"), (key, "operation"))
     return paths
 
 
@@ -655,6 +670,12 @@ def declarations(inventory, report, graph=None):
                     require(item["token"] in parent["accessors"], (key, "accessor"))
                     item["behavior"] = "see owning member"
                 item["hosts"] = parent["hosts"]
+        elif "serialization" in item["windows"]:
+            data = item["windows"]["serialization"]
+            if "operation" in data:
+                item["behavior"] = "serialization " + data["operation"] + " tested"
+            else:
+                item["behavior"] = "serialization property tested"
         elif "loadFailure" in item["windows"]:
             item["behavior"] = "blocked by Windows Forms designer dependency"
         elif "sample" in item["windows"]:
@@ -664,7 +685,9 @@ def declarations(inventory, report, graph=None):
     samples = Counter(p["sample"] for p in paths.values() if "sample" in p)
     require(samples == {"enum numeric round trip": 3057, "JSON round trip": 838,
                         "client dispatch": 634, "client subscription": 224}, "Missing public samples")
-    return dict(commit=report["commit"], references=hashes, groups=dict(sorted(groups.items())),
+    serialization = Counter(p["serialization"].get("operation", "property") for p in paths.values() if "serialization" in p)
+    require(serialization == {"property": 2819, "getter": 2819, "setter": 1892}, "Incomplete serialization probes")
+    return dict(commit=report["commit"], serialization=dict(serialization), references=hashes, groups=dict(sorted(groups.items())),
                 windowsImplementations=graph["hashes"], samples=dict(samples),
                 static=dict(Counter(p["static"] for p in paths.values())),
                 linked=sum(bool(r["callers"] or r["implementations"]) for r in rows),
@@ -715,6 +738,7 @@ def main(root, commit):
     report["linkedDeclarations"] = public["linked"]
     report["windowsStatic"] = public["static"]
     report["windowsSamples"] = public["samples"]
+    report["windowsSerialization"] = public["serialization"]
     (root / "behavior-coverage.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     backlog = dict(commit=commit, hosts=outstanding(report), runtime={
         rid: dict(candidates=data["candidates"], unmatched=data["unmatched"], direct=data["direct"],

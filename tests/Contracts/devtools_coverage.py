@@ -62,6 +62,8 @@ def compare_domains(profile, report, public=None):
             entry = samples[token]
             require((entry["name"], entry["kind"]) == (name, kind), (token, name))
             windows = entry["windows"]
+            if "serialization" in windows:
+                item["serialization"] = windows["serialization"]
             if "sample" in windows:
                 item["sample"] = windows["sample"]
                 item["records"] = windows["records"]
@@ -81,10 +83,11 @@ def markdown(data):
              "The locked reference and implementation match on 13,240 declarations. Protocol counts cover specific "
              "commands and events in the shared OffScreen runs. Windows proxy and data samples are listed separately. "
              "Pending includes all declarations without a browser observation.", "",
-             "| Domain | Matched | Observed | Pending | Proxy only | Data samples |", "|---|---:|---:|---:|---:|---:|"]
+             "| Domain | Matched | Observed | Pending | Proxy only | Data samples | Tested properties |", "|---|---:|---:|---:|---:|---:|---:|"]
     for domain, rows in sorted(data["domains"].items()):
         observed = sum(row["protocol"] == "observed" for row in rows)
         proxy = sum(row.get("sample", "").startswith("client ") and row["protocol"] != "observed" for row in rows)
         samples = sum(row.get("sample") in ("enum numeric round trip", "JSON round trip") for row in rows)
-        lines.append(f"| {domain} | {len(rows)} | {observed} | {len(rows) - observed} | {proxy} | {samples} |")
+        properties = sum(bool(row.get("serialization", {}).get("complete")) for row in rows)
+        lines.append(f"| {domain} | {len(rows)} | {observed} | {len(rows) - observed} | {proxy} | {samples} | {properties} |")
     return "\n".join(lines) + "\n"

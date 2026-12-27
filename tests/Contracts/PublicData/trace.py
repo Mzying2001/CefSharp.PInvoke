@@ -84,6 +84,8 @@ while queue:
 sample_links = {}
 records = defaultdict(list)
 load_errors = {}
+property_records = {}
+accessor_records = {}
 for number, sample in enumerate(samples):
     if sample['status'] == 'load failure':
         if (sample['type'] != 'CefSharp.WinForms.ChromiumWebBrowserDesigner'
@@ -99,6 +101,21 @@ for number, sample in enumerate(samples):
     elif sample['status'] == 'sample':
         key = sample['file'], 'type', name
         sample_links[key] = 'JSON round trip'
+        for prop in sample['properties']:
+            full = sample['type'] + '::' + prop['name']
+            prop_key = sample['file'], full
+            if prop_key in property_records or sample['sample'][prop['key']] != sample['first'][prop['key']]:
+                raise ValueError(full)
+            evidence = dict(record=f'roundtrip.json#/{number}', key=prop['key'])
+            property_records[prop_key] = evidence
+            for operation in ('getter', 'setter'):
+                if not prop[operation]:
+                    continue
+                method = sample['file'] + '/' + prop[operation]
+                expected = sample['type'] + '::' + operation[:3] + '_' + prop['name']
+                if method in accessor_records or methods[method]['name'] != expected:
+                    raise ValueError(method)
+                accessor_records[method] = dict(evidence, operation=operation)
         records[key].append(number)
 protocol_links = set()
 for number, operation in enumerate(protocol):
@@ -143,11 +160,32 @@ for d in declarations['members']:
         row['records'] = [f'{file}#/{number}' for number in records[key]]
         if len(row['records']) != (2 if link == 'client dispatch' else 1):
             raise ValueError(row['records'])
+    if d['kind'] == 'property' and (key[0], d['name']) in property_records:
+        row['serialization'] = property_records[key[0], d['name']]
+    if row.get('implementation') in accessor_records:
+        row['serialization'] = accessor_records[row['implementation']]
     row['static'] = state
     rows.append(row)
     summary[d['group']][state] += 1
 if len(rows) != len(declarations['members']) or unresolved:
     raise ValueError(f'Incomplete public call graph: {sorted(unresolved)}')
+by_token = {(row['asset'], row['token']): row for row in rows}
+for declaration in declarations['members']:
+    row = by_token[declaration['asset'], declaration['token']]
+    if row['kind'] != 'property' or 'serialization' not in row:
+        continue
+    accessors = declaration['accessors']
+    observed = []
+    for token in accessors:
+        method = by_token[row['asset'], token]
+        if 'serialization' in method:
+            sample = method['serialization']
+            if any(sample[k] != row['serialization'][k] for k in ('key', 'record')):
+                raise ValueError(method)
+            observed.append(token)
+    row['serialization'] = dict(row['serialization'], observed=observed, complete=observed == accessors)
+if sum('serialization' in row for row in rows) != len(property_records) + len(accessor_records):
+    raise ValueError('Unmatched serialization property or accessor')
 linked = Counter(row['sample'] for row in rows if 'sample' in row)
 print(linked)
 if sum(linked.values()) != len(sample_links) + len(protocol_links):

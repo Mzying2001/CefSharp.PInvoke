@@ -36,6 +36,22 @@ class EvidenceTests(unittest.TestCase):
                 public_paths({**data, **patch}, "abc", members)
 
 
+    def test_serialized_property_requires_its_own_accessors(self):
+        from behavior_coverage import public_paths
+        prop = dict(asset="ref/a.dll", token="p", name="A::Name", kind="property", group="DevTools",
+                    referenceSha256="sha", signature="string", accessors=["g"])
+        get = dict(prop, token="g", name="A::get_Name", kind="method", accessorOf="p")
+        members = {(r["asset"], r["token"]): r for r in (prop, get)}
+        evidence = dict(key="name", record="roundtrip.json#/5")
+        rows = [dict(prop, serialization=dict(evidence, complete=True, observed=["g"])),
+                dict(get, serialization=dict(evidence, operation="getter"))]
+        graph = dict(commit="test", rid="win-x64", unmatched=[], declarations=rows)
+        self.assertEqual(2, len(public_paths(graph, "test", members)))
+        for patch in (dict(key="other"), dict(record="roundtrip.json#/7"), dict(operation="setter")):
+            rows[1]["serialization"] = {**evidence, "operation": "getter", **patch}
+            with self.assertRaises(ValueError):
+                public_paths(graph, "test", members)
+
     def test_direct_findings_follow_host(self):
         sources = {rid: (dict(rid=rid, direct=[token + " method"]), None)
                    for rid, token in (("win-x64", "1"), ("linux-x64", "2"))}
