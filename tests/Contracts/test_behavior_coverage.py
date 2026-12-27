@@ -317,6 +317,19 @@ class EvidenceTests(unittest.TestCase):
                 classify(dict(row, token="0x17000098"), host, claims, set(), evidence)
         self.assertEqual("pending", classify(dict(row, accessors=["getter"]), "WPF", claims, set(), evidence)[0])
 
+    def test_windowless_rendering_needs_host_specific_effects(self):
+        row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::WasHidden",
+                   asset="ref/CefSharp.dll", token="0x060001a1", cases=[])
+        self.assertEqual("inapplicable", classify(row, "WinForms", [], set(), {})[0])
+        for host, own, other in (("WPF", "wpf", "render"), ("Desktop OffScreen", "render", "wpf")):
+            with self.assertRaisesRegex(ValueError, "visibility"):
+                classify(row, host, {other + ".visibility"}, set(), {})
+            self.assertEqual("verified", classify(row, host, {own + ".visibility"}, set(), {})[0])
+        row.update(interface="CefSharp.Wpf.IRenderHandler", name="CefSharp.Wpf.IRenderHandler::OnPaint",
+                   asset="ref/CefSharp.Wpf.dll", token="0x060000d0")
+        with self.assertRaisesRegex(ValueError, "wpf.external"):
+            classify(row, "WPF", {"render.external", "wpf.hooks"}, set(), {})
+
     def test_unverified_is_not_inapplicable(self):
         row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::DragTargetDragEnter",
                    asset="ref/CefSharp.dll", token="0x0600017a", cases=[])

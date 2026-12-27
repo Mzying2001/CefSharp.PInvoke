@@ -422,6 +422,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 });
             }
             report["keyboard"] = await VerifyInputAsync(browser);
+            wpfContracts.Add("wpf.pointer");
             await VerifyAudioAsync(browser, audio);
             await VerifyOffScreenAsync(url, output, report);
             using (var shared = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "process.json"))))

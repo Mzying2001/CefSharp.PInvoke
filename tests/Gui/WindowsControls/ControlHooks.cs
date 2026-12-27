@@ -67,8 +67,61 @@ namespace CefSharp.PInvoke.WindowsControls
             }
         }
 
+        private sealed class FrameBrowser(string url) : ChromiumWebBrowser(url)
+        {
+            internal readonly SharedOffScreen.WindowlessFrames Frames = new();
+
+            protected override IWindowInfo CreateOffscreenBrowserWindowInfo(IntPtr handle)
+            {
+                var window = base.CreateOffscreenBrowserWindowInfo(handle);
+                window.ExternalBeginFrameEnabled = true;
+                return window;
+            }
+
+            protected override Rect GetViewRect() => Frames.Measure();
+
+            protected override CefSharp.Structs.ScreenInfo? GetScreenInfo()
+            {
+                var info = base.GetScreenInfo();
+                if (info is { } screen)
+                {
+                    screen.DeviceScaleFactor = 1;
+                    info = screen;
+                }
+                Frames.Screen(info);
+                return info;
+            }
+        }
+
+        private sealed class FrameHandler(SharedOffScreen.WindowlessFrames frames) : CefSharp.Wpf.IRenderHandler
+        {
+            public void OnPaint(bool popup, Rect dirty, IntPtr buffer, int width, int height, System.Windows.Controls.Image image)
+            {
+                if (!popup) { frames.Paint(dirty, buffer, width, height); }
+            }
+
+            public void OnAcceleratedPaint(bool popup, Rect dirty, AcceleratedPaintInfo info) { }
+            public void Dispose() { }
+        }
+
+        private static async Task VerifyWindowlessAsync(Window owner, string url, List<string> results)
+        {
+            using var view = new FrameBrowser(url + "?wpf-frames=1");
+            view.RenderHandler = new FrameHandler(view.Frames);
+            var shell = new Window { Owner = owner, Content = view, Width = 320, Height = 240 };
+            var initial = view.WaitForInitialLoadAsync();
+            shell.Show();
+            try
+            {
+                Require((await initial.WaitAsync(TimeSpan.FromSeconds(10))).Success, "WPF frame navigation");
+                await view.Frames.VerifyAsync(view, "wpf", results);
+            }
+            finally { shell.Close(); }
+        }
+
         private static async Task VerifyHooksAsync(Window owner, string url, List<string> results)
         {
+            await VerifyWindowlessAsync(owner, url, results);
             VerifyPopupCoordinates();
             using var view = new ChromiumWebBrowser(url + "?hooks=1");
             IWpfWebBrowser control = view;

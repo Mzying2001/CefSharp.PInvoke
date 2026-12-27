@@ -203,8 +203,7 @@ UPLOAD = ({"CefSharp.IFrame::CreateUrlRequest", "CefSharp.IResponse::GetHeaderBy
           {"CefSharp.IRequest::" + method for method in
            ("InitializePostData", "GetHeaderByName", "SetHeaderByName", "Headers")})
 OFFSCREEN = {
-    "render.external": {"CefSharp.IBrowserHost::SendExternalBeginFrame"} |
-                       {f"CefSharp.{interface}::{member}" for interface in
+    "render.external": {f"CefSharp.{interface}::{member}" for interface in
                         ("OffScreen.IRenderHandler", "Internals.IRenderWebBrowser")
                         for member in ("GetScreenInfo", "GetViewRect", "OnPaint")},
     "control.lifetime": {"CefSharp.IChromiumWebBrowserBase::FrameLoadStart", "CefSharp.IWebBrowser::DisplayHandler",
@@ -226,7 +225,10 @@ LIFETIME = {
 WINDOWS = {
     "forms.control": {"CefSharp.WinForms.IWinFormsChromiumWebBrowser::" + member for member in
                       ("TitleChanged", "AddressChanged", "IsBrowserInitializedChanged", "CanSelect", "Select")},
-    "wpf.hooks": {"CefSharp.Wpf.IWpfKeyboardHandler::" + method for method in
+    "wpf.external": {"CefSharp.Wpf.IRenderHandler::OnPaint", "CefSharp.Internals.IRenderWebBrowser::OnPaint",
+                     "CefSharp.Internals.IRenderWebBrowser::GetScreenInfo", "CefSharp.Internals.IRenderWebBrowser::GetViewRect"},
+    "wpf.hooks": {"CefSharp.Internals.IRenderWebBrowser::OnVirtualKeyboardRequested"} |
+                 {"CefSharp.Wpf.IWpfKeyboardHandler::" + method for method in
                   ("Setup", "HandleKeyPress", "HandleTextInput")} |
                  {"CefSharp.Wpf.Internals.IMousePositionTransform::" + method for method in
                   ("UpdatePopupSizeAndPosition", "OnPopupShow", "TransformMousePoint")} |
@@ -242,6 +244,8 @@ WINDOWS = {
     "host.search": {"CefSharp.IFindHandler::OnFindResult",
                     "CefSharp.IBrowserHost::PrintToPdf", "CefSharp.IPrintToPdfCallback::OnPdfPrintFinished"},
     "input.keyboard": {"CefSharp.IKeyboardHandler::OnPreKeyEvent"},
+    "wpf.pointer": {"CefSharp.Internals.IRenderWebBrowser::OnCursorChange",
+                    "CefSharp.Internals.IRenderWebBrowser::OnImeCompositionRangeChanged"},
     "input.touch": {"CefSharp.IBrowserHost::SendTouchEvent"},
     "audio.capture": {"CefSharp.IAudioHandler::" + method for method in
                       ("GetAudioParameters", "OnAudioStreamStarted", "OnAudioStreamPacket", "OnAudioStreamStopped")},
@@ -283,6 +287,14 @@ def host_operation(row, host, claims, probes, rid):
     if row["interface"] != "CefSharp.IBrowserHost":
         return None
     method = name.split("::")[-1]
+    effect = {"Invalidate": "invalidate", "WasHidden": "visibility", "WasResized": "resize",
+              "SendExternalBeginFrame": "external", "WindowlessFrameRate": "rate"}.get(method)
+    if effect:
+        if host == "WinForms":
+            return "inapplicable", "WinForms creates a native child HWND without a windowless frame handler or external frame clock"
+        assertion = ("wpf." if host == "WPF" else "render.") + effect
+        require(assertion in claims, f"Missing {host} assertion {assertion}")
+        return "verified", assertion
     if method == "Print" and row["token"] == "0x0600018c":
         if rid != "win-x64":
             return "pending", "No controlled native print dialog cancellation on this host"
@@ -312,9 +324,9 @@ def host_operation(row, host, claims, probes, rid):
         if method == "NotifyScreenInfoChanged":
             if host == "WinForms":
                 return "inapplicable", "Screen info notifications require windowless rendering"
-            if host != "WPF":
-                require("render.external" in claims, "Missing screen info callback")
-                return "verified", "host.notifications + render.external"
+            assertion = "wpf.external" if host == "WPF" else "render.external"
+            require(assertion in claims, "Missing screen info callback")
+            return "verified", "host.notifications + " + assertion
         return "partial", "Notification sent. Control-specific visual effect pending."
     if method in ("Find", "StopFinding", "ShowDevTools", "CloseDevTools", "HasDevTools"):
         assertion = "host.find" if method in ("Find", "StopFinding") else "host.tools"
@@ -341,6 +353,8 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
         return "inapplicable", "Control-specific declaration in " + row["asset"]
     if row["token"] in direct and row["asset"].endswith("/CefSharp.dll"):
         return "missing", "Unconditional NotSupportedException in primary implementation"
+    if name == "CefSharp.Internals.IRenderWebBrowser" and host == "WinForms":
+        return "inapplicable", "The locked WinForms ChromiumWebBrowser does not implement IRenderWebBrowser"
     client = name == "CefSharp.DevTools.IDevToolsClient" and row["asset"].endswith("/CefSharp.Core.dll")
     if (client and row["token"] in CLIENT) or (row["asset"].endswith("/CefSharp.dll") and row["token"] in TOKENS):
         event = "devtools.events" if client else TOKENS[row["token"]]

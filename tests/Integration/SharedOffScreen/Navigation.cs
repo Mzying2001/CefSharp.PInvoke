@@ -220,36 +220,24 @@ namespace SharedOffScreen
 
         private sealed class FrameProbe(ChromiumWebBrowser owner) : DefaultRenderHandler(owner)
         {
-            internal readonly TaskCompletionSource<bool> Frame = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            private bool viewRect;
-            private bool screen;
-            internal TaskCompletionSource<bool> ScreenChanged;
+            internal readonly WindowlessFrames Frames = new();
 
-            public override CefSharp.Structs.Rect GetViewRect()
-            {
-                var rect = base.GetViewRect();
-                viewRect = rect.Width == 160 && rect.Height == 120;
-                return rect;
-            }
+            public override CefSharp.Structs.Rect GetViewRect() => Frames.Measure();
 
             public override CefSharp.Structs.ScreenInfo? GetScreenInfo()
             {
                 var info = base.GetScreenInfo();
-                screen = info?.DeviceScaleFactor == 1;
-                ScreenChanged?.TrySetResult(screen && Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
+                Frames.Screen(info);
                 return info;
             }
 
             public override void OnPaint(PaintElementType type, CefSharp.Structs.Rect dirty, IntPtr buffer, int width, int height)
             {
-                if (type != PaintElementType.View || width != 160 || height != 120) { return; }
-                if ((Marshal.ReadInt32(buffer, (60 * width + 80) * 4) & 0xffffff) == 0x1583ae)
-                    Frame.TrySetResult(viewRect && screen && dirty.Width > 0 && dirty.Height > 0 &&
-                        Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
+                if (type == PaintElementType.View) { Frames.Paint(dirty, buffer, width, height); }
             }
         }
 
-        private static async Task VerifyExternalFramesAsync(string url)
+        private static async Task VerifyExternalFramesAsync(string url, System.Collections.Generic.List<string> contracts)
         {
             using var view = new ChromiumWebBrowser(url + "?external=1", automaticallyCreateBrowser: false, useLegacyRenderHandler: false)
             {
@@ -260,29 +248,11 @@ namespace SharedOffScreen
             window.ExternalBeginFrameEnabled = true;
             var probe = new FrameProbe(view);
             view.RenderHandler = probe;
-            var frame = probe.Frame;
             var loaded = view.WaitForInitialLoadAsync();
             view.CreateBrowser(window);
             if (!(await loaded.WaitAsync(TimeSpan.FromSeconds(15))).Success)
                 throw new InvalidOperationException("External frame navigation failed.");
-            var host = view.GetBrowser().GetHost();
-            await Cef.UIThreadTaskFactory.StartNew(() =>
-            {
-                probe.ScreenChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                host.NotifyScreenInfoChanged();
-            });
-            if (!await probe.ScreenChanged.Task.WaitAsync(TimeSpan.FromSeconds(5)))
-                throw new InvalidOperationException("Screen change notification thread or scale");
-            var script = await view.EvaluateScriptAsync(
-                "requestAnimationFrame(() => document.body.innerHTML = '<div style=\"position:fixed;inset:0;background:#1583ae;z-index:99999\"></div>')");
-            if (!script.Success) { throw new InvalidOperationException(script.Message); }
-            for (int i = 0; i < 200 && !frame.Task.IsCompleted; i++)
-            {
-                host.SendExternalBeginFrame();
-                await Task.Delay(25);
-            }
-            if (!frame.Task.IsCompletedSuccessfully || !await frame.Task)
-                throw new InvalidOperationException("External frames did not deliver the requested pixels on CEF UI.");
+            await probe.Frames.VerifyAsync(view, "render", contracts);
         }
 
         private static async Task VerifyControlLifetimeAsync(ChromiumWebBrowser retained, string url, System.Collections.Generic.List<string> contracts)
@@ -411,9 +381,8 @@ namespace SharedOffScreen
             contracts.Add("browser.close");
             contracts.Add("popup.lifecycle");
             await VerifyControlLifetimeAsync(browser, url, contracts);
-            await VerifyExternalFramesAsync(url);
+            await VerifyExternalFramesAsync(url, contracts);
             var (texture, textureWidth, textureHeight) = OperatingSystem.IsWindows() ? await VerifyTextureAsync(url) : ("unsupported", 0, 0);
-            contracts.Add("render.external");
             var host = browser.GetBrowser().GetHost();
             var rate = await Cef.UIThreadTaskFactory.StartNew(() => host.WindowlessFrameRate);
             if (!settings.IsDisposed || rate != 24)
