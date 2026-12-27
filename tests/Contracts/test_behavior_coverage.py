@@ -370,6 +370,16 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual("verified", classify(row, host, {"drag.source"}, set(), {})[0])
         self.assertEqual("pending", classify(row, "WinForms", {"drag.source"}, set(), {})[0])
 
+    def test_handler_assignment_does_not_establish_audio_or_region_delivery(self):
+        for interface, method, token, claim in (
+                ("IAudioHandler", "OnAudioStreamPacket", "0x06000104", "audio.stream"),
+                ("IDragHandler", "OnDraggableRegionsChanged", "0x0600011f", "drag.regions")):
+            row = dict(interface="CefSharp." + interface, name=f"CefSharp.{interface}::{method}",
+                       asset="ref/CefSharp.dll", token=token, cases=[])
+            with self.assertRaises(ValueError):
+                classify(row, "WinForms", {"control.handlerReplacement"}, set(), {})
+            self.assertEqual("verified", classify(row, "WinForms", {claim}, set(), {})[0])
+
     def test_unverified_is_not_inapplicable(self):
         row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::DragTargetDragEnter",
                    asset="ref/CefSharp.dll", token="0x0600017a", cases=[])

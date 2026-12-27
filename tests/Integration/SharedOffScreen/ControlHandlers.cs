@@ -130,15 +130,40 @@ namespace SharedOffScreen
             }
             public void OnDraggableRegionsChanged(IWebBrowser view, IBrowser browser, IFrame frame, IList<DraggableRegion> regions)
             {
-                if (regions?.Count > 0) Seen(view, "drag");
+                if (frame.IsMain && Cef.CurrentlyOnThread(CefThreadIds.TID_UI) &&
+                    regions?.Any(r => r.Draggable && r.Width > 0 && r.Height > 0) == true) Seen(view, "region");
             }
+            private int rate;
+            private int channels;
             public bool GetAudioParameters(IWebBrowser view, IBrowser browser, ref AudioParameters options)
             {
-                if (options.SampleRate > 0) Seen(view, "audio");
+                rate = options.SampleRate;
+                if (rate > 0) Seen(view, "audio");
                 return true;
             }
-            public void OnAudioStreamStarted(IWebBrowser view, IBrowser browser, AudioParameters options, int count) { }
-            public void OnAudioStreamPacket(IWebBrowser view, IBrowser browser, IntPtr data, int frames, long pts) { }
+            public void OnAudioStreamStarted(IWebBrowser view, IBrowser browser, AudioParameters options, int count)
+            {
+                channels = count;
+                Seen(view, count > 0 && rate > 0 && options.SampleRate == rate && options.FramesPerBuffer > 0
+                    ? "started" : "error");
+            }
+            public void OnAudioStreamPacket(IWebBrowser view, IBrowser browser, IntPtr data, int frames, long pts)
+            {
+                if (Has("samples")) { return; }
+                if (!Has("started") || channels <= 0 || frames <= 0 || data == IntPtr.Zero)
+                {
+                    Seen(view, "error");
+                    return;
+                }
+                var samples = new float[frames];
+                var first = System.Runtime.InteropServices.Marshal.ReadIntPtr(data);
+                if (first == IntPtr.Zero) { Seen(view, "error"); return; }
+                System.Runtime.InteropServices.Marshal.Copy(first, samples, 0, frames);
+                if (Array.Exists(samples, value => !float.IsFinite(value) || Math.Abs(value) > 1))
+                    Seen(view, "error");
+                else if (Array.Exists(samples, value => Math.Abs(value) > 0.001f))
+                    Seen(view, "samples");
+            }
             public void OnAudioStreamStopped(IWebBrowser view, IBrowser browser) => Seen(view, "stopped");
             public void OnAudioStreamError(IWebBrowser view, IBrowser browser, string message) => Seen(view, "error");
             public void Dispose() { }
@@ -232,9 +257,9 @@ namespace SharedOffScreen
                     catch (error) { return error.name; }
                     """, Timeout);
                 Require(permission.Result is "NotAllowedError", "permission denial " + permission.Result);
-                await UntilAsync(() => h.Has("audio"), () => "audio " + h.Summary);
+                await UntilAsync(() => h.Has("samples"), () => "audio " + h.Summary);
                 await view.EvaluateScriptAsPromiseAsync("await sound.close();return true;", Timeout);
-                var expected = "request find frame life download prompt dialog dismissed permission drag audio stopped focus got take pre key".Split(' ');
+                var expected = "request find frame life download prompt dialog dismissed permission region audio started samples stopped focus got take pre key".Split(' ');
                 await UntilAsync(() => expected.All(h.Has), () => $"{view.GetType()} {i}: {h.Summary}");
                 Require(!h.Has("foreign") && !h.Has("error") && previous?.Summary == snapshot,
                     $"{view.GetType()} {i} replaced handler: {snapshot} -> {previous?.Summary}, current: {h.Summary}");
@@ -245,6 +270,8 @@ namespace SharedOffScreen
             Require((await view.LoadUrlAsync(url + "?handlers=clear").WaitAsync(Timeout)).Success &&
                 previous.Summary == cleared, "cleared handler");
             results.Add("control.handlerReplacement");
+            results.Add("drag.regions");
+            results.Add("audio.stream");
         }
     }
 }

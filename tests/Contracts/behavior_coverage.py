@@ -404,6 +404,14 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
     if row["name"] in CONTROL_IDENTITY:
         require("control.identity" in claims, f"Missing {host} control identity")
         return "verified", "control.identity"
+    if row["name"] == "CefSharp.IDragHandler::OnDraggableRegionsChanged":
+        require("drag.regions" in claims, f"Missing {host} draggable region")
+        return "verified", "drag.regions"
+    if row["name"] in WINDOWS["audio.capture"]:
+        require("audio.stream" in claims, f"Missing {host} audio stream")
+        if host == "WPF":
+            require("audio.capture" in claims, "Missing WPF audio fixture")
+        return "verified", "audio.stream"
     for assertion, methods in WINDOWLESS_DRAG.items():
         if row["name"] in methods:
             if host == "WinForms":
