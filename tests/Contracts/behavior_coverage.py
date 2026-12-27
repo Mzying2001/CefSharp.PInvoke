@@ -319,8 +319,12 @@ def host_operation(row, host, claims, probes, rid):
         return "partial", "No selection left input unchanged. Marked spelling replacement pending."
     if method in ("CanExecuteChromeCommand", "ExecuteChromeCommand"):
         require("host.commands" in claims, "Missing Chrome command check")
-        if method == "ExecuteChromeCommand" and "host.zoomCommand" not in claims:
-            return "partial", "Disabled zoom command preserved scale. Chrome-style execution pending."
+        if method == "ExecuteChromeCommand":
+            if host == "WinForms":
+                require("host.chromeZoom" in claims, "Missing enabled Chrome command on WinForms")
+                return "verified", "host.chromeZoom + host.commands"
+            require("host.zoomCommand" not in claims, "Unexpected Chrome command on windowless Alloy")
+            return "verified", "CEF 158 cef_types_runtime.h requires Alloy for windowless hosts. Disabled zoom preserved scale."
         return "verified", "host.commands"
     if method in ("NotifyMoveOrResizeStarted", "NotifyScreenInfoChanged"):
         require("host.notifications" in claims, "Missing window notifications")

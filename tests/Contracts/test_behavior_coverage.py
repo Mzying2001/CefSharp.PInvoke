@@ -444,6 +444,15 @@ class EvidenceTests(unittest.TestCase):
         for rid, state in (("win-x64", "verified"), ("linux-x64", "verified"), ("osx-arm64", "inapplicable")):
             self.assertEqual(state, classify(row, ".NET 8 OffScreen", {"host.notifications", "render.popup"}, set(), {}, rid)[0])
 
+    def test_chrome_command_needs_a_windowed_positive_case(self):
+        row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::ExecuteChromeCommand",
+                   asset="ref/CefSharp.dll", token="0x060001aa", cases=[])
+        with self.assertRaisesRegex(ValueError, "enabled Chrome"):
+            classify(row, "WinForms", {"host.commands"}, set(), {})
+        with self.assertRaisesRegex(ValueError, "windowless Alloy"):
+            classify(row, "WPF", {"host.commands", "host.zoomCommand"}, set(), {})
+        self.assertEqual("verified", classify(row, "WinForms", {"host.commands", "host.chromeZoom"}, set(), {})[0])
+
     def test_unverified_is_not_inapplicable(self):
         row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::DragTargetDragEnter",
                    asset="ref/CefSharp.dll", token="0x0600017a", cases=[])

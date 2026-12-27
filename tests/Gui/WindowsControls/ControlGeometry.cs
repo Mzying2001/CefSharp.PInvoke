@@ -18,6 +18,48 @@ namespace CefSharp.PInvoke.WindowsControls
 {
     internal static partial class Program
     {
+        private sealed class ChromeBrowser(string address) : FormsBrowser(address)
+        {
+            protected override IWindowInfo CreateBrowserWindowInfo(IntPtr handle)
+            {
+                var info = base.CreateBrowserWindowInfo(handle);
+                info.RuntimeStyle = CefRuntimeStyle.Chrome;
+                return info;
+            }
+        }
+
+        private static async Task VerifyChromeCommandAsync(string url)
+        {
+            using var form = new Forms.Form { ClientSize = new Size(480, 320) };
+            using var view = new ChromeBrowser(url + "?chrome-command=1") { Dock = Forms.DockStyle.Fill };
+            var ready = view.WaitForInitialLoadAsync();
+            form.Controls.Add(view);
+            form.Show();
+            Require((await ready.WaitAsync(TimeSpan.FromSeconds(15))).Success, "Chrome style navigation");
+            var host = view.GetBrowser().GetHost();
+            double original = await host.GetZoomLevelAsync();
+            int command = Cef.MapChromeCommandNameToId("IDC_ZOOM_PLUS");
+            try
+            {
+                await Cef.UIThreadTaskFactory.StartNew(() =>
+                {
+                    Require(command > 0 && host.CanExecuteChromeCommand(command), "enabled Chrome zoom command");
+                    host.ExecuteChromeCommand(command, WindowOpenDisposition.CurrentTab);
+                });
+                for (int i = 0; i < 100; i++)
+                {
+                    if (await host.GetZoomLevelAsync() > original) { return; }
+                    await Task.Delay(25);
+                }
+                throw new TimeoutException("Chrome command did not increase zoom.");
+            }
+            finally
+            {
+                host.SetZoomLevel(original);
+                Require(Math.Abs(await host.GetZoomLevelAsync() - original) < 0.001, "restore Chrome zoom");
+            }
+        }
+
         private sealed class RecreatedBrowser(string address) : FormsBrowser(address)
         {
             internal void RecreateWindow() => RecreateHandle();
@@ -94,6 +136,8 @@ namespace CefSharp.PInvoke.WindowsControls
                 await inspect(view);
             });
             var formsContracts = SharedOffScreen.ObjectContracts.Managed();
+            await VerifyChromeCommandAsync(url);
+            formsContracts.Add("host.chromeZoom");
             await SharedOffScreen.NetworkProbe.VerifyAsync(url, formsContracts, async (context, handler, verify) =>
             {
                 using var networkForm = new Forms.Form { ClientSize = new Size(320, 240) };
