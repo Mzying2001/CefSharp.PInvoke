@@ -21,6 +21,17 @@ def data_shapes(assembly):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_designer_requires_matching_implementation(self):
+        from behavior_coverage import link_designer
+        owner = "CefSharp.WinForms.ChromiumWebBrowserDesigner"
+        result = dict(type=owner, server="Microsoft.DotNet.DesignTools.Server, Version=1.14.0.0", ink=100,
+                      hidden=["BackgroundImage", "BackgroundImageLayout", "Text", "Font", "ForeColor"],
+                      methods={".ctor": "1", "OnPaintAdornments": "2", "PreFilterProperties": "3"})
+        row = dict(name=owner + "::.ctor", asset="ref/CefSharp.WinForms.dll",
+                   windows={"loadFailure": "roundtrip.json#/0", "implementation": "CefSharp.WinForms/2"})
+        with self.assertRaisesRegex(ValueError, "method mismatch"):
+            link_designer([row], result)
+
     def test_managed_records_require_matching_pairs_and_both_inputs(self):
         from behavior_coverage import link_managed
         ctor = dict(asset="a", kind="method", token="1", name="T::.ctor", behavior="pending",

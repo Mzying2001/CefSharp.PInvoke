@@ -797,6 +797,25 @@ def verify_references(sources):
         verify_inventory(rid, inventory, expected)
 
 
+def link_designer(rows, result):
+    owner = "CefSharp.WinForms.ChromiumWebBrowserDesigner"
+    require(result["type"] == owner and result["server"].startswith("Microsoft.DotNet.DesignTools.Server, ") and
+            result["ink"] >= 100 and set(result["hidden"]) ==
+            {"BackgroundImage", "BackgroundImageLayout", "Text", "Font", "ForeColor"}, "Invalid designer observation")
+    expected = {owner: None}
+    require(set(result["methods"]) == {".ctor", "OnPaintAdornments", "PreFilterProperties"}, "Designer methods")
+    expected.update({owner + "::" + name: "CefSharp.WinForms/" + token for name, token in result["methods"].items()})
+    for row in rows:
+        if row["name"] not in expected:
+            continue
+        require(row["asset"].endswith("/CefSharp.WinForms.dll") and
+                row["windows"].get("implementation") == expected.pop(row["name"]) and
+                "loadFailure" in row["windows"], "Designer method mismatch")
+        row["windows"]["designer"] = "designer.json"
+        row["behavior"] = "tested with Windows Forms design server"
+    require(not expected, "Missing designer declarations")
+
+
 def link_managed(rows, official, replacement):
     require(official == replacement and official, "Different or incomplete managed observations")
     keys = {(r["type"], r.get("method"), r.get("mask"), r["active"]) for r in official}
@@ -925,6 +944,9 @@ def main(root, commit):
             "Incomplete managed method comparisons")
     require(sum(r["behavior"] == "managed property tested" for r in public["declarations"]) == 60,
             "Incomplete event properties")
+    designer = path.parent / "public-data/designer.json"
+    if designer.exists():
+        link_designer(public["declarations"], read(designer))
     link_protocol(public, domains)
     for field in ("evidenceCounts", "methodEvidence", "pendingReasons"):
         report[field] = public[field]

@@ -15,6 +15,14 @@ if (args is ["--managed", var directory, var outputPath])
     return;
 }
 
+if (args is ["--designer", var inputs, var designerOutput, var server])
+{
+    var controls = Assembly.LoadFrom(Path.GetFullPath(Path.Combine(inputs, "CefSharp.WinForms.dll")));
+    var designer = DesignerProbe.Verify(controls, server);
+    File.WriteAllText(designerOutput, JsonSerializer.Serialize(designer));
+    return;
+}
+
 var names = new SignatureNames();
 var methods = new List<object>();
 var hashes = new Dictionary<string, string>();

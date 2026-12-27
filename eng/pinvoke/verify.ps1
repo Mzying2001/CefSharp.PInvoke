@@ -263,6 +263,14 @@ if ($LASTEXITCODE) { throw "Runtime findings changed on $Rid." }
 if ($IsWindows) {
     $data = New-Item -ItemType Directory -Path "$run/public-data"
     Invoke-Dotnet run --project "$repoRoot/tests/Contracts/PublicData" -c Release -- $production $data.FullName "$profileRoot/api.json"
+    # Use a separate process so the runtime-only type load stays independent of Visual Studio.
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+    if (Test-Path -LiteralPath $vswhere) {
+        $server = & $vswhere -latest -products '*' -find 'Common7/IDE/CommonExtensions/Microsoft/Windows.Forms/DesignToolsServer/Common/Microsoft.DotNet.DesignTools.Server.dll'
+        if ($server) {
+            Invoke-Dotnet run --project "$repoRoot/tests/Contracts/PublicData" -c Release --no-build -- --designer $production "$data/designer.json" $server
+        }
+    }
     & $python -B "$repoRoot/tests/Contracts/PublicData/trace.py" $data.FullName $profileRoot
     if ($LASTEXITCODE) { throw "Public data verification failed on $Rid." }
 }
