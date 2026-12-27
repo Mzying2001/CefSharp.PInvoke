@@ -197,6 +197,9 @@ namespace CefSharp.PInvoke.WindowsControls
             form.ClientSize = GetDpiForWindow(form.Handle) == 144 ? new Size(360, 270) : new Size(320, 240);
             await WaitForSizeAsync(child, form.ClientSize);
             var size = await CaptureFormsAsync(forms, output);
+            await VerifyNativeWindowAsync(forms);
+            formsContracts.Add("forms.accessibility");
+            formsContracts.Add("forms.popup");
             forms.Focus();
             host.SetFocus(true);
             Require((await forms.EvaluateScriptAsync(CreateEditor)).Result is true, "WinForms editor focus");

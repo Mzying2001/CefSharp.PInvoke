@@ -468,6 +468,17 @@ class EvidenceTests(unittest.TestCase):
         for rid, state in (("win-x64", "verified"), ("linux-x64", "verified"), ("osx-arm64", "inapplicable")):
             self.assertEqual(state, classify(row, ".NET 8 OffScreen", {"host.notifications", "render.popup"}, set(), {}, rid)[0])
 
+        with self.assertRaisesRegex(ValueError, "native dropdown"):
+            classify(row, "WinForms", {"host.notifications", "render.popup"}, set(), {})
+        self.assertEqual("verified", classify(row, "WinForms", {"host.notifications", "forms.popup"}, set(), {})[0])
+
+    def test_native_accessibility_requires_windows_tree(self):
+        row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::SetAccessibilityState",
+                   asset="ref/CefSharp.dll", token="test", cases=[])
+        with self.assertRaisesRegex(ValueError, "native accessibility"):
+            classify(row, "WinForms", {"accessibility.changes", "value.disposed"}, set(), {})
+        self.assertEqual("verified", classify(row, "WinForms", {"forms.accessibility"}, set(), {})[0])
+
     def test_chrome_command_needs_a_windowed_positive_case(self):
         row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::ExecuteChromeCommand",
                    asset="ref/CefSharp.dll", token="0x060001aa", cases=[])

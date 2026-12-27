@@ -338,7 +338,8 @@ def host_operation(row, host, claims, probes, rid):
         if rid == "osx-arm64":
             return "inapplicable", "CEF 158 cef_browser_capi.h restricts notify_move_or_resize_started to Windows and Linux"
         if host == "WinForms":
-            return "partial", "Native child HWND notification sent without observing dropdown dismissal"
+            require("forms.popup" in claims, "Missing native dropdown dismissal")
+            return "verified", "host.notifications + forms.popup"
         require("render.popup" in claims, f"Missing {host} popup dismissal")
         return "verified", "render.popup"
     if method in ("Find", "StopFinding", "ShowDevTools", "CloseDevTools", "HasDevTools"):
@@ -421,7 +422,8 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
         if host == "WinForms":
             if name == "CefSharp.IAccessibilityHandler":
                 return "inapplicable", "Native accessibility uses the HWND instead of the windowless accessibility handler"
-            return "pending", "Native HWND accessibility tree not inspected"
+            require("forms.accessibility" in claims, "Missing native accessibility tree")
+            return "verified", "forms.accessibility"
         require({"accessibility.changes", "value.disposed"} <= set(claims), f"Missing {host} accessibility changes")
         return "verified", "accessibility.changes"
     if name in ("CefSharp.Internals.IRenderWebBrowser", "CefSharp.OffScreen.IRenderHandler"):
