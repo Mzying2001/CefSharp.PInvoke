@@ -119,9 +119,24 @@ namespace SharedOffScreen
             if (!await requests.ProtocolBlocked.Task.WaitAsync(timeout)) throw new InvalidOperationException("Protocol request");
             results.Add("network.protocol");
 
-            var returned = await view.LoadUrlAsync(url + "?before-close=1").WaitAsync(timeout);
-            if (!returned.Success) throw new InvalidOperationException("Return from blocked protocol");
-            await BrowserScenario.WaitForScriptContextAsync(view);
+            // The failed scheme may still report a terminal load event. Wait for this navigation's main frame.
+            string destination = url + "?before-close=1";
+            var returned = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void End(object sender, FrameLoadEndEventArgs args)
+            {
+                if (args.Frame.IsMain && args.Url == destination) returned.TrySetResult(args.HttpStatusCode);
+            }
+            view.FrameLoadEnd += End;
+            try
+            {
+                view.Load(destination);
+                int status = await returned.Task.WaitAsync(timeout);
+                await BrowserScenario.WaitForScriptContextAsync(view);
+                var location = await view.EvaluateScriptAsync("location.href");
+                if (status != 200 || location.Result as string != destination)
+                    throw new InvalidOperationException($"Return from blocked protocol: {status}, {location.Result}");
+            }
+            finally { view.FrameLoadEnd -= End; }
             await requests.Resources.VerifyCloseAsync(Evaluate, () =>
             {
                 view.Dispose();
