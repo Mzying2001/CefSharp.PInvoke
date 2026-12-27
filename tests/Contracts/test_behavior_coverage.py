@@ -297,6 +297,27 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Desktop OffScreen"):
             compare_domains(PROFILE, report)
         report["hosts"]["win-x64 Desktop OffScreen"]["assertions"].append("devtools.domains")
+        with self.assertRaisesRegex(ValueError, "protocol operations"):
+            compare_domains(PROFILE, report)
+        from devtools_coverage import OBSERVED, declarations as domain_declarations
+        assembly = next(a for a in read(PROFILE / "api.json")["assemblies"]
+                        if a["asset"]["role"] == "implementation" and a["asset"]["path"].endswith("/CefSharp.Core.dll"))
+        operations = []
+        for token, (name, kind, _) in domain_declarations(assembly):
+            owner, _, member = name.partition("::")
+            domain = owner.split(".")[-2]
+            if member not in OBSERVED.get(domain, ()) or owner != f"CefSharp.DevTools.{domain}.{domain}Client":
+                continue
+            row = dict(type=owner, name=member, token=token)
+            if kind == "event":
+                operations.append(dict(row, command=domain + "." + member[0].lower() + member[1:]))
+            else:
+                for _ in range(2 if member in ("EvaluateAsync", "SetDiscoverTargetsAsync") else 1):
+                    operations.append(dict(row, id=len(operations) + 1))
+        report["officialProbes"] = dict(domains=operations)
+        with self.assertRaisesRegex(ValueError, "Desktop OffScreen"):
+            compare_domains(PROFILE, report)
+        report["hosts"]["win-x64 Desktop OffScreen"]["probes"] = dict(domains=operations)
         domains = compare_domains(PROFILE, report)["domains"]
         self.assertEqual(13240, sum(map(len, domains.values())))
         self.assertTrue(all(row["protocol"] == "pending" for row in domains["WebAuthn"]))
@@ -427,6 +448,7 @@ class EvidenceTests(unittest.TestCase):
         row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::DragTargetDragEnter",
                    asset="ref/CefSharp.dll", token="0x0600017a", cases=[])
         self.assertEqual("missing", classify(row, "WinForms", [], {row["token"]}, {})[0])
+        self.assertEqual("inapplicable", classify(row, "WinForms", {"forms.control"}, set(), {})[0])
         self.assertEqual("pending", classify(row, "WinForms", [], set(), {})[0])
 
 

@@ -73,11 +73,10 @@ def compare_domains(profile, report, public=None):
     implementation_entries = {name: (token, kind) for token, (name, kind, _) in declarations(implementation)
                               if name in observed}
     require(set(implementation_entries) == observed, "Unresolved DevTools operation")
-    if public is not None:
-        verify_operations("official", report["officialProbes"].get("domains", []), implementation_entries)
-        for host, evidence in report["hosts"].items():
-            if "OffScreen" in host:
-                verify_operations(host, evidence["probes"].get("domains", []), implementation_entries)
+    verify_operations("official", report.get("officialProbes", {}).get("domains", []), implementation_entries)
+    for host, evidence in report["hosts"].items():
+        if "OffScreen" in host:
+            verify_operations(host, evidence.get("probes", {}).get("domains", []), implementation_entries)
     samples = {}
     if public is not None:
         require(public["commit"] == report["commit"], "Stale public samples")
