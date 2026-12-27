@@ -431,6 +431,10 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
         if not desktop and method in ("OnCursorChange", "OnImeCompositionRangeChanged", "OnVirtualKeyboardRequested"):
             require("render.input" in claims, f"Missing {host} render input")
             return "verified", "render.input"
+    if row["name"] == "CefSharp.IDragHandler::OnDragEnter":
+        assertion = "drag.ole" if host == "WinForms" else "drag.enter"
+        require(assertion in claims, f"Missing {host} {assertion}")
+        return "verified", assertion
     if row["name"] == "CefSharp.IDragHandler::OnDraggableRegionsChanged":
         require("drag.regions" in claims, f"Missing {host} draggable region")
         return "verified", "drag.regions"

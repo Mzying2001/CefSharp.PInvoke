@@ -418,6 +418,15 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual("verified", classify(row, host, {"drag.source"}, set(), {})[0])
         self.assertEqual("pending", classify(row, "WinForms", {"drag.source"}, set(), {})[0])
 
+    def test_drag_enter_requires_host_specific_delivery(self):
+        row = dict(interface="CefSharp.IDragHandler", name="CefSharp.IDragHandler::OnDragEnter",
+                   asset="ref/CefSharp.dll", token="0x0600011e", cases=[])
+        for host, claim, other in (("WinForms", "drag.ole", "drag.enter"), ("WPF", "drag.enter", "drag.ole"),
+                                   ("OffScreen", "drag.enter", "drag.ole")):
+            with self.assertRaises(ValueError):
+                classify(row, host, {"drag.regions", "drag.target", other}, set(), {})
+            self.assertEqual(("verified", claim), classify(row, host, {claim}, set(), {}))
+
     def test_handler_assignment_does_not_establish_audio_or_region_delivery(self):
         for interface, method, token, claim in (
                 ("IAudioHandler", "OnAudioStreamPacket", "0x06000104", "audio.stream"),

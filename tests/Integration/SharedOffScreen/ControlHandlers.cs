@@ -125,7 +125,8 @@ namespace SharedOffScreen
             public void OnDismissPermissionPrompt(IWebBrowser view, IBrowser browser, ulong id, PermissionRequestResult result) { }
             public bool OnDragEnter(IWebBrowser view, IBrowser browser, IDragData data, DragOperationsMask mask)
             {
-                if (data.FragmentText == "probe") Seen(view, "drag");
+                if (Cef.CurrentlyOnThread(CefThreadIds.TID_UI) && browser.Identifier == owner.GetBrowser().Identifier &&
+                    data.FragmentText == "probe" && mask == DragOperationsMask.Copy) Seen(view, "drag");
                 return true;
             }
             public void OnDraggableRegionsChanged(IWebBrowser view, IBrowser browser, IFrame frame, IList<DraggableRegion> regions)
@@ -235,6 +236,7 @@ namespace SharedOffScreen
                         host.DragTargetDragEnter(data, new MouseEvent(20, 20, CefEventFlags.None), DragOperationsMask.Copy);
                         host.DragTargetDragLeave();
                     });
+                    await UntilAsync(() => h.Has("drag"), () => $"Drag enter {i}: {h.Summary}");
                 }
                 void Key(int code)
                 {
@@ -270,6 +272,7 @@ namespace SharedOffScreen
             Require((await view.LoadUrlAsync(url + "?handlers=clear").WaitAsync(Timeout)).Success &&
                 previous.Summary == cleared, "cleared handler");
             results.Add("control.handlerReplacement");
+            if (host.WindowRenderingDisabled) results.Add("drag.enter");
             results.Add("drag.regions");
             results.Add("audio.stream");
         }

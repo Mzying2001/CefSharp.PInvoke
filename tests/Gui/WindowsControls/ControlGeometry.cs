@@ -200,6 +200,8 @@ namespace CefSharp.PInvoke.WindowsControls
             forms.Focus();
             host.SetFocus(true);
             Require((await forms.EvaluateScriptAsync(CreateEditor)).Result is true, "WinForms editor focus");
+            await VerifyNativeDragAsync(forms);
+            formsContracts.Add("drag.ole");
             await VerifyShortcutAsync(forms, host);
             formsContracts.Add("input.keyboard");
             double initialZoom = await host.GetZoomLevelAsync();
