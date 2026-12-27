@@ -73,9 +73,12 @@ foreach ($side in 'official', 'replacement') {
     if ($LASTEXITCODE) { throw 'Settings check failed' }
     dotnet run --project $project -c Release --no-build -- --structs $app "$out/structs-$side.json"
     if ($LASTEXITCODE) { throw 'Value check failed' }
+    dotnet run --project $project -c Release --no-build -- --resources $app "$out/resources-$side.json"
+    if ($LASTEXITCODE) { throw 'Resource check failed' }
 }
 if ((Get-FileHash "$out/wire-official.json").Hash -ne (Get-FileHash "$out/wire-replacement.json").Hash) { throw 'Serialization mismatch' }
 if ((Get-FileHash "$out/structs-official.json").Hash -ne (Get-FileHash "$out/structs-replacement.json").Hash) { throw 'Value mismatch' }
+if ((Get-FileHash "$out/resources-official.json").Hash -ne (Get-FileHash "$out/resources-replacement.json").Hash) { throw 'Resource mismatch' }
 python -B "$project/compare_settings.py" "$out/settings-official.json" "$out/settings-replacement.json" $declarations "$out/settings-links.json"
 ```
 
