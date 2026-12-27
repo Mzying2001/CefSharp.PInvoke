@@ -18,6 +18,13 @@ namespace CefSharp.PInvoke.WindowsControls
 {
     internal static partial class Program
     {
+        private sealed class ChromeLife : CefSharp.Handler.LifeSpanHandler
+        {
+            internal readonly TaskCompletionSource<int> Closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            protected override void OnBeforeClose(IWebBrowser control, IBrowser browser) => Closed.TrySetResult(browser.Identifier);
+        }
+
         private sealed class ChromeBrowser(string address) : FormsBrowser(address)
         {
             protected override IWindowInfo CreateBrowserWindowInfo(IntPtr handle)
@@ -31,18 +38,23 @@ namespace CefSharp.PInvoke.WindowsControls
         private static async Task VerifyChromeCommandAsync(string url)
         {
             using var form = new Forms.Form { ClientSize = new Size(480, 320) };
-            using var view = new ChromeBrowser(url + "?chrome-command=1") { Dock = Forms.DockStyle.Fill };
+            var lifetime = new ChromeLife();
+            using var view = new ChromeBrowser(url + "?chrome-command=1")
+            {
+                Dock = Forms.DockStyle.Fill, LifeSpanHandler = lifetime,
+                BrowserSettings = new BrowserSettings { ChromeZoomBubble = CefState.Disabled }
+            };
             var ready = view.WaitForInitialLoadAsync();
             form.Controls.Add(view);
             form.Show();
             Require((await ready.WaitAsync(TimeSpan.FromSeconds(15))).Success, "Chrome style navigation");
             var host = view.GetBrowser().GetHost();
             double original = await host.GetZoomLevelAsync();
-            int command = Cef.MapChromeCommandNameToId("IDC_ZOOM_PLUS");
             try
             {
                 await Cef.UIThreadTaskFactory.StartNew(() =>
                 {
+                    int command = Cef.MapChromeCommandNameToId("IDC_ZOOM_PLUS");
                     Require(command > 0 && host.CanExecuteChromeCommand(command), "enabled Chrome zoom command");
                     host.ExecuteChromeCommand(command, WindowOpenDisposition.CurrentTab);
                 });
@@ -57,6 +69,9 @@ namespace CefSharp.PInvoke.WindowsControls
             {
                 host.SetZoomLevel(original);
                 Require(Math.Abs(await host.GetZoomLevelAsync() - original) < 0.001, "restore Chrome zoom");
+                int id = view.GetBrowser().Identifier;
+                host.CloseBrowser(true);
+                Require(await lifetime.Closed.Task.WaitAsync(TimeSpan.FromSeconds(8)) == id, "Chrome child closed");
             }
         }
 
