@@ -60,6 +60,8 @@ namespace SharedOffScreen
                 settings.CefCommandLineArgs["use-gl"] = "angle";
                 settings.CefCommandLineArgs["use-angle"] = "swiftshader";
             }
+            if (AudioDisconnect.Enabled && !OperatingSystem.IsWindows())
+                settings.CefCommandLineArgs["enable-features"] = "AudioServiceOutOfProcess";
             // OffScreen defaults to --mute-audio, which suppresses the audio handler.
             settings.CefCommandLineArgs.Remove("mute-audio");
             settings.CefCommandLineArgs["use-fake-device-for-media-stream"] = "";

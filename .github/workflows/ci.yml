@@ -284,6 +284,8 @@ jobs:
           compression-level: 0
           retention-days: 1
       - name: Check the net8 OffScreen host
+        env:
+          CEF_PINVOKE_TEST_AUDIO_DISCONNECT: "1"
         run: python -B eng/pinvoke/verify_offscreen_host.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -302,6 +304,7 @@ jobs:
       - name: Compare Windows controls
         if: runner.os == 'Windows'
         env:
+          CEF_PINVOKE_TEST_AUDIO_DISCONNECT: "1"
           CefControlRuntime: ${{ github.workspace }}/artifacts/runtime/win-x64/Release/runtime
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls

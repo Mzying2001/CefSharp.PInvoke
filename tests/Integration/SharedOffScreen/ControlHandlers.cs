@@ -166,7 +166,13 @@ namespace SharedOffScreen
                     Seen(view, "samples");
             }
             public void OnAudioStreamStopped(IWebBrowser view, IBrowser browser) => Seen(view, "stopped");
-            public void OnAudioStreamError(IWebBrowser view, IBrowser browser, string message) => Seen(view, "error");
+            internal volatile int DisconnectBrowser;
+            public void OnAudioStreamError(IWebBrowser view, IBrowser browser, string message)
+            {
+                var expected = DisconnectBrowser;
+                Seen(view, expected > 0 && browser.Identifier == expected && Has("samples") &&
+                    !string.IsNullOrWhiteSpace(message) ? "disconnected" : "error");
+            }
             public void Dispose() { }
             public void OnGotFocus(IWebBrowser view, IBrowser browser) => Seen(view, "got");
             public bool OnSetFocus(IWebBrowser view, IBrowser browser, CefFocusSource source)
@@ -260,6 +266,16 @@ namespace SharedOffScreen
                     """, Timeout);
                 Require(permission.Result is "NotAllowedError", "permission denial " + permission.Result);
                 await UntilAsync(() => h.Has("samples"), () => "audio " + h.Summary);
+                if (i == 0 && AudioDisconnect.Enabled)
+                {
+                    h.DisconnectBrowser = view.GetBrowser().Identifier;
+                    if (await AudioDisconnect.DisconnectAsync())
+                    {
+                        await UntilAsync(() => h.Has("disconnected"), () => "audio disconnect " + h.Summary);
+                        results.Add("audio.disconnected");
+                    }
+                    h.DisconnectBrowser = 0;
+                }
                 await view.EvaluateScriptAsPromiseAsync("await sound.close();return true;", Timeout);
                 var expected = "request find frame life download prompt dialog dismissed permission region audio started samples stopped focus got take pre key".Split(' ');
                 await UntilAsync(() => expected.All(h.Has), () => $"{view.GetType()} {i}: {h.Summary}");

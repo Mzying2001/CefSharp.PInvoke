@@ -513,6 +513,15 @@ class EvidenceTests(unittest.TestCase):
                 classify(row, host, {"drag.regions", "drag.target", other}, set(), {})
             self.assertEqual(("verified", claim), classify(row, host, {claim}, set(), {}))
 
+    def test_stream_error_requires_paired_disconnect_and_recovery_on_this_control(self):
+        row = dict(interface="CefSharp.IAudioHandler", name="CefSharp.IAudioHandler::OnAudioStreamError",
+                   asset="ref/CefSharp.dll", token="0x06000106", cases=[])
+        probes = dict(audioDisconnects=["WPF", "OffScreen"], officialDisconnects=["OffScreen"])
+        with self.assertRaisesRegex(ValueError, "recovery"):
+            classify(row, "Desktop OffScreen", set(), set(), probes)
+        for host, state in (("WPF", "pending"), ("WinForms", "pending"), (".NET 8 OffScreen", "verified")):
+            self.assertEqual(state, classify(row, host, {"audio.stream"}, set(), probes)[0])
+
     def test_handler_assignment_does_not_establish_audio_or_region_delivery(self):
         for interface, method, token, claim in (
                 ("IAudioHandler", "OnAudioStreamPacket", "0x06000104", "audio.stream"),

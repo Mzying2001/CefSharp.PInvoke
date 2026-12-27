@@ -448,6 +448,12 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
     if row["name"] == "CefSharp.IDragHandler::OnDraggableRegionsChanged":
         require("drag.regions" in claims, f"Missing {host} draggable region")
         return "verified", "drag.regions"
+    if row["name"] == "CefSharp.IAudioHandler::OnAudioStreamError":
+        control = host if desktop else "OffScreen"
+        require("audio.stream" in claims, "Missing audio samples and recovery")
+        if control in probes.get("audioDisconnects", []) and control in probes.get("officialDisconnects", []):
+            return "verified", "Audio utility disconnected during capture, error received and second stream sampled"
+        return "pending", "No paired audio utility disconnect"
     if row["name"] in WINDOWS["audio.capture"]:
         require("audio.stream" in claims, f"Missing {host} audio stream")
         if host == "WPF":
@@ -569,7 +575,8 @@ def summarize(inventory, sources, runs):
         hosts = {"Desktop OffScreen" if desktop else ".NET 8 OffScreen": process["contracts"]}
         if desktop:
             hosts.update({k: process["desktop"][k] for k in ("WPF", "WinForms")})
-        probes = dict(process["probes"], officialSpelling=reference.get("spelling", {}),
+        probes = dict(process["probes"], officialDisconnects=reference.get("audioDisconnects", []),
+                      officialSpelling=reference.get("spelling", {}),
                       officialDictionary=reference.get("dictionary", []),
                       officialTextures={k: reference.get(k) for k in ("texture", "wpfTexture")})
         effects = settings_by_host(run)
