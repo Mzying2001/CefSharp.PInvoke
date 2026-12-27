@@ -438,8 +438,8 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
     for assertion, methods in WINDOWLESS_DRAG.items():
         if row["name"] in methods:
             if host == "WinForms":
-                if row["name"].startswith("CefSharp.IBrowserHost::DragSource"):
-                    return "inapplicable", "The native HWND does not initiate an IRenderWebBrowser drag"
+                if name == "CefSharp.IBrowserHost" and "forms.control" in claims:
+                    return "inapplicable", "CEF 158 cef_browser_capi.h restricts drag source and target methods to windowless views"
                 break
             require(assertion in claims, f"Missing {host} assertion {assertion}")
             return "verified", assertion
