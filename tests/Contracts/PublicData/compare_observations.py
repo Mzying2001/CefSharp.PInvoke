@@ -136,6 +136,7 @@ def verify(folder, report_path, controls):
     counts = dict(settings=290, structs=17, resources=185, launch=59, controls=232, values=146,
                   callbacks=49, payloads=112, fields=27, binding=2, wire=9198)
     counts["domain-data"] = 53
+    counts["event-stream"] = 224
     for mode, count in counts.items():
         left, right = [read(folder / f"{mode}-{side}.json") for side in ("official", "replacement")]
         if len(left) != count or len(right) != count:
@@ -150,10 +151,24 @@ def verify(folder, report_path, controls):
     official, replacement = [read(controls / side / "managed.json") for side in ("official-results", "results")]
     if len(official) != 206 or official != replacement:
         raise ValueError("Different or incomplete managed records")
+    events = {row["name"]: row for row in report["declarations"] if row["kind"] == "event"}
+    methods = {row["windows"].get("implementation"): row for row in report["declarations"] if row["kind"] == "method"}
+    streams = {}
+    for i, event in enumerate(probes["event-stream"]):
+        name = event["type"] + "::" + event["name"]
+        row = events[name]
+        if name in streams or row["behavior"] not in ("proxy only", "OffScreen protocol observed"):
+            raise ValueError(name)
+        for action in ("add", "remove"):
+            accessor = methods["CefSharp.Core/" + event[action]]
+            if (accessor["name"] != event["type"] + "::" + action + "_" + event["name"] or
+                    accessor["asset"] != row["asset"] or accessor["token"] not in row["accessors"]):
+                raise ValueError(name)
+        streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
     if len(links) != 1336:
         raise ValueError(f"Expected 1336 linked declarations, got {len(links)}")
-    return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links)
+    return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 
 if __name__ == "__main__":

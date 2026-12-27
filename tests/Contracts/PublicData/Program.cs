@@ -9,6 +9,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
+if (args is ["--event-stream", var eventPath, var eventSamples, var eventOutput])
+{
+    EventStreamProbe.Run(eventPath, eventSamples, eventOutput);
+    return;
+}
+
 if (args is ["--domain-data", var domainPath, var domainOutput])
 {
     DomainDataProbe.Run(domainPath, domainOutput);
