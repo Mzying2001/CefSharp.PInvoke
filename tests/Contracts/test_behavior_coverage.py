@@ -451,6 +451,10 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual("verified", classify(row, host, {"drag.source"}, set(), {})[0])
         self.assertEqual("pending", classify(row, "WinForms", {"drag.source"}, set(), {})[0])
 
+        with self.assertRaisesRegex(ValueError, "native image consumer"):
+            classify(row, "WinForms", {"forms.imageTransfer"}, set(), {})
+        self.assertEqual("verified", classify(row, "WinForms", {"forms.imageTransfer", "drag.ole"}, set(), {})[0])
+
     def test_drag_enter_requires_host_specific_delivery(self):
         row = dict(interface="CefSharp.IDragHandler", name="CefSharp.IDragHandler::OnDragEnter",
                    asset="ref/CefSharp.dll", token="0x0600011e", cases=[])

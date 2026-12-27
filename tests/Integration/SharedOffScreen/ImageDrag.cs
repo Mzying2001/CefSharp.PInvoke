@@ -18,7 +18,11 @@ namespace SharedOffScreen
             if (!success) { throw new InvalidOperationException(message); }
         }
 
-        private static void Inspect(IDragData data)
+        private readonly Action<IDragData> consume;
+
+        public ImageDrag(Action<IDragData> consume = null) => this.consume = consume;
+
+        public static byte[] Inspect(IDragData data)
         {
             using var stream = new MemoryStream();
             long length = data.GetFileContents(stream);
@@ -26,6 +30,7 @@ namespace SharedOffScreen
                 length > 0 && length == stream.Length, "drag source data");
             var image = data.Image;
             Require(!image.IsEmpty && image.IsSame(image) && image.Width > 0 && image.Height > 0, "drag image identity");
+            byte[] preview = null;
             var scales = new HashSet<float>();
             foreach (float requested in new[] { 1f, 2f })
             {
@@ -33,6 +38,7 @@ namespace SharedOffScreen
                     scale > 0 && image.HasRepresentation(scale) && width > 0 && height > 0, "drag image scale");
                 scales.Add(scale);
                 var png = image.GetAsPNG(requested, true, out int w, out int h);
+                preview ??= png;
                 var jpeg = image.GetAsJPEG(requested, 85, out int jw, out int jh);
                 var bitmap = image.GetAsBitmap(requested, ColorType.Bgra8888, AlphaType.PreMultiplied, out int bw, out int bh);
                 Require(width == w && height == h && jw == w && jh == h && bw == w && bh == h &&
@@ -44,11 +50,16 @@ namespace SharedOffScreen
                 Require(image.RemoveRepresentation(scale) && !image.HasRepresentation(scale) &&
                     !image.RemoveRepresentation(scale), "drag image removal " + scale);
             }
+            return preview;
         }
 
         public bool Start(IWebBrowser view, IDragData data, int x, int y)
         {
-            try { Inspect(data); }
+            try
+            {
+                if (consume == null) Inspect(data);
+                else consume(data);
+            }
             catch (Exception error)
             {
                 completed.TrySetException(error);
@@ -71,9 +82,13 @@ namespace SharedOffScreen
         private sealed class Handler : DefaultRenderHandler
         {
             private readonly ChromiumWebBrowser owner;
-            internal Handler(ChromiumWebBrowser view) : base(view) => owner = view;
+            internal Handler(ChromiumWebBrowser view, Action<IDragData> consume = null) : base(view)
+            {
+                owner = view;
+                Drag = new ImageDrag(consume);
+            }
 
-            internal readonly ImageDrag Drag = new();
+            internal readonly ImageDrag Drag;
             internal readonly RenderInput Input = new();
 
             public override bool GetScreenPoint(int x, int y, out int screenX, out int screenY)
@@ -103,6 +118,17 @@ namespace SharedOffScreen
 
             public override bool StartDragging(IDragData data, DragOperationsMask mask, int x, int y) =>
                 Drag.Start(owner, data, x, y);
+        }
+
+        public static async Task TransferAsync(string url, Action<IDragData> consume)
+        {
+            using var view = new ChromiumWebBrowser(url, automaticallyCreateBrowser: false, useLegacyRenderHandler: false);
+            var handler = new Handler(view, consume);
+            view.RenderHandler = handler;
+            var loaded = view.WaitForInitialLoadAsync();
+            view.CreateBrowser();
+            Require((await loaded.WaitAsync(TimeSpan.FromSeconds(15))).Success, "image transfer navigation");
+            await handler.Drag.VerifyAsync(view);
         }
 
         internal static async Task VerifyOffScreenAsync(string url, List<string> contracts)

@@ -203,7 +203,8 @@ namespace CefSharp.PInvoke.WindowsControls
             forms.Focus();
             host.SetFocus(true);
             Require((await forms.EvaluateScriptAsync(CreateEditor)).Result is true, "WinForms editor focus");
-            await VerifyNativeDragAsync(forms);
+            await VerifyNativeDragAsync(forms, url);
+            formsContracts.Add("forms.imageTransfer");
             formsContracts.Add("drag.ole");
             await VerifyShortcutAsync(forms, host);
             formsContracts.Add("input.keyboard");

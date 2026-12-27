@@ -449,6 +449,9 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
     for assertion, methods in WINDOWLESS_DRAG.items():
         if row["name"] in methods:
             if host == "WinForms":
+                if name == "CefSharp.IImage" and "forms.imageTransfer" in claims:
+                    require("drag.ole" in claims, "Missing native image consumer")
+                    return "verified", "forms.imageTransfer: WinForms OLE callback consumed in-process CEF source and decoded PNG"
                 if name == "CefSharp.IBrowserHost" and "forms.control" in claims:
                     return "inapplicable", "CEF 158 cef_browser_capi.h restricts drag source and target methods to windowless views"
                 break
