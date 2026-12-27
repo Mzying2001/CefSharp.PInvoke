@@ -11,6 +11,14 @@ internal static class GlobalProbe
 
     public static void Run(string layer, string mode, string output)
     {
+        var thread = new Thread(() => RunSta(layer, mode, output));
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+    }
+
+    private static void RunSta(string layer, string mode, string output)
+    {
         try { Verify(layer, mode, output); }
         catch (Exception ex)
         {
@@ -21,6 +29,7 @@ internal static class GlobalProbe
 
     private static void Verify(string layer, string mode, string output)
     {
+        Load("CefSharp", "CefSharp.CefSharpSettings").GetProperty("ShutdownOnExit")!.SetValue(null, false);
         bool runtime = layer == "runtime";
         Type Load(string library, string name) =>
             Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, library + ".dll")).GetType(name, true)!;
@@ -50,7 +59,21 @@ internal static class GlobalProbe
 
         using var config = (IDisposable)Activator.CreateInstance(settings)!;
         settings.GetProperty("RootCachePath")!.SetValue(config, Path.Combine(AppContext.BaseDirectory, "profile-" + Guid.NewGuid().ToString("N")));
-        Call("EnableWaitForBrowsersToClose");
+        bool pump = mode == "external";
+        if (pump)
+        {
+            var switches = (IDictionary<string, string>)settings.GetProperty("CefCommandLineArgs")!.GetValue(config)!;
+            WindowsTestBrowserSettings.Apply(switches);
+            switches["disable-background-networking"] = "";
+            switches["disable-gpu"] = "";
+            switches["disable-extensions"] = "";
+            string helper = Path.Combine(AppContext.BaseDirectory, "CefSharp.BrowserSubprocess.exe");
+            if (File.Exists(helper)) settings.GetProperty("BrowserSubprocessPath")!.SetValue(config, helper);
+            Check("ExecuteProcess", -1);
+            settings.GetProperty("MultiThreadedMessageLoop")!.SetValue(config, false);
+            settings.GetProperty("ExternalMessagePump")!.SetValue(config, true);
+        }
+        if (!pump) Call("EnableWaitForBrowsersToClose");
         int shutdown = 0;
         EventHandler listener = (_, _) => shutdown++;
         if (!runtime) Call("add_ShutdownStarted", listener);
@@ -64,6 +87,8 @@ internal static class GlobalProbe
             object?[] inputs = mode switch
             {
                 "default" => [config],
+                "external" => [config, true, DispatchProxy.Create(
+                    Load("CefSharp", "CefSharp.IBrowserProcessHandler"), typeof(ControlProbe.Handler))],
                 "checked" => [config, true],
                 "handler" or "app" => [config, true, null],
                 _ => throw new ArgumentException(mode)
@@ -75,6 +100,42 @@ internal static class GlobalProbe
         {
             Check("get_IsInitialized", true);
             Check("get_IsShutdown", false);
+            if (pump)
+            {
+                if (!runtime)
+                {
+                    bool supported = (bool)Call("IsWindows10OrGreater")!;
+                    try
+                    {
+                        Call("AssertIsWindows10OrGreater");
+                        if (!supported) throw new InvalidDataException("Missing Windows manifest check");
+                    }
+                    catch (TargetInvocationException ex) when (!supported && ex.InnerException is ApplicationException error)
+                    {
+                        rows.Add(new { type = cef.FullName, name = "AssertIsWindows10OrGreater", mode,
+                            parameters = Array.Empty<string>(), result = error.Message });
+                    }
+                }
+                Call("SetCrashKeyValue", "fixture", "loop");
+                var thread = Enum.Parse(Load("CefSharp", "CefSharp.CefThreadIds"), "TID_UI");
+                int owner = Environment.CurrentManagedThreadId;
+                bool dispatched = false;
+                Action dispatch = () =>
+                {
+                    dispatched = Environment.CurrentManagedThreadId == owner &&
+                        (bool)cef.GetMethod("CurrentlyOnThread")!.Invoke(null, [thread])!;
+                };
+                Check("PostDelayedAction", true, thread, dispatch, 800);
+                var work = cef.GetMethod("DoMessageLoopWork")!;
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                Call("DoMessageLoopWork");
+                while (!dispatched && watch.Elapsed < TimeSpan.FromSeconds(10))
+                {
+                    work.Invoke(null, null);
+                    Thread.Sleep(1);
+                }
+                if (!dispatched) throw new InvalidDataException("Message loop dispatch");
+            }
             if (mode == "default")
             {
                 var version = (int)Call("get_ApiVersion")!;
@@ -156,7 +217,7 @@ internal static class GlobalProbe
         finally
         {
             if (mode == "default") Call("WaitForBrowsersToClose");
-            else Call("WaitForBrowsersToClose", 500);
+            else if (!pump) Call("WaitForBrowsersToClose", 500);
             Call(mode == "checked" ? "ShutdownWithoutChecks" : "Shutdown");
         }
         Check("get_IsShutdown", true);

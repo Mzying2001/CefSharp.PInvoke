@@ -17,6 +17,7 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="System.IO" />
+    <Compile Include="../../Integration/OffScreenHost/WindowsTestBrowserSettings.cs" Link="WindowsTestBrowserSettings.cs" />
     <Compile Include="../../../tools/ContractExtractor/SignatureNames.cs" />
     <Compile Include="../../../tools/ContractExtractor/MemberLinks.cs" />
   </ItemGroup>
