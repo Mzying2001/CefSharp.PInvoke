@@ -21,6 +21,27 @@ def data_shapes(assembly):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_model_comparison_requires_a_change_and_restore(self):
+        from behavior_coverage import link_models, link_domains
+        for changed, restored in [(False, False), (True, True)]:
+            rows = [dict(type="T", property="Flag", before=False, changed=changed, restored=restored)]
+            with self.assertRaisesRegex(ValueError, "T::Flag"):
+                link_models([], rows, rows)
+        for link in (link_models, link_domains):
+            with self.assertRaisesRegex(ValueError, "Different"):
+                link([], [{"type": "T"}], [{"type": "U"}])
+
+    def test_constant_value_must_match_reference_type_and_bytes(self):
+        from behavior_coverage import link_constants
+        field = dict(asset="ref/A.dll", name="T::Flag", kind="field", signature="Boolean", behavior="pending",
+                     defaultValue={"type": "Boolean", "hex": "01"}, windows={})
+        record = dict(file="A", type="T", name="Flag")
+        for value in (1, False, "true"):
+            with self.assertRaises(ValueError):
+                link_constants([field], [dict(record, value=value)])
+        link_constants([field], [dict(record, value=True)])
+        self.assertEqual("constants.json#/0", field["windows"]["constant"])
+
     def test_designer_requires_matching_implementation(self):
         from behavior_coverage import link_designer
         owner = "CefSharp.WinForms.ChromiumWebBrowserDesigner"

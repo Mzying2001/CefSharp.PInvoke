@@ -76,7 +76,9 @@ foreach ($target in $targets) {
 $publicData = Join-Path $repoRoot 'tests/Contracts/PublicData'
 Invoke-Dotnet run --project $publicData -c Release -- --managed $officialApp "$officialResults/managed.json"
 Invoke-Dotnet run --project $publicData -c Release --no-build -- --managed $managed "$results/managed.json"
-Assert-FileHash "$results/managed.json" (Get-FileHash -LiteralPath "$officialResults/managed.json").Hash
+foreach ($record in 'managed.json', 'models.json', 'domains.json') {
+    Assert-FileHash "$results/$record" (Get-FileHash -LiteralPath "$officialResults/$record").Hash
+}
 
 function Wait-ForResult([string] $Path, [Diagnostics.Process] $Process, [int] $Seconds) {
     $timer = [Diagnostics.Stopwatch]::StartNew()

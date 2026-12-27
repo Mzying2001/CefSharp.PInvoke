@@ -10,6 +10,8 @@ public class ManagedProbe : DispatchProxy
         string path = Path.GetFullPath(directory);
         Assembly Load(string name) => AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(path, name + ".dll"));
         AssemblyLoadContext.Default.Resolving += (_, n) => File.Exists(Path.Combine(path, n.Name + ".dll")) ? Load(n.Name!) : null;
+        DomainProbe.Run(Load("CefSharp"), Load("CefSharp.Core"), Path.Combine(Path.GetDirectoryName(outputPath)!, "domains.json"));
+        ModelProbe.Run(Load("CefSharp"), Path.Combine(Path.GetDirectoryName(outputPath)!, "models.json"));
         var rows = new List<object>();
         var module = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("TestHandlers"), AssemblyBuilderAccess.Run).DefineDynamicModule("Tests");
         static string Id(MethodBase method) => $"{method.Module.Assembly.GetName().Name}/0x{method.MetadataToken:x8}";

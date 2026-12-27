@@ -799,6 +799,82 @@ def verify_references(sources):
         verify_inventory(rid, inventory, expected)
 
 
+def link_models(rows, official, replacement):
+    require(official == replacement and official, "Different or empty model observations")
+    by_name = {r["name"]: r for r in rows if r["asset"].endswith("/CefSharp.dll") and r["kind"] in ("property", "type")}
+    by_method = {r["windows"]["implementation"]: r for r in rows if r["windows"].get("implementation")}
+    seen = set()
+    owners = set()
+    for index, entry in enumerate(official):
+        owner = entry["type"]
+        name = owner + "::" + entry["property"]
+        require(name not in seen and entry["before"] == entry["restored"] != entry["changed"], name)
+        seen.add(name)
+        owners.add(owner)
+        prop = by_name[name]
+        methods = []
+        for role, method in (("constructor", ".ctor"), ("getter", "get_" + entry["property"]),
+                             ("setter", "set_" + entry["property"])):
+            row = by_method[entry[role]]
+            require(row["asset"] == prop["asset"] and row["name"] == owner + "::" + method, (name, role))
+            methods.append(row)
+        require(set(prop["accessors"]) == {m["token"] for m in methods[1:]}, name)
+        for row in (by_name[owner], prop, *methods):
+            require(row["behavior"] in ("pending", "managed model tested"), row["name"])
+            row["windows"].setdefault("model", []).append(f"models.json#/{index}")
+            row["behavior"] = "managed model tested"
+    return len(owners), len(seen)
+
+
+def link_domains(rows, official, replacement):
+    require(official == replacement and official, "Different or empty domain observations")
+    core = [r for r in rows if r["asset"].endswith("/CefSharp.Core.dll")]
+    by_name = {r["name"]: r for r in core if r["kind"] in ("property", "type")}
+    methods = {r["windows"]["implementation"]: r for r in core if r["windows"].get("implementation")}
+    client = "CefSharp.DevTools.DevToolsClient"
+    owners = set()
+    for index, entry in enumerate(official):
+        owner = entry["type"]
+        require(owner not in owners, owner)
+        owners.add(owner)
+        prop = by_name[client + "::" + entry["property"]]
+        getter = methods[entry["getter"]]
+        factory = methods[entry["factory"]]
+        ctor = methods[entry["constructor"]]
+        require(prop["accessors"] == [getter["token"]] and
+                getter["signature"] == f"20 {owner} () genericArity=0" and
+                factory["name"] == client + "::.ctor" and ctor["name"] == owner + "::.ctor" and
+                ctor["signature"] == "20 Void (CefSharp.DevTools.IDevToolsClient) genericArity=0", owner)
+        for row in (by_name[client], factory, by_name[owner], ctor, prop, getter):
+            require(row["behavior"] in ("pending", "domain construction tested"), row["name"])
+            row["windows"].setdefault("domain", []).append(f"domains.json#/{index}")
+            row["behavior"] = "domain construction tested"
+    return len(owners)
+
+
+def link_constants(rows, records):
+    expected = {(Path(r["asset"]).stem, r["name"]): r for r in rows
+                if r["kind"] == "field" and r.get("defaultValue") and r["behavior"] == "pending"}
+    for index, record in enumerate(records):
+        key = record["file"], record["type"] + "::" + record["name"]
+        require(key in expected, key)
+        row = expected.pop(key)
+        data = bytes.fromhex(row["defaultValue"]["hex"])
+        kind = row["defaultValue"]["type"]
+        require(kind == row["signature"] and kind in ("Boolean", "Int32", "String"), key)
+        if kind == "String":
+            value = data.decode("utf-16-le")
+        elif kind == "Int32":
+            value = int.from_bytes(data, "little", signed=True)
+        else:
+            require(data in (bytes([0]), bytes([1])), key)
+            value = bool(data[0])
+        require(type(value) is type(record["value"]) and value == record["value"], key)
+        row["windows"]["constant"] = f"constants.json#/{index}"
+        row["behavior"] = "constant value tested"
+    require(not expected, "Missing constant values")
+
+
 def link_designer(rows, result):
     owner = "CefSharp.WinForms.ChromiumWebBrowserDesigner"
     require(result["type"] == owner and result["server"].startswith("Microsoft.DotNet.DesignTools.Server, ") and
@@ -946,6 +1022,11 @@ def main(root, commit):
             "Incomplete managed method comparisons")
     require(sum(r["behavior"] == "managed property tested" for r in public["declarations"]) == 60,
             "Incomplete event properties")
+    link_constants(public["declarations"], read(path.parent / "public-data/constants.json"))
+    for name, link, expected in (("models", link_models, (11, 88)), ("domains", link_domains, 57)):
+        left = read(official.with_name(name + ".json"))
+        right = read(replacement.with_name(name + ".json"))
+        require(link(public["declarations"], left, right) == expected, "Incomplete " + name)
     designer = path.parent / "public-data/designer.json"
     if designer.exists():
         link_designer(public["declarations"], read(designer))

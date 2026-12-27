@@ -74,6 +74,7 @@ foreach (var path in Directory.GetFiles(args[0], "CefSharp*.dll"))
 }
 File.WriteAllText(Path.Combine(args[1], "graph.json"), JsonSerializer.Serialize(new { hashes, methods }));
 
+var constants = new List<object>();
 var output = new List<object>();
 using var api = JsonDocument.Parse(File.ReadAllText(args[2]));
 foreach (var file in new[] { "CefSharp", "CefSharp.Core.Runtime", "CefSharp.Core", "CefSharp.OffScreen", "CefSharp.Wpf", "CefSharp.WinForms" })
@@ -103,6 +104,11 @@ foreach (var file in new[] { "CefSharp", "CefSharp.Core.Runtime", "CefSharp.Core
                 output.Add(new { file, type = t.FullName, field = name, encoded, status = "enum" });
             }
             continue;
+        }
+        foreach (var field in t.GetFields(BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+        {
+            if (!field.IsLiteral || !(field.IsPublic || field.IsFamily || field.IsFamilyOrAssembly)) continue;
+            constants.Add(new { file, type = typeName, name = field.Name, value = field.GetRawConstantValue() });
         }
         if (t.IsAbstract || !t.IsClass) { continue; }
         bool dataContract = t.IsDefined(typeof(DataContractAttribute), false);
@@ -182,6 +188,7 @@ foreach (var file in new[] { "CefSharp", "CefSharp.Core.Runtime", "CefSharp.Core
         }
     }
 }
+File.WriteAllText(Path.Combine(args[1], "constants.json"), JsonSerializer.Serialize(constants));
 File.WriteAllText(Path.Combine(args[1], "roundtrip.json"), JsonSerializer.Serialize(output, new JsonSerializerOptions { WriteIndented = true }));
 
 static JsonObject Sample(Type t, bool dataContract, int depth)
