@@ -572,6 +572,10 @@ def markdown(report):
               f'{report["linkedDeclarations"]} have a direct caller or implementation link. '
               'Links alone do not establish behavior.', ""]
     lines.extend(f"- {name} ({count})" for name, count in report["declarationCounts"].items())
+    lines += ["", "### Windows call graph and samples", "",
+              "Static paths and proxy calls do not prove native behavior. Accessors link to their owning member.", ""]
+    for field in ("windowsStatic", "windowsSamples"):
+        lines.extend(f"- {name} ({count})" for name, count in sorted(report[field].items()))
     lines += ["", "## Runtime", ""]
     lines.extend(f"- {rid} {count} {name}" for rid, gaps in report["gaps"].items() for name, count in gaps.items())
     lines += ["", "## Interfaces", "", "| Declaration | Verified | Complete |", "|---|---:|---|"]
@@ -589,8 +593,26 @@ def outstanding(report):
     }
 
 
-def declarations(inventory, report):
+def public_paths(data, commit, members):
+    require(data["commit"] == commit and data["rid"] == "win-x64" and not data["unmatched"],
+            "Stale or unresolved Windows call graph")
+    paths = {}
+    for entry in data["declarations"]:
+        key = entry["asset"], entry["token"]
+        require(key not in paths and key in members, key)
+        for field in ("kind", "group", "signature", "name", "referenceSha256"):
+            require(entry[field] == members[key][field], (key, field))
+        if entry.get("path"):
+            require(entry["path"][0].split(" ")[0] == entry["implementation"] and
+                    entry["path"][-1].startswith("CefSharp.Core.Runtime/"), (key, "path"))
+        paths[key] = {k: entry[k] for k in ("static", "implementation", "path", "sample", "records", "loadFailure") if k in entry}
+    require(paths.keys() == members.keys(), "Incomplete public call graph")
+    return paths
+
+
+def declarations(inventory, report, graph=None):
     observed = {(m["asset"], m["token"]): m for m in report["members"]}
+    require(len(observed) == len(report["members"]), "Duplicate behavior member")
     groups = Counter()
     hashes = {}
     rows = []
@@ -603,13 +625,40 @@ def declarations(inventory, report):
         require(hashes.setdefault(asset, row["referenceSha256"]) == row["referenceSha256"], asset)
         groups[row["group"]] += 1
         item = {k: row[k] for k in ("asset", "token", "name", "kind", "signature", "group",
-                                    "accessorOf", "defaultValue", "callers", "implementations") if k in row}
+                                    "accessorOf", "accessors", "defaultValue", "callers", "implementations") if k in row}
         item["behavior"] = "pending"
         if key in observed:
             item["behavior"] = "verified" if observed[key]["verified"] else "see host results"
         rows.append(item)
     require(len(hashes) == 6 and len(seen) == 19160 and observed.keys() <= seen, "Incomplete declaration inventory")
+    require(not inventory["unmatchedLinks"], "Unmatched public declaration links")
+    paths = public_paths(graph, report["commit"], {(m["asset"], m["token"]): m for m in inventory["members"]})
+    for item in rows:
+        key = item["asset"], item["token"]
+        item["windows"] = paths[key]
+        if item["group"] == "interface":
+            if item["kind"] == "type":
+                interface = report["interfaces"][item["name"]]
+                item["behavior"] = "verified" if interface["passed"] else "see host results"
+                item["hosts"] = interface["hosts"]
+            else:
+                parent = observed[item["asset"], item.get("accessorOf", item["token"])]
+                if "accessorOf" in item:
+                    require(item["token"] in parent["accessors"], (key, "accessor"))
+                    item["behavior"] = "see owning member"
+                item["hosts"] = parent["hosts"]
+        elif "loadFailure" in item["windows"]:
+            item["behavior"] = "blocked by Windows Forms designer dependency"
+        elif "sample" in item["windows"]:
+            item["behavior"] = {"enum numeric round trip": "enum value tested",
+                                "JSON round trip": "serialization sample only",
+                                "client dispatch": "proxy only", "client subscription": "proxy only"}[item["windows"]["sample"]]
+    samples = Counter(p["sample"] for p in paths.values() if "sample" in p)
+    require(samples == {"enum numeric round trip": 3057, "JSON round trip": 838,
+                        "client dispatch": 634, "client subscription": 224}, "Missing public samples")
     return dict(commit=report["commit"], references=hashes, groups=dict(sorted(groups.items())),
+                windowsImplementations=graph["hashes"], samples=dict(samples),
+                static=dict(Counter(p["static"] for p in paths.values())),
                 linked=sum(bool(r["callers"] or r["implementations"]) for r in rows),
                 unmatchedLinks=inventory["unmatchedLinks"], declarations=rows)
 
@@ -652,16 +701,18 @@ def main(root, commit):
     _, path = sources["win-x64"]
     inventory = read(path)
     report = summarize(inventory, sources, comparison["runs"])
-    public = declarations(inventory, report)
+    public = declarations(inventory, report, read(path.parent / "public-data/paths.json"))
     (root / "behavior-coverage.declarations.json").write_text(json.dumps(public, indent=2), encoding="utf-8")
     report["declarationCounts"] = public["groups"]
     report["linkedDeclarations"] = public["linked"]
+    report["windowsStatic"] = public["static"]
+    report["windowsSamples"] = public["samples"]
     (root / "behavior-coverage.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     backlog = dict(commit=commit, hosts=outstanding(report), runtime={
         rid: dict(candidates=data["candidates"], unmatched=data["unmatched"], direct=data["direct"],
                   unresolved=data["unresolved"]) for rid, (data, _) in sorted(sources.items())})
     (root / "behavior-coverage.outstanding.json").write_text(json.dumps(backlog, indent=2), encoding="utf-8")
-    domains = devtools_coverage.compare_domains(PROFILE, report)
+    domains = devtools_coverage.compare_domains(PROFILE, report, public)
     (root / "behavior-coverage.devtools.json").write_text(json.dumps(domains, indent=2), encoding="utf-8")
     (root / "behavior-coverage.md").write_text(markdown(report) + "\n" + devtools_coverage.markdown(domains), encoding="utf-8")
 

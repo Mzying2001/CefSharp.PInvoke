@@ -28,7 +28,7 @@ def declarations(assembly):
                     yield member["token"], (t["name"] + "::" + member["name"], kind, signature)
 
 
-def compare_domains(profile, report):
+def compare_domains(profile, report, public=None):
     core = [a for a in read(profile / "api.json")["assemblies"] if a["asset"]["path"].endswith("/CefSharp.Core.dll")]
     reference, = (a for a in core if a["asset"]["role"] == "reference")
     implementation, = (a for a in core if a["asset"]["role"] == "implementation")
@@ -45,13 +45,31 @@ def compare_domains(profile, report):
             require("devtools.domains" in evidence["assertions"], host)
     observed = {f"CefSharp.DevTools.{domain}.{domain}Client::{name}" for domain, names in OBSERVED.items()
                 for name in names}
+    samples = {}
+    if public is not None:
+        require(public["commit"] == report["commit"], "Stale public samples")
+        samples = {row["token"]: row for row in public["declarations"]
+                   if row["asset"].endswith("/CefSharp.Core.dll") and row["name"].startswith("CefSharp.DevTools.")}
+        require(samples.keys() == entries.keys(), "Incomplete DevTools sample inventory")
     domains = defaultdict(list)
     for token, (name, kind, signature) in entries.items():
         parts = name.split("::")[0].split(".")
         domain = parts[2] if len(parts) > 3 else "Common"
         tested = name in observed
-        domains[domain].append(dict(token=token, name=name, kind=kind, signature=signature,
-                                    protocol="observed" if tested else "pending"))
+        item = dict(token=token, name=name, kind=kind, signature=signature,
+                    protocol="observed" if tested else "pending")
+        if samples:
+            entry = samples[token]
+            require((entry["name"], entry["kind"]) == (name, kind), (token, name))
+            windows = entry["windows"]
+            if "sample" in windows:
+                item["sample"] = windows["sample"]
+                item["records"] = windows["records"]
+            if tested:
+                require(item.get("sample") == ("client subscription" if kind == "event" else "client dispatch"),
+                        (token, "Missing protocol sample"))
+                item["hosts"] = [h for h in report["hosts"] if "OffScreen" in h]
+        domains[domain].append(item)
     require(Counter(row["name"] for rows in domains.values() for row in rows if row["protocol"] == "observed")
             == Counter(observed), "Missing or ambiguous DevTools observation")
     return dict(commit=report["commit"], reference=reference["asset"]["sha256"],
@@ -61,9 +79,12 @@ def compare_domains(profile, report):
 def markdown(data):
     lines = ["## DevTools declarations", "",
              "The locked reference and implementation match on 13,240 declarations. Protocol counts cover specific "
-             "commands and events in the shared OffScreen runs. All other declarations remain uncredited.", "",
-             "| Domain | Matched | Observed | Pending |", "|---|---:|---:|---:|"]
+             "commands and events in the shared OffScreen runs. Windows proxy and data samples are listed separately. "
+             "Pending includes all declarations without a browser observation.", "",
+             "| Domain | Matched | Observed | Pending | Proxy only | Data samples |", "|---|---:|---:|---:|---:|---:|"]
     for domain, rows in sorted(data["domains"].items()):
         observed = sum(row["protocol"] == "observed" for row in rows)
-        lines.append(f"| {domain} | {len(rows)} | {observed} | {len(rows) - observed} |")
+        proxy = sum(row.get("sample", "").startswith("client ") and row["protocol"] != "observed" for row in rows)
+        samples = sum(row.get("sample") in ("enum numeric round trip", "JSON round trip") for row in rows)
+        lines.append(f"| {domain} | {len(rows)} | {observed} | {len(rows) - observed} | {proxy} | {samples} |")
     return "\n".join(lines) + "\n"

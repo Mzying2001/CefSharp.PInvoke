@@ -82,23 +82,41 @@ while queue:
             queue.append(caller)
 # These links describe the observed operation only. They do not establish native behavior.
 sample_links = {}
-for sample in samples:
+records = defaultdict(list)
+load_errors = {}
+for number, sample in enumerate(samples):
+    if sample['status'] == 'load failure':
+        if (sample['type'] != 'CefSharp.WinForms.ChromiumWebBrowserDesigner'
+                or 'Microsoft.DotNet.DesignTools.Server' not in sample['error']):
+            raise ValueError(sample)
+        load_errors[sample['file'], sample['type']] = number
+        continue
     name = sample['type']
     if sample['status'] == 'enum':
-        sample_links[sample['file'], 'field', name + '::' + sample['field']] = 'enum numeric round trip'
+        key = sample['file'], 'field', name + '::' + sample['field']
+        sample_links[key] = 'enum numeric round trip'
+        records[key].append(number)
     elif sample['status'] == 'sample':
-        sample_links[sample['file'], 'type', name] = 'JSON round trip'
+        key = sample['file'], 'type', name
+        sample_links[key] = 'JSON round trip'
+        records[key].append(number)
 protocol_links = set()
-for operation in protocol:
+for number, operation in enumerate(protocol):
     if 'method' in operation:
-        protocol_links.add('CefSharp.Core/' + operation['token'])
+        key = 'CefSharp.Core/' + operation['token']
+        if methods[key]['name'].split('::')[0] != operation['type']:
+            raise ValueError(operation)
+        protocol_links.add(key)
+        records[key].append(number)
     else:
-        sample_links['CefSharp.Core', 'event', operation['type'] + '::' + operation['eventName']] = 'client subscription'
+        key = 'CefSharp.Core', 'event', operation['type'] + '::' + operation['eventName']
+        sample_links[key] = 'client subscription'
+        records[key].append(number)
 summary = defaultdict(Counter)
 rows = []
 for d in declarations['members']:
     item = '[' + Path(d['asset']).stem + ']' + d['name'] + '|' + d['signature']
-    row = {key:d[key] for key in ['asset','token','name','kind','group','signature']}
+    row = {key:d[key] for key in ['asset','token','name','kind','group','signature','referenceSha256']}
     if d['kind'] != 'method':
         state = 'non-method'
     elif len(index[item]) != 1:
@@ -111,11 +129,20 @@ for d in declarations['members']:
             row['path'] = [x + ' ' + methods[x]['name'] for x in paths[key]]
         else:
             state = 'no path observed'
-    link = sample_links.get((Path(d['asset']).stem, d['kind'], d['name']))
+    key = Path(d['asset']).stem, d['kind'], d['name']
+    failed = load_errors.get((key[0], d['name'].split('::')[0]))
+    if failed is not None:
+        row['loadFailure'] = 'roundtrip.json#/' + str(failed)
+    link = sample_links.get(key)
     if row.get('implementation') in protocol_links:
+        key = row['implementation']
         link = 'client dispatch'
     if link:
         row['sample'] = link
+        file = 'protocol.json' if link.startswith('client ') else 'roundtrip.json'
+        row['records'] = [f'{file}#/{number}' for number in records[key]]
+        if len(row['records']) != (2 if link == 'client dispatch' else 1):
+            raise ValueError(row['records'])
     row['static'] = state
     rows.append(row)
     summary[d['group']][state] += 1
@@ -127,5 +154,6 @@ if sum(linked.values()) != len(sample_links) + len(protocol_links):
     raise ValueError(f'Missing public sample links: {linked}')
 print(json.dumps(summary, indent=1))
 print(len(unresolved), 'unmatched IL targets')
-(here/'paths.json').write_text(json.dumps(dict(hashes=graph['hashes'], summary=summary,
+findings = json.loads((here.parent / 'runtime-findings.json').read_text(encoding='utf-8-sig'))
+(here/'paths.json').write_text(json.dumps(dict(commit=findings['commit'], rid=findings['rid'], hashes=graph['hashes'], summary=summary,
     unmatched=sorted(unresolved), declarations=rows), indent=2))

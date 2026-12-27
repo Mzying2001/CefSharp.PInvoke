@@ -21,6 +21,21 @@ def data_shapes(assembly):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_windows_graph_binds_each_sample_to_the_exact_reference(self):
+        from behavior_coverage import public_paths
+        row = dict(asset="ref/CefSharp.dll", token="1", referenceSha256="hash", name="A::Get",
+                   kind="method", group="extensions", signature="int()", static="no path observed")
+        members = {(row["asset"], row["token"]): row}
+        data = dict(commit="abc", rid="win-x64", unmatched=[], declarations=[row])
+        self.assertEqual({"static": "no path observed"}, public_paths(data, "abc", members)[row["asset"], "1"])
+        for patch in (dict(commit="other"), dict(rid="linux-x64"), dict(unmatched=["caller"]),
+                      dict(declarations=[row, row]), dict(declarations=[]),
+                      dict(declarations=[dict(row, signature="void()")]),
+                      dict(declarations=[dict(row, referenceSha256="other")])):
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                public_paths({**data, **patch}, "abc", members)
+
+
     def test_direct_findings_follow_host(self):
         sources = {rid: (dict(rid=rid, direct=[token + " method"]), None)
                    for rid, token in (("win-x64", "1"), ("linux-x64", "2"))}
