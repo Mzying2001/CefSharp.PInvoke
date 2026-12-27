@@ -77,6 +77,8 @@ foreach ($side in 'official', 'replacement') {
     if ($LASTEXITCODE) { throw 'Value check failed' }
     dotnet run --project $project -c Release --no-build -- --resources $app "$out/resources-$side.json"
     if ($LASTEXITCODE) { throw 'Resource check failed' }
+    dotnet run --project $project -c Release --no-build -- --callbacks $app "$out/callbacks-$side.json"
+    if ($LASTEXITCODE) { throw 'Task callback check failed' }
     dotnet run --project $project -c Release --no-build -- --values $app "$out/values-$side.json"
     if ($LASTEXITCODE) { throw 'Value object check failed' }
     dotnet run --project $project -c Release --no-build -- --message-binding $app "$out/binding-$side.json"
@@ -88,6 +90,7 @@ if ((Get-FileHash "$out/resources-official.json").Hash -ne (Get-FileHash "$out/r
 if ((Get-FileHash "$out/launch-official.json").Hash -ne (Get-FileHash "$out/launch-replacement.json").Hash) { throw 'Launch settings mismatch' }
 if ((Get-FileHash "$out/binding-official.json").Hash -ne (Get-FileHash "$out/binding-replacement.json").Hash) { throw 'Binding mismatch' }
 if ((Get-FileHash "$out/values-official.json").Hash -ne (Get-FileHash "$out/values-replacement.json").Hash) { throw 'Value object mismatch' }
+if ((Get-FileHash "$out/callbacks-official.json").Hash -ne (Get-FileHash "$out/callbacks-replacement.json").Hash) { throw 'Task callback mismatch' }
 python -B "$project/compare_settings.py" "$out/settings-official.json" "$out/settings-replacement.json" $declarations "$out/settings-links.json"
 ```
 
