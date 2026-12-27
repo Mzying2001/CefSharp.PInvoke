@@ -18,9 +18,10 @@ namespace Backend.Platform
     internal static unsafe class CefApplication
     {
         private sealed class ProcessHandlers(CefReference? handler, IReadOnlyDictionary<string, string?>? switches,
-            IReadOnlyDictionary<string, cef_scheme_options_t>? schemes, Action<nint>? register) : IDisposable
+            IReadOnlyDictionary<string, cef_scheme_options_t>? schemes, Action<nint>? register, Func<string, string, string>? mergeFeatures) : IDisposable
         {
             internal CefReference? Handler { get; } = handler;
+            internal Func<string, string, string>? MergeFeatures { get; } = mergeFeatures;
             internal Action<nint>? Register { get; } = register;
             internal IReadOnlyDictionary<string, string?>? Switches { get; } = switches;
             internal IReadOnlyDictionary<string, cef_scheme_options_t>? Schemes { get; } = schemes;
@@ -39,7 +40,7 @@ namespace Backend.Platform
         internal static CefReference CreateForBrowser(TaskCompletionSource<ulong> ready, IReadOnlyDictionary<string, string?>? switches,
             Action<long>? schedule, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes = null,
             Func<IReadOnlyDictionary<string, string>, string, bool>? relaunch = null,
-            Action<nint, Dictionary<string, cef_scheme_options_t>>? register = null)
+            Action<nint, Dictionary<string, cef_scheme_options_t>>? register = null, Func<string, string, string>? mergeFeatures = null)
         {
             var registered = CefCustomSchemes.Snapshot(schemes);
             if (register != null) { registered ??= new(StringComparer.Ordinal); }
@@ -70,7 +71,7 @@ namespace Backend.Platform
 #endif
             }
             return Create(CefReference.Take(handler), renderer: false, switches, registered,
-                register == null ? null : registrar => register(registrar, registered!));
+                register == null ? null : registrar => register(registrar, registered!), mergeFeatures);
         }
 
         internal static CefReference CreateForChild(bool renderer, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes,
@@ -81,11 +82,11 @@ namespace Backend.Platform
         }
 
         private static CefReference Create(CefReference? handler, bool renderer,
-            IReadOnlyDictionary<string, string?>? switches, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes, Action<nint>? register = null)
+            IReadOnlyDictionary<string, string?>? switches, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes, Action<nint>? register = null, Func<string, string, string>? mergeFeatures = null)
         {
             try
             {
-                nint application = CefCallbackObject.Create<cef_app_t>(new ProcessHandlers(handler, switches, schemes, register));
+                nint application = CefCallbackObject.Create<cef_app_t>(new ProcessHandlers(handler, switches, schemes, register, mergeFeatures));
                 var app = (cef_app_t*)application;
                 if (schemes != null)
                 {
@@ -145,14 +146,28 @@ namespace Backend.Platform
                     {
                         string name = argument.Key;
                         string? value = argument.Value;
-                        fixed (char* nameText = name, valueText = value)
+                        fixed (char* nameText = name)
                         {
                             var key = CefStrings.Borrow(nameText, name.Length);
-                            if (value == null)
+                            // CEF supplies its own feature list before this callback. Replacing it can break Chrome windows.
+                            bool features = name is "enable-features" or "disable-features";
+                            if (features)
+                            {
+                                if (handlers.MergeFeatures != null)
+                                {
+                                    string? existing = CefStrings.TakeUserFree(command->get_switch_value_fn(commandLine, (nint)(&key)));
+                                    if (!string.IsNullOrEmpty(existing))
+                                        value = handlers.MergeFeatures(existing, value ?? string.Empty);
+                                }
+                                command->remove_switch_fn(commandLine, (nint)(&key));
+                            }
+                            else if (command->has_switch_fn(commandLine, (nint)(&key)) != 0) { continue; }
+
+                            if (string.IsNullOrEmpty(value))
                             {
                                 command->append_switch_fn(commandLine, (nint)(&key));
                             }
-                            else
+                            else fixed (char* valueText = value)
                             {
                                 var text = CefStrings.Borrow(valueText, value.Length);
                                 command->append_switch_with_value_fn(commandLine, (nint)(&key), (nint)(&text));

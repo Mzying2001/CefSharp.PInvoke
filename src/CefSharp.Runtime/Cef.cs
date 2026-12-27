@@ -364,7 +364,8 @@ namespace CefSharp.Core
                         },
                         schedule: settings.ExternalMessagePump && browserProcessHandler != null
                             ? browserProcessHandler.OnScheduleMessagePumpWork : null,
-                        processExecuted: processExecuted);
+                        processExecuted: processExecuted,
+                        mergeFeatures: CefSharpSettings.MergeFeaturesCommandLineArgs ? Internals.CommandLineArgsMerger.MergeFeatures : null);
                     if (session == null)
                     {
                         IsInitialized = false;

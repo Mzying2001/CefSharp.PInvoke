@@ -40,7 +40,7 @@ namespace Backend.Platform
             IReadOnlyDictionary<string, string?>? switches, nint sandbox, Func<IReadOnlyDictionary<string, string>, string, bool>? relaunch,
             MacMessageLoop? macLoop = null, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes = null,
             Action<nint, Dictionary<string, cef_scheme_options_t>>? register = null, Action<long>? schedule = null,
-            bool processExecuted = false)
+            bool processExecuted = false, Func<string, string, string>? mergeFeatures = null)
         {
             CefLibrary.Load(root);
             var ready = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -51,7 +51,7 @@ namespace Backend.Platform
                 dispatch = macLoop.Schedule;
                 dispatch += schedule;
             }
-            using var app = CefApplication.CreateForBrowser(ready, switches, dispatch, schemes, relaunch, register);
+            using var app = CefApplication.CreateForBrowser(ready, switches, dispatch, schemes, relaunch, register, mergeFeatures);
             var startup = new CefMainArgs();
             CefSession? session = null;
             try
