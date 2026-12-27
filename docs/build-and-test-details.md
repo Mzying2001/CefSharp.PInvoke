@@ -60,50 +60,22 @@ The Windows managed comparison records property changes and restoration on indep
 
 ### Additional Windows model checks
 
-Use the official and replacement application directories from the same Windows control run. Run each probe in a separate process with the matching `Contracts` samples and declaration report. The commands below use PowerShell variables for those directories, the generated files and a writable output directory.
+Use disposable copies of the official and replacement Windows app directories with their own CEF files. Set `$officialApp` and `$replacementApp` to these copies. Set `$controls` to the matching control run directory containing `official-results/managed.json` and `results/managed.json`, `$roundtrip` to `public-data/roundtrip.json`, `$declarations` to `behavior-coverage.declarations.json` and `$out` to a writable directory. Run each probe in a separate process.
 
 ```powershell
 $project = 'tests/Contracts/PublicData'
 dotnet build $project -c Release
+if ($LASTEXITCODE) { throw 'Probe build failed' }
 foreach ($side in 'official', 'replacement') {
     $app = if ($side -eq 'official') { $officialApp } else { $replacementApp }
-    dotnet run --project $project -c Release --no-build -- --wire $app $roundtrip "$out/wire-$side.json"
-    if ($LASTEXITCODE) { throw 'Serialization check failed' }
-    dotnet run --project $project -c Release --no-build -- --settings $app "$out/settings-$side.json"
-    if ($LASTEXITCODE) { throw 'Settings check failed' }
-    dotnet run --project $project -c Release --no-build -- --launch-settings $app "$out/launch-$side.json"
-    if ($LASTEXITCODE) { throw 'Launch settings check failed' }
-    dotnet run --project $project -c Release --no-build -- --structs $app "$out/structs-$side.json"
-    if ($LASTEXITCODE) { throw 'Value check failed' }
-    dotnet run --project $project -c Release --no-build -- --resources $app "$out/resources-$side.json"
-    if ($LASTEXITCODE) { throw 'Resource check failed' }
-    dotnet run --project $project -c Release --no-build -- --callbacks $app "$out/callbacks-$side.json"
-    if ($LASTEXITCODE) { throw 'Task callback check failed' }
-    dotnet run --project $project -c Release --no-build -- --values $app "$out/values-$side.json"
-    if ($LASTEXITCODE) { throw 'Value object check failed' }
-    dotnet run --project $project -c Release --no-build -- --message-binding $app "$out/binding-$side.json"
-    if ($LASTEXITCODE) { throw 'Message binding check failed' }
-}
-if ((Get-FileHash "$out/wire-official.json").Hash -ne (Get-FileHash "$out/wire-replacement.json").Hash) { throw 'Serialization mismatch' }
-if ((Get-FileHash "$out/structs-official.json").Hash -ne (Get-FileHash "$out/structs-replacement.json").Hash) { throw 'Value mismatch' }
-if ((Get-FileHash "$out/resources-official.json").Hash -ne (Get-FileHash "$out/resources-replacement.json").Hash) { throw 'Resource mismatch' }
-if ((Get-FileHash "$out/launch-official.json").Hash -ne (Get-FileHash "$out/launch-replacement.json").Hash) { throw 'Launch settings mismatch' }
-if ((Get-FileHash "$out/binding-official.json").Hash -ne (Get-FileHash "$out/binding-replacement.json").Hash) { throw 'Binding mismatch' }
-if ((Get-FileHash "$out/values-official.json").Hash -ne (Get-FileHash "$out/values-replacement.json").Hash) { throw 'Value object mismatch' }
-if ((Get-FileHash "$out/callbacks-official.json").Hash -ne (Get-FileHash "$out/callbacks-replacement.json").Hash) { throw 'Task callback mismatch' }
-python -B "$project/compare_settings.py" "$out/settings-official.json" "$out/settings-replacement.json" $declarations "$out/settings-links.json"
-```
-
-Set `$roundtrip` to `public-data/roundtrip.json` and `$declarations` to `behavior-coverage.declarations.json`. The serializer check compares 9,198 records across 838 types, including empty objects, malformed input, null fields, nested arrays and numeric limits. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations. The settings check pairs 290 observations and checks the expected subprocess path for each deployment. The value checks exercise 13 types, including rectangle scaling, event flags and copy isolation. They leave the source report and browser protocol counts unchanged.
-
-The launch settings probe checks the base constructor, switch changes, scheme registration, global state restoration and disposal before browser startup. The resource probe checks stream ownership, headers, encoding, files and empty payload rejection. To test control accessors and native payloads, use disposable copies of the two staged Windows apps, each with its own CEF files. The following probe initializes CEF and checks 73 handler properties and 41 event subscriptions across WinForms, WPF, WPF HwndHost and OffScreen. Callback delivery needs separate browser tests.
-
-```powershell
-$bin = "$project/bin/Release/net8.0-windows"
-foreach ($side in 'official', 'replacement') {
-    $app = if ($side -eq 'official') { $officialApp } else { $replacementApp }
+    foreach ($probe in 'wire', 'settings', 'launch-settings', 'structs', 'resources', 'callbacks', 'values', 'message-binding') {
+        $name = $probe.Replace('launch-settings', 'launch').Replace('message-binding', 'binding')
+        [string[]]$extra = if ($probe -eq 'wire') { @($roundtrip) } else { @() }
+        dotnet "$project/bin/Release/net8.0-windows/PublicData.dll" "--$probe" $app @extra "$out/$name-$side.json"
+        if ($LASTEXITCODE) { throw "$probe failed for $side" }
+    }
     foreach ($file in 'PublicData.exe', 'PublicData.dll', 'PublicData.runtimeconfig.json') {
-        Copy-Item "$bin/$file" $app
+        Copy-Item "$project/bin/Release/net8.0-windows/$file" $app
     }
     foreach ($probe in 'controls', 'payloads') {
         $target = Join-Path (Resolve-Path $out) "$probe-$side.json"
@@ -111,12 +83,15 @@ foreach ($side in 'official', 'replacement') {
         if ($process.ExitCode) { throw "$probe failed for $side" }
     }
 }
-foreach ($probe in 'controls', 'payloads') {
-    if ((Get-FileHash "$out/$probe-official.json").Hash -ne (Get-FileHash "$out/$probe-replacement.json").Hash) { throw "$probe mismatch" }
-}
+python -B "$project/compare_observations.py" $out $declarations $controls
+if ($LASTEXITCODE) { throw 'Observation comparison failed' }
 ```
 
-The payload checks compare drag clones, request headers and encoded uploads. Both runtimes retain the first materialized `PostData` after reassignment and keep a cached `Elements` list after `RemoveElements()`. A fresh request verifies that the underlying upload was cleared.
+The comparison records input hashes and links the paired observations to 1,242 pending declarations in `observations.json`. It leaves the source classifications and browser protocol counts unchanged. Serialization checks cover 9,198 records across 838 types. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations.
+
+Settings checks compare 290 observations, including the expected subprocess path for each deployment. Additional checks cover launch switches, global state restoration, geometry, navigation results, stream ownership, callback disposal and task timeouts.
+
+The staged checks initialize CEF and exercise 73 handler properties and 41 event subscriptions across WinForms, WPF, WPF HwndHost and OffScreen. Callback delivery needs separate browser tests. The payload checks compare drag clones, request headers and encoded uploads. Both runtimes retain the first materialized `PostData` after reassignment and keep a cached `Elements` list after `RemoveElements()`. A fresh request verifies that the underlying upload was cleared.
 
 ### Managed and browser behavior
 
