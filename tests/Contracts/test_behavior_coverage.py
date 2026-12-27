@@ -346,6 +346,15 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wpf.external"):
             classify(row, "WPF", {"render.external", "wpf.hooks"}, set(), {})
 
+    def test_drag_image_needs_source_and_cannot_use_a_drop(self):
+        row = dict(interface="CefSharp.IImage", name="CefSharp.IImage::RemoveRepresentation",
+                   asset="ref/CefSharp.dll", token="0x0600025e", cases=[])
+        for host in ("WPF", "Desktop OffScreen", ".NET 8 OffScreen"):
+            with self.assertRaisesRegex(ValueError, "drag.source"):
+                classify(row, host, {"drag.target"}, set(), {})
+            self.assertEqual("verified", classify(row, host, {"drag.source"}, set(), {})[0])
+        self.assertEqual("pending", classify(row, "WinForms", {"drag.source"}, set(), {})[0])
+
     def test_unverified_is_not_inapplicable(self):
         row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::DragTargetDragEnter",
                    asset="ref/CefSharp.dll", token="0x0600017a", cases=[])

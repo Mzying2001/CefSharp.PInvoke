@@ -68,8 +68,8 @@ namespace CefSharp.PInvoke.WindowsControls
             browser.PermissionHandler = probe;
             try
             {
-                await VerifyDropAsync(browser);
-                await VerifyDragSourceAsync(browser);
+                await SharedOffScreen.ImageDrag.VerifyDropAsync(browser);
+                await browser.Drag.VerifyAsync(browser);
                 var response = await browser.EvaluateScriptAsync("prompt('input', 'initial')");
                 Require(Equals(response.Result, "accepted") && probe.Repeated, "prompt continuation and repeated completion");
                 var host = browser.GetBrowser().GetHost();
@@ -100,54 +100,6 @@ namespace CefSharp.PInvoke.WindowsControls
             {
                 (browser.MenuHandler, browser.JsDialogHandler, browser.DialogHandler, browser.PermissionHandler) = previous;
             }
-        }
-
-        private static async Task VerifyDropAsync(IWebBrowser browser)
-        {
-            var setup = await browser.EvaluateScriptAsync(@"(() => {
-                window.dropEvents = [];
-                const target = document.createElement('div');
-                target.id = 'drop-target';
-                target.style = 'position:fixed;inset:0;z-index:10000';
-                for (const name of ['dragenter','dragover','dragleave','drop']) {
-                    target.addEventListener(name, e => {
-                        e.preventDefault();
-                        dropEvents.push(name == 'drop' ? e.dataTransfer.getData('text/plain') : name);
-                    });
-                }
-                document.body.append(target);
-                return true;
-            })()");
-            Require(setup.Result is true, "install drop target");
-            try
-            {
-                using var payload = DragData.Create();
-                payload.FragmentText = "transfer";
-                var host = browser.GetBrowser().GetHost();
-                var point = new MouseEvent(30, 30, CefEventFlags.None);
-                const CefSharp.Enums.DragOperationsMask copy = CefSharp.Enums.DragOperationsMask.Copy;
-                await Cef.UIThreadTaskFactory.StartNew(() =>
-                {
-                    host.DragTargetDragEnter(payload, point, copy);
-                    host.DragTargetDragOver(point, copy);
-                    host.DragTargetDragLeave();
-                    host.DragTargetDragEnter(payload, point, copy);
-                    host.DragTargetDragOver(point, copy);
-                });
-                await browser.EvaluateScriptAsPromiseAsync(@"
-                    for (let i = 0; i < 100 && dropEvents.length < 5; i++) await new Promise(r => setTimeout(r, 20));
-                    return dropEvents.length;");
-                await Cef.UIThreadTaskFactory.StartNew(() =>
-                {
-                    host.DragTargetDragDrop(point);
-                });
-                var observed = await browser.EvaluateScriptAsPromiseAsync(@"
-                    for (let i = 0; i < 100 && !dropEvents.includes('transfer'); i++) await new Promise(r => setTimeout(r, 20));
-                    return dropEvents.join(',');");
-                Require(Equals(observed.Result, "dragenter,dragover,dragleave,dragenter,dragover,transfer"),
-                    $"drop events {observed.Result}");
-            }
-            finally { await browser.EvaluateScriptAsync("document.getElementById('drop-target').remove()"); }
         }
 
         private sealed class AudioProbe : IAudioHandler

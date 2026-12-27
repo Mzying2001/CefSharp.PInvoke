@@ -202,6 +202,15 @@ UPLOAD = ({"CefSharp.IFrame::CreateUrlRequest", "CefSharp.IResponse::GetHeaderBy
            ("Bytes", "File", "SetToEmpty", "Type", "IsReadOnly")} |
           {"CefSharp.IRequest::" + method for method in
            ("InitializePostData", "GetHeaderByName", "SetHeaderByName", "Headers")})
+WINDOWLESS_DRAG = {
+    "drag.source": {"CefSharp.IBrowserHost::DragSourceEndedAt", "CefSharp.IBrowserHost::DragSourceSystemDragEnded",
+                    "CefSharp.Internals.IRenderWebBrowser::StartDragging", "CefSharp.OffScreen.IRenderHandler::StartDragging"} |
+                   {"CefSharp.IImage::" + method for method in
+                    ("GetAsBitmap", "GetAsJPEG", "GetAsPNG", "GetRepresentationInfo", "HasRepresentation",
+                     "IsSame", "Height", "Width", "IsEmpty", "RemoveRepresentation")},
+    "drag.target": {"CefSharp.IBrowserHost::DragTarget" + method for method in
+                    ("DragEnter", "DragOver", "DragLeave", "DragDrop")},
+}
 OFFSCREEN = {
     "render.external": {f"CefSharp.{interface}::{member}" for interface in
                         ("OffScreen.IRenderHandler", "Internals.IRenderWebBrowser")
@@ -248,11 +257,6 @@ WINDOWS = {
     "input.touch": {"CefSharp.IBrowserHost::SendTouchEvent"},
     "audio.capture": {"CefSharp.IAudioHandler::" + method for method in
                       ("GetAudioParameters", "OnAudioStreamStarted", "OnAudioStreamPacket", "OnAudioStreamStopped")},
-    "drag.source": {"CefSharp.IImage::" + method for method in
-                    ("GetAsBitmap", "GetAsJPEG", "GetAsPNG", "GetRepresentationInfo", "HasRepresentation",
-                     "IsSame", "Height", "Width", "IsEmpty")},
-    "drag.target": {"CefSharp.IBrowserHost::DragTarget" + method for method in
-                    ("DragEnter", "DragOver", "DragLeave", "DragDrop")},
     "dialog.file": {"CefSharp.IBrowserHost::RunFileDialog", "CefSharp.IDialogHandler::OnFileDialog",
                     "CefSharp.IFileDialogCallback::Continue", "CefSharp.IFileDialogCallback::Cancel",
                     "CefSharp.Callback.IRunFileDialogCallback::OnFileDialogDismissed"},
@@ -400,6 +404,14 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
     if row["name"] in CONTROL_IDENTITY:
         require("control.identity" in claims, f"Missing {host} control identity")
         return "verified", "control.identity"
+    for assertion, methods in WINDOWLESS_DRAG.items():
+        if row["name"] in methods:
+            if host == "WinForms":
+                if row["name"].startswith("CefSharp.IBrowserHost::DragSource"):
+                    return "inapplicable", "The native HWND does not initiate an IRenderWebBrowser drag"
+                break
+            require(assertion in claims, f"Missing {host} assertion {assertion}")
+            return "verified", assertion
     if row["name"] in {"CefSharp.OffScreen.IRenderHandler::OnAcceleratedPaint",
                        "CefSharp.Internals.IRenderWebBrowser::OnAcceleratedPaint",
                        "CefSharp.Wpf.IRenderHandler::OnAcceleratedPaint"}:

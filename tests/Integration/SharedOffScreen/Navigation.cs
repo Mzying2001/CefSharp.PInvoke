@@ -376,6 +376,7 @@ namespace SharedOffScreen
             contracts.Add("popup.lifecycle");
             await VerifyControlLifetimeAsync(browser, url, contracts);
             await VerifyExternalFramesAsync(url, contracts);
+            await ImageDrag.VerifyOffScreenAsync(url, contracts);
             var (texture, textureWidth, textureHeight) = OperatingSystem.IsWindows() ? await VerifyTextureAsync(url) : ("unsupported", 0, 0);
             var host = browser.GetBrowser().GetHost();
             var rate = await Cef.UIThreadTaskFactory.StartNew(() => host.WindowlessFrameRate);
