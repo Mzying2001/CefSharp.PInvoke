@@ -71,6 +71,8 @@ foreach ($side in 'official', 'replacement') {
     if ($LASTEXITCODE) { throw 'Serialization check failed' }
     dotnet run --project $project -c Release --no-build -- --settings $app "$out/settings-$side.json"
     if ($LASTEXITCODE) { throw 'Settings check failed' }
+    dotnet run --project $project -c Release --no-build -- --launch-settings $app "$out/launch-$side.json"
+    if ($LASTEXITCODE) { throw 'Launch settings check failed' }
     dotnet run --project $project -c Release --no-build -- --structs $app "$out/structs-$side.json"
     if ($LASTEXITCODE) { throw 'Value check failed' }
     dotnet run --project $project -c Release --no-build -- --resources $app "$out/resources-$side.json"
@@ -79,12 +81,13 @@ foreach ($side in 'official', 'replacement') {
 if ((Get-FileHash "$out/wire-official.json").Hash -ne (Get-FileHash "$out/wire-replacement.json").Hash) { throw 'Serialization mismatch' }
 if ((Get-FileHash "$out/structs-official.json").Hash -ne (Get-FileHash "$out/structs-replacement.json").Hash) { throw 'Value mismatch' }
 if ((Get-FileHash "$out/resources-official.json").Hash -ne (Get-FileHash "$out/resources-replacement.json").Hash) { throw 'Resource mismatch' }
+if ((Get-FileHash "$out/launch-official.json").Hash -ne (Get-FileHash "$out/launch-replacement.json").Hash) { throw 'Launch settings mismatch' }
 python -B "$project/compare_settings.py" "$out/settings-official.json" "$out/settings-replacement.json" $declarations "$out/settings-links.json"
 ```
 
 Set `$roundtrip` to `public-data/roundtrip.json` and `$declarations` to `behavior-coverage.declarations.json`. The serializer check compares 9,198 records across 838 types, including empty objects, malformed input, null fields, nested arrays and numeric limits. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations. The settings check pairs 290 observations and checks the expected subprocess path for each deployment. The value checks exercise 13 types, including rectangle scaling, event flags and copy isolation. They leave the source report and browser protocol counts unchanged.
 
-The resource probe checks stream ownership, headers, encoding, files and empty payload rejection. To test control accessors, use disposable copies of the two staged Windows apps, each with its own CEF files. The following probe initializes CEF and checks 73 handler properties and 41 event subscriptions across WinForms, WPF, WPF HwndHost and OffScreen. Callback delivery needs separate browser tests.
+The launch settings probe checks the base constructor, switch changes, scheme registration, global state restoration and disposal before browser startup. The resource probe checks stream ownership, headers, encoding, files and empty payload rejection. To test control accessors, use disposable copies of the two staged Windows apps, each with its own CEF files. The following probe initializes CEF and checks 73 handler properties and 41 event subscriptions across WinForms, WPF, WPF HwndHost and OffScreen. Callback delivery needs separate browser tests.
 
 ```powershell
 $bin = "$project/bin/Release/net8.0-windows"
