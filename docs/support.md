@@ -24,7 +24,7 @@ Window message and HWND checks use Win32 on Windows. Linux and macOS probe rejec
 
 ## Automated desktop verification
 
-Automated acceptance includes Windows programmatic checks at 96 and 144 DPI and the macOS CoreGraphics drag test. Track [interactive desktop review](../tests/Gui/README.md#interactive-review) separately. Automated runs leave Windows visual sign-off and physical dragging on Apple Silicon pending. They do not produce a reviewer signature or establish physical input.
+Automated acceptance includes Windows popup geometry and hit testing with pixel inputs scaled for 96 and 144 DPI and the macOS CoreGraphics drag test. Track [interactive desktop review](../tests/Gui/README.md#interactive-review) separately. Automated runs leave Windows visual sign-off and physical dragging on Apple Silicon pending. They do not produce a reviewer signature or establish physical input.
 
 ## Member-level evidence
 
@@ -70,9 +70,9 @@ The [verified member list](../contracts/158.0.70/verified-members.json) associat
 | Process relaunch | Synchronous and asynchronous early exit, `Cef.GetExitCode()`, context initialization and relaunch callbacks on the CEF UI thread | Hosting returns the original CEF exit code on early exit. |
 | Windows and popups | WPF and WinForms check script popups, cancellation, adoption by another control and independent closure. Windows also checks HWND reparenting and native DevTools. | Native window operations require Windows. |
 | Search and printing | Case-sensitive results and a single-page PDF with a content stream | Dialog cancellation was tested separately from paper output, which remains unverified. |
-| Menus and dialogs | Submenu state, accelerator lookup, cancellation, deferred command selection, repeated prompt completion, deferred file cancellation and save selection | Windows OffScreen also checks auto-resize bounds, denied geolocation and the page exit prompt. Native dialog interaction remains unverified. |
+| Menus and dialogs | Submenu state, accelerator lookup, cancellation, deferred command selection, repeated prompt completion, deferred file cancellation and save selection | Windows OffScreen also checks auto-resize bounds, denied geolocation and the page exit prompt. Native file picker interaction remains unverified. |
 | Drag and drop | Enter, move, leave and drop with text transfer | The shared check clones file paths, Unicode text, HTML and links. WPF checks a read-only browser drag source, image scale, PNG, JPEG and bitmap data. External drag sources remain unverified. |
-| Media and input | Fake microphone denial, audio parameters, samples, stream stop, shortcut interception and touch coordinates | Audio error delivery and hardware prompts remain unverified. |
+| Media and input | Fake microphone denial, audio parameters, samples, stream stop, shortcut interception and touch coordinates | Disconnecting the audio utility triggers a capture error. A new stream delivers samples. Hardware prompts remain unverified. |
 | Keyboard and IME | WPF text cursor on editor hover, both `SendKeyEvent` overloads, set, commit, cancel and finish composition, and character bounds on a focused editor | No desktop input surface |
 | Script and binding | Scalar and nested results, async Promise and object invocation, callbacks and their lifetimes | The console host verifies the binding API, pending Promises, callback lifetime, navigation, timeouts and denied origins. |
 | Request contexts | Shared and isolated storage, preference changes and observers, site settings, host resolution and connection cleanup | The same checks run on the console host. Separate processes verify cookie persistence after restart. |
