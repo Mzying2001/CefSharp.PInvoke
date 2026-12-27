@@ -21,6 +21,24 @@ def data_shapes(assembly):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_protocol_link_distinguishes_same_token_in_other_assets(self):
+        from behavior_coverage import link_protocol
+        core = "ref/CefSharp.Core.dll"
+        method = dict(name="A::Call", kind="method", token="1")
+        observed = dict(method, asset=core, behavior="proxy only")
+        pending = dict(method, asset="ref/CefSharp.dll", behavior="pending", windows={"static": "no path observed"})
+        public = dict(commit="abc", references={core: "hash"}, declarations=[pending, observed])
+        entry = dict(method, protocol="observed", hosts=["OffScreen"])
+        domains = dict(commit="abc", reference="stale", domains={"A": [entry]})
+        with self.assertRaisesRegex(ValueError, "reference"):
+            link_protocol(public, domains)
+        domains["reference"] = "hash"
+        link_protocol(public, domains)
+        self.assertEqual("OffScreen protocol observed", observed["behavior"])
+        self.assertEqual("pending", pending["behavior"])
+        self.assertIn("unconfirmed", pending["reason"])
+        self.assertEqual({"OffScreen protocol observed": 1, "pending": 1}, public["methodEvidence"])
+
     def test_windows_graph_binds_each_sample_to_the_exact_reference(self):
         from behavior_coverage import public_paths
         row = dict(asset="ref/CefSharp.dll", token="1", referenceSha256="hash", name="A::Get",

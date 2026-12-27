@@ -621,6 +621,10 @@ def markdown(report):
               "Static paths and proxy calls do not prove native behavior. Accessors link to their owning member.", ""]
     for field in ("windowsStatic", "windowsSamples", "windowsSerialization"):
         lines.extend(f"- {name} ({count})" for name, count in sorted(report[field].items()))
+    for field, title in (("evidenceCounts", "All declaration evidence"), ("methodEvidence", "Method evidence"),
+                         ("pendingReasons", "Pending declaration reasons")):
+        lines += ["", "### " + title, ""]
+        lines.extend(f"- {name} ({count})" for name, count in sorted(report[field].items()))
     lines += ["", "## Runtime", ""]
     lines.extend(f"- {rid} {count} {name}" for rid, gaps in report["gaps"].items() for name, count in gaps.items())
     lines += ["", "## Interfaces", "", "| Declaration | Verified | Complete |", "|---|---:|---|"]
@@ -755,6 +759,37 @@ def verify_references(sources):
         verify_inventory(rid, inventory, expected)
 
 
+def link_protocol(public, domains):
+    require(public["commit"] == domains["commit"], "Stale protocol observations")
+    core, = (asset for asset in public["references"] if asset.endswith("/CefSharp.Core.dll"))
+    require(public["references"][core] == domains["reference"], "Different DevTools reference")
+    index = {(r["asset"], r["token"]): r for r in public["declarations"]}
+    for domain, entries in domains["domains"].items():
+        for i, entry in enumerate(entries):
+            if entry["protocol"] != "observed":
+                continue
+            row = index[core, entry["token"]]
+            require(row["behavior"] == "proxy only" and (row["name"], row["kind"]) == (entry["name"], entry["kind"])
+                    and entry["hosts"], (entry["token"], "Invalid protocol observation"))
+            row["behavior"] = "OffScreen protocol observed"
+            row["protocol"] = dict(record=f"behavior-coverage.devtools.json#/domains/{domain}/{i}", hosts=entry["hosts"])
+
+    reasons = {"type": "No construction, layout or lifecycle observation",
+               "property": "No linked property observation for all public accessors",
+               "event": "No linked subscription and delivery observation",
+               "field": "No linked value or layout observation",
+               "runtime declaration": "Runtime body located without a linked behavior assertion",
+               "possible runtime path": "Static path to Runtime lacks a linked effect",
+               "no path observed": "No Runtime path observed, managed endpoint or dynamic dispatch unconfirmed",
+               "signature pending": "Unique implementation signature not resolved"}
+    for row in public["declarations"]:
+        if row["behavior"] == "pending":
+            row["reason"] = reasons[row["windows"]["static"] if row["kind"] == "method" else row["kind"]]
+    public["evidenceCounts"] = dict(Counter(r["behavior"] for r in public["declarations"]))
+    public["methodEvidence"] = dict(Counter(r["behavior"] for r in public["declarations"] if r["kind"] == "method"))
+    public["pendingReasons"] = dict(Counter(r["reason"] for r in public["declarations"] if "reason" in r))
+
+
 def main(root, commit):
     comparison = compare(read(root / "shared-comparison.json")["runs"])
     require(comparison["commit"] == commit, "Stale shared evidence")
@@ -770,6 +805,10 @@ def main(root, commit):
     inventory = read(path)
     report = summarize(inventory, sources, comparison["runs"])
     public = declarations(inventory, report, read(path.parent / "public-data/paths.json"))
+    domains = devtools_coverage.compare_domains(PROFILE, report, public)
+    link_protocol(public, domains)
+    for field in ("evidenceCounts", "methodEvidence", "pendingReasons"):
+        report[field] = public[field]
     (root / "behavior-coverage.declarations.json").write_text(json.dumps(public, indent=2), encoding="utf-8")
     report["declarationCounts"] = public["groups"]
     report["linkedDeclarations"] = public["linked"]
@@ -781,7 +820,6 @@ def main(root, commit):
         rid: dict(candidates=data["candidates"], unmatched=data["unmatched"], direct=data["direct"],
                   unresolved=data["unresolved"]) for rid, (data, _) in sorted(sources.items())})
     (root / "behavior-coverage.outstanding.json").write_text(json.dumps(backlog, indent=2), encoding="utf-8")
-    domains = devtools_coverage.compare_domains(PROFILE, report, public)
     (root / "behavior-coverage.devtools.json").write_text(json.dumps(domains, indent=2), encoding="utf-8")
     (root / "behavior-coverage.md").write_text(markdown(report) + "\n" + devtools_coverage.markdown(domains), encoding="utf-8")
 
