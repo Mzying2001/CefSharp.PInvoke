@@ -142,6 +142,16 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "dirty bounds"):
             checks.compare(self.rows)
 
+    def test_wpf_texture_requires_a_matching_desktop_observation(self):
+        row = next(row for row in self.rows if row["backend"] == "replacement")
+        row["process"]["probes"] = dict(wpfTexture="texture:Bgra8888", wpfTextureWidth=160, wpfTextureHeight=120)
+        with self.assertRaisesRegex(ValueError, "wpfTexture"):
+            checks.compare(self.rows)
+        console = next(row for row in self.rows if row["backend"] == "console" and row["rid"] == "win-x64")
+        console["process"]["probes"] = row["process"].pop("probes")
+        with self.assertRaisesRegex(ValueError, "foreign host"):
+            checks.compare(self.rows)
+
     def test_callback_evidence(self):
         row = next(row for row in self.rows if row["backend"] == "console")
         probe = dict(uiThread=1, contextThread=1, schedules=3, lastDelay=0, notified=24, shutdown=True)

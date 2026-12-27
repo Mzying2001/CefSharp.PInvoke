@@ -383,6 +383,10 @@ def compare(reports, targets=TARGETS):
             if effects != reference[host]:
                 raise ValueError(f"Settings differ on {rid} {backend} {host}")
         validate_process(row)
+        if backend == "replacement":
+            for key in ("texture", "wpfTexture"):
+                if row["process"].get("probes", {}).get(key) != baseline["process"].get("probes", {}).get(key):
+                    raise ValueError(f"Desktop {key} delivery differs from official Windows")
         expected_contracts = baseline["process"]["contracts"]
         if rid != "win-x64":
             expected_contracts = [claim for claim in expected_contracts if claim != "print.windows"]
