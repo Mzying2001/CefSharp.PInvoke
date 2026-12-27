@@ -183,22 +183,16 @@ namespace SharedOffScreen
 
         private sealed class TextureProbe(ChromiumWebBrowser owner) : CefSharp.OffScreen.DefaultRenderHandler(owner)
         {
-            internal readonly TaskCompletionSource<(string Mode, int Width, int Height)> Frame = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal readonly TextureFrame Frame = new();
 
             public override void OnAcceleratedPaint(PaintElementType type, CefSharp.Structs.Rect dirty, AcceleratedPaintInfo info)
             {
-                if (type != PaintElementType.View) { return; }
-                if (info.SharedTextureHandle == IntPtr.Zero || dirty.Width <= 0 || dirty.Height <= 0 ||
-                    !Cef.CurrentlyOnThread(CefThreadIds.TID_UI))
-                    Frame.TrySetException(new InvalidOperationException("Invalid accelerated frame"));
-                else
-                    Frame.TrySetResult(("texture:" + info.Format, dirty.Width, dirty.Height));
+                if (type == PaintElementType.View) { Frame.Accelerated(dirty, info); }
             }
 
             public override void OnPaint(PaintElementType type, CefSharp.Structs.Rect dirty, IntPtr buffer, int width, int height)
             {
-                if (type == PaintElementType.View && buffer != IntPtr.Zero && width > 0 && height > 0)
-                    Frame.TrySetResult(("cpu", 0, 0));
+                if (type == PaintElementType.View) { Frame.Software(buffer, width, height); }
             }
         }
 
@@ -215,7 +209,7 @@ namespace SharedOffScreen
             browser.CreateBrowser(window);
             if (!(await loaded.WaitAsync(TimeSpan.FromSeconds(15))).Success)
                 throw new InvalidOperationException("Shared texture navigation failed.");
-            return await probe.Frame.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            return await probe.Frame.WaitAsync();
         }
 
         private sealed class FrameProbe(ChromiumWebBrowser owner) : DefaultRenderHandler(owner)

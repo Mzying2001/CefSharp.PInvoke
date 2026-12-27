@@ -152,7 +152,16 @@ class EvidenceTests(unittest.TestCase):
         row = dict(interface="CefSharp.OffScreen.IRenderHandler", asset="ref/CefSharp.OffScreen.dll",
                    token="test", name="CefSharp.OffScreen.IRenderHandler::OnAcceleratedPaint", cases=[])
         for mode, expected in [("texture:Bgra8888", "verified"), ("cpu", "pending"), ("unsupported", "pending")]:
-            self.assertEqual(expected, classify(row, "Desktop OffScreen", [], set(), {"texture": mode})[0])
+            evidence = dict(texture=mode, officialTextures={"texture": "texture:Bgra8888"})
+            self.assertEqual(expected, classify(row, "Desktop OffScreen", [], set(), evidence)[0])
+        row.update(interface="CefSharp.Wpf.IRenderHandler", name="CefSharp.Wpf.IRenderHandler::OnAcceleratedPaint",
+                   asset="ref/CefSharp.Wpf.dll")
+        evidence = dict(texture="texture:Bgra8888", officialTextures={"texture": "texture:Bgra8888"})
+        self.assertEqual("pending", classify(row, "WPF", [], set(), evidence)[0])
+        evidence["wpfTexture"] = "texture:Rgba8888"
+        self.assertEqual("pending", classify(row, "WPF", [], set(), evidence)[0])
+        evidence["officialTextures"]["wpfTexture"] = "texture:Rgba8888"
+        self.assertEqual("verified", classify(row, "WPF", [], set(), evidence)[0])
 
     def test_control_identity_requires_each_host(self):
         row = dict(interface="CefSharp.IWebBrowser", asset="ref/CefSharp.dll", token="test",

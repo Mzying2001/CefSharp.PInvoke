@@ -277,11 +277,18 @@ def validate_process(row):
     probes = process.get("probes", {})
     if row["rid"] == "linux-x64" and probes.get("displayPermissions") != ["permission.requests", "permission.prompt"]:
         raise ValueError("Missing X11 permission assertions")
-    if "texture" in probes:
-        accelerated = probes["texture"] in ("texture:Bgra8888", "texture:Rgba8888")
-        if (accelerated and (row["rid"] != "win-x64" or probes.get("textureWidth", 0) <= 0
-                             or probes.get("textureHeight", 0) <= 0)):
-            raise ValueError("Texture claim without accelerated dirty bounds")
+    for key in ("texture", "wpfTexture"):
+        if key not in probes:
+            continue
+        if key == "wpfTexture" and (row["backend"] == "console" or row["rid"] != "win-x64"):
+            raise ValueError("WPF texture on a foreign host")
+        mode = probes[key]
+        size = probes.get(key + "Width"), probes.get(key + "Height")
+        if mode in ("texture:Bgra8888", "texture:Rgba8888"):
+            if row["rid"] != "win-x64" or not all(type(n) is int and n > 0 for n in size):
+                raise ValueError("Texture claim without accelerated dirty bounds")
+        elif mode != ("cpu" if row["rid"] == "win-x64" else "unsupported") or size != (0, 0):
+            raise ValueError("Invalid fallback texture evidence")
     if "callbackProbe" in process:
         if row["backend"] != "console" or process.get("callbacks") != CALLBACKS:
             raise ValueError("Unexpected callback host or assertions")
@@ -340,6 +347,9 @@ def record_shared(directory, rid, backend, expected, callbacks=None):
             if desktop["relaunch"] != {"sync": 24, "async": 24}:
                 raise ValueError("Unexpected relaunch exit codes")
             report["process"]["callbacks"] = CALLBACKS.copy()
+            texture = desktop["wpfTexture"]
+            report["process"]["probes"].update(wpfTexture=texture["Mode"], wpfTextureWidth=texture["Width"],
+                                               wpfTextureHeight=texture["Height"])
             report["process"]["desktopSettings"] = dict(WPF=desktop["wpfSettings"], WinForms=desktop["gui"]["formsSettings"])
             report["process"]["desktop"] = dict(WPF=desktop["wpfContracts"],
                                                 WinForms=desktop["gui"]["checks"]["formsContracts"])

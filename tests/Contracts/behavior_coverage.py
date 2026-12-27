@@ -400,6 +400,14 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
     if row["name"] in CONTROL_IDENTITY:
         require("control.identity" in claims, f"Missing {host} control identity")
         return "verified", "control.identity"
+    if row["name"] in {"CefSharp.OffScreen.IRenderHandler::OnAcceleratedPaint",
+                       "CefSharp.Internals.IRenderWebBrowser::OnAcceleratedPaint",
+                       "CefSharp.Wpf.IRenderHandler::OnAcceleratedPaint"}:
+        key = "wpfTexture" if host == "WPF" else "texture"
+        mode = probes.get(key)
+        if mode in ("texture:Bgra8888", "texture:Rgba8888") and mode == probes.get("officialTextures", {}).get(key):
+            return "verified", "Matched DXGI format and dirty bounds on CEF UI while the shared handle was borrowed"
+        return "pending", "No paired accelerated callback: " + str(mode)
     if desktop:
         for assertion, methods in WINDOWS.items():
             if host == "WinForms" and assertion not in ("forms.control", "input.keyboard"):
@@ -420,11 +428,6 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
                 require(assertion in claims, f"Missing {host} assertion {assertion}")
                 return "verified", assertion
     else:
-        if row["name"] in {"CefSharp.OffScreen.IRenderHandler::OnAcceleratedPaint",
-                           "CefSharp.Internals.IRenderWebBrowser::OnAcceleratedPaint"}:
-            if probes.get("texture") in ("texture:Bgra8888", "texture:Rgba8888"):
-                return "verified", "Shared texture handle, dirty bounds and CEF UI delivery"
-            return "pending", "No accelerated callback observed: " + str(probes.get("texture"))
         for assertion, methods in OFFSCREEN.items():
             if row["name"] in methods:
                 require(assertion in claims, f"Missing {host} assertion {assertion}")
@@ -499,7 +502,8 @@ def summarize(inventory, sources, runs):
         hosts = {"Desktop OffScreen" if desktop else ".NET 8 OffScreen": process["contracts"]}
         if desktop:
             hosts.update({k: process["desktop"][k] for k in ("WPF", "WinForms")})
-        probes = dict(process["probes"], officialDictionary=reference.get("dictionary", []))
+        probes = dict(process["probes"], officialDictionary=reference.get("dictionary", []),
+                      officialTextures={k: reference.get(k) for k in ("texture", "wpfTexture")})
         effects = settings_by_host(run)
         for host, claims in hosts.items():
             probes["settings"] = effects[host if host in ("WPF", "WinForms") else "OffScreen"]

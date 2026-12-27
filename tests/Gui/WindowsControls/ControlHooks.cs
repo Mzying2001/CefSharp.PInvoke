@@ -67,14 +67,15 @@ namespace CefSharp.PInvoke.WindowsControls
             }
         }
 
-        private sealed class FrameBrowser(string url) : ChromiumWebBrowser(url)
+        private sealed class FrameBrowser(string url, bool texture) : ChromiumWebBrowser(url)
         {
             internal readonly SharedOffScreen.WindowlessFrames Frames = new();
 
             protected override IWindowInfo CreateOffscreenBrowserWindowInfo(IntPtr handle)
             {
                 var window = base.CreateOffscreenBrowserWindowInfo(handle);
-                window.ExternalBeginFrameEnabled = true;
+                window.ExternalBeginFrameEnabled = !texture;
+                window.SharedTextureEnabled = texture;
                 return window;
             }
 
@@ -93,35 +94,41 @@ namespace CefSharp.PInvoke.WindowsControls
             }
         }
 
-        private sealed class FrameHandler(SharedOffScreen.WindowlessFrames frames) : CefSharp.Wpf.IRenderHandler
+        private sealed class FrameHandler(SharedOffScreen.WindowlessFrames frames, SharedOffScreen.TextureFrame? texture) : CefSharp.Wpf.IRenderHandler
         {
             public void OnPaint(bool popup, Rect dirty, IntPtr buffer, int width, int height, System.Windows.Controls.Image image)
             {
-                if (!popup) { frames.Paint(dirty, buffer, width, height); }
+                if (popup) { return; }
+                if (texture != null) { texture.Software(buffer, width, height); }
+                else { frames.Paint(dirty, buffer, width, height); }
             }
 
-            public void OnAcceleratedPaint(bool popup, Rect dirty, AcceleratedPaintInfo info) { }
+            public void OnAcceleratedPaint(bool popup, Rect dirty, AcceleratedPaintInfo info)
+            {
+                if (!popup) { texture?.Accelerated(dirty, info); }
+            }
             public void Dispose() { }
         }
 
-        private static async Task VerifyWindowlessAsync(Window owner, string url, List<string> results)
+        private static async Task VerifyWindowlessAsync(Window owner, string url, List<string> results, SharedOffScreen.TextureFrame? texture)
         {
-            using var view = new FrameBrowser(url + "?wpf-frames=1");
-            view.RenderHandler = new FrameHandler(view.Frames);
+            using var view = new FrameBrowser(url + "?wpf-frames=1", texture != null);
+            view.RenderHandler = new FrameHandler(view.Frames, texture);
             var shell = new Window { Owner = owner, Content = view, Width = 320, Height = 240 };
             var initial = view.WaitForInitialLoadAsync();
             shell.Show();
             try
             {
                 Require((await initial.WaitAsync(TimeSpan.FromSeconds(10))).Success, "WPF frame navigation");
-                await view.Frames.VerifyAsync(view, "wpf", results);
+                if (texture == null) { await view.Frames.VerifyAsync(view, "wpf", results); }
+                else { await texture.WaitAsync(); }
             }
             finally { shell.Close(); }
         }
 
         private static async Task VerifyHooksAsync(Window owner, string url, List<string> results)
         {
-            await VerifyWindowlessAsync(owner, url, results);
+            await VerifyWindowlessAsync(owner, url, results, null);
             VerifyPopupCoordinates();
             using var view = new ChromiumWebBrowser(url + "?hooks=1");
             IWpfWebBrowser control = view;

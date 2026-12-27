@@ -248,6 +248,10 @@ namespace CefSharp.PInvoke.WindowsControls
             await accessibility.VerifyAsync(browser.GetBrowser().GetHost(), wpfContracts);
             await VerifyCommandsAsync(window, url, wpfContracts);
             await VerifyHooksAsync(window, url, wpfContracts);
+            var textureProbe = new SharedOffScreen.TextureFrame();
+            await VerifyWindowlessAsync(window, url, wpfContracts, textureProbe);
+            var textureFrame = await textureProbe.WaitAsync();
+            report["wpfTexture"] = new { textureFrame.Mode, textureFrame.Width, textureFrame.Height };
             report["wpfContracts"] = wpfContracts;
             report["relaunch"] = await handler.VerifyAsync(output, officialJavascript, await painted.Task);
             Require((uint)report["cefUiThread"] != (uint)report["ownerThread"], "CEF UI thread must differ from the WPF STA");
