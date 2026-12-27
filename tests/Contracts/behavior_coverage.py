@@ -657,9 +657,24 @@ def public_paths(data, commit, members):
         if entry.get("path"):
             require(entry["path"][0].split(" ")[0] == entry["implementation"] and
                     entry["path"][-1].startswith("CefSharp.Core.Runtime/"), (key, "path"))
-        paths[key] = {k: entry[k] for k in ("static", "implementation", "path", "sample", "records", "loadFailure", "serialization") if k in entry}
+        paths[key] = {k: entry[k] for k in ("static", "implementation", "path", "sample", "records", "loadFailure", "serialization", "invocation") if k in entry}
     require(paths.keys() == members.keys(), "Incomplete public call graph")
+    samples = {(asset, row["kind"], row["name"]): paths[asset, token]["records"]
+               for (asset, token), row in members.items() if row["kind"] in ("event", "type") and "sample" in paths[asset, token]}
     for key, path in paths.items():
+        if "invocation" in path:
+            row = members[key]
+            operation = path["invocation"]["operation"]
+            owner, method = row["name"].split("::")
+            require(row["kind"] == "method" and path.get("implementation"), (key, "implementation"))
+            if operation == "construct":
+                require(method == ".ctor" and row["signature"] == "20 Void () genericArity=0", (key, "constructor"))
+                source = key[0], "type", owner
+            else:
+                require(operation in ("add", "remove") and method.startswith(operation + "_"), (key, "event accessor"))
+                source = key[0], "event", owner + "::" + method[len(operation) + 1:]
+                require(members[key[0], row["accessorOf"]]["name"] == source[2], (key, "event owner"))
+            require(samples.get(source) == [path["invocation"]["record"]], (key, "invocation record"))
         data = path.get("serialization")
         if not data:
             continue
@@ -714,6 +729,9 @@ def declarations(inventory, report, graph=None):
                     require(item["token"] in parent["accessors"], (key, "accessor"))
                     item["behavior"] = "see owning member"
                 item["hosts"] = parent["hosts"]
+        elif "invocation" in item["windows"]:
+            action = item["windows"]["invocation"]["operation"]
+            item["behavior"] = "default construction tested" if action == "construct" else "proxy " + action + " tested"
         elif "serialization" in item["windows"]:
             data = item["windows"]["serialization"]
             if "operation" in data:
@@ -726,6 +744,8 @@ def declarations(inventory, report, graph=None):
             item["behavior"] = {"enum numeric round trip": "enum value tested",
                                 "JSON round trip": "serialization sample only",
                                 "client dispatch": "proxy only", "client subscription": "proxy only"}[item["windows"]["sample"]]
+    invocations = Counter(p["invocation"]["operation"] for p in paths.values() if "invocation" in p)
+    require(invocations == {"construct": 838, "add": 224, "remove": 224}, "Missing constructor or event probe")
     samples = Counter(p["sample"] for p in paths.values() if "sample" in p)
     require(samples == {"enum numeric round trip": 3057, "JSON round trip": 838,
                         "client dispatch": 634, "client subscription": 224}, "Missing public samples")

@@ -119,6 +119,16 @@ foreach (var file in new[] { "CefSharp", "CefSharp.Core.Runtime", "CefSharp.Core
                 serializer.WriteObject(result, instance);
                 return JsonNode.Parse(result.ToArray())!;
             }
+            string? constructor = null;
+            if (t.GetConstructor(Type.EmptyTypes) is ConstructorInfo factory)
+            {
+                var left = factory.Invoke(null);
+                var right = factory.Invoke(null);
+                if (ReferenceEquals(left, right) || left.GetType() != t || right.GetType() != t ||
+                    !JsonNode.DeepEquals(Serialize(left), Serialize(right)))
+                    throw new InvalidDataException(typeName + " default construction");
+                constructor = $"0x{factory.MetadataToken:x8}";
+            }
             var model = Deserialize(sample);
             var first = Serialize(model);
             bool stable = JsonNode.DeepEquals(first, Serialize(Deserialize(first)));
@@ -156,7 +166,7 @@ foreach (var file in new[] { "CefSharp", "CefSharp.Core.Runtime", "CefSharp.Core
                 properties.Add(new { name = property.Name, key, getter, setter });
             }
             bool match = sample.All(pair => first.AsObject().ContainsKey(pair.Key) && JsonNode.DeepEquals(pair.Value, first[pair.Key]));
-            output.Add(new { file, type = t.FullName, sample, properties, nonNull, status = stable && match && nonNull > 0 ? "sample" : "review", first });
+            output.Add(new { file, type = t.FullName, sample, properties, constructor, nonNull, status = stable && match && nonNull > 0 ? "sample" : "review", first });
         }
         catch (Exception error)
         {

@@ -104,7 +104,8 @@ public class ProtocolProbe : DispatchProxy
                         !string.Equals(probe.command, domain + "." + evt.Name, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException(evt.Name);
                 }
-                probe.records.Add(new { type = type.FullName, eventName = evt.Name, probe.command });
+                probe.records.Add(new { type = type.FullName, eventName = evt.Name, probe.command,
+                    add = $"0x{evt.AddMethod!.MetadataToken:x8}", remove = $"0x{evt.RemoveMethod!.MetadataToken:x8}" });
             }
         }
         File.WriteAllText(output, JsonSerializer.Serialize(probe.records));

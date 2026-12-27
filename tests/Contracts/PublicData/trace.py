@@ -86,6 +86,7 @@ records = defaultdict(list)
 load_errors = {}
 property_records = {}
 accessor_records = {}
+operations = {}
 for number, sample in enumerate(samples):
     if sample['status'] == 'load failure':
         if (sample['type'] != 'CefSharp.WinForms.ChromiumWebBrowserDesigner'
@@ -101,6 +102,10 @@ for number, sample in enumerate(samples):
     elif sample['status'] == 'sample':
         key = sample['file'], 'type', name
         sample_links[key] = 'JSON round trip'
+        constructor = sample['file'] + '/' + sample['constructor']
+        if constructor in operations or methods[constructor]['name'] != name + '::.ctor':
+            raise ValueError(constructor)
+        operations[constructor] = dict(operation='construct', record=f'roundtrip.json#/{number}')
         for prop in sample['properties']:
             full = sample['type'] + '::' + prop['name']
             prop_key = sample['file'], full
@@ -128,6 +133,12 @@ for number, operation in enumerate(protocol):
     else:
         key = 'CefSharp.Core', 'event', operation['type'] + '::' + operation['eventName']
         sample_links[key] = 'client subscription'
+        for action in ('add', 'remove'):
+            accessor = 'CefSharp.Core/' + operation[action]
+            expected = operation['type'] + '::' + action + '_' + operation['eventName']
+            if accessor in operations or methods[accessor]['name'] != expected:
+                raise ValueError(accessor)
+            operations[accessor] = dict(operation=action, record=f'protocol.json#/{number}')
         records[key].append(number)
 summary = defaultdict(Counter)
 rows = []
@@ -141,6 +152,8 @@ for d in declarations['members']:
     else:
         key = index[item][0]
         row['implementation'] = key
+        if key in operations:
+            row['invocation'] = operations.pop(key)
         if key in paths:
             state = 'runtime declaration' if len(paths[key]) == 1 else 'possible runtime path'
             row['path'] = [x + ' ' + methods[x]['name'] for x in paths[key]]
@@ -186,6 +199,8 @@ for declaration in declarations['members']:
     row['serialization'] = dict(row['serialization'], observed=observed, complete=observed == accessors)
 if sum('serialization' in row for row in rows) != len(property_records) + len(accessor_records):
     raise ValueError('Unmatched serialization property or accessor')
+if operations:
+    raise ValueError(sorted(operations))
 linked = Counter(row['sample'] for row in rows if 'sample' in row)
 print(linked)
 if sum(linked.values()) != len(sample_links) + len(protocol_links):

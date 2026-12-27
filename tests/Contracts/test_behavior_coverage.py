@@ -39,6 +39,24 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn("unconfirmed", pending["reason"])
         self.assertEqual({"OffScreen protocol observed": 1, "pending": 1}, public["methodEvidence"])
 
+    def test_constructor_requires_matching_type_record_and_signature(self):
+        from behavior_coverage import public_paths
+        asset = "ref/CefSharp.Core.dll"
+        model = dict(asset=asset, token="1", referenceSha256="hash", name="A", kind="type", group="DevTools",
+                     signature="A", static="non-method", sample="JSON round trip", records=["roundtrip.json#/1"])
+        ctor = dict(asset=asset, token="2", referenceSha256="hash", name="A::.ctor", kind="method", group="DevTools",
+                    signature="20 Void () genericArity=0", implementation="CefSharp.Core/3", static="no path observed",
+                    invocation=dict(operation="construct", record="roundtrip.json#/1"))
+        graph = dict(commit="abc", rid="win-x64", unmatched=[], declarations=[model, ctor])
+        members = {(asset, "1"): model, (asset, "2"): ctor}
+        self.assertEqual(2, len(public_paths(graph, "abc", members)))
+        ctor["invocation"]["record"] = "roundtrip.json#/2"
+        with self.assertRaisesRegex(ValueError, "invocation record"):
+            public_paths(graph, "abc", members)
+        ctor["signature"] = "20 Void (Int32) genericArity=0"
+        with self.assertRaisesRegex(ValueError, "constructor"):
+            public_paths(graph, "abc", members)
+
     def test_windows_graph_binds_each_sample_to_the_exact_reference(self):
         from behavior_coverage import public_paths
         row = dict(asset="ref/CefSharp.dll", token="1", referenceSha256="hash", name="A::Get",
