@@ -34,7 +34,8 @@ def deploy(rid, run, common, native, runtime, business):
 
         bridge = run / "libBackend.AppKit.dylib"
         subprocess.run(["xcrun", "clang++", "-std=c++20", "-fobjc-arc", "-dynamiclib", "-framework", "AppKit",
-                        "-I", native, REPO / "src/Backend.Platform/MacAppKit.mm", "-o", bridge], check=True)
+                        "-I", native, REPO / "src/Backend.Platform/MacAppKit.mm",
+                        project / "PrintPanel.mm", "-o", bridge], check=True)
         return assemble_bundle(run, native, main, main, project.name, True, bridge)
 
     shutil.copytree(runtime.parent / "subprocess", helper)
@@ -71,6 +72,8 @@ def verify(rid, run, stage):
         ("CefSharp", common), ("CefSharp.Core", common), ("CefSharp.Core.Runtime", runtime),
         ("CefSharp.PInvoke.Hosting", runtime), ("CefSharp.OffScreen", runtime.parent / "offscreen"))}
     environment = os.environ.copy()
+    if rid == "osx-arm64" and environment.get("RUNNER_ENVIRONMENT") == "github-hosted":
+        environment["CEF_PINVOKE_TEST_PRINT_PANEL"] = "1"
     options = []
     if rid == "linux-x64":
         environment.pop("DISPLAY", None)

@@ -77,20 +77,41 @@ namespace SharedOffScreen
             await cancelled;
         }
 
+        [DllImport("Backend.AppKit")]
+        private static extern int WatchPrintPanel();
+        [DllImport("Backend.AppKit")]
+        private static extern int PrintPanelState();
+
         internal static async Task VerifyAsync(IWebBrowser view, List<string> results)
         {
-            if (!OperatingSystem.IsWindows() || (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" &&
-                Environment.GetEnvironmentVariable("CEF_PINVOKE_TEST_PRINT_DIALOG") != "1")) return;
+            bool panel = OperatingSystem.IsMacOS() && Environment.GetEnvironmentVariable("CEF_PINVOKE_TEST_PRINT_PANEL") == "1";
+            if (!panel && (!OperatingSystem.IsWindows() || (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" &&
+                Environment.GetEnvironmentVariable("CEF_PINVOKE_TEST_PRINT_DIALOG") != "1"))) return;
 
             var ready = await view.EvaluateScriptAsync(
                 "window.printEvents = []; onbeforeprint = () => printEvents.push(1); onafterprint = () => printEvents.push(2); true");
             if (ready.Result is not true) throw new InvalidOperationException("Install print observers");
-            await CancelAsync(view.GetBrowser().GetHost().Print);
+            if (panel)
+            {
+                // The fixture timer also runs while AppKit is inside a nested modal loop.
+                await Cef.UIThreadTaskFactory.StartNew(() =>
+                {
+                    if (WatchPrintPanel() != 1) throw new InvalidOperationException("Cannot watch AppKit print panel");
+                    view.GetBrowser().GetHost().Print();
+                });
+                for (int i = 0; i < 200 && PrintPanelState() == 0; i++) await Task.Delay(50);
+                if (PrintPanelState() != 1)
+                {
+                    Console.WriteLine("No confirmed AppKit print cancellation");
+                    return;
+                }
+            }
+            else await CancelAsync(view.GetBrowser().GetHost().Print);
             for (int i = 0; i < 100; i++)
             {
                 if ((await view.EvaluateScriptAsync("printEvents.join()")).Result is "1,2")
                 {
-                    results.Add("print.windows");
+                    results.Add(panel ? "print.appkit" : "print.windows");
                     return;
                 }
                 await Task.Delay(50);

@@ -362,6 +362,11 @@ def record_shared(directory, rid, backend, expected, callbacks=None):
         report["process"]["probes"]["displayPermissions"] = display
     # A system dictionary may be absent. Compare the common check and retain the actual outcome per host.
     process = report["process"]
+    if "print.appkit" in process["contracts"]:
+        if rid != "osx-arm64" or process["contracts"].count("print.appkit") != 1:
+            raise ValueError("Invalid AppKit print evidence")
+        process["contracts"].remove("print.appkit")
+        process["probes"]["printPanel"] = "cancelled"
     spelling = {}
     disconnects = []
     for host, claims in {"OffScreen": process["contracts"], **process.get("desktop", {})}.items():

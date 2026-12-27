@@ -378,6 +378,9 @@ class EvidenceTests(unittest.TestCase):
             status, _ = classify(row, ".NET 8 OffScreen", {"print.windows"}, set(), {}, rid)
             self.assertEqual("verified" if rid == "win-x64" else "pending", status)
 
+            status, _ = classify(row, ".NET 8 OffScreen", {"print.windows"}, set(), {"printPanel": "cancelled"}, rid)
+            self.assertEqual("pending" if rid == "linux-x64" else "verified", status)
+
     def test_remove_assertion(self):
         self.assertEqual(501, len(TOKENS))
         for token, assertion in TOKENS.items():

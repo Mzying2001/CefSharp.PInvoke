@@ -300,6 +300,8 @@ def host_operation(row, host, claims, probes, rid):
         require(assertion in claims, f"Missing {host} assertion {assertion}")
         return "verified", assertion
     if method == "Print" and row["token"] == "0x0600018c":
+        if rid == "osx-arm64" and probes.get("printPanel") == "cancelled":
+            return "verified", "AppKit cancellation and paired beforeprint/afterprint"
         if rid != "win-x64":
             return "pending", "No controlled native print dialog cancellation on this host"
         require("print.windows" in claims, f"Missing {host} print cancellation")
