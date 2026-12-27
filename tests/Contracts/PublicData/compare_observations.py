@@ -1,0 +1,156 @@
+"""Link paired Windows probe records to the pinned public declarations."""
+
+from collections import defaultdict
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+
+from compare_settings import compare
+
+
+def link(report, probes, managed):
+    declarations = report["declarations"]
+    methods = {}
+    names = defaultdict(list)
+    hits = defaultdict(set)
+    for row in declarations:
+        names[row["name"]].append(row)
+        key = row["windows"].get("implementation")
+        if key and row["kind"] == "method":
+            if key in methods:
+                raise ValueError(f"Ambiguous implementation {key}")
+            methods[key] = row
+
+    def add(row, source):
+        if row["behavior"] == "pending":
+            hits[row["asset"], row["token"]].add(source)
+
+    def mark_type(name, source):
+        row, = names[name]
+        if row["kind"] != "type":
+            raise ValueError(name)
+        add(row, source)
+
+    def mark(name, key, source):
+        row = methods[key]
+        if row["name"] != name:
+            raise ValueError(f"{key} does not implement {name}")
+        add(row, source)
+
+    for i, record in enumerate(probes["settings"]):
+        source = f"settings/{i}"
+        mark_type(record["type"], source)
+        mark_type(record["owner"], source)
+        mark(record["type"] + "::.ctor", record["constructor"], source)
+        for field, prefix in (("getter", "get_"), ("setter", "set_")):
+            mark(record["owner"] + "::" + prefix + record["property"], record[field], source)
+
+    for i, record in enumerate(probes["structs"]):
+        source = f"structs/{i}"
+        name = record["type"]
+        mark_type(name, source)
+        if "method" in record:
+            mark(name + "::ScaleByDpi", record["method"], source)
+            continue
+        if record["constructor"]:
+            mark(name + "::.ctor", record["constructor"], source)
+        for prop in record["values"]:
+            mark(name + "::get_" + prop["Name"], prop["getter"], source)
+            if prop["setter"]:
+                mark(name + "::set_" + prop["Name"], prop["setter"], source)
+
+    for probe in ("resources", "launch", "controls", "values", "callbacks", "payloads"):
+        for i, record in enumerate(probes[probe]):
+            source = f"{probe}/{i}"
+            if probe == "resources" and "rejected" in record:
+                continue
+            owner = record["type"]
+            name = owner + "::" + record["Name"]
+            if probe == "payloads":
+                # Runtime implementation tokens differ between the two backends.
+                # These signatures have no nested generic arguments.
+                candidates = []
+                for row in names[name]:
+                    args = row["signature"].split(" (")[1].split(")")[0]
+                    if (len(args.split(",")) if args else 0) == record["arity"]:
+                        candidates.append(row)
+                row, = candidates
+                add(row, source)
+            else:
+                mark(name, record["id"], source)
+            if record["Name"] in (".ctor", "Create") or owner == "CefSharp.CefSharpSettings":
+                mark_type(owner, source)
+
+    for method, key in probes["binding"]["methods"].items():
+        mark("CefSharp.JavascriptMessageReceivedEventArgs::" + method, key, "binding/methods/" + method)
+
+    states = defaultdict(set)
+    for i, sample in enumerate(managed):
+        owner = sample["type"]
+        states[owner].add(sample["active"])
+        if methods[sample["constructor"]]["name"] != owner + "::.ctor":
+            raise ValueError(owner)
+        if "output" in sample:
+            if not sample["output"] or not sample["accessors"]:
+                raise ValueError(owner)
+        else:
+            expected = sample["direct"]
+            if owner == "CefSharp.Handler.FrameHandler":
+                expected = dict(expected, calls=["get_Identifier"])
+            if sample["dispatch"] != expected:
+                raise ValueError(owner)
+        mark_type(owner, f"managed/{i}")
+    if len(states) != 36 or any(flags != {True, False} for flags in states.values()):
+        raise ValueError("Incomplete managed pairs")
+
+    for row in declarations:
+        if row["kind"] == "property" and row["accessors"]:
+            keys = [(row["asset"], token) for token in row["accessors"]]
+            if all(key in hits for key in keys):
+                for key in keys:
+                    for source in hits[key]:
+                        add(row, source)
+
+    return [dict(asset=r["asset"], token=r["token"], name=r["name"], signature=r["signature"],
+                 records=sorted(hits[r["asset"], r["token"]]))
+            for r in declarations if (r["asset"], r["token"]) in hits]
+
+
+def verify(folder, report_path, controls):
+    digests = {}
+
+    def read(path):
+        raw = path.read_bytes()
+        digests[path.parent.name + "/" + path.name] = sha256(raw).hexdigest()
+        return json.loads(raw)
+
+    report = read(report_path)
+    probes = {}
+    counts = dict(settings=290, structs=17, resources=185, launch=59, controls=232, values=146,
+                  callbacks=49, payloads=112, binding=2, wire=9198)
+    for mode, count in counts.items():
+        left, right = [read(folder / f"{mode}-{side}.json") for side in ("official", "replacement")]
+        if len(left) != count or len(right) != count:
+            raise ValueError(f"Incomplete {mode} records")
+        if mode == "settings":
+            compare(left, right, report["declarations"])
+        elif left != right:
+            raise ValueError(f"Different {mode} records")
+        probes[mode] = right
+    if len({r["type"] for r in probes["wire"]}) != 838:
+        raise ValueError("Missing serialization types")
+    official, replacement = [read(controls / side / "managed.json") for side in ("official-results", "results")]
+    if len(official) != 206 or official != replacement:
+        raise ValueError("Different or incomplete managed records")
+    links = link(report, probes, official)
+    if len(links) != 1242:
+        raise ValueError(f"Expected 1242 linked declarations, got {len(links)}")
+    return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links)
+
+
+if __name__ == "__main__":
+    folder, report_path, controls = map(Path, sys.argv[1:])
+    result = verify(folder, report_path, controls)
+    (folder / "observations.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    print(len(result["links"]), "pending declarations with supplemental observations")
