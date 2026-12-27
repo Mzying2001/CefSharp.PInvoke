@@ -1,0 +1,173 @@
+#if LIVE_PROTOCOL
+using CefSharp;
+using CefSharp.Callback;
+using CefSharp.DevTools;
+using CefSharp.OffScreen;
+using System.Reflection;
+using System.Text.Json;
+using System.Threading.Channels;
+
+internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+    private readonly Channel<(int Browser, int Id, bool Success, string Json)> replies =
+        Channel.CreateUnbounded<(int, int, bool, string)>();
+
+    public void OnDevToolsMethodResult(IBrowser browser, int id, bool success, Stream result)
+    {
+        using var reader = new StreamReader(result, leaveOpen: true);
+        replies.Writer.TryWrite((browser.Identifier, id, success, reader.ReadToEnd()));
+    }
+
+    public void OnDevToolsAgentAttached(IBrowser browser) { }
+    public void OnDevToolsAgentDetached(IBrowser browser) { }
+    public void OnDevToolsEvent(IBrowser browser, string method, Stream parameters) { }
+    public bool OnDevToolsMessage(IBrowser browser, Stream data) => false;
+    public void Dispose() { }
+
+    public static void Run(string output)
+    {
+        try
+        {
+            CefSharpSettings.ShutdownOnExit = false;
+            Cef.EnableWaitForBrowsersToClose();
+            using var settings = new CefSettings { RootCachePath = Path.Combine(AppContext.BaseDirectory, "profile-" + Guid.NewGuid().ToString("N")) };
+            if (!Cef.Initialize(settings)) throw new InvalidOperationException("CEF initialization");
+            object records;
+            try { records = Observe().GetAwaiter().GetResult(); }
+            finally
+            {
+                try { Cef.WaitForBrowsersToClose(10000); }
+                finally { Cef.Shutdown(); }
+            }
+            File.WriteAllText(output, JsonSerializer.Serialize(records));
+        }
+        catch (Exception ex)
+        {
+            File.WriteAllText(output + ".error", ex.ToString());
+            Environment.ExitCode = 1;
+        }
+    }
+
+    private static async Task<object> Observe()
+    {
+        using var view = new ChromiumWebBrowser("data:text/html,<title>fixture</title><main>test</main>");
+        await view.WaitForInitialLoadAsync().WaitAsync(Timeout);
+        var browser = view.GetBrowser();
+        using var probe = new LiveProtocolProbe();
+        using var registration = await Cef.UIThreadTaskFactory.StartNew(() => browser.GetHost().AddDevToolsMessageObserver(probe));
+        using var tools = browser.GetDevToolsClient();
+        var records = new List<object>();
+        var ids = new HashSet<int>();
+        string[] queries =
+        [
+            "Runtime.GetIsolateId", "Runtime.GetHeapUsage", "Profiler.GetBestEffortCoverage", "HeapProfiler.GetSamplingProfile",
+            "Tracing.GetCategories", "Tracing.GetTrackEventDescriptor", "Target.GetBrowserContexts", "Target.GetTargetInfo",
+            "Target.GetTargets", "SystemInfo.GetInfo", "SystemInfo.GetProcessInfo", "Storage.GetCookies",
+            "Storage.GetTrustTokens", "Performance.GetMetrics", "Page.GetAppManifest", "Page.GetInstallabilityErrors",
+            "Page.GetAppId", "Page.GetFrameTree", "Page.GetLayoutMetrics", "Page.GetNavigationHistory", "Page.GetResourceTree",
+            "Network.GetCookies", "Network.GetSecurityIsolationStatus", "Memory.GetDOMCounters",
+            "Memory.GetAllTimeSamplingProfile", "Memory.GetBrowserSamplingProfile", "Memory.GetSamplingProfile",
+            "Emulation.GetScreenInfos", "DOM.GetDocument", "DOM.GetTopLayerElements", "DOM.GetDetachedDomNodes",
+            "CSS.GetEnvironmentVariables", "CSS.GetMediaQueries", "Browser.GetVersion", "Browser.GetWindowForTarget",
+            "Browser.GetGlobalPrivacyControl", "Animation.GetPlaybackRate", "Accessibility.GetFullAXTree", "Accessibility.GetRootAXNode"
+        ];
+        string[] domains =
+        [
+            "Runtime", "Profiler", "HeapProfiler", "Debugger", "WebMCP", "WebAuthn", "WebAudio",
+            "SmartCardEmulation", "ServiceWorker", "Security", "Preload", "Performance", "Page", "Network",
+            "Media", "Log", "LayerTree", "Inspector", "IndexedDB", "FedCm", "DeviceAccess", "DOMStorage",
+            "DOMSnapshot", "DOM", "Overlay", "CSS", "Autofill", "Audits", "Animation", "Accessibility"
+        ];
+        string[] isolated =
+        [
+            "DOM.QuerySelector", "DOM.QuerySelectorAll", "DOM.SetAttributeValue", "DOM.GetAttributes", "DOM.RemoveAttribute",
+            "DOM.CollectClassNamesFromSubtree", "DOM.GetRelayoutBoundary", "DOM.RequestChildNodes", "DOM.GetNodeStackTraces",
+            "DOM.SetInspectedNode", "DOM.GetContainerForNode", "DOM.GetQueryingDescendantsForContainer", "DOM.GetAnchorElement",
+            "DOM.GetImplicitAnchorCandidates", "CSS.GetBackgroundColors", "CSS.GetComputedStyleForNode", "CSS.GetInlineStylesForNode",
+            "CSS.GetAnimatedStylesForNode", "CSS.GetMatchedStylesForNode", "CSS.GetPlatformFontsForNode", "CSS.GetLayersForNode",
+            "CSS.SetLocalFontsEnabled", "Runtime.Evaluate", "Runtime.SetCustomObjectFormatterEnabled", "Page.SetLifecycleEventsEnabled",
+            "Emulation.SetFocusEmulationEnabled", "Emulation.SetEmitTouchEventsForMouse", "Emulation.SetTouchEmulationEnabled",
+            "Network.SetAttachDebugStack", "Debugger.SetBreakpointsActive", "Overlay.GetHighlightObjectForTest",
+            "Overlay.GetSourceOrderHighlightObjectForTest", "Overlay.SetShowDebugBorders", "Overlay.SetShowFPSCounter",
+            "Overlay.SetShowScrollBottleneckRects", "Overlay.SetShowViewportSizeOnResize",
+            "Page.GetSubApps", "Page.GetSiblingSubApps", "Page.GetAnnotatedPageContent",
+            "Storage.GetPrivateVerificationTokens", "Storage.GetPrivateVerificationTokensIssuerConfigs",
+            "DOM.GetBoxModel", "DOM.GetContentQuads", "DOM.GetOuterHTML", "DOM.DescribeNode", "DOM.ResolveNode",
+            "DOM.ScrollIntoViewIfNeeded", "DOM.MarkUndoableState", "DOM.Undo", "DOM.Redo", "DOM.HideHighlight",
+            "CSS.StartRuleUsageTracking", "CSS.TakeCoverageDelta", "CSS.StopRuleUsageTracking",
+            "CSS.TakeComputedStyleUpdates", "Emulation.ClearDeviceMetricsOverride", "Emulation.ResetPageScaleFactor",
+            "Emulation.SetEmulatedMedia", "Emulation.ClearIdleOverride", "Emulation.ClearDevicePostureOverride",
+            "Emulation.ClearDisplayFeaturesOverride", "Emulation.ClearGeolocationOverride",
+            "Accessibility.GetPartialAXTree", "Accessibility.GetAXNodeAndAncestors", "Accessibility.QueryAXTree",
+            "IndexedDB.RequestDatabaseNames", "CacheStorage.RequestCacheNames", "Audits.CheckFormsIssues"
+        ];
+        int root = 0, node = 0;
+        var modified = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var removed = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        tools.DOM.AttributeModified += (_, args) =>
+        {
+            if (args.Name == "data-probe" && args.Value == "verified") modified.TrySetResult(args.NodeId);
+        };
+        tools.DOM.AttributeRemoved += (_, args) =>
+        {
+            if (args.Name == "data-probe") removed.TrySetResult(args.NodeId);
+        };
+        foreach (var query in domains.Select(d => d + ".Enable").Concat(queries).Concat(isolated)
+                     .Concat(domains.Reverse().Select(d => d + ".Disable")))
+        {
+            var parts = query.Split('.');
+            var domain = tools.GetType().GetProperty(parts[0])!.GetValue(tools)!;
+            var method = domain.GetType().GetMethod(parts[1] + "Async") ?? throw new InvalidDataException(query);
+            object? Argument(ParameterInfo p) => p.Name switch
+            {
+                "nodeId" => query.StartsWith("DOM.QuerySelector", StringComparison.Ordinal) ? root : node,
+                "selector" => "main",
+                "name" => "data-probe",
+                "expression" => "document.querySelector('main').textContent",
+                "value" when query == "DOM.SetAttributeValue" => "verified",
+                "enabled" or "active" or "show" when !p.IsOptional => false,
+                _ when p.IsOptional => p.DefaultValue,
+                _ => throw new InvalidDataException(query)
+            };
+            var args = method.GetParameters().Select(Argument).ToArray();
+            var task = (Task)method.Invoke(domain, args)!;
+            object? model = null;
+            DevToolsClientException? failure = null;
+            string? decoding = null;
+            try
+            {
+                await task.WaitAsync(Timeout);
+                model = task.GetType().GetProperty("Result")!.GetValue(task);
+            }
+            catch (DevToolsClientException ex) { failure = ex; }
+            catch (JsonException ex) when (query == "DOM.GetContentQuads" && ex.Path == "$.quads[0]") { decoding = ex.Path; }
+            var raw = await probe.replies.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
+            if (model is DevToolsMethodResponse { Success: false } rejected)
+            {
+                if (rejected.MessageId != raw.Id || raw.Success) throw new InvalidDataException(query);
+                model = null;
+            }
+            if (raw.Browser != browser.Identifier || raw.Id <= 0 || !ids.Add(raw.Id) || raw.Success != (model != null || decoding != null))
+                throw new InvalidDataException(query);
+            using var doc = JsonDocument.Parse(raw.Json);
+            if (decoding != null && doc.RootElement.GetProperty("quads")[0].GetArrayLength() != 8) throw new InvalidDataException(query);
+            if (raw.Success && decoding == null && (model == null || model is DevToolsMethodResponse m && (!m.Success || m.MessageId != raw.Id)))
+                throw new InvalidDataException(query + " response");
+            if (failure != null && (failure.Response.MessageId != raw.Id || failure.Response.Code != doc.RootElement.GetProperty("code").GetInt32()))
+                throw new InvalidDataException(query + " error");
+            if (query == "DOM.GetDocument") root = doc.RootElement.GetProperty("root").GetProperty("nodeId").GetInt32();
+            if (query == "DOM.QuerySelector") node = doc.RootElement.GetProperty("nodeId").GetInt32();
+            if (query == "DOM.GetAttributes" && !doc.RootElement.GetProperty("attributes").EnumerateArray()
+                .Select(x => x.GetString()).SequenceEqual(new[] { "data-probe", "verified" })) throw new InvalidDataException(query);
+            if (query == "Runtime.Evaluate" && doc.RootElement.GetProperty("result").GetProperty("value").GetString() != "test")
+                throw new InvalidDataException(query);
+            records.Add(new { type = domain.GetType().FullName, method.Name, token = $"0x{method.MetadataToken:x8}",
+                query, raw.Browser, raw.Id, raw.Success, decoding, model = model?.GetType().FullName, raw.Json });
+        }
+        if (node <= 0 || await modified.Task.WaitAsync(Timeout) != node || await removed.Task.WaitAsync(Timeout) != node)
+            throw new InvalidDataException("DOM attribute events");
+        return new { records, node, modified = modified.Task.Result, removed = removed.Task.Result };
+    }
+}
+#endif

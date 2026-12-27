@@ -7,6 +7,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(ProtocolInputs)' != ''">
+    <DefineConstants>$(DefineConstants);LIVE_PROTOCOL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ProtocolInputs)' != ''">
+    <Reference Include="CefSharp" HintPath="$(ProtocolInputs)/CefSharp.dll" Private="false" />
+    <Reference Include="CefSharp.Core" HintPath="$(ProtocolInputs)/CefSharp.Core.dll" Private="false" />
+    <Reference Include="CefSharp.OffScreen" HintPath="$(ProtocolInputs)/CefSharp.OffScreen.dll" Private="false" />
+  </ItemGroup>
   <ItemGroup>
     <Using Include="System.IO" />
     <Compile Include="../../../tools/ContractExtractor/SignatureNames.cs" />

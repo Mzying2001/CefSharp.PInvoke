@@ -9,6 +9,14 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
+#if LIVE_PROTOCOL
+if (args is ["--live-protocol", var liveOutput])
+{
+    LiveProtocolProbe.Run(liveOutput);
+    return;
+}
+#endif
+
 if (args is ["--event-stream", var eventPath, var eventSamples, var eventOutput])
 {
     EventStreamProbe.Run(eventPath, eventSamples, eventOutput);
