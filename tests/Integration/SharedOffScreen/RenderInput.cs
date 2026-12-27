@@ -48,6 +48,12 @@ namespace SharedOffScreen
             if (setup.Result is not "SELECT") { throw new InvalidOperationException("Select hit test"); }
             if (view is CefSharp.OffScreen.ChromiumWebBrowser)
             {
+                var focus = await view.EvaluateScriptAsync("""
+                    window.renderField = document.querySelector('input');
+                    renderField.focus();
+                    document.activeElement === renderField
+                    """);
+                if (focus.Result is not true) { throw new InvalidOperationException("OffScreen editor focus"); }
                 host.SendMouseMoveEvent(new MouseEvent(25, 15, CefEventFlags.None), false);
                 var touch = new TouchEvent { Id = 1, X = 25, Y = 15, Pressure = 1, RadiusX = 2, RadiusY = 2,
                     PointerType = PointerType.Touch, Type = TouchEventType.Pressed };
@@ -55,10 +61,12 @@ namespace SharedOffScreen
                 await Task.Delay(80);
                 touch.Type = TouchEventType.Released;
                 host.SendTouchEvent(touch);
-                await Task.Delay(150);
+                for (int i = 0; i < 40 && !Keyboard; i++) { await Task.Delay(25); }
                 host.ImeSetComposition("ni", new[] { new CompositionUnderline(new Range(0, 2), 0xff122334, 0, true) },
                     new Range(-1, -1), new Range(2, 2));
                 for (int i = 0; i < 60 && !Composition; i++) { await Task.Delay(25); }
+                var text = await view.EvaluateScriptAsync("renderField.value");
+                if (text.Result is not "ni") { throw new InvalidOperationException("OffScreen composition: " + text.Result); }
                 host.ImeCancelComposition();
             }
             var mouse = new MouseEvent(25, 65, CefEventFlags.None);
