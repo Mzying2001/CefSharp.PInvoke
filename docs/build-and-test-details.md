@@ -71,12 +71,15 @@ foreach ($side in 'official', 'replacement') {
     if ($LASTEXITCODE) { throw 'Serialization check failed' }
     dotnet run --project $project -c Release --no-build -- --settings $app "$out/settings-$side.json"
     if ($LASTEXITCODE) { throw 'Settings check failed' }
+    dotnet run --project $project -c Release --no-build -- --structs $app "$out/structs-$side.json"
+    if ($LASTEXITCODE) { throw 'Value check failed' }
 }
 if ((Get-FileHash "$out/wire-official.json").Hash -ne (Get-FileHash "$out/wire-replacement.json").Hash) { throw 'Serialization mismatch' }
+if ((Get-FileHash "$out/structs-official.json").Hash -ne (Get-FileHash "$out/structs-replacement.json").Hash) { throw 'Value mismatch' }
 python -B "$project/compare_settings.py" "$out/settings-official.json" "$out/settings-replacement.json" $declarations "$out/settings-links.json"
 ```
 
-Set `$roundtrip` to `public-data/roundtrip.json` and `$declarations` to `behavior-coverage.declarations.json`. The serializer check compares 9,198 records across 838 types, including empty objects, malformed input, null fields, nested arrays and numeric limits. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations. The settings check pairs 290 observations and checks the expected subprocess path for each deployment. These separate checks cover serialization and managed settings behavior. They leave the source report and browser protocol counts unchanged.
+Set `$roundtrip` to `public-data/roundtrip.json` and `$declarations` to `behavior-coverage.declarations.json`. The serializer check compares 9,198 records across 838 types, including empty objects, malformed input, null fields, nested arrays and numeric limits. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations. The settings check pairs 290 observations and checks the expected subprocess path for each deployment. The value checks exercise 13 types, including rectangle scaling, event flags and copy isolation. They leave the source report and browser protocol counts unchanged.
 
 ### Managed and browser behavior
 
