@@ -87,7 +87,7 @@ python -B "$project/compare_settings.py" "$out/settings-official.json" "$out/set
 
 Set `$roundtrip` to `public-data/roundtrip.json` and `$declarations` to `behavior-coverage.declarations.json`. The serializer check compares 9,198 records across 838 types, including empty objects, malformed input, null fields, nested arrays and numeric limits. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations. The settings check pairs 290 observations and checks the expected subprocess path for each deployment. The value checks exercise 13 types, including rectangle scaling, event flags and copy isolation. They leave the source report and browser protocol counts unchanged.
 
-The launch settings probe checks the base constructor, switch changes, scheme registration, global state restoration and disposal before browser startup. The resource probe checks stream ownership, headers, encoding, files and empty payload rejection. To test control accessors, use disposable copies of the two staged Windows apps, each with its own CEF files. The following probe initializes CEF and checks 73 handler properties and 41 event subscriptions across WinForms, WPF, WPF HwndHost and OffScreen. Callback delivery needs separate browser tests.
+The launch settings probe checks the base constructor, switch changes, scheme registration, global state restoration and disposal before browser startup. The resource probe checks stream ownership, headers, encoding, files and empty payload rejection. To test control accessors and native payloads, use disposable copies of the two staged Windows apps, each with its own CEF files. The following probe initializes CEF and checks 73 handler properties and 41 event subscriptions across WinForms, WPF, WPF HwndHost and OffScreen. Callback delivery needs separate browser tests.
 
 ```powershell
 $bin = "$project/bin/Release/net8.0-windows"
@@ -96,12 +96,18 @@ foreach ($side in 'official', 'replacement') {
     foreach ($file in 'PublicData.exe', 'PublicData.dll', 'PublicData.runtimeconfig.json') {
         Copy-Item "$bin/$file" $app
     }
-    $target = Join-Path (Resolve-Path $out) "controls-$side.json"
-    $process = Start-Process "$app/PublicData.exe" -WorkingDirectory $app -ArgumentList "--controls `"$target`"" -WindowStyle Hidden -PassThru -Wait
-    if ($process.ExitCode) { throw "Control check failed for $side" }
+    foreach ($probe in 'controls', 'payloads') {
+        $target = Join-Path (Resolve-Path $out) "$probe-$side.json"
+        $process = Start-Process "$app/PublicData.exe" -WorkingDirectory $app -ArgumentList "--$probe `"$target`"" -WindowStyle Hidden -PassThru -Wait
+        if ($process.ExitCode) { throw "$probe failed for $side" }
+    }
 }
-if ((Get-FileHash "$out/controls-official.json").Hash -ne (Get-FileHash "$out/controls-replacement.json").Hash) { throw 'Control mismatch' }
+foreach ($probe in 'controls', 'payloads') {
+    if ((Get-FileHash "$out/$probe-official.json").Hash -ne (Get-FileHash "$out/$probe-replacement.json").Hash) { throw "$probe mismatch" }
+}
 ```
+
+The payload checks compare drag clones, request headers and encoded uploads. Both runtimes retain the first materialized `PostData` after reassignment and keep a cached `Elements` list after `RemoveElements()`. A fresh request verifies that the underlying upload was cleared.
 
 ### Managed and browser behavior
 
