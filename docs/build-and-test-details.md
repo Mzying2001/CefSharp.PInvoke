@@ -58,6 +58,26 @@ The contract tests also compare public constants, enum storage and ordered insta
 
 The Windows managed comparison records property changes and restoration on independent instances in `models.json`. The `domains.json` checks cover generated DevTools client construction and per-client caching. `constants.json` links reflected literals to the reference bytes. The coverage report keeps these results separate from Chromium protocol observations.
 
+### Additional Windows model checks
+
+Use the official and replacement application directories from the same Windows control run. Run each probe in a separate process with the matching `Contracts` samples and declaration report. The commands below use PowerShell variables for those directories, the generated files and a writable output directory.
+
+```powershell
+$project = 'tests/Contracts/PublicData'
+dotnet build $project -c Release
+foreach ($side in 'official', 'replacement') {
+    $app = if ($side -eq 'official') { $officialApp } else { $replacementApp }
+    dotnet run --project $project -c Release --no-build -- --wire $app $roundtrip "$out/wire-$side.json"
+    if ($LASTEXITCODE) { throw 'Serialization check failed' }
+    dotnet run --project $project -c Release --no-build -- --settings $app "$out/settings-$side.json"
+    if ($LASTEXITCODE) { throw 'Settings check failed' }
+}
+if ((Get-FileHash "$out/wire-official.json").Hash -ne (Get-FileHash "$out/wire-replacement.json").Hash) { throw 'Serialization mismatch' }
+python -B "$project/compare_settings.py" "$out/settings-official.json" "$out/settings-replacement.json" $declarations "$out/settings-links.json"
+```
+
+Set `$roundtrip` to `public-data/roundtrip.json` and `$declarations` to `behavior-coverage.declarations.json`. The serializer check compares 9,198 records across 838 types, including empty objects, malformed input, null fields, nested arrays and numeric limits. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations. The settings check pairs 290 observations and checks the expected subprocess path for each deployment. These separate checks cover serialization and managed settings behavior. They leave the source report and browser protocol counts unchanged.
+
 ### Managed and browser behavior
 
 The [DevTools recording client](../tests/Contracts/PublicData/ProtocolProbe.cs) checks 634 methods with explicit arguments and optional defaults, successful and faulted tasks, and 224 event subscriptions and removals. See `protocol.json` for commands and parameter keys. These tests exercise the generated client independently of Chromium. Only browser observations count in the protocol coverage report.
