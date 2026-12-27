@@ -9,6 +9,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
+if (args is ["--callbacks", var callbackPath, var callbackOutput])
+{
+    CallbackProbe.Run(callbackPath, callbackOutput).GetAwaiter().GetResult();
+    return;
+}
+
 if (args is ["--values", var valuePath, var valueOutput])
 {
     ValueProbe.Run(valuePath, valueOutput);
