@@ -130,6 +130,19 @@ namespace CefSharp.PInvoke.WindowsControls
         {
             await VerifyWindowlessAsync(owner, url, results, null);
             VerifyPopupCoordinates();
+            using (var popup = new InputBrowser(url + "?popup-input=1"))
+            {
+                var window = new Window { Owner = owner, Content = popup, Width = 320, Height = 240 };
+                var load = popup.WaitForInitialLoadAsync();
+                window.Show();
+                try
+                {
+                    Require((await load.WaitAsync(TimeSpan.FromSeconds(10))).Success, "WPF popup navigation");
+                    await SharedOffScreen.ImageDrag.VerifyDropAsync(popup);
+                    await popup.Render.VerifyAsync(popup, results);
+                }
+                finally { window.Close(); }
+            }
             using var view = new ChromiumWebBrowser(url + "?hooks=1");
             IWpfWebBrowser control = view;
             var keyboard = new RoutedKeyboard(view);

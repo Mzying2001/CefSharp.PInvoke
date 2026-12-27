@@ -13,6 +13,32 @@ namespace CefSharp.PInvoke.WindowsControls
         private sealed class InputBrowser(string url) : ChromiumWebBrowser(url)
         {
             internal readonly SharedOffScreen.ImageDrag Drag = new();
+            internal readonly SharedOffScreen.RenderInput Render = new();
+
+            protected override bool GetScreenPoint(int x, int y, out int screenX, out int screenY)
+            {
+                bool found = base.GetScreenPoint(x, y, out screenX, out screenY);
+                if (found) { Render.Point(x, y); }
+                return found;
+            }
+
+            protected override void OnPopupSize(Rect rect)
+            {
+                base.OnPopupSize(rect);
+                Render.Size(rect);
+            }
+
+            protected override void OnPopupShow(bool visible)
+            {
+                base.OnPopupShow(visible);
+                Render.Show(visible);
+            }
+
+            protected override void UpdateDragCursor(CefSharp.Enums.DragOperationsMask operation)
+            {
+                base.UpdateDragCursor(operation);
+                Render.Cursor(operation);
+            }
 
             protected override bool StartDragging(IDragData data, CefSharp.Enums.DragOperationsMask allowedOps, int x, int y) =>
                 Drag.Start(this, data, x, y);

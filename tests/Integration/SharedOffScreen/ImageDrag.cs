@@ -1,6 +1,7 @@
 using CefSharp;
 using CefSharp.Enums;
 using CefSharp.OffScreen;
+using CefSharp.Structs;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -73,6 +74,33 @@ namespace SharedOffScreen
             internal Handler(ChromiumWebBrowser view) : base(view) => owner = view;
 
             internal readonly ImageDrag Drag = new();
+            internal readonly RenderInput Input = new();
+
+            public override bool GetScreenPoint(int x, int y, out int screenX, out int screenY)
+            {
+                screenX = x + 100;
+                screenY = y + 100;
+                Input.Point(x, y);
+                return true;
+            }
+            public override void OnPopupSize(Rect rect) => Input.Size(rect);
+            public override void OnPopupShow(bool show) => Input.Show(show);
+            public override void OnCursorChange(IntPtr cursor, CursorType type, CursorInfo info)
+            {
+                if (type == CursorType.IBeam) { Input.TextCursor = true; }
+            }
+            public override void OnImeCompositionRangeChanged(CefSharp.Structs.Range selection, Rect[] bounds)
+            {
+                if (bounds.Length == 2 && bounds[0].Height > 0 && bounds[1].Width > 0 && selection.To - selection.From == 2)
+                    Input.Composition = true;
+            }
+            public override void OnVirtualKeyboardRequested(IBrowser browser, TextInputMode mode)
+            {
+                if (mode == TextInputMode.Text && browser.Identifier == owner.BrowserCore.Identifier)
+                    Input.Keyboard = true;
+            }
+            public override void UpdateDragCursor(DragOperationsMask operation) => Input.Cursor(operation);
+
             public override bool StartDragging(IDragData data, DragOperationsMask mask, int x, int y) =>
                 Drag.Start(owner, data, x, y);
         }
@@ -87,6 +115,7 @@ namespace SharedOffScreen
             Require((await loaded.WaitAsync(TimeSpan.FromSeconds(15))).Success, "drag navigation");
             await VerifyDropAsync(view);
             await handler.Drag.VerifyAsync(view);
+            await handler.Input.VerifyAsync(view, contracts);
             contracts.Add("drag.target");
             contracts.Add("drag.source");
         }

@@ -330,7 +330,12 @@ def host_operation(row, host, claims, probes, rid):
             assertion = "wpf.external" if host == "WPF" else "render.external"
             require(assertion in claims, "Missing screen info callback")
             return "verified", "host.notifications + " + assertion
-        return "partial", "Notification sent. Control-specific visual effect pending."
+        if rid == "osx-arm64":
+            return "inapplicable", "CEF 158 cef_browser_capi.h restricts notify_move_or_resize_started to Windows and Linux"
+        if host == "WinForms":
+            return "partial", "Native child HWND notification sent without observing dropdown dismissal"
+        require("render.popup" in claims, f"Missing {host} popup dismissal")
+        return "verified", "render.popup"
     if method in ("Find", "StopFinding", "ShowDevTools", "CloseDevTools", "HasDevTools"):
         assertion = "host.find" if method in ("Find", "StopFinding") else "host.tools"
         require(assertion in claims, f"Missing {host} assertion {assertion}")
@@ -414,6 +419,14 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
             return "pending", "Native HWND accessibility tree not inspected"
         require({"accessibility.changes", "value.disposed"} <= set(claims), f"Missing {host} accessibility changes")
         return "verified", "accessibility.changes"
+    if name in ("CefSharp.Internals.IRenderWebBrowser", "CefSharp.OffScreen.IRenderHandler"):
+        method = row["name"].split("::")[-1]
+        if method in ("GetScreenPoint", "OnPopupSize", "OnPopupShow", "UpdateDragCursor"):
+            require("render.popup" in claims, f"Missing {host} popup and drag cursor")
+            return "verified", "render.popup"
+        if not desktop and method in ("OnCursorChange", "OnImeCompositionRangeChanged", "OnVirtualKeyboardRequested"):
+            require("render.input" in claims, f"Missing {host} render input")
+            return "verified", "render.input"
     if row["name"] == "CefSharp.IDragHandler::OnDraggableRegionsChanged":
         require("drag.regions" in claims, f"Missing {host} draggable region")
         return "verified", "drag.regions"

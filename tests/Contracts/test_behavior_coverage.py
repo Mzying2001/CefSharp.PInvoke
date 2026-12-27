@@ -404,6 +404,14 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual("inapplicable", classify(row, "WinForms", set(), set(), {})[0])
         self.assertEqual("verified", classify(row, "WPF", {"accessibility.changes", "value.disposed"}, set(), {})[0])
 
+    def test_move_notification_needs_actual_popup_dismissal(self):
+        row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::NotifyMoveOrResizeStarted",
+                   asset="ref/CefSharp.dll", token="0x0600018a", cases=[])
+        with self.assertRaisesRegex(ValueError, "dismissal"):
+            classify(row, "WPF", {"host.notifications", "wpf.hooks"}, set(), {})
+        for rid, state in (("win-x64", "verified"), ("linux-x64", "verified"), ("osx-arm64", "inapplicable")):
+            self.assertEqual(state, classify(row, ".NET 8 OffScreen", {"host.notifications", "render.popup"}, set(), {}, rid)[0])
+
     def test_unverified_is_not_inapplicable(self):
         row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::DragTargetDragEnter",
                    asset="ref/CefSharp.dll", token="0x0600017a", cases=[])
