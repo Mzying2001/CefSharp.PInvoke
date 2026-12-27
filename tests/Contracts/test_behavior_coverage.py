@@ -21,6 +21,22 @@ def data_shapes(assembly):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_enum_storage_uses_signed_reference_constant_and_named_record(self):
+        from behavior_coverage import link_enum_layout
+        asset = "ref/CefSharp.dll"
+        kind = dict(asset=asset, name="E", kind="type", behavior="pending", windows={})
+        storage = dict(kind, name="E::value__", kind="field", signature="Int32", windows={})
+        value = dict(storage, name="E::Negative", behavior="enum value tested",
+                     defaultValue=dict(type="Int32", hex="FFFFFFFF"), windows=dict(records=["roundtrip.json#/0"]))
+        sample = dict(file="CefSharp", type="E", field="Negative", status="enum")
+        rows = [kind, storage, value]
+        for change in [dict(encoded="4294967295"), dict(file="Other"), dict(field="Other")]:
+            with self.assertRaises(ValueError):
+                link_enum_layout(rows, [sample | change])
+        self.assertEqual(1, link_enum_layout(rows, [dict(sample, encoded="-1")]))
+        for row in (kind, storage):
+            self.assertEqual(["roundtrip.json#/0"], row["windows"]["enumValues"])
+
     def test_protocol_link_distinguishes_same_token_in_other_assets(self):
         from behavior_coverage import link_protocol
         core = "ref/CefSharp.Core.dll"

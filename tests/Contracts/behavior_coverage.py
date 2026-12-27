@@ -790,6 +790,36 @@ def verify_references(sources):
         verify_inventory(rid, inventory, expected)
 
 
+def link_enum_layout(rows, samples):
+    values = {}
+    targets = {}
+    for row in rows:
+        owner, _, field = row["name"].partition("::")
+        key = row["asset"], owner
+        if row["kind"] == "type" or field == "value__":
+            targets[key, row["kind"]] = row
+        if row["behavior"] != "enum value tested":
+            continue
+        record, = row["windows"]["records"]
+        prefix, separator, number = record.partition("#/")
+        require(prefix == "roundtrip.json" and separator and number.isdecimal(), record)
+        sample = samples[int(number)]
+        require((sample["file"], sample["type"], sample["field"], sample["status"]) ==
+                (Path(key[0]).stem, owner, field, "enum"), record)
+        constant = row["defaultValue"]
+        kind = constant["type"]
+        expected = int.from_bytes(bytes.fromhex(constant["hex"]), "little", signed=kind.startswith("Int"))
+        require(kind == targets[key, "field"]["signature"] and str(expected) == sample["encoded"], row["name"])
+        values.setdefault(key, []).append(record)
+    for key, records in values.items():
+        for kind in ("type", "field"):
+            row = targets[key, kind]
+            require(row["behavior"] == "pending" and len(set(records)) == len(records), row["name"])
+            row["windows"]["enumValues"] = records
+            row["behavior"] = "enum numeric representation tested"
+    return len(values)
+
+
 def link_protocol(public, domains):
     require(public["commit"] == domains["commit"], "Stale protocol observations")
     core, = (asset for asset in public["references"] if asset.endswith("/CefSharp.Core.dll"))
@@ -837,6 +867,8 @@ def main(root, commit):
     report = summarize(inventory, sources, comparison["runs"])
     public = declarations(inventory, report, read(path.parent / "public-data/paths.json"))
     domains = devtools_coverage.compare_domains(PROFILE, report, public)
+    samples = read(path.parent / "public-data/roundtrip.json")
+    require(link_enum_layout(public["declarations"], samples) == 296, "Incomplete enum evidence")
     link_protocol(public, domains)
     for field in ("evidenceCounts", "methodEvidence", "pendingReasons"):
         report[field] = public[field]
