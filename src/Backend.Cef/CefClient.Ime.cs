@@ -1,16 +1,23 @@
-#if CEF_WINDOWS
 using Backend.Cef.Interop;
 using System;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+#if CEF_WINDOWS
+using CefCallConv = System.Runtime.CompilerServices.CallConvStdcall;
+#else
+using CefCallConv = System.Runtime.CompilerServices.CallConvCdecl;
+#endif
 
 namespace Backend.Cef
 {
     internal static unsafe partial class CefClient
     {
+#if CEF_WINDOWS
         private static nint ImeRangeAddress => (nint)(delegate* unmanaged[Stdcall]<nint, nint, nint, nuint, nint, void>)&ImeRangeChanged;
+#else
+        private static nint ImeRangeAddress => (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, nuint, nint, void>)&ImeRangeChanged;
+#endif
 
-        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvStdcall) })]
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CefCallConv) })]
         private static void ImeRangeChanged(nint self, nint browser, nint range, nuint count, nint bounds)
         {
             try
@@ -33,4 +40,3 @@ namespace Backend.Cef
         }
     }
 }
-#endif

@@ -218,8 +218,8 @@ namespace Backend.Cef
                         paintState.AcceleratedPaint = page.AcceleratedPaint;
                         render->on_accelerated_paint = (nint)(delegate* unmanaged[Stdcall]<nint, nint, cef_paint_element_type_t, nuint, nint, nint, void>)&AcceleratedPaintEntry;
                     }
-                    if (imeRangeChanged != null) { render->on_ime_composition_range_changed = ImeRangeAddress; }
 #endif
+                    if (imeRangeChanged != null) { render->on_ime_composition_range_changed = ImeRangeAddress; }
                     render->on_paint = OnPaintAddress;
                 }
                 if (navigation != null || loadingStateChanged != null || page != null)
