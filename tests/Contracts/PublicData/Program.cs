@@ -9,6 +9,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
+if (args is ["--settings", var settingsPath, var settingsOutput])
+{
+    SettingsProbe.Run(settingsPath, settingsOutput);
+    return;
+}
+
 if (args is ["--wire", var inputsPath, var samplesPath, var wireOutput])
 {
     WireProbe.Run(inputsPath, samplesPath, wireOutput);
