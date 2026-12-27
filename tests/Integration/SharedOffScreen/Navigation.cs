@@ -205,6 +205,19 @@ namespace SharedOffScreen
             using var window = new WindowInfo();
             window.SetAsWindowless(IntPtr.Zero);
             window.SharedTextureEnabled = true;
+            if (!OperatingSystem.IsWindows())
+            {
+                // The locked IWindowInfo contract exposes D3D11 handles only on Windows.
+                // Call the adapter directly because the control schedules creation in a continuation.
+                using var settings = new BrowserSettings();
+                var adapter = ((CefSharp.Internals.IWebBrowserInternal)browser).BrowserAdapter;
+                try { adapter.CreateBrowser(window, settings, null, url); }
+                catch (PlatformNotSupportedException) when (!browser.IsBrowserInitialized && window.SharedTextureEnabled)
+                {
+                    return ("unsupported", 0, 0);
+                }
+                throw new InvalidOperationException("Unexpected D3D11 browser on a non-Windows platform");
+            }
             var loaded = browser.WaitForInitialLoadAsync();
             browser.CreateBrowser(window);
             if (!(await loaded.WaitAsync(TimeSpan.FromSeconds(15))).Success)
@@ -377,7 +390,8 @@ namespace SharedOffScreen
             await VerifyControlLifetimeAsync(browser, url, contracts);
             await VerifyExternalFramesAsync(url, contracts);
             await ImageDrag.VerifyOffScreenAsync(url, contracts);
-            var (texture, textureWidth, textureHeight) = OperatingSystem.IsWindows() ? await VerifyTextureAsync(url) : ("unsupported", 0, 0);
+            var (texture, textureWidth, textureHeight) = await VerifyTextureAsync(url);
+            contracts.Add("render.textureContract");
             var host = browser.GetBrowser().GetHost();
             var rate = await Cef.UIThreadTaskFactory.StartNew(() => host.WindowlessFrameRate);
             if (!settings.IsDisposed || rate != 24)

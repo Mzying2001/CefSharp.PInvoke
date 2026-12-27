@@ -206,6 +206,11 @@ class EvidenceTests(unittest.TestCase):
         for mode, expected in [("texture:Bgra8888", "verified"), ("cpu", "pending"), ("unsupported", "pending")]:
             evidence = dict(texture=mode, officialTextures={"texture": "texture:Bgra8888"})
             self.assertEqual(expected, classify(row, "Desktop OffScreen", [], set(), evidence)[0])
+        for rid in ("linux-x64", "osx-arm64"):
+            with self.assertRaisesRegex(ValueError, "D3D11"):
+                classify(row, "OffScreen", [], set(), dict(texture="unsupported"), rid)
+            self.assertEqual("inapplicable", classify(row, "OffScreen", ["render.textureContract"], set(),
+                                                     dict(texture="unsupported"), rid)[0])
         row.update(interface="CefSharp.Wpf.IRenderHandler", name="CefSharp.Wpf.IRenderHandler::OnAcceleratedPaint",
                    asset="ref/CefSharp.Wpf.dll")
         evidence = dict(texture="texture:Bgra8888", officialTextures={"texture": "texture:Bgra8888"})

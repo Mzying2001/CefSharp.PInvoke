@@ -457,6 +457,9 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
                        "CefSharp.Wpf.IRenderHandler::OnAcceleratedPaint"}:
         key = "wpfTexture" if host == "WPF" else "texture"
         mode = probes.get(key)
+        if rid in ("linux-x64", "osx-arm64"):
+            require(mode == "unsupported" and "render.textureContract" in claims, "Missing D3D11 creation guard")
+            return "inapplicable", "Locked IWindowInfo.SharedTextureEnabled requires Windows D3D11, adapter rejected creation"
         if mode in ("texture:Bgra8888", "texture:Rgba8888") and mode == probes.get("officialTextures", {}).get(key):
             return "verified", "Matched DXGI format and dirty bounds on CEF UI while the shared handle was borrowed"
         return "pending", "No paired accelerated callback: " + str(mode)
