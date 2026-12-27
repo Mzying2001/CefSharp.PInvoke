@@ -68,7 +68,7 @@ dotnet build $project -c Release
 if ($LASTEXITCODE) { throw 'Probe build failed' }
 foreach ($side in 'official', 'replacement') {
     $app = if ($side -eq 'official') { $officialApp } else { $replacementApp }
-    foreach ($probe in 'wire', 'settings', 'launch-settings', 'structs', 'resources', 'callbacks', 'values', 'message-binding') {
+    foreach ($probe in 'wire', 'settings', 'launch-settings', 'structs', 'resources', 'callbacks', 'values', 'fields', 'message-binding') {
         $name = $probe.Replace('launch-settings', 'launch').Replace('message-binding', 'binding')
         [string[]]$extra = if ($probe -eq 'wire') { @($roundtrip) } else { @() }
         dotnet "$project/bin/Release/net8.0-windows/PublicData.dll" "--$probe" $app @extra "$out/$name-$side.json"
@@ -87,7 +87,7 @@ python -B "$project/compare_observations.py" $out $declarations $controls
 if ($LASTEXITCODE) { throw 'Observation comparison failed' }
 ```
 
-The comparison records input hashes and links the paired observations to 1,242 pending declarations in `observations.json`. It leaves the source classifications and browser protocol counts unchanged. Serialization checks cover 9,198 records across 838 types. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations.
+The comparison records input hashes and links the paired observations to 1,274 pending declarations in `observations.json`. It leaves the source classifications and browser protocol counts unchanged. Serialization checks cover 9,198 records across 838 types. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations.
 
 Settings checks compare 290 observations, including the expected subprocess path for each deployment. Additional checks cover launch switches, global state restoration, geometry, navigation results, stream ownership, callback disposal and task timeouts.
 
