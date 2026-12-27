@@ -68,9 +68,9 @@ dotnet build $project -c Release
 if ($LASTEXITCODE) { throw 'Probe build failed' }
 foreach ($side in 'official', 'replacement') {
     $app = if ($side -eq 'official') { $officialApp } else { $replacementApp }
-    foreach ($probe in 'wire', 'settings', 'launch-settings', 'structs', 'resources', 'callbacks', 'values', 'fields', 'domain-data', 'message-binding') {
+    foreach ($probe in 'wire', 'event-stream', 'settings', 'launch-settings', 'structs', 'resources', 'callbacks', 'values', 'fields', 'domain-data', 'message-binding') {
         $name = $probe.Replace('launch-settings', 'launch').Replace('message-binding', 'binding')
-        [string[]]$extra = if ($probe -eq 'wire') { @($roundtrip) } else { @() }
+        [string[]]$extra = if ($probe -in 'wire', 'event-stream') { @($roundtrip) } else { @() }
         dotnet "$project/bin/Release/net8.0-windows/PublicData.dll" "--$probe" $app @extra "$out/$name-$side.json"
         if ($LASTEXITCODE) { throw "$probe failed for $side" }
     }
@@ -91,7 +91,7 @@ The comparison records input hashes and links the paired observations to 1,336 p
 
 Settings checks compare 290 observations, including the expected subprocess path for each deployment. Additional checks cover launch switches, global state restoration, geometry, navigation results, stream ownership, callback disposal and task timeouts.
 
-The DevTools data probe injects event streams into the observer to check typed and raw delivery, malformed JSON and unsubscription. Both implementations throw `NotImplementedException` for the protected `ToBase64String(byte[][])` overload. The single-array overload encodes the supplied bytes.
+Keep `protocol.json` beside `roundtrip.json`. The stream probe delivers 224 fixed events through the client observer, compares the resulting objects and checks that unsubscribed handlers stay silent. The `injectedEvents` index separates these observations from browser-generated events. The DevTools data probe injects event streams into the observer to check typed and raw delivery, malformed JSON and unsubscription. Both implementations throw `NotImplementedException` for the protected `ToBase64String(byte[][])` overload. The single-array overload encodes the supplied bytes.
 
 The staged checks initialize CEF and exercise 73 handler properties and 41 event subscriptions across WinForms, WPF, WPF HwndHost and OffScreen. Callback delivery needs separate browser tests. The payload checks compare drag clones, request headers and encoded uploads. Both runtimes retain the first materialized `PostData` after reassignment and keep a cached `Elements` list after `RemoveElements()`. A fresh request verifies that the underlying upload was cleared.
 
