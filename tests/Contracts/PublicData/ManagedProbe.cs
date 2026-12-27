@@ -12,6 +12,7 @@ public class ManagedProbe : DispatchProxy
         AssemblyLoadContext.Default.Resolving += (_, n) => File.Exists(Path.Combine(path, n.Name + ".dll")) ? Load(n.Name!) : null;
         var rows = new List<object>();
         var module = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("TestHandlers"), AssemblyBuilderAccess.Run).DefineDynamicModule("Tests");
+        static string Id(MethodBase method) => $"{method.Module.Assembly.GetName().Name}/0x{method.MetadataToken:x8}";
         bool active = false;
         object? Value(Type t, int index, int mask)
         {
@@ -53,15 +54,19 @@ public class ManagedProbe : DispatchProxy
                     var input = parameters.Select((p, i) => Value(p.ParameterType, i, mask)).ToArray();
                     var instance = ctor.Invoke(input);
                     var output = new Dictionary<string, string?>();
+                    var accessors = new Dictionary<string, string>();
                     foreach (var p in t.GetProperties(BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public))
                     {
                         if (p.GetMethod?.IsPublic != true) continue;
                         var v = p.GetValue(instance);
                         output[p.Name] = Show(v);
-                        if (p.SetMethod?.IsPublic == true && v is bool b)
+                        accessors[p.GetMethod.Name] = Id(p.GetMethod);
+                        if (p.SetMethod?.IsPublic == true && v is bool or int)
                         {
-                            p.SetValue(instance, !b);
-                            if (Equals(v, p.GetValue(instance))) throw new InvalidDataException(p.Name);
+                            object changed = v is bool b ? !b : (int)v + 1;
+                            p.SetValue(instance, changed);
+                            accessors[p.SetMethod.Name] = Id(p.SetMethod);
+                            if (!Equals(changed, p.GetValue(instance))) throw new InvalidDataException(p.Name);
                             output[p.Name + "Changed"] = Show(p.GetValue(instance));
                         }
                     }
@@ -69,7 +74,7 @@ public class ManagedProbe : DispatchProxy
                     if ((t.Name is "FrameLoadEndEventArgs" or "FrameLoadStartEventArgs") &&
                         output["Url"] != (active ? "https://example.invalid/test" : null))
                         throw new InvalidDataException(t.Name);
-                    rows.Add(new { active, type = t.FullName, mask, output, calls = input.OfType<ManagedProbe>().SelectMany(x => x.Calls).ToArray() });
+                    rows.Add(new { active, type = t.FullName, mask, output, constructor = Id(ctor), accessors, calls = input.OfType<ManagedProbe>().SelectMany(x => x.Calls).ToArray() });
                 }
             }
         }
@@ -86,18 +91,32 @@ public class ManagedProbe : DispatchProxy
             foreach (var i in t.GetInterfaces().Where(i => i.Namespace == "CefSharp"))
                 foreach (var method in i.GetMethods())
                 {
-                    var handler = Activator.CreateInstance(implementation)!;
-                    var input = method.GetParameters().Select((p, j) => Value(p.ParameterType, j, active ? -1 : 0)).ToArray();
-                    string? result = Show(method.Invoke(handler, input));
-                    (handler as IDisposable)?.Dispose();
+                    var target = t.GetMethod(method.Name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
+                        null, method.GetParameters().Select(p => p.ParameterType).ToArray(), null)
+                        ?? throw new MissingMethodException(t.FullName, method.Name);
+                    object Observe(MethodInfo entry)
+                    {
+                        var handler = Activator.CreateInstance(implementation)!;
+                        var input = method.GetParameters().Select((p, j) => Value(p.ParameterType, j, active ? -1 : 0)).ToArray();
+                        string? result = Show(entry.Invoke(handler, input));
+                        (handler as IDisposable)?.Dispose();
+                        return new
+                        {
+                            result,
+                            byref = method.GetParameters().Where(p => p.ParameterType.IsByRef).Select(p => Show(input[p.Position])).ToArray(),
+                            calls = input.OfType<ManagedProbe>().SelectMany(x => x.Calls).ToArray()
+                        };
+                    }
                     rows.Add(new
                     {
                         active,
                         type = t.FullName,
                         method = method.Name,
-                        result,
-                        byref = method.GetParameters().Where(p => p.ParameterType.IsByRef).Select(p => Show(input[p.Position])).ToArray(),
-                        calls = input.OfType<ManagedProbe>().SelectMany(x => x.Calls).ToArray()
+                        implementation = Id(target),
+                        constructor = Id(t.GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
+                            null, Type.EmptyTypes, null)!),
+                        dispatch = Observe(method),
+                        direct = Observe(target)
                     });
                 }
         }

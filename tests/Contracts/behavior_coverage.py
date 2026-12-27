@@ -790,6 +790,46 @@ def verify_references(sources):
         verify_inventory(rid, inventory, expected)
 
 
+def link_managed(rows, official, replacement):
+    require(official == replacement and official, "Different or incomplete managed observations")
+    keys = {(r["type"], r.get("method"), r.get("mask"), r["active"]) for r in official}
+    require(len(keys) == len(official), "Duplicate managed input")
+    methods = {r["windows"]["implementation"]: r for r in rows if r["windows"].get("implementation")}
+    records = {}
+    for index, sample in enumerate(official):
+        owner = sample["type"]
+        observed = {".ctor": sample["constructor"]}
+        if "method" in sample:
+            require("dispatch" in sample and "direct" in sample, owner)
+            observed[sample["method"]] = sample["implementation"]
+        else:
+            for name, target in sample["accessors"].items():
+                prop = name[4:]
+                require(name.startswith(("get_", "set_")) and prop in sample["output"], name)
+                if name.startswith("set_"):
+                    require(sample["output"][prop] != sample["output"][prop + "Changed"], name)
+                observed[name] = target
+        for name, target in observed.items():
+            require(target in methods and methods[target]["name"] == owner + "::" + name, (owner, target))
+            records.setdefault(target, []).append(index)
+    for target, indices in records.items():
+        row = methods[target]
+        require(row["behavior"] == "pending" and {official[i]["active"] for i in indices} == {False, True}, target)
+        row["windows"]["managed"] = [f"managed.json#/{i}" for i in indices]
+        row["behavior"] = "managed comparison tested"
+    methods_by_token = {(r["asset"], r["token"]): r for r in methods.values() if "managed" in r["windows"]}
+    for row in rows:
+        if row["kind"] != "property" or not row.get("accessors"):
+            continue
+        accessors = [methods_by_token.get((row["asset"], t)) for t in row["accessors"]]
+        if all(accessors):
+            observed = accessors[0]["windows"]["managed"]
+            require(all(a["windows"]["managed"] == observed for a in accessors), row["name"])
+            row["windows"]["managed"] = observed
+            row["behavior"] = "managed property tested"
+    return len(methods_by_token)
+
+
 def link_enum_layout(rows, samples):
     values = {}
     targets = {}
@@ -869,6 +909,15 @@ def main(root, commit):
     domains = devtools_coverage.compare_domains(PROFILE, report, public)
     samples = read(path.parent / "public-data/roundtrip.json")
     require(link_enum_layout(public["declarations"], samples) == 296, "Incomplete enum evidence")
+    official, = root.rglob("official-results/managed.json")
+    replacement = official.parents[1] / "results/managed.json"
+    for source in (official, replacement):
+        require(read(source.with_name("shared-offscreen.json"))["commit"] == commit, "Stale managed run")
+    observations = read(official)
+    require(len(observations) == 206 and link_managed(public["declarations"], observations, read(replacement)) == 173,
+            "Incomplete managed method comparisons")
+    require(sum(r["behavior"] == "managed property tested" for r in public["declarations"]) == 60,
+            "Incomplete event properties")
     link_protocol(public, domains)
     for field in ("evidenceCounts", "methodEvidence", "pendingReasons"):
         report[field] = public[field]

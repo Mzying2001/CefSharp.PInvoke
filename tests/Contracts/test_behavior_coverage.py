@@ -21,6 +21,21 @@ def data_shapes(assembly):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_managed_records_require_matching_pairs_and_both_inputs(self):
+        from behavior_coverage import link_managed
+        ctor = dict(asset="a", kind="method", token="1", name="T::.ctor", behavior="pending",
+                    windows={"implementation": "a/1"})
+        method = dict(ctor, token="2", name="T::Call", windows={"implementation": "a/2"})
+        sample = dict(type="T", method="Call", implementation="a/2", constructor="a/1",
+                      direct={}, dispatch={}, active=False)
+        pair = [sample, dict(sample, active=True)]
+        for observations in ([sample], [dict(sample, method="Other")]):
+            with self.assertRaises(ValueError):
+                link_managed([ctor, method], observations, observations)
+        with self.assertRaises(ValueError):
+            link_managed([ctor, method], pair, pair[::-1])
+        self.assertEqual(2, link_managed([ctor, method], pair, pair))
+
     def test_enum_storage_uses_signed_reference_constant_and_named_record(self):
         from behavior_coverage import link_enum_layout
         asset = "ref/CefSharp.dll"
