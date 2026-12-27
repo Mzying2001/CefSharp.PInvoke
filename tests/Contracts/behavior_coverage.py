@@ -317,7 +317,14 @@ def host_operation(row, host, claims, probes, rid):
         return "partial", "Dictionary call observed without a persisted host word"
     if method == "ReplaceMisspelling":
         require("host.dictionary.noSelection" in claims, "Missing spelling check")
-        return "partial", "No selection left input unchanged. Marked spelling replacement pending."
+        control = host if host in ("WPF", "WinForms") else "OffScreen"
+        actual = probes.get("spelling", {}).get(control)
+        baseline = probes.get("officialSpelling", {}).get(control)
+        require("host.dictionary.checked" in claims and actual in ("corrected", "unmarked") and
+                baseline in ("corrected", "unmarked"), "Missing spelling outcome")
+        if actual == baseline == "corrected":
+            return "verified", "host.dictionary.noSelection + marked word and exact replacement"
+        return "partial", f"No-selection check passed. Spelling result {actual}, Windows reference {baseline}"
     if method in ("CanExecuteChromeCommand", "ExecuteChromeCommand"):
         require("host.commands" in claims, "Missing Chrome command check")
         if method == "ExecuteChromeCommand":
@@ -562,7 +569,8 @@ def summarize(inventory, sources, runs):
         hosts = {"Desktop OffScreen" if desktop else ".NET 8 OffScreen": process["contracts"]}
         if desktop:
             hosts.update({k: process["desktop"][k] for k in ("WPF", "WinForms")})
-        probes = dict(process["probes"], officialDictionary=reference.get("dictionary", []),
+        probes = dict(process["probes"], officialSpelling=reference.get("spelling", {}),
+                      officialDictionary=reference.get("dictionary", []),
                       officialTextures={k: reference.get(k) for k in ("texture", "wpfTexture")})
         effects = settings_by_host(run)
         for host, claims in hosts.items():

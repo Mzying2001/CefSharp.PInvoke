@@ -519,6 +519,15 @@ class EvidenceTests(unittest.TestCase):
             classify(row, "WinForms", {"accessibility.changes", "value.disposed"}, set(), {})
         self.assertEqual("verified", classify(row, "WinForms", {"forms.accessibility"}, set(), {})[0])
 
+    def test_spelling_requires_a_marked_word_on_both_sides(self):
+        row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::ReplaceMisspelling",
+                   asset="ref/CefSharp.dll", token="test", cases=[])
+        claims = {"host.dictionary.checked", "host.dictionary.noSelection"}
+        for actual, baseline, state in (("corrected", "corrected", "verified"), ("unmarked", "corrected", "partial"),
+                                        ("corrected", "unmarked", "partial")):
+            probes = dict(spelling={"OffScreen": actual}, officialSpelling={"OffScreen": baseline})
+            self.assertEqual(state, classify(row, ".NET 8 OffScreen", claims, set(), probes)[0])
+
     def test_chrome_command_needs_a_windowed_positive_case(self):
         row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::ExecuteChromeCommand",
                    asset="ref/CefSharp.dll", token="0x060001aa", cases=[])

@@ -360,6 +360,16 @@ def record_shared(directory, rid, backend, expected, callbacks=None):
             raise ValueError("Missing or misplaced X11 permission prompt")
         claims.insert(claims.index("permission.requests"), display[1])
         report["process"]["probes"]["displayPermissions"] = display
+    # A system dictionary may be absent. Compare the common check and retain the actual outcome per host.
+    process = report["process"]
+    spelling = {}
+    for host, claims in {"OffScreen": process["contracts"], **process.get("desktop", {})}.items():
+        outcomes = [c for c in claims if c in ("host.dictionary.corrected", "host.dictionary.unmarked")]
+        if len(outcomes) != 1:
+            raise ValueError(f"Missing or ambiguous spelling outcome on {host}")
+        spelling[host] = outcomes[0].split(".")[-1]
+        claims[claims.index(outcomes[0])] = "host.dictionary.checked"
+    process["probes"]["spelling"] = spelling
     dictionary = directory / "profile/Default/Custom Dictionary.txt"
     words = dictionary.read_text(encoding="utf-8").splitlines() if dictionary.exists() else []
     report["process"]["probes"]["dictionary"] = sorted(set(words) & {"cefoffscreenword", "cefwpfword", "cefformsword"})

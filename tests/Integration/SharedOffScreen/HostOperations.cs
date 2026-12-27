@@ -102,6 +102,7 @@ namespace SharedOffScreen
                 await VerifyToolsAsync(host);
                 results.Add("host.tools");
             }
+            await SpellingProbe.VerifyAsync(view, results);
             var previous = view.FindHandler;
             var find = new HostOperations();
             view.FindHandler = find;
