@@ -84,6 +84,22 @@ python -B "$project/compare_settings.py" "$out/settings-official.json" "$out/set
 
 Set `$roundtrip` to `public-data/roundtrip.json` and `$declarations` to `behavior-coverage.declarations.json`. The serializer check compares 9,198 records across 838 types, including empty objects, malformed input, null fields, nested arrays and numeric limits. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations. The settings check pairs 290 observations and checks the expected subprocess path for each deployment. The value checks exercise 13 types, including rectangle scaling, event flags and copy isolation. They leave the source report and browser protocol counts unchanged.
 
+The resource probe checks stream ownership, headers, encoding, files and empty payload rejection. To test control accessors, use disposable copies of the two staged Windows apps, each with its own CEF files. The following probe initializes CEF and checks 73 handler properties and 41 event subscriptions across WinForms, WPF, WPF HwndHost and OffScreen. Callback delivery needs separate browser tests.
+
+```powershell
+$bin = "$project/bin/Release/net8.0-windows"
+foreach ($side in 'official', 'replacement') {
+    $app = if ($side -eq 'official') { $officialApp } else { $replacementApp }
+    foreach ($file in 'PublicData.exe', 'PublicData.dll', 'PublicData.runtimeconfig.json') {
+        Copy-Item "$bin/$file" $app
+    }
+    $target = Join-Path (Resolve-Path $out) "controls-$side.json"
+    $process = Start-Process "$app/PublicData.exe" -WorkingDirectory $app -ArgumentList "--controls `"$target`"" -WindowStyle Hidden -PassThru -Wait
+    if ($process.ExitCode) { throw "Control check failed for $side" }
+}
+if ((Get-FileHash "$out/controls-official.json").Hash -ne (Get-FileHash "$out/controls-replacement.json").Hash) { throw 'Control mismatch' }
+```
+
 ### Managed and browser behavior
 
 The [DevTools recording client](../tests/Contracts/PublicData/ProtocolProbe.cs) checks 634 methods with explicit arguments and optional defaults, successful and faulted tasks, and 224 event subscriptions and removals. See `protocol.json` for commands and parameter keys. These tests exercise the generated client independently of Chromium. Only browser observations count in the protocol coverage report.
