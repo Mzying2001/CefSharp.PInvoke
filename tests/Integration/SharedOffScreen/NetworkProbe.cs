@@ -58,9 +58,12 @@ namespace SharedOffScreen
             await requests.Resources.VerifyAsync(Evaluate, () => view.LoadUrlAsync(url + "?resource-navigation=1"));
             await BrowserScenario.WaitForScriptContextAsync(view);
             results.Add("network.resource");
-            if (first.Result is not "one-two-three:one-two-three" || !context.ClearSchemeHandlerFactories())
+            if (first.Result is not "one-two-three:one-two-three" ||
+                !await Cef.UIThreadTaskFactory.StartNew(context.ClearSchemeHandlerFactories).WaitAsync(timeout))
                 throw new InvalidOperationException("Scheme/context selection " + first.Result + first.Message);
-            var cleared = await Evaluate("return (await fetch('/scheme-resource', {cache:'no-store'})).status;");
+            // CEF forwards factory updates to IO. Queue behind the removal before issuing a new request.
+            await Cef.IOThreadTaskFactory.StartNew(() => { }).WaitAsync(timeout);
+            var cleared = await Evaluate("return (await fetch('/scheme-resource?cleared=1', {cache:'no-store'})).status;");
             if (cleared.Result is not 404) throw new InvalidOperationException("Scheme clear " + cleared.Result);
             results.Add("network.scheme");
             await requests.VerifyAsync(Evaluate);
