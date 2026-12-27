@@ -9,6 +9,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
+if (args is ["--launch-settings", var launchPath, var launchOutput])
+{
+    LaunchSettingsProbe.Run(launchPath, launchOutput);
+    return;
+}
+
 if (args is ["--controls", var controlOutput])
 {
     ControlProbe.Run(controlOutput);
