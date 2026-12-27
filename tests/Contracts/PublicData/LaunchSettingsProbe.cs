@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Text.Json;
 
 internal static class LaunchSettingsProbe
@@ -75,6 +76,20 @@ internal static class LaunchSettingsProbe
         }
 
         var settings = Load("OffScreen.CefSettings", "CefSharp.OffScreen");
+        var baseType = settings.BaseType!;
+        var baseCtor = baseType.GetConstructor(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance,
+            null, Type.EmptyTypes, null)!;
+        var builder = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("SettingsFixture"), AssemblyBuilderAccess.Run)
+            .DefineDynamicModule("Fixture").DefineType("MinimalSettings", TypeAttributes.Public, baseType);
+        builder.DefineDefaultConstructor(MethodAttributes.Public);
+        using (var minimal = (IDisposable)Activator.CreateInstance(builder.CreateType()!)!)
+        {
+            if (!Equals(baseType.GetProperty("IsDisposed")!.GetValue(minimal), false) ||
+                baseType.GetProperty("CefCommandLineArgs")!.GetValue(minimal) == null ||
+                ((IEnumerable)baseType.GetProperty("CefCustomSchemes")!.GetValue(minimal)!).Cast<object>().Any())
+                throw new InvalidDataException(baseType.FullName);
+            Record(baseCtor, "live");
+        }
         var schemeType = Load("CefCustomScheme");
         var ctor = schemeType.GetConstructors().Single(c => c.GetParameters().Length == 2);
         var flags = Enum.Parse(ctor.GetParameters()[1].ParameterType, "Standard, Secure");
