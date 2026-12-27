@@ -317,6 +317,13 @@ class EvidenceTests(unittest.TestCase):
                 classify(dict(row, token="0x17000098"), host, claims, set(), evidence)
         self.assertEqual("pending", classify(dict(row, accessors=["getter"]), "WPF", claims, set(), evidence)[0])
 
+    def test_wpf_virtual_keyboard_dispatch_uses_common_interface(self):
+        row = dict(interface="CefSharp.Internals.IRenderWebBrowser", asset="ref/CefSharp.dll", token="0x060005df",
+                   name="CefSharp.Internals.IRenderWebBrowser::OnVirtualKeyboardRequested", cases=[])
+        self.assertEqual("verified", classify(row, "WPF", {"wpf.hooks"}, set(), {})[0])
+        with self.assertRaisesRegex(ValueError, "keyboard callback"):
+            classify(row, "WPF", {"render.external"}, set(), {})
+
     def test_windowless_rendering_needs_host_specific_effects(self):
         row = dict(interface="CefSharp.IBrowserHost", name="CefSharp.IBrowserHost::WasHidden",
                    asset="ref/CefSharp.dll", token="0x060001a1", cases=[])

@@ -227,8 +227,7 @@ WINDOWS = {
                       ("TitleChanged", "AddressChanged", "IsBrowserInitializedChanged", "CanSelect", "Select")},
     "wpf.external": {"CefSharp.Wpf.IRenderHandler::OnPaint", "CefSharp.Internals.IRenderWebBrowser::OnPaint",
                      "CefSharp.Internals.IRenderWebBrowser::GetScreenInfo", "CefSharp.Internals.IRenderWebBrowser::GetViewRect"},
-    "wpf.hooks": {"CefSharp.Internals.IRenderWebBrowser::OnVirtualKeyboardRequested"} |
-                 {"CefSharp.Wpf.IWpfKeyboardHandler::" + method for method in
+    "wpf.hooks": {"CefSharp.Wpf.IWpfKeyboardHandler::" + method for method in
                   ("Setup", "HandleKeyPress", "HandleTextInput")} |
                  {"CefSharp.Wpf.Internals.IMousePositionTransform::" + method for method in
                   ("UpdatePopupSizeAndPosition", "OnPopupShow", "TransformMousePoint")} |
@@ -355,6 +354,9 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
         return "missing", "Unconditional NotSupportedException in primary implementation"
     if name == "CefSharp.Internals.IRenderWebBrowser" and host == "WinForms":
         return "inapplicable", "The locked WinForms ChromiumWebBrowser does not implement IRenderWebBrowser"
+    if host == "WPF" and row.get("name") == "CefSharp.Internals.IRenderWebBrowser::OnVirtualKeyboardRequested":
+        require("wpf.hooks" in claims and row["asset"].endswith("/CefSharp.dll"), "Missing WPF keyboard callback")
+        return "verified", "wpf.hooks"
     client = name == "CefSharp.DevTools.IDevToolsClient" and row["asset"].endswith("/CefSharp.Core.dll")
     if (client and row["token"] in CLIENT) or (row["asset"].endswith("/CefSharp.dll") and row["token"] in TOKENS):
         event = "devtools.events" if client else TOKENS[row["token"]]
