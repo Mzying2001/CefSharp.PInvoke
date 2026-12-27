@@ -1,5 +1,6 @@
 """Run the net8 control and locked Common assemblies on the current RID."""
 
+import csv
 from functools import partial
 from http.server import ThreadingHTTPServer
 import json
@@ -96,6 +97,16 @@ def verify(rid, run, stage):
     print(f"OffScreen host passed on {rid}: {run}")
 
 
+def windows_renderers(tasklist, app):
+    # Windows can reuse a renderer PID while the remaining test browsers are still running.
+    # CefSettingsBase uses the dedicated helper or the current executable for sandboxed children.
+    images = {app.name.casefold(), "backend.subprocess.exe"}
+    rows = list(csv.reader(tasklist.splitlines(), strict=True))
+    if not rows or any(len(row) < 2 or not row[1].isdecimal() for row in rows):
+        raise ValueError("Invalid Windows task list")
+    return {row[1] for row in rows if row[0].casefold() in images}
+
+
 def exercise(app, run, expected, options, environment, url):
     if host_rid() == "linux-x64":
         subprocess.run(["xvfb-run", "-a", app, run / "display", url, *options, "--display-permissions"],
@@ -132,7 +143,7 @@ def exercise(app, run, expected, options, environment, url):
             while renderers:
                 if os.name == "nt":
                     running = subprocess.check_output(["tasklist", "/FO", "CSV", "/NH"], text=True, errors="replace")
-                    live = set(re.findall(r'^"[^"]+","(\d+)"', running, re.MULTILINE))
+                    live = windows_renderers(running, app)
                 else:
                     live = set(subprocess.check_output(["ps", "-A", "-o", "pid="], text=True).split())
                 renderers.intersection_update(live)

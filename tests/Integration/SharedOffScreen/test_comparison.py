@@ -152,6 +152,15 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "foreign host"):
             checks.compare(self.rows)
 
+    def test_windows_shutdown_ignores_reused_ids_but_keeps_both_helper_modes(self):
+        from verify_offscreen_host import windows_renderers
+        app = Path("OffScreenHost.exe")
+        tasks = '"Unrelated.exe","16920","Console"\n"Backend.Subprocess.exe","32","Console"\n"offscreenhost.EXE","55","Console"'
+        self.assertEqual({"32", "55"}, windows_renderers(tasks, app))
+        for invalid in ("", "unparseable", '"Backend.Subprocess.exe","unknown"'):
+            with self.assertRaises(ValueError):
+                windows_renderers(invalid, app)
+
     def test_callback_evidence(self):
         row = next(row for row in self.rows if row["backend"] == "console")
         probe = dict(uiThread=1, contextThread=1, schedules=3, lastDelay=0, notified=24, shutdown=True)
