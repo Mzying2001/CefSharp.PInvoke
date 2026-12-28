@@ -98,7 +98,7 @@ foreach ($side in 'official', 'replacement') {
 }
 ```
 
-The comparison records input hashes and links the paired observations to 2,305 pending declarations in `observations.json`. It leaves the source classifications and browser protocol counts unchanged. Serialization checks cover 9,198 records across 838 types. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations.
+The comparison records input hashes and links the paired observations to 2,319 pending declarations in `observations.json`. It leaves the source classifications and browser protocol counts unchanged. Serialization checks cover 9,198 records across 838 types. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations.
 
 Settings checks compare 290 observations, including the expected subprocess path for each deployment. Additional checks cover launch switches, global state restoration, geometry, navigation results, stream ownership, callback disposal and task timeouts.
 
@@ -131,7 +131,7 @@ python -B "$project/compare_observations.py" $out $declarations $controls
 if ($LASTEXITCODE) { throw 'Observation comparison failed' }
 ```
 
-The WPF accessibility probe feeds fixed layout and focus data into the accessibility handler. It checks node relationships, focus, documented defaults, screen coordinates, removal and reinsertion. The URL request probe serves a fixed response over loopback and checks four creation paths with default and explicit request contexts. Extension checks exercise real scripts, navigation cancellation, selector timeout, zoom, cookies and preference updates. The 266 live calls include 243 typed returns, 22 matching protocol rejections and one shared decoding failure. The page target returns nested arrays for `DOM.getContentQuads`, and both clients raise `JsonException` at `$.quads[0]`. The report links each request ID to the typed method and compares response fields, model types, error details and selected DOM values. Timing, process and heap measurements vary. These Windows observations supplement the cross-platform report.
+The WPF accessibility probe feeds fixed layout and focus data into the accessibility handler. It checks node relationships, focus, documented defaults, screen coordinates, removal and reinsertion. The URL request probe serves a fixed response over loopback and checks four creation paths with default and explicit request contexts. Extension checks exercise real scripts, navigation cancellation, selector timeout, zoom, cookies, preferences, PDF output, document updates and raw protocol calls. The 266 live calls include 243 typed returns, 22 matching protocol rejections and one shared decoding failure. The page target returns nested arrays for `DOM.getContentQuads`, and both clients raise `JsonException` at `$.quads[0]`. The report links each request ID to the typed method and compares response fields, model types, error details and selected DOM values. Timing, process and heap measurements vary. These Windows observations supplement the cross-platform report.
 
 ### Reconcile the supplemental evidence
 
