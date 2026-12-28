@@ -77,6 +77,17 @@ if (args is ["--globals", var globalLayer, var globalMode, var globalOutput])
 }
 
 #if LIVE_PROTOCOL
+if (args is ["--desktop-popup", var desktopPopupOutput])
+{
+    try { DesktopPopupProbe.Run(desktopPopupOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(desktopPopupOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--runtime-cleanup", var runtimeCleanupOutput])
 {
     try { RuntimeCleanupProbe.Run(runtimeCleanupOutput); }

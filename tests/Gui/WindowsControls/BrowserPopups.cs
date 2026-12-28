@@ -40,8 +40,14 @@ namespace CefSharp.PInvoke.WindowsControls
             var main = control.GetBrowser();
             string address = control.Address;
             var previous = control.LifeSpanHandler;
+            var previousDisplay = control.DisplayHandler;
+            var previousLoad = control.LoadHandler;
             var events = new PopupLifeSpanHandler();
+            var display = new PopupDisplayHandler();
+            var load = new PopupLoadHandler();
             control.LifeSpanHandler = events;
+            control.DisplayHandler = display;
+            control.LoadHandler = load;
             try
             {
                 var setup = await control.EvaluateScriptAsync(@"
@@ -75,6 +81,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 Require(events.SawFeatures, "window.open popup features");
                 Require(control.GetBrowser().Identifier == main.Identifier, "window.open replaced the control browser");
                 await WaitForPopupPageAsync(first, url + "?popup=first");
+                await VerifyPopupCallbacksAsync(first, url + "?popup=first", display, load);
 
                 await ClickBrowserAsync(control);
                 await Within(events.Second.Task, "target=_blank popup");
@@ -82,6 +89,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 Require(first.Identifier != second.Identifier && control.GetBrowser().Identifier == main.Identifier,
                     "target=_blank replaced the control browser");
                 await WaitForPopupPageAsync(second, url + "?popup=second");
+                await VerifyPopupCallbacksAsync(second, url + "?popup=second", display, load);
                 Require(control.Address == address, "popup navigation changed the control address");
 
                 var hwnd = first.GetHost().GetWindowHandle();
@@ -137,11 +145,51 @@ namespace CefSharp.PInvoke.WindowsControls
             }
             finally
             {
-                foreach (var popup in events.Open.Values)
+                try
                 {
-                    await ClosePopupAsync(popup, events);
+                    foreach (var popup in events.Open.Values) { await ClosePopupAsync(popup, events); }
                 }
-                control.LifeSpanHandler = previous;
+                finally
+                {
+                    control.LifeSpanHandler = previous;
+                    control.DisplayHandler = previousDisplay;
+                    control.LoadHandler = previousLoad;
+                }
+            }
+        }
+
+        private static async Task VerifyPopupCallbacksAsync(IBrowser popup, string address, PopupDisplayHandler display, PopupLoadHandler load)
+        {
+            int id = popup.Identifier;
+            var timer = Stopwatch.StartNew();
+            while (timer.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                if (display.Addresses.TryGetValue(id, out var seen) && seen == address &&
+                    load.States.TryGetValue(id, out var states) && states == 3) { return; }
+                await Task.Delay(20);
+            }
+            throw new TimeoutException($"Popup {id} did not report its address and both loading states");
+        }
+
+        private sealed class PopupDisplayHandler : DisplayHandler
+        {
+            internal ConcurrentDictionary<int, string> Addresses { get; } = new();
+
+            protected override void OnAddressChanged(IWebBrowser browser, AddressChangedEventArgs args)
+            {
+                if (args.Browser.IsPopup) { Addresses[args.Browser.Identifier] = args.Address; }
+            }
+        }
+
+        private sealed class PopupLoadHandler : LoadHandler
+        {
+            internal ConcurrentDictionary<int, int> States { get; } = new();
+
+            protected override void OnLoadingStateChange(IWebBrowser browser, LoadingStateChangedEventArgs args)
+            {
+                if (!args.Browser.IsPopup) { return; }
+                int state = args.IsLoading ? 1 : 2;
+                States.AddOrUpdate(args.Browser.Identifier, state, (_, seen) => seen | state);
             }
         }
 
