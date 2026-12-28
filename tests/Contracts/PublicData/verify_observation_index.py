@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 from compare_live_protocol import compare_commands, compare_events
+from compare_observations import verify as verify_observations
 
 
 def require(condition, message):
@@ -24,12 +25,16 @@ def rows(path):
         return list(csv.DictReader(source))
 
 
+def read_evidence(root, digests):
+    def read(path, reader):
+        digests[path.relative_to(root).as_posix()] = sha256(path.read_bytes()).hexdigest()
+        return reader(path)
+    return read
+
+
 def validate(candidate, local):
     digests = {}
-
-    def read(path, reader):
-        digests[path.relative_to(candidate.parent).as_posix()] = sha256(path.read_bytes()).hexdigest()
-        return reader(path)
+    read = read_evidence(candidate.parent, digests)
 
     run = read(candidate / "run.json", load_json)
     verification = read(candidate / "verification.json", load_json)
@@ -80,19 +85,35 @@ def validate(candidate, local):
         hosts[host][row["状态"]] += 1
     require(len(hosts) == 6 and len(matrix) == 4092 and all(sum(c.values()) == 682 for c in hosts.values()), "Host matrix")
 
-    report = read(candidate / "replay/behavior-coverage.declarations.json", load_json)
-    require(report["commit"] == commit, "Declaration commit")
+    declarations = validate_declarations(candidate, local, read)
+    require(declarations["commit"] == commit, "Declaration commit")
+    return dict(run=run["databaseId"], attempt=run["attempt"], candidate=manifest["packageVersion"],
+                verifiedDigests=verification["verifiedDigests"], members=len(members), interfaces=len(interfaces),
+                matrix=hosts, productionReferences=bindings, inputs=digests, **declarations)
+
+
+def validate_declarations(candidate, local, read):
+    report_path = candidate / "replay/behavior-coverage.declarations.json"
+    report = read(report_path, load_json)
+    commit = report["commit"]
     inventory = {(r["asset"], r["token"]): r for r in report["declarations"]}
     declaration_rows = read(local / "declaration-index.csv", rows)
     require(len(declaration_rows) == len(inventory) == 19160 and len(report["references"]) == 6, "Declaration count")
     observations = read(local / "observations/observations.json", load_json)
     protocol = read(local / "observations/live-links.json", load_json)
-    command_pairs = [read(local / f"observations/{probe}-{side}.json", load_json)
+    command_paths = [local / f"observations/{probe}-{side}.json"
                      for probe in ("live", "live-storage") for side in ("official", "replacement")]
+    command_pairs = [read(path, load_json) for path in command_paths]
     live_events = read(local / "observations/live-event-links.json", load_json)
-    event_pairs = [read(local / f"observations/live-events-{side}.json", load_json) for side in ("official", "replacement")]
+    event_paths = [local / f"observations/live-events-{side}.json" for side in ("official", "replacement")]
+    event_pairs = [read(path, load_json) for path in event_paths]
     require(observations["commit"] == protocol["commit"] == commit and observations["references"] == report["references"],
             "Supplemental identity")
+    reproduced = verify_observations(local / "observations", report_path, local / "windows-controls")
+    require(observations == reproduced, "Windows observation index or input digest")
+    for evidence, paths in ((protocol, command_paths), (live_events, event_paths)):
+        digests = {path.name: sha256(path.read_bytes()).hexdigest() for path in [report_path, *paths]}
+        require(evidence["inputs"] == digests, "Live protocol input digests")
     require(protocol["links"] == compare_commands(*command_pairs, report["declarations"]), "Live command index")
     require(live_events["commit"] == commit and live_events["links"] == compare_events(*event_pairs, report["declarations"]),
             "Live event index")
@@ -102,6 +123,10 @@ def validate(candidate, local):
     streams = {(r["asset"], r["token"]): r for r in observations["injectedEvents"].values() if r["source"] == "proxy only"}
     supplemental_tables = {}
     wire = read(local / "wire-official.json", load_json)
+    require(wire == read(local / "observations/wire-official.json", load_json), "Wire source mismatch")
+    wire_indexes = defaultdict(list)
+    for position, record in enumerate(wire):
+        wire_indexes[record["type"]].append(position)
     stream_rows = read(local / "observations/event-stream-official.json", load_json)
     seen = set()
     groups = defaultdict(Counter)
@@ -127,8 +152,10 @@ def validate(candidate, local):
                     indexes = {(r["资产"], r["Token"]): r for r in evidence}
                     require(len(evidence) == len(indexes), f"Duplicate supplemental rows {proof}")
                     supplemental_tables[proof] = indexes
-                entry = supplemental_tables[proof][key]
-                require(entry["提交"] == commit and entry["签名"] == source["signature"], f"Stale supplemental record {key}")
+                entry = supplemental_tables[proof].pop(key)
+                require(entry["提交"] == commit and entry["签名"] == source["signature"] and
+                        entry["声明"] == source["name"] and entry["种类"] == source["kind"] and
+                        entry["记录索引"].split(";") == item["records"], f"Stale supplemental record {key}")
                 counts["supplemented"] += 1
             else:
                 counts["pending"] += 1
@@ -164,24 +191,32 @@ def validate(candidate, local):
         elif state == "serialization sample only":
             require(proof.startswith("wire-official.json#/"), f"Missing wire boundary {key}")
             first, last = map(int, proof.split("#/", 1)[1].split(".."))
-            require(0 <= first <= last < len(wire) and all(r["type"] == row["名称"] for r in wire[first:last + 1]),
+            indexes = wire_indexes.pop(row["名称"])
+            require(first == indexes[0] and last == indexes[-1] and len(indexes) == last - first + 1,
                     f"Incorrect serialization offset {key}")
             counts["wireChecked"] += 1
-    require(not (linked or commands or delivered or streams), "Unused records")
+    require(not (linked or commands or delivered or streams or wire_indexes or any(supplemental_tables.values())),
+            "Unused records")
     totals = sum(groups.values(), Counter())
-    return dict(commit=commit, run=run["databaseId"], attempt=run["attempt"], candidate=manifest["packageVersion"],
-                verifiedDigests=verification["verifiedDigests"], members=len(members), interfaces=len(interfaces),
-                matrix=hosts, productionReferences=bindings, declarations=totals, groups=groups,
-                declarationsReviewed=not any(totals[k] for k in ("pending", "proxyOnly", "eventInjected")), inputs=digests)
+    return dict(commit=commit, declarations=totals, groups=groups,
+                declarationsReviewed=not any(totals[k] for k in ("pending", "proxyOnly", "eventInjected")))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("candidate", type=Path, help="Completed Actions attempt directory")
+    parser.add_argument("candidate", type=Path, help="Actions attempt directory with a replayed declaration report")
     parser.add_argument("local", type=Path, help="Directory containing the supplemental evidence")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--declarations-only", action="store_true",
+                        help="Reconcile declaration evidence while candidate jobs are pending")
     args = parser.parse_args()
-    result = validate(args.candidate.resolve(), args.local.resolve())
+    candidate, local = args.candidate.resolve(), args.local.resolve()
+    if args.declarations_only:
+        digests = {}
+        result = validate_declarations(candidate, local, read_evidence(candidate.parent, digests))
+        result["inputs"] = digests
+    else:
+        result = validate(candidate, local)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(dict(members=result["members"], interfaces=result["interfaces"],
-                          declarations=result["declarations"], declarationsReviewed=result["declarationsReviewed"])))
+    summary_keys = ("members", "interfaces", "declarations", "declarationsReviewed")
+    print(json.dumps({key: result[key] for key in summary_keys if key in result}))
