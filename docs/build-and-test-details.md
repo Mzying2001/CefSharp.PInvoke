@@ -90,7 +90,7 @@ foreach ($side in 'official', 'replacement') {
             if ($process.ExitCode) { throw "$layer $mode failed for $side" }
         }
     }
-    foreach ($probe in 'controls', 'payloads', 'objects', 'utilities', 'callbacks-fluent', 'native-windows', 'delegates', 'render-handlers', 'managed-utilities') {
+    foreach ($probe in 'controls', 'payloads', 'objects', 'utilities', 'callbacks-fluent', 'native-windows', 'delegates', 'render-handlers', 'managed-utilities', 'extension-dispatch') {
         $target = Join-Path (Resolve-Path $out) "$probe-$side.json"
         $process = Start-Process "$app/PublicData.exe" -WorkingDirectory $app -ArgumentList "--$probe `"$target`"" -WindowStyle Hidden -PassThru -Wait
         if ($process.ExitCode) { throw "$probe failed for $side" }
@@ -98,7 +98,7 @@ foreach ($side in 'official', 'replacement') {
 }
 ```
 
-The managed utility probe exercises command-line parsing, settings freeze guards, time conversion and sequential and concurrent JavaScript invocation completion. The comparison records input hashes and links the paired observations to 2,458 pending declarations in `observations.json`. It leaves the source classifications and browser protocol counts unchanged. Serialization checks cover 9,198 records across 838 types. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations.
+The managed utility probe exercises command-line parsing, settings freeze guards, time conversion and sequential and concurrent JavaScript invocation completion. The browser extension dispatch probe checks parameters, frame disposal, resource registration and guard failures at the interface boundary. The comparison records input hashes and links the paired observations to 2,528 pending declarations in `observations.json`. It leaves the source classifications and browser protocol counts unchanged. Serialization checks cover 9,198 records across 838 types. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations.
 
 Settings checks compare 290 observations, including the expected subprocess path for each deployment. Additional checks cover launch switches, global state restoration, geometry, navigation results, stream ownership, callback disposal and task timeouts.
 
