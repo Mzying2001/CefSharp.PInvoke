@@ -133,6 +133,17 @@ if ($LASTEXITCODE) { throw 'Observation comparison failed' }
 
 The WPF accessibility probe feeds fixed layout and focus data into the accessibility handler. It checks node relationships, focus, documented defaults, screen coordinates, removal and reinsertion. The URL request probe serves a fixed response over loopback and checks four creation paths with default and explicit request contexts. Extension checks exercise real scripts, navigation cancellation, selector timeout, zoom, cookies and preference updates. The 266 live calls include 243 typed returns, 22 matching protocol rejections and one shared decoding failure. The page target returns nested arrays for `DOM.getContentQuads`, and both clients raise `JsonException` at `$.quads[0]`. The report links each request ID to the typed method and compares response fields, model types, error details and selected DOM values. Timing, process and heap measurements vary. These Windows observations supplement the cross-platform report.
 
+### Reconcile the supplemental evidence
+
+Run the index verifier after downloading the verified candidate evidence and generating the supplemental declaration index. Set `$candidateAttempt` to the completed Actions attempt directory and `$supplementalAttempt` to the directory containing the same-commit paired observations, original candidate feed and demo results.
+
+```powershell
+python -B tests/Contracts/PublicData/verify_observation_index.py $candidateAttempt $supplementalAttempt "$out/verification-summary.json"
+if ($LASTEXITCODE) { throw 'Evidence reconciliation failed' }
+```
+
+The summary checks the candidate manifest, binding results, the six host matrices and the declaration keys. It counts unresolved declarations, proxy methods and injected events. Inspect `declarationsReviewed` before signing off on the full declaration surface.
+
 ### Managed and browser behavior
 
 The [DevTools recording client](../tests/Contracts/PublicData/ProtocolProbe.cs) checks 634 methods with explicit arguments and optional defaults, successful and faulted tasks, and 224 event subscriptions and removals. See `protocol.json` for commands and parameter keys. These tests exercise the generated client independently of Chromium. Only browser observations count in the protocol coverage report.
