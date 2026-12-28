@@ -77,6 +77,17 @@ if (args is ["--globals", var globalLayer, var globalMode, var globalOutput])
 }
 
 #if LIVE_PROTOCOL
+if (args is ["--desktop-control-state", var desktopControlStateOutput])
+{
+    try { DesktopControlStateProbe.Run(desktopControlStateOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(desktopControlStateOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--folder-download", var folderDownloadOutput])
 {
     try { FolderDownloadProbe.Run(folderDownloadOutput); }
