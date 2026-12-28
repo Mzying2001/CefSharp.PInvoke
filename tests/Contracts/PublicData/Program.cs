@@ -42,6 +42,17 @@ if (args is ["--managed-utilities", var managedUtilityOutput])
     return;
 }
 
+if (args is ["--managed-contracts", var managedContractOutput])
+{
+    try { ManagedContractProbe.Run(managedContractOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(managedContractOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--utilities", var utilitiesOutput])
 {
     try { UtilityProbe.Run(utilitiesOutput); }
