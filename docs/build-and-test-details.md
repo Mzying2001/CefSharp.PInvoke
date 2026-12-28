@@ -131,7 +131,7 @@ python -B "$project/compare_observations.py" $out $declarations $controls
 if ($LASTEXITCODE) { throw 'Observation comparison failed' }
 ```
 
-Extension checks exercise real scripts, navigation cancellation, selector timeout, zoom, cookies and preference updates. The 167 live calls include 152 typed returns, 14 matching protocol rejections and one shared decoding failure. The page target returns nested arrays for `DOM.getContentQuads`, and both clients raise `JsonException` at `$.quads[0]`. The report links each request ID to the typed method and compares response fields, model types, error details and selected DOM values. Timing, process and heap measurements vary. These Windows observations supplement the cross-platform report.
+Extension checks exercise real scripts, navigation cancellation, selector timeout, zoom, cookies and preference updates. The 266 live calls include 243 typed returns, 22 matching protocol rejections and one shared decoding failure. The page target returns nested arrays for `DOM.getContentQuads`, and both clients raise `JsonException` at `$.quads[0]`. The report links each request ID to the typed method and compares response fields, model types, error details and selected DOM values. Timing, process and heap measurements vary. These Windows observations supplement the cross-platform report.
 
 ### Managed and browser behavior
 
