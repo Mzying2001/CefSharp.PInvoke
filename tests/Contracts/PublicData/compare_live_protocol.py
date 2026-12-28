@@ -22,8 +22,11 @@ REJECTED = {
 
 LIVE_EVENTS = {
     "DOM.attributeRemoved", "DOM.childNodeInserted", "DOM.childNodeRemoved", "DOM.documentUpdated",
-    "CSS.styleSheetAdded", "Runtime.executionContextCreated", "Debugger.scriptParsed",
-    "Page.frameNavigated", "Page.loadEventFired", "Network.requestWillBeSent", "Network.loadingFinished",
+    "CSS.styleSheetAdded", "Runtime.executionContextCreated", "Runtime.bindingCalled", "Runtime.consoleAPICalled",
+    "Runtime.exceptionThrown", "Debugger.scriptParsed", "Debugger.paused", "Debugger.resumed",
+    "Page.frameAttached", "Page.frameDetached", "Page.frameNavigated", "Page.loadEventFired",
+    "Page.domContentEventFired", "Network.requestWillBeSent", "Network.loadingFinished",
+    "Network.responseReceived", "Network.dataReceived",
 }
 EVENT_PAGE = "data:text/html,<title>Next</title><main>next-fixture</main>"
 STORAGE_CALLS = {
@@ -49,6 +52,15 @@ def validate_events(records):
     frame = bodies["Page.frameNavigated"]["frame"]
     request = bodies["Network.requestWillBeSent"]
     finish = bodies["Network.loadingFinished"]
+    binding = bodies["Runtime.bindingCalled"]
+    console = bodies["Runtime.consoleAPICalled"]
+    exception = bodies["Runtime.exceptionThrown"]
+    paused = bodies["Debugger.paused"]
+    child = bodies["Page.frameAttached"]
+    detached = bodies["Page.frameDetached"]
+    response = bodies["Network.responseReceived"]
+    data = bodies["Network.dataReceived"]
+    payload = "cefsharp-event-payload"
     if (parent <= 0 or node["nodeName"] != "SPAN" or node["nodeId"] <= 0 or
             removed["parentNodeId"] != parent or removed["nodeId"] != node["nodeId"] or
             bodies["DOM.attributeRemoved"] != {"nodeId": parent, "name": "data-fixture"} or
@@ -57,8 +69,19 @@ def validate_events(records):
             context["name"] != "cefsharp-event-world" or context["id"] <= 0 or
             script["url"] != "cefsharp-live-events.js" or not script["scriptId"] or
             frame["url"] != EVENT_PAGE or frame["id"] != request["frameId"] or
-            bodies["Page.loadEventFired"]["timestamp"] <= 0 or request["request"]["url"] != EVENT_PAGE or
-            request["requestId"] != finish["requestId"] or finish["timestamp"] <= 0):
+            not 0 < bodies["Page.domContentEventFired"]["timestamp"] <= bodies["Page.loadEventFired"]["timestamp"] or
+            request["request"]["url"] != EVENT_PAGE or
+            request["requestId"] != finish["requestId"] or finish["timestamp"] <= 0 or
+            binding != {"name": "cefsharpEventBinding", "payload": payload, "executionContextId": console["executionContextId"]} or
+            console["executionContextId"] <= 0 or console["type"] != "log" or
+            console["args"] != [{"type": "string", "value": payload}] or
+            exception["exceptionDetails"]["exceptionId"] <= 0 or
+            "cefsharp-event-exception" not in exception["exceptionDetails"]["exception"]["description"] or
+            not paused["callFrames"] or bodies["Debugger.resumed"] != {} or
+            child["parentFrameId"] != frame["id"] or not child["frameId"] or child["frameId"] == frame["id"] or
+            detached != {"frameId": child["frameId"], "reason": "remove"} or
+            response["requestId"] != request["requestId"] or response["response"]["url"] != EVENT_PAGE or
+            response["response"]["status"] != 200 or data["requestId"] != request["requestId"] or data["dataLength"] <= 0):
         raise ValueError("Live event payload")
     values = {
         "DOM.attributeRemoved": str(parent), "DOM.childNodeInserted": str(node["nodeId"]),
@@ -66,6 +89,13 @@ def validate_events(records):
         "CSS.styleSheetAdded": stylesheet["styleSheetId"], "Runtime.executionContextCreated": str(context["id"]),
         "Debugger.scriptParsed": script["scriptId"], "Page.frameNavigated": frame["id"], "Page.loadEventFired": "load",
         "Network.requestWillBeSent": request["requestId"], "Network.loadingFinished": finish["requestId"],
+        "Runtime.bindingCalled": str(binding["executionContextId"]),
+        "Runtime.consoleAPICalled": str(console["executionContextId"]),
+        "Runtime.exceptionThrown": str(exception["exceptionDetails"]["exceptionId"]),
+        "Debugger.paused": paused["callFrames"][0]["callFrameId"], "Debugger.resumed": "resumed",
+        "Page.frameAttached": child["frameId"], "Page.frameDetached": detached["frameId"],
+        "Page.domContentEventFired": "ready", "Network.responseReceived": response["requestId"],
+        "Network.dataReceived": data["requestId"],
     }
     if any(r["typed"] != values[r["query"]] or not r["typed"] for r in records):
         raise ValueError("Typed and raw live event values differ")
