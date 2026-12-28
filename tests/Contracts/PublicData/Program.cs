@@ -20,6 +20,17 @@ if (args is ["--callbacks-fluent", var fluentOutput])
     return;
 }
 
+if (args is ["--delegates", var delegateOutput])
+{
+    try { DelegateProbe.Run(delegateOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(delegateOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--utilities", var utilitiesOutput])
 {
     try { UtilityProbe.Run(utilitiesOutput); }
