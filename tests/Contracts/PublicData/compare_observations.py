@@ -71,8 +71,18 @@ def link(report, probes, managed):
                 if field["kind"] != "field" or not field["asset"].endswith("/" + assembly + ".dll"):
                     raise ValueError(field["name"])
                 add(field, source)
-            elif probe == "desktop-control-state" and "/0x14" in record["id"]:
+            elif probe in ("desktop-control-state", "winforms-window") and "/0x14" in record["id"]:
                 mark_event(owner, record, source)
+            elif probe == "winforms-window" and "/0x17" in record["id"]:
+                name = owner + "::" + record["Name"]
+                prop, = names[name]
+                assembly, _ = record["id"].split("/")
+                if prop["kind"] != "property" or not prop["asset"].endswith("/" + assembly + ".dll"):
+                    raise ValueError(name)
+                getter, = names[owner + "::get_" + record["Name"]]
+                if getter["asset"] != prop["asset"] or getter["token"] not in prop["accessors"]:
+                    raise ValueError(name)
+                add(prop, source)
             else:
                 mark(owner + "::" + record["Name"], record["id"], source)
             mark_type(owner, source)
@@ -250,7 +260,7 @@ def verify(folder, report_path, controls):
     counts["desktop-control-state"] = 124
     counts["wpf-keyboard"] = 31
     counts["desktop-popup"] = 40
-    counts["winforms-window"] = 16
+    counts["winforms-window"] = 22
     counts["handler-lifetime"] = 13
     counts["managed-utilities"] = 73
     counts["host-control"] = 66
@@ -307,8 +317,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 2978:
-        raise ValueError(f"Expected 2978 linked declarations, got {len(links)}")
+    if len(links) != 2984:
+        raise ValueError(f"Expected 2984 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

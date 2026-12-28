@@ -187,6 +187,9 @@ internal static class WinFormsWindowProbe
         Record(onMessage);
         Record(widgetType.GetMethod("WndProc", Declared)!);
 
+        VerifyParentWindowMessages(form, view, Type("Internals.ParentFormMessageInterceptor"), Record);
+        VerifyBrowserFocus(form, panel, view, webBrowser, Record);
+
         var extensions = Type("WebBrowserExtensions");
         var destroy = extensions.GetMethod("DestroyWindow", [typeof(IChromiumWebBrowserBase)])!;
         try
@@ -237,6 +240,77 @@ internal static class WinFormsWindowProbe
         Record(viewType.GetMethod("OnHandleDestroyed", Declared)!);
         Record(viewType.GetMethod("Dispose", Declared, null, [typeof(bool)], null)!);
         Record(destroy);
+    }
+
+    private static void VerifyParentWindowMessages(Form form, Control view, Type owner, Action<MemberInfo> record)
+    {
+        // The interceptor suppresses movement notifications at negative X coordinates.
+        int previousLeft = form.Left;
+        form.Left = Screen.AllScreens.Max(screen => screen.Bounds.Right) + 50;
+        using var interceptor = (IDisposable)owner.GetConstructors().Single().Invoke([view]);
+        var window = (NativeWindow)interceptor;
+        Require(window.Handle == form.Handle, "parent form hook HWND");
+        var moving = owner.GetEvent("Moving")!;
+        var release = owner.GetMethod("Dispose", Declared, null, [typeof(bool)], null)!;
+        const int Move = 0x0003;
+        var location = (IntPtr)((form.Left + 13) & 0xffff | ((form.Top + 17) & 0xffff) << 16);
+        int deliveries = 0;
+        EventHandler<EventArgs> listener = (sender, args) =>
+        {
+            Require(ReferenceEquals(sender, view) && ReferenceEquals(args, EventArgs.Empty), "parent movement callback payload");
+            deliveries++;
+        };
+        try
+        {
+            moving.AddEventHandler(interceptor, listener);
+            SendMessageW(form.Handle, Move, IntPtr.Zero, location);
+            Require(deliveries == 1, "parent movement callback");
+            moving.RemoveEventHandler(interceptor, listener);
+            SendMessageW(form.Handle, Move, IntPtr.Zero, location);
+            Require(deliveries == 1, "parent movement unsubscription");
+
+            moving.AddEventHandler(interceptor, listener);
+            release.Invoke(interceptor, [true]);
+            Require(window.Handle == IntPtr.Zero, "parent interceptor released HWND");
+            SendMessageW(form.Handle, Move, IntPtr.Zero, location);
+            Require(deliveries == 1, "parent movement after release");
+
+            record(moving);
+            record(owner.GetMethod("WndProc", Declared)!);
+            record(release);
+        }
+        finally { form.Left = previousLeft; }
+    }
+
+    private static void VerifyBrowserFocus(Form form, Panel panel, Control view, IWebBrowser browser, Action<MemberInfo> record)
+    {
+        using var other = new TextBox();
+        panel.Controls.Add(other);
+        form.Activate();
+        Require(other.Focus() && other.Focused && !view.Focused, "sibling received initial focus");
+        var setup = Await(browser.EvaluateScriptAsync("window.fixtureFocus = []; " +
+            "window.addEventListener('focus', () => fixtureFocus.push('focus')); " +
+            "window.addEventListener('blur', () => fixtureFocus.push('blur')); document.hasFocus()"), "install focus listeners");
+        Require(setup.Success && setup.Result is false, "page starts unfocused");
+        int gotFocus = 0;
+        EventHandler raised = (_, _) => gotFocus++;
+        view.GotFocus += raised;
+        try
+        {
+            view.Focus();
+            Wait(() => view.Focused && Equals(Await(browser.EvaluateScriptAsync("document.hasFocus() && fixtureFocus.includes('focus')"),
+                "page focus").Result, true), "WinForms browser focus");
+            Require(gotFocus == 1, "managed focus callback");
+            other.Focus();
+            Wait(() => other.Focused && !view.Focused && Equals(Await(browser.EvaluateScriptAsync("!document.hasFocus() && fixtureFocus.join(',') === 'focus,blur'"),
+                "page blur").Result, true), "WinForms browser blur");
+        }
+        finally { view.GotFocus -= raised; }
+        var owner = view.GetType();
+        record(owner.GetMethod("OnGotFocus", Declared)!);
+        var property = owner.GetProperty("Focused", Declared)!;
+        record(property);
+        record(property.GetMethod!);
     }
 
     private static T Await<T>(Task<T> task, string stage)
