@@ -16,7 +16,7 @@ internal static class RenderHandlerProbe
         Type Common(string name) => common.GetType("CefSharp." + name, true)!;
         object Rect(int x, int y, int w, int h) => Activator.CreateInstance(Common("Structs.Rect"), x, y, w, h)!;
         object EnumOf(string name, string value) => Enum.Parse(Common(name), value);
-        void Record(MethodBase method)
+        void Record(MemberInfo method)
         {
             var type = method.DeclaringType!;
             records.Add(new { type = type.FullName, method.Name,
@@ -125,6 +125,7 @@ internal static class RenderHandlerProbe
                     if (type.BaseType?.Name == "AbstractRenderHandler")
                     {
                         Record(type.BaseType.GetMethod("OnPaint", flags)!);
+                        Record(type.BaseType.GetMethod("CreateOrUpdateBitmap", flags)!);
                         Record(type.GetMethod("CreateOrUpdateBitmap", flags)!);
                         Record(type.BaseType.GetConstructor(flags, null, Type.EmptyTypes, null)!);
                         using var map = MemoryMappedFile.CreateNew(null, 16);
@@ -137,6 +138,33 @@ internal static class RenderHandlerProbe
                             throw new InvalidDataException(name + " mapping");
                         var paint = Activator.CreateInstance(Common("AcceleratedPaintInfo"), IntPtr.Zero, EnumOf("Enums.ColorType", "Bgra8888"));
                         Call(handler, "OnAcceleratedPaint", false, Rect(0, 0, 2, 2), paint);
+                        if (name == "InteropBitmapRenderHandler")
+                        {
+                            var owner = type.BaseType;
+                            var gate = owner.GetField("lockObject", flags)!;
+                            if (gate.GetValue(handler) is not object sync || ReferenceEquals(sync, handler))
+                                throw new InvalidDataException("Bitmap synchronization state");
+                            Record(gate);
+                            var priority = owner.GetField("dispatcherPriority", flags)!;
+                            if (!Equals(priority.GetValue(handler), DispatcherPriority.Render))
+                                throw new InvalidDataException("Bitmap dispatcher priority");
+                            Record(priority);
+                            foreach (var (layer, pixels) in new[] { ("view", first), ("popup", second) })
+                            {
+                                var size = owner.GetField(layer + "Size", flags)!;
+                                var mappingField = owner.GetField(layer + "MemoryMappedFile", flags)!;
+                                var accessorField = owner.GetField(layer + "MemoryMappedViewAccessor", flags)!;
+                                var actual = new byte[pixels.Length];
+                                if (!Equals(size.GetValue(handler), new System.Windows.Size(2, 2)) ||
+                                    mappingField.GetValue(handler) is not MemoryMappedFile layerMap || layerMap.SafeMemoryMappedFileHandle.IsClosed ||
+                                    accessorField.GetValue(handler) is not MemoryMappedViewAccessor layerView ||
+                                    layerView.ReadArray(0, actual, 0, actual.Length) != actual.Length || !pixels.SequenceEqual(actual))
+                                    throw new InvalidDataException(name + " " + layer + " bitmap mapping");
+                                Record(size);
+                                Record(mappingField);
+                                Record(accessorField);
+                            }
+                        }
                     }
                 }
                 finally { Call(handler, "Dispose"); }
@@ -148,6 +176,33 @@ internal static class RenderHandlerProbe
                 contract.GetMethod("OnPaint")!.Invoke(handler, [false, Rect(0, 0, 2, 2), buffer, 2, 2, ignored]);
                 ignored.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
                 if (ignored.Source != null) throw new InvalidDataException("Disposed paint");
+            }
+            view.Dispose();
+            var wpfBrowser = Resolve("Wpf", "Wpf.ChromiumWebBrowser");
+            using var wpfView = (IDisposable)wpfBrowser.GetConstructor([typeof(string)])!.Invoke(["about:blank"]);
+            foreach (string name in new[] { "DirectWritableBitmapRenderHandler", "Experimental.ByteArrayWritableBitmapRenderHandler",
+                         "Experimental.CompositionTargetRenderHandler" })
+            {
+                var type = Resolve("Wpf", "Wpf.Rendering." + name);
+                bool composition = name.EndsWith("CompositionTargetRenderHandler", StringComparison.Ordinal);
+                using var handler = (IDisposable)(composition
+                    ? Create(type, wpfView, 96d, 96d)
+                    : Create(type, 96d, 96d, true, DispatcherPriority.Render));
+                var onPaint = type.GetInterfaces().Single(t => t.Name == "IRenderHandler").GetMethod("OnPaint")!;
+                foreach (var (isPopup, pixels) in new[] { (false, first), (true, second) })
+                {
+                    var image = new Image();
+                    Marshal.Copy(pixels, 0, buffer, pixels.Length);
+                    onPaint.Invoke(handler, [isPopup, Rect(0, 0, 2, 2), buffer, 2, 2, image]);
+                    if (composition) type.GetMethod("OnRendering", flags)!.Invoke(handler, [null, EventArgs.Empty]);
+                    image.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+                    var actual = new byte[pixels.Length];
+                    if (image.Source is not BitmapSource bitmap)
+                        throw new InvalidDataException(name + " bitmap");
+                    bitmap.CopyPixels(actual, 8, 0);
+                    if (bitmap.PixelWidth != 2 || bitmap.PixelHeight != 2 || !actual.SequenceEqual(pixels))
+                        throw new InvalidDataException(name + " pixels");
+                }
             }
         }
         finally { Marshal.FreeHGlobal(buffer); }

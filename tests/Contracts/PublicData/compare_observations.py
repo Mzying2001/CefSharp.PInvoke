@@ -53,7 +53,7 @@ def link(report, probes, managed):
                 if field["kind"] != "field":
                     raise ValueError(field["name"])
                 add(field, source)
-            elif probe in ("desktop-control-state", "wpf-keyboard") and "/0x04" in record["id"]:
+            elif probe in ("desktop-control-state", "wpf-keyboard", "render-handlers") and "/0x04" in record["id"]:
                 field, = names[owner + "::" + record["Name"]]
                 assembly, _ = record["id"].split("/")
                 if field["kind"] != "field" or not field["asset"].endswith("/" + assembly + ".dll"):
@@ -244,7 +244,7 @@ def verify(folder, report_path, controls):
     counts["handler-lifetime"] = 13
     counts["managed-utilities"] = 73
     counts["host-control"] = 66
-    counts["render-handlers"] = 59
+    counts["render-handlers"] = 72
     counts["accessibility"] = 69
     counts["url-requests"] = 32
     counts["native-windows"] = 26
@@ -290,8 +290,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 2920:
-        raise ValueError(f"Expected 2920 linked declarations, got {len(links)}")
+    if len(links) != 2935:
+        raise ValueError(f"Expected 2935 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

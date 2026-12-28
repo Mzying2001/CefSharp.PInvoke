@@ -37,6 +37,12 @@ internal static class ControlProbe
         using var config = (IDisposable)Activator.CreateInstance(settings)!;
         var profile = Path.Combine(AppContext.BaseDirectory, "profile-" + Guid.NewGuid().ToString("N"));
         settings.GetProperty("RootCachePath")!.SetValue(config, profile);
+        if (mode == "--render-handlers")
+        {
+            settings.GetProperty("MultiThreadedMessageLoop")!.SetValue(config, false);
+            var switches = (IDictionary<string, string>)settings.GetProperty("CefCommandLineArgs")!.GetValue(config)!;
+            WindowsTestBrowserSettings.Apply(switches);
+        }
         var initialize = cef.GetMethods().Single(m => m.Name == "Initialize" && m.GetParameters().Length == 1);
         if (!Equals(initialize.Invoke(null, [config]), true)) throw new InvalidOperationException("CEF initialization");
         var records = new List<object>();
