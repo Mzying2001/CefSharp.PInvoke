@@ -65,6 +65,7 @@ internal static class DesktopControlStateProbe
         try
         {
             foreach (string kind in new[] { "Wpf", "Wpf.HwndHost", "WinForms", "OffScreen" }) Observe(kind, records);
+            ObserveWpfCreation(records);
         }
         finally
         {
@@ -72,6 +73,61 @@ internal static class DesktopControlStateProbe
             finally { Cef.Shutdown(); }
         }
         File.WriteAllText(output, JsonSerializer.Serialize(records));
+    }
+
+    private static void ObserveWpfCreation(List<object> records)
+    {
+        const string library = "CefSharp.Wpf";
+        var assembly = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, library + ".dll"));
+        var owner = assembly.GetType(library + ".ChromiumWebBrowser", true)!;
+        var touch = assembly.GetType(library + ".Experimental.ChromiumWebBrowserWithTouchSupport", true)!;
+        var explicitParent = owner.GetConstructor([typeof(HwndSource), typeof(string), typeof(System.Windows.Size)])!;
+        var touchConstructor = touch.GetConstructor(Type.EmptyTypes)!;
+
+        using var source = new HwndSource(new HwndSourceParameters("CefSharp browser constructor fixture")
+        {
+            Width = 280, Height = 160, PositionX = -5000, PositionY = -5000
+        });
+        var size = new System.Windows.Size(280, 160);
+        int explicitBrowser = Observe(explicitParent, [source, StartPage, size], false);
+        int touchBrowser = Observe(touchConstructor, [], true);
+        if (explicitBrowser == touchBrowser) throw new InvalidDataException("Independent WPF browser constructors");
+
+        int Observe(ConstructorInfo constructor, object[] parameters, bool attach)
+        {
+            var view = (FrameworkElement)constructor.Invoke(parameters);
+            using var lifetime = (IDisposable)view;
+            var browser = (IWebBrowser)view;
+            try
+            {
+                if (attach)
+                {
+                    owner.GetProperty("Address")!.SetValue(view, StartPage);
+                    source.RootVisual = view;
+                }
+                Wait(() => browser.IsBrowserInitialized && browser.CanExecuteJavascriptInMainFrame && !browser.IsLoading);
+                var page = browser.EvaluateScriptAsync("document.querySelector('main').textContent");
+                Wait(() => page.IsCompleted);
+                var result = page.GetAwaiter().GetResult();
+                int id = browser.GetBrowser().Identifier;
+                if (!result.Success || !Equals(result.Result, "initial") || id <= 0)
+                    throw new InvalidDataException("WPF constructor navigation");
+                records.Add(new { type = constructor.DeclaringType!.FullName, constructor.Name, id = $"{library}/0x{constructor.MetadataToken:x8}" });
+                return id;
+            }
+            finally { if (attach) source.RootVisual = null; }
+        }
+
+        static void Wait(Func<bool> complete)
+        {
+            var watch = Stopwatch.StartNew();
+            while (!complete())
+            {
+                if (watch.Elapsed > TimeSpan.FromSeconds(10)) throw new TimeoutException("WPF constructor browser");
+                Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+                Thread.Sleep(5);
+            }
+        }
     }
 
     private static void Observe(string kind, List<object> records)
@@ -199,14 +255,45 @@ internal static class DesktopControlStateProbe
                     Record(owner.GetMethod("CreateBrowser", Declared, null, [typeof(HwndSource), typeof(System.Windows.Size)], null)!);
                     Record(owner.GetMethod("CreateOffscreenBrowser", Declared)!);
 
+                    var painted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    var paint = owner.GetEvent("Paint")!;
+                    EventHandler verifyPixel = (sender, args) =>
+                    {
+                        var payload = args.GetType();
+                        if (sender != view || payload.GetProperty("IsPopup")!.GetValue(args) is true) return;
+                        var dirty = (CefSharp.Structs.Rect)payload.GetProperty("DirtyRect")!.GetValue(args)!;
+                        int width = (int)payload.GetProperty("Width")!.GetValue(args)!;
+                        int height = (int)payload.GetProperty("Height")!.GetValue(args)!;
+                        var buffer = (IntPtr)payload.GetProperty("Buffer")!.GetValue(args)!;
+                        if (dirty.Width <= 0 || dirty.Height <= 0 || width <= 1 || height <= 1 || buffer == IntPtr.Zero) return;
+                        int offset = checked(((height / 2) * width + width / 2) * sizeof(int));
+                        if (Marshal.ReadInt32(buffer, offset) == unchecked((int)0xff112233)) painted.TrySetResult();
+                    };
+                    var paintListener = Delegate.CreateDelegate(paint.EventHandlerType!, verifyPixel.Target, verifyPixel.Method);
+                    paint.AddEventHandler(view, paintListener);
+                    try
+                    {
+                        var restyle = chromium.EvaluateScriptAsync("document.documentElement.style.backgroundColor = 'rgb(17, 34, 51)'; true;");
+                        Until(() => restyle.IsCompleted, "WPF paint fixture style");
+                        Expect(restyle.GetAwaiter().GetResult().Result, true);
+                        Until(() => painted.Task.IsCompleted, "WPF browser paint pixel");
+                    }
+                    finally { paint.RemoveEventHandler(view, paintListener); }
+                    Record(owner.GetMethod("OnPaint", Declared, null,
+                        [typeof(bool), typeof(CefSharp.Structs.Rect), typeof(IntPtr), typeof(int), typeof(int)], null)!);
+
                     var timer = (DispatcherTimer)owner.GetField("tooltipTimer", Declared)!.GetValue(view)!;
+                    var tooltip = (System.Windows.Controls.ToolTip)owner.GetField("toolTip", Declared)!.GetValue(view)!;
                     ((IWebBrowserInternal)view).SetTooltipText("WPF fixture tooltip");
                     Until(() => timer.IsEnabled, "WPF tooltip callback timer");
                     Expect(owner.GetProperty("TooltipText")!.GetValue(view), "WPF fixture tooltip");
+                    Until(() => tooltip.IsOpen, "WPF tooltip open");
+                    Expect(((System.Windows.Controls.TextBlock)tooltip.Content).Text, "WPF fixture tooltip");
                     ((IWebBrowserInternal)view).SetTooltipText(string.Empty);
-                    Until(() => !timer.IsEnabled, "WPF tooltip reset");
+                    Until(() => !timer.IsEnabled && !tooltip.IsOpen, "WPF tooltip reset");
                     Expect(owner.GetProperty("TooltipText")!.GetValue(view), string.Empty);
                     Record(owner.GetMethod("OnTooltipTextChanged", Declared, null, [typeof(string), typeof(string)], null)!);
+                    Record(owner.GetMethod("OpenOrCloseToolTip", Declared)!);
 
                     var keyboard = owner.GetEvent("VirtualKeyboardRequested")!;
                     int browserId = chromium.GetBrowser().Identifier;
