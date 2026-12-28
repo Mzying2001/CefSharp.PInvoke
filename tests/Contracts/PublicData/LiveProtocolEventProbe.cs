@@ -106,6 +106,9 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         const string childPage = "data:text/html,<title>Child</title>";
         int navigating = 0;
         int debugging = 0;
+        int shadowHost = 0;
+        int detachedShadowHost = 0, shadowDeliveriesAfterRemoval = 0;
+        int chooserBackend = 0;
         var attribute = Watch<CefSharp.DevTools.DOM.AttributeRemovedEventArgs>(tools.DOM, "DOM", "AttributeRemoved",
             e => e.NodeId == node && e.Name == "data-fixture" ? e.NodeId.ToString() : null,
             (raw, value) => Read(raw, "nodeId") == value && Read(raw, "name") == "data-fixture");
@@ -118,6 +121,14 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         var changedText = Watch<CefSharp.DevTools.DOM.CharacterDataModifiedEventArgs>(tools.DOM, "DOM", "CharacterDataModified",
             e => e.CharacterData == "updated text" ? e.NodeId.ToString() : null,
             (raw, value) => Read(raw, "characterData") == "updated text" && Read(raw, "nodeId") == value);
+        var shadow = Watch<CefSharp.DevTools.DOM.ShadowRootPushedEventArgs>(tools.DOM, "DOM", "ShadowRootPushed",
+            e =>
+            {
+                if (e.HostId == detachedShadowHost) Interlocked.Increment(ref shadowDeliveriesAfterRemoval);
+                return e.HostId == shadowHost && e.Root.ShadowRootType?.ToString() == "Open" ? e.Root.NodeId.ToString() : null;
+            },
+            (raw, value) => Read(raw, "hostId") == shadowHost.ToString() &&
+                Read(raw.GetProperty("root"), "nodeId") == value && Read(raw.GetProperty("root"), "shadowRootType") == "open");
         _ = Watch<EventArgs>(tools.DOM, "DOM", "DocumentUpdated", _ => Volatile.Read(ref navigating) == 1 ? "updated" : null,
             (raw, _) => raw.ValueKind == JsonValueKind.Object);
         _ = Watch<CefSharp.DevTools.CSS.StyleSheetAddedEventArgs>(tools.CSS, "CSS", "StyleSheetAdded",
@@ -192,6 +203,9 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             e => e.LastSeenObjectId > 0 && e.Timestamp > 0 ? e.LastSeenObjectId.ToString() : null,
             (raw, value) => Read(raw, "lastSeenObjectId") == value && raw.GetProperty("timestamp").GetDouble() > 0);
         string? mainFrame = null;
+        var chooser = Watch<CefSharp.DevTools.Page.FileChooserOpenedEventArgs>(tools.Page, "Page", "FileChooserOpened",
+            e => e.FrameId == mainFrame && e.BackendNodeId == chooserBackend && e.Mode.ToString() == "SelectSingle" ? e.BackendNodeId.ToString() : null,
+            (raw, value) => Read(raw, "frameId") == mainFrame && Read(raw, "backendNodeId") == value && Read(raw, "mode") == "selectSingle");
         var attached = Watch<CefSharp.DevTools.Page.FrameAttachedEventArgs>(tools.Page, "Page", "FrameAttached",
             e => e.ParentFrameId == mainFrame ? e.FrameId : null,
             (raw, value) => Read(raw, "parentFrameId") == mainFrame && Read(raw, "frameId") == value);
@@ -337,6 +351,47 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             await removal.WaitAsync(Timeout);
             string frame = (await tools.Page.GetFrameTreeAsync().WaitAsync(Timeout)).FrameTree.Frame.Id;
             mainFrame = frame;
+
+            var prepared = await view.EvaluateScriptAsync("""
+                const shadowHost = document.createElement('div');
+                shadowHost.id = 'shadow-fixture';
+                document.querySelector('main').append(shadowHost);
+                const detached = document.createElement('div');
+                detached.id = 'shadow-detached-fixture';
+                document.querySelector('main').append(detached);
+                const chooser = document.createElement('input');
+                chooser.id = 'chooser-fixture';
+                chooser.type = 'file';
+                document.body.append(chooser);
+                true;
+                """).WaitAsync(Timeout);
+            if (!prepared.Success || prepared.Result is not true) throw new InvalidDataException("DOM event fixture setup");
+            shadowHost = (await tools.DOM.QuerySelectorAsync(document.NodeId, "#shadow-fixture").WaitAsync(Timeout)).NodeId;
+            int chooserNode = (await tools.DOM.QuerySelectorAsync(document.NodeId, "#chooser-fixture").WaitAsync(Timeout)).NodeId;
+            chooserBackend = (await tools.DOM.DescribeNodeAsync(nodeId: chooserNode).WaitAsync(Timeout)).Node.BackendNodeId;
+            var shadowAdded = await view.EvaluateScriptAsync("document.querySelector('#shadow-fixture').attachShadow({mode:'open'}); true;").WaitAsync(Timeout);
+            if (!shadowAdded.Success || shadowAdded.Result is not true || int.Parse(await shadow.WaitAsync(Timeout)) <= 0)
+                throw new InvalidDataException("Shadow root attached");
+            var shadowWatch = watches.Single(watch => watch.Event.Name == "ShadowRootPushed");
+            shadowWatch.Event.RemoveEventHandler(shadowWatch.Target, shadowWatch.Handler);
+            detachedShadowHost = (await tools.DOM.QuerySelectorAsync(document.NodeId, "#shadow-detached-fixture").WaitAsync(Timeout)).NodeId;
+            var secondShadow = await tools.Runtime.EvaluateAsync("document.querySelector('#shadow-detached-fixture').attachShadow({mode:'open'})").WaitAsync(Timeout);
+            bool rawAfterRemoval = probe.incoming["DOM.shadowRootPushed"].Any(json =>
+            {
+                using var body = JsonDocument.Parse(json);
+                return body.RootElement.GetProperty("hostId").GetInt32() == detachedShadowHost;
+            });
+            if (secondShadow.ExceptionDetails != null || !rawAfterRemoval || Volatile.Read(ref shadowDeliveriesAfterRemoval) != 0)
+                throw new InvalidDataException("Shadow root event unsubscription");
+            await tools.Page.SetInterceptFileChooserDialogAsync(true).WaitAsync(Timeout);
+            try
+            {
+                var opened = await tools.Runtime.EvaluateAsync("document.querySelector('#chooser-fixture').click()", userGesture: true).WaitAsync(Timeout);
+                if (opened.ExceptionDetails != null || await chooser.WaitAsync(Timeout) != chooserBackend.ToString())
+                    throw new InvalidDataException("Intercepted file chooser");
+            }
+            finally { await tools.Page.SetInterceptFileChooserDialogAsync(false).WaitAsync(Timeout); }
+
             var addFrame = await view.EvaluateScriptAsync(
                 $"const child = document.createElement('iframe'); child.id = 'child-fixture'; child.src = '{childPage}'; document.body.append(child); true;").WaitAsync(Timeout);
             if (!addFrame.Success || addFrame.Result is not true ||

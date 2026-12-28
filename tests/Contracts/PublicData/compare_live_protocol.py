@@ -31,6 +31,7 @@ LIVE_EVENTS = {
     "HeapProfiler.addHeapSnapshotChunk", "HeapProfiler.heapStatsUpdate", "HeapProfiler.lastSeenObjectId",
     "Page.frameAttached", "Page.frameDetached", "Page.frameNavigated", "Page.loadEventFired",
     "Page.domContentEventFired", "Page.frameStartedLoading", "Page.frameStoppedLoading", "Page.lifecycleEvent",
+    "DOM.shadowRootPushed", "Page.fileChooserOpened",
     "Network.requestWillBeSent", "Network.loadingFinished", "Network.responseReceived", "Network.dataReceived", "Network.loadingFailed",
 }
 EVENT_PAGE = "data:text/html,<title>Next</title><main>next-fixture</main>"
@@ -99,6 +100,12 @@ def validate_events(records):
     heap_stats = bodies["HeapProfiler.heapStatsUpdate"]["statsUpdate"]
     heap_object = bodies["HeapProfiler.lastSeenObjectId"]
     payload = "cefsharp-event-payload"
+    shadow = bodies["DOM.shadowRootPushed"]
+    chooser = bodies["Page.fileChooserOpened"]
+    if (shadow["hostId"] <= 0 or shadow["root"]["shadowRootType"] != "open" or shadow["root"]["nodeId"] <= 0 or
+            chooser["frameId"] != frame["id"] or
+            chooser["mode"] != "selectSingle" or chooser["backendNodeId"] <= 0):
+        raise ValueError("Shadow root or file chooser event payload")
     if (parent <= 0 or node["nodeName"] != "SPAN" or node["nodeId"] <= 0 or
             removed["parentNodeId"] != parent or removed["nodeId"] != node["nodeId"] or
             edited_text != {"nodeId": node["children"][0]["nodeId"], "characterData": "updated text"} or
@@ -161,6 +168,8 @@ def validate_events(records):
         "HeapProfiler.addHeapSnapshotChunk": sha256(heap_chunk.encode("utf-8")).hexdigest().upper(),
         "HeapProfiler.heapStatsUpdate": ",".join(map(str, heap_stats)),
         "HeapProfiler.lastSeenObjectId": str(heap_object["lastSeenObjectId"]),
+        "DOM.shadowRootPushed": str(shadow["root"]["nodeId"]),
+        "Page.fileChooserOpened": str(chooser["backendNodeId"]),
     }
     if any(r["typed"] != values[r["query"]] or not r["typed"] for r in records):
         raise ValueError("Typed and raw live event values differ")
