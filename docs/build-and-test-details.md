@@ -135,14 +135,14 @@ The desktop popup probe opens and cancels real WinForms and WPF popups. It check
 
 ### Reconcile the supplemental evidence
 
-Run the index verifier after downloading the verified candidate evidence and generating the supplemental declaration index. Set `$candidateAttempt` to the completed Actions attempt directory and `$supplementalAttempt` to the directory containing the same-commit paired observations, original candidate feed and demo results.
+Set `$candidateAttempt` to the Actions attempt directory with the replayed declaration report and `$supplementalAttempt` to the directory containing the same-commit paired observations, original candidate feed and demo results. Copy the two WindowsControls reports to `$supplementalAttempt/windows-controls/official-results/managed.json` and `$supplementalAttempt/windows-controls/results/managed.json`. In each supplemental CSV, use the semicolon-delimited `记录索引` values from the corresponding `observations.json` link.
 
 ```powershell
 python -B tests/Contracts/PublicData/verify_observation_index.py $candidateAttempt $supplementalAttempt "$out/verification-summary.json"
 if ($LASTEXITCODE) { throw 'Evidence reconciliation failed' }
 ```
 
-The summary checks the candidate manifest, binding results, the six host matrices and the declaration keys. It counts unresolved declarations, proxy methods and injected events. Inspect `declarationsReviewed` before signing off on the full declaration surface.
+The summary checks the candidate manifest, binding results, the six host matrices and the declaration keys. Use `--declarations-only` to verify the declaration links, raw observation hashes and offsets while candidate jobs are pending. Both modes count unresolved declarations, proxy methods and injected events. Inspect `declarationsReviewed` before signing off on the full declaration surface.
 
 ### Managed and browser behavior
 
