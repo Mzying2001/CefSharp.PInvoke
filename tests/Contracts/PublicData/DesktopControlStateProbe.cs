@@ -5,6 +5,7 @@ using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using CefSharp;
@@ -26,6 +27,18 @@ internal static class DesktopControlStateProbe
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsChild(IntPtr parent, IntPtr window);
+
+    private sealed class FixtureTouch(int id) : TouchDevice(id)
+    {
+        internal System.Windows.Point Position;
+        internal TouchAction Action;
+
+        public override TouchPoint GetTouchPoint(IInputElement relativeTo) =>
+            new(this, Position, new System.Windows.Rect(Position, new System.Windows.Size(1, 1)), Action);
+
+        public override TouchPointCollection GetIntermediateTouchPoints(IInputElement relativeTo) =>
+            new() { GetTouchPoint(relativeTo) };
+    }
 
     internal static void Run(string output)
     {
@@ -240,6 +253,54 @@ internal static class DesktopControlStateProbe
                     visual.Visibility = Visibility.Visible;
                     Until(() => BrowserVisibility() == "visible", "visible WPF browser");
                     Record(owner.GetMethod("OnBrowserWasHidden", Declared)!);
+
+                    owner.GetProperty("ZoomLevel")!.SetValue(view, 0d);
+                    var unscaled = chromium.GetZoomLevelAsync();
+                    Until(() => unscaled.IsCompleted, "touch fixture zoom reset");
+                    Expect(unscaled.GetAwaiter().GetResult(), 0d);
+                    var installTouch = chromium.EvaluateScriptAsync("""
+                        window.inputFixture = [];
+                        for (const name of ['touchstart', 'touchmove', 'touchend']) {
+                            document.addEventListener(name, event => {
+                                const point = event.changedTouches[0];
+                                inputFixture.push(name + ':' + point.clientX + ',' + point.clientY);
+                            });
+                        }
+                        true;
+                        """);
+                    Until(() => installTouch.IsCompleted, "touch fixture setup");
+                    Expect(installTouch.GetAwaiter().GetResult().Result, true);
+                    using var tools = chromium.GetBrowser().GetDevToolsClient();
+                    var touchSupport = tools.Emulation.SetTouchEmulationEnabledAsync(true, 1);
+                    Until(() => touchSupport.IsCompleted, "touch emulation setup");
+                    Expect(touchSupport.GetAwaiter().GetResult().Success, true);
+                    FixtureTouch touch = new(17);
+                    foreach (var (name, routed, action, x, y) in new[]
+                    {
+                        ("OnTouchDown", UIElement.TouchDownEvent, TouchAction.Down, 30, 40),
+                        ("OnTouchMove", UIElement.TouchMoveEvent, TouchAction.Move, 60, 75),
+                        ("OnTouchUp", UIElement.TouchUpEvent, TouchAction.Up, 60, 75)
+                    })
+                    {
+                        touch.Position = new System.Windows.Point(x, y);
+                        touch.Action = action;
+                        var input = new TouchEventArgs(touch, Environment.TickCount) { RoutedEvent = routed };
+                        visual.RaiseEvent(input);
+                        Expect(input.Handled, true);
+                        Record(owner.GetMethod(name, Declared)!);
+                    }
+                    object? touchEvents = null;
+                    try
+                    {
+                        Until(() =>
+                        {
+                            var read = chromium.EvaluateScriptAsync("inputFixture.join('/')");
+                            Until(() => read.IsCompleted, "touch page events");
+                            touchEvents = read.GetAwaiter().GetResult().Result;
+                            return Equals(touchEvents, "touchstart:30,40/touchmove:60,75/touchend:60,75");
+                        }, "touch coordinate delivery");
+                    }
+                    catch (TimeoutException ex) { throw new InvalidDataException($"Touch events observed: {touchEvents}", ex); }
 
                     var initialScale = (float)Get("DpiScaleFactor")!;
                     var initial = new DpiScale(initialScale, initialScale);
