@@ -38,7 +38,7 @@ def link(report, probes, managed):
             raise ValueError(f"{key} does not implement {name}")
         add(row, source)
 
-    for probe in ("utilities", "extensions", "callbacks-fluent", "delegates", "accessibility", "render-handlers"):
+    for probe in ("utilities", "extensions", "callbacks-fluent", "delegates", "accessibility", "render-handlers", "managed-utilities"):
         for i, record in enumerate(probes[probe]):
             source = f"{probe}/{i}"
             mark(record["type"] + "::" + record["Name"], record["id"], source)
@@ -163,8 +163,15 @@ def link(report, probes, managed):
     if len(states) != 36 or any(flags != {True, False} for flags in states.values()):
         raise ValueError("Incomplete managed pairs")
 
+    comparable_events = {
+        "CefSharp.Internals.CefThread::Initialized",
+        "CefSharp.Internals.MethodRunnerQueue::MethodInvocationComplete",
+        "CefSharp.Internals.ConcurrentMethodRunnerQueue::MethodInvocationComplete",
+    }
     for row in declarations:
-        if (row["kind"] == "property" or (row["kind"] == "event" and row["group"] in ("DevTools", "global") or row["name"] == "CefSharp.Internals.CefThread::Initialized")) and row["accessors"]:
+        actual_event = row["kind"] == "event" and (
+            row["group"] in ("DevTools", "global") or row["name"] in comparable_events)
+        if (row["kind"] == "property" or actual_event) and row["accessors"]:
             keys = [(row["asset"], token) for token in row["accessors"]]
             if all(key in hits for key in keys):
                 for key in keys:
@@ -192,6 +199,7 @@ def verify(folder, report_path, controls):
     counts["callbacks-fluent"] = 42
     counts["utilities"] = 59
     counts["extensions"] = 62
+    counts["managed-utilities"] = 73
     counts["host-control"] = 66
     counts["render-handlers"] = 59
     counts["accessibility"] = 69
@@ -239,8 +247,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 2389:
-        raise ValueError(f"Expected 2389 linked declarations, got {len(links)}")
+    if len(links) != 2458:
+        raise ValueError(f"Expected 2458 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

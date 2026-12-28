@@ -31,6 +31,17 @@ if (args is ["--delegates", var delegateOutput])
     return;
 }
 
+if (args is ["--managed-utilities", var managedUtilityOutput])
+{
+    try { ManagedUtilityProbe.Run(managedUtilityOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(managedUtilityOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--utilities", var utilitiesOutput])
 {
     try { UtilityProbe.Run(utilitiesOutput); }
