@@ -45,11 +45,11 @@ def link(report, probes, managed):
             mark_type(record["type"], source)
 
     for source, records in probes.items():
-        if source != "objects" and not source.startswith("globals-"):
+        if source not in ("objects", "native-windows") and not source.startswith("globals-"):
             continue
         for i, record in enumerate(records):
             owner = record["type"]
-            if source != "objects":
+            if source.startswith("globals-"):
                 _, layer, mode = source.split("-")
                 expected = "CefSharp.Core.Cef" if layer == "runtime" else "CefSharp.Cef"
                 if owner != expected or record["mode"] != mode:
@@ -64,7 +64,7 @@ def link(report, probes, managed):
                     matches.append(row)
             row, = matches
             add(row, location)
-            if record["name"] in (".ctor", "Create", "CreateWindowInfo", "Initialize", "InitializeAsync"):
+            if source == "native-windows" or record["name"] in (".ctor", "Create", "CreateWindowInfo", "Initialize", "InitializeAsync"):
                 mark_type(owner, location)
 
     for source, records in probes.items():
@@ -188,6 +188,7 @@ def verify(folder, report_path, controls):
     counts["callbacks-fluent"] = 42
     counts["utilities"] = 59
     counts["extensions"] = 47
+    counts["native-windows"] = 26
     counts["objects"] = 113
     counts["domain-data"] = 53
     counts["event-stream"] = 224
@@ -230,8 +231,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 2026:
-        raise ValueError(f"Expected 2026 linked declarations, got {len(links)}")
+    if len(links) != 2057:
+        raise ValueError(f"Expected 2057 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 
