@@ -154,6 +154,17 @@ if (args is ["--desktop-popup", var desktopPopupOutput])
     return;
 }
 
+if (args is ["--handler-lifetime", var handlerLifetimeOutput])
+{
+    try { HandlerLifetimeProbe.Run(handlerLifetimeOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(handlerLifetimeOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--runtime-cleanup", var runtimeCleanupOutput])
 {
     try { RuntimeCleanupProbe.Run(runtimeCleanupOutput); }
