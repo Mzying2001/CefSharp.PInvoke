@@ -9,6 +9,17 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
+if (args is ["--callbacks-fluent", var fluentOutput])
+{
+    try { FluentHandlerProbe.Run(fluentOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(fluentOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--utilities", var utilitiesOutput])
 {
     try { UtilityProbe.Run(utilitiesOutput); }

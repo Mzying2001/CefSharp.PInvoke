@@ -38,7 +38,7 @@ def link(report, probes, managed):
             raise ValueError(f"{key} does not implement {name}")
         add(row, source)
 
-    for probe in ("utilities", "extensions"):
+    for probe in ("utilities", "extensions", "callbacks-fluent"):
         for i, record in enumerate(probes[probe]):
             source = f"{probe}/{i}"
             mark(record["type"] + "::" + record["Name"], record["id"], source)
@@ -185,6 +185,7 @@ def verify(folder, report_path, controls):
     probes = {}
     counts = dict(settings=290, structs=17, resources=185, launch=59, controls=232, values=146,
                   callbacks=49, payloads=112, fields=27, binding=2, wire=9198)
+    counts["callbacks-fluent"] = 42
     counts["utilities"] = 59
     counts["extensions"] = 47
     counts["objects"] = 113
@@ -229,8 +230,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 1976:
-        raise ValueError(f"Expected 1976 linked declarations, got {len(links)}")
+    if len(links) != 2026:
+        raise ValueError(f"Expected 2026 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 
