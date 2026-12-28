@@ -47,6 +47,8 @@ Production consumers resolved 143/143 Runtime references on Windows and 141/141 
 
 [Supplemental Windows checks](build-and-test-details.md#additional-windows-model-checks) link observations to 2,708 of the 3,061 pending declarations. The remaining 353 include 254 methods. All 838 sample types have additional serialization checks. Of the 828 proxy entries, 219 events received injected streams, and 10 of those events also reached typed subscribers during real browser activity. The 292 methods exercised against a real OffScreen browser include 267 typed returns, 24 protocol rejections and a shared decoding error for `DOM.getContentQuads`. Another 317 methods still have only proxy evidence. 209 events still have only injected-stream evidence.
 
+Real WinForms and WPF popups report address and loading changes to their handlers. The parent control retains its own address.
+
 The shared request checks cover header replacement, referrer policy, request classification, wrapper identity, post elements and disposal. After the first non-null `IRequest.PostData` read, assigning another body changes the submitted data but leaves the cached wrapper in place, even after that wrapper is disposed. The frame navigation fixture checks the submitted bytes against the loopback response.
 
 All six hosts verified downloads, file selection, JavaScript dialogs, PDF generation, media requests and permission prompts. Linux required Xvfb for prompt delivery. Native `IBrowserHost.Print` cancellation passed on all four Windows hosts and macOS in CI. A [separate Ubuntu check](linux-offscreen.md#console-browser) at `5ea24ff` confirmed cancellation through the XDG print portal.
