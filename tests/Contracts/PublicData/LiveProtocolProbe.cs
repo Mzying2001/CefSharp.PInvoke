@@ -100,9 +100,42 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             "Emulation.SetEmulatedMedia", "Emulation.ClearIdleOverride", "Emulation.ClearDevicePostureOverride",
             "Emulation.ClearDisplayFeaturesOverride", "Emulation.ClearGeolocationOverride",
             "Accessibility.GetPartialAXTree", "Accessibility.GetAXNodeAndAncestors", "Accessibility.QueryAXTree",
+            "FindInPage.FindNext", "FindInPage.FindPrev", "FindInPage.Stop",
+            "EventBreakpoints.Disable", "DeviceOrientation.ClearDeviceOrientationOverride",
+            "Runtime.DiscardConsoleEntries", "Runtime.GlobalLexicalScopeNames", "Runtime.RunIfWaitingForDebugger",
+            "Profiler.Start", "Profiler.StartPreciseCoverage", "Profiler.TakePreciseCoverage", "Profiler.StopPreciseCoverage", "Profiler.Stop",
+            "HeapProfiler.CollectGarbage", "HeapProfiler.StartSampling", "HeapProfiler.StopSampling",
+            "Storage.GetStorageKey", "Storage.ClearCookies", "ServiceWorker.StopAllWorkers",
+            "Page.BringToFront", "Page.CaptureScreenshot", "Page.CaptureSnapshot", "Page.PrintToPDF",
+            "Page.ResetNavigationHistory", "Page.StopLoading", "Page.ClearCompilationCache",
+            "Overlay.HideHighlight", "Overlay.SetPausedInDebuggerMessage", "Overlay.SetShowHinge",
+            "Overlay.SetShowDisplayCutout", "Overlay.SetShowWindowControlsOverlay",
+            "Network.ClearBrowserCache", "Network.ClearBrowserCookies", "Network.ConfigureDurableMessages", "Network.SetBlockedURLs",
+            "Memory.StartSampling", "Memory.StopSampling", "Log.Clear", "Log.StopViolationsReport",
+            "Input.CancelDragging", "Fetch.Enable", "Fetch.Disable", "FedCm.ResetCooldown", "Extensions.GetExtensions",
+            "Emulation.SetAutoDarkModeOverride", "Emulation.SetDefaultBackgroundColorOverride",
+            "Emulation.SetVirtualKeyboardGeometryOverride", "Emulation.SetEmulatedOSTextScale",
+            "Emulation.SetGeolocationOverride", "Emulation.SetLocaleOverride", "Emulation.SetDataSaverOverride",
+            "Emulation.SetCPUPerformanceOverride", "DOM.Focus", "DOM.HighlightNode", "DOM.ClearTextMarkers",
+            "CrashReportContext.GetEntries", "Cast.Enable", "Cast.Disable", "CSS.TrackComputedStyleUpdatesForNode",
+            "Browser.ResetPermissions", "Browser.GetBrowserCommandLine", "Browser.GetHistograms",
+            "BluetoothEmulation.Disable", "Ads.GetAdMetrics", "Ads.GetAdScripts",
+            "Runtime.SetAsyncCallStackDepth", "Runtime.SetMaxCallStackSizeToCapture", "Runtime.AddBinding", "Runtime.RemoveBinding",
+            "Debugger.SetAsyncCallStackDepth", "Debugger.SetSkipAllPauses",
+            "Page.SetAdBlockingEnabled", "Page.SetBypassCSP", "Page.SetInterceptFileChooserDialog", "Page.SetPrerenderingAllowed",
+            "Page.AddScriptToEvaluateOnNewDocument", "Page.RemoveScriptToEvaluateOnNewDocument",
+            "Overlay.SetShowAdHighlights", "Overlay.SetShowPaintRects", "Overlay.SetShowLayoutShiftRegions",
+            "Network.SetBypassServiceWorker", "Network.SetCacheDisabled", "Network.SetUserAgentOverride",
+            "Network.EnableReportingApi", "Network.EnableDeviceBoundSessions", "Network.FetchSchemefulSite",
+            "Emulation.SetCPUThrottlingRate", "Emulation.SetScrollbarsHidden", "Emulation.SetDocumentCookieDisabled",
+            "Emulation.SetIdleOverride", "Emulation.SetPageScaleFactor", "Emulation.SetTimezoneOverride",
+            "Emulation.SetHardwareConcurrencyOverride", "Emulation.SetUserAgentOverride", "Emulation.SetAutomationOverride",
+            "DOM.SetNodeStackTracesEnabled", "DOM.GetNodeForLocation",
+            "CSS.GetLonghandProperties", "Animation.SetPlaybackRate",
             "IndexedDB.RequestDatabaseNames", "CacheStorage.RequestCacheNames", "Audits.CheckFormsIssues"
         ];
         int root = 0, node = 0;
+        string? script = null;
         var modified = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var removed = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         tools.DOM.AttributeModified += (_, args) =>
@@ -122,6 +155,22 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             object? Argument(ParameterInfo p) => p.Name switch
             {
                 "nodeId" => query.StartsWith("DOM.QuerySelector", StringComparison.Ordinal) ? root : node,
+                "maxDepth" => 0,
+                "size" => 20,
+                "source" when query.StartsWith("Page.", StringComparison.Ordinal) => "window.fixtureScript=1",
+                "identifier" => script,
+                "userAgent" => "CefSharpFixture/1",
+                "origin" => "https://example.invalid/",
+                "rate" or "pageScaleFactor" or "playbackRate" => 1d,
+                "timezoneId" => "UTC",
+                "hardwareConcurrency" => 2,
+                "isScreenUnlocked" or "isUserActive" or "isAllowed" => true,
+                "enable" when !p.IsOptional => false,
+                "skip" or "result" or "bypass" or "cacheDisabled" or "hidden" or "disabled" => false,
+                "x" => 10,
+                "y" => 10,
+                "shorthandName" => "margin",
+                "value" when query == "CSS.GetLonghandProperties" => "1px 2px",
                 "selector" => "main",
                 "name" => "data-probe",
                 "expression" => "document.querySelector('main').textContent",
@@ -156,6 +205,8 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
                 throw new InvalidDataException(query + " response");
             if (failure != null && (failure.Response.MessageId != raw.Id || failure.Response.Code != doc.RootElement.GetProperty("code").GetInt32()))
                 throw new InvalidDataException(query + " error");
+            if (query == "Page.AddScriptToEvaluateOnNewDocument")
+                script = doc.RootElement.GetProperty("identifier").GetString();
             if (query == "DOM.GetDocument") root = doc.RootElement.GetProperty("root").GetProperty("nodeId").GetInt32();
             if (query == "DOM.QuerySelector") node = doc.RootElement.GetProperty("nodeId").GetInt32();
             if (query == "DOM.GetAttributes" && !doc.RootElement.GetProperty("attributes").EnumerateArray()
