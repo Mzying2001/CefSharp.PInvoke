@@ -12,6 +12,7 @@ internal static class DesktopPopupProbe
 {
     private const string Origin = "fixture://localhost";
     private const string Title = "Popup fixture";
+    private const string ConsoleMessage = "popup console fixture";
     private const BindingFlags Declared = BindingFlags.Instance | BindingFlags.Static |
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
@@ -129,6 +130,10 @@ internal static class DesktopPopupProbe
         var address = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var loading = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var frameStarted = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var console = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failed = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        string missing = new Uri(Path.Combine(AppContext.BaseDirectory, "missing-popup-" + Guid.NewGuid().ToString("N") + ".html")).AbsoluteUri;
 
         var makeType = Get(handlerType, "Create").GetParameters().Single().ParameterType;
         var make = Bind(makeType, _ =>
@@ -189,6 +194,22 @@ internal static class DesktopPopupProbe
                 if (wpf) grid!.Children.Add((System.Windows.UIElement)popup);
                 else
                 {
+                    Attach("FrameLoadStart", args =>
+                    {
+                        var value = (FrameLoadStartEventArgs)args;
+                        if (value.Frame.IsMain && value.Browser.IsPopup) frameStarted.TrySetResult(value.Browser.Identifier);
+                    });
+                    Attach("ConsoleMessage", args =>
+                    {
+                        var value = (ConsoleMessageEventArgs)args;
+                        if (value.Message == ConsoleMessage) console.TrySetResult(value.Browser.Identifier);
+                    });
+                    Attach("LoadError", args =>
+                    {
+                        var value = (LoadErrorEventArgs)args;
+                        if (value.Frame.IsMain && value.FailedUrl == missing && value.ErrorCode == CefErrorCode.FileNotFound)
+                            failed.TrySetResult(value.Browser.Identifier);
+                    });
                     ((Control)popup).Dock = DockStyle.Fill;
                     form!.Controls.Add((Control)popup);
                 }
@@ -254,6 +275,16 @@ internal static class DesktopPopupProbe
             {
                 var text = Await(frame.EvaluateScriptAsync("document.querySelector('#popup-fixture').textContent"), "child script");
                 if (!text.Success || !Equals(text.Result, "popup")) throw new InvalidDataException(text.Message);
+                if (!wpf)
+                {
+                    var log = Await(frame.EvaluateScriptAsync($"console.info('{ConsoleMessage}'); true;"), "popup console script");
+                    if (!log.Success || Await(frameStarted.Task, "popup frame started") != id ||
+                        Await(console.Task, "popup console message") != id)
+                        throw new InvalidDataException("Popup callback browser identity");
+                    frame.LoadUrl(missing);
+                    if (Await(failed.Task, "popup navigation error") != id || parent.Address != Origin + "/parent")
+                        throw new InvalidDataException("Popup load error");
+                }
             }
             var close = Cef.UIThreadTaskFactory.StartNew(() => browser.GetHost().CloseBrowser(false));
             Wait(() => close.IsCompleted, "popup close requested");
@@ -273,6 +304,9 @@ internal static class DesktopPopupProbe
                 Record(Get(display, "OnAddressChanged"));
                 Record(Get(load, "OnFrameLoadEnd"));
                 Record(Get(load, "OnLoadingStateChange"));
+                Record(Get(display, "OnConsoleMessage"));
+                Record(Get(load, "OnFrameLoadStart"));
+                Record(Get(load, "OnLoadError"));
             }
         }
         finally
