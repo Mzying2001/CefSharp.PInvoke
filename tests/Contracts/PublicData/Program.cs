@@ -77,6 +77,17 @@ if (args is ["--globals", var globalLayer, var globalMode, var globalOutput])
 }
 
 #if LIVE_PROTOCOL
+if (args is ["--wpf-keyboard", var wpfKeyboardOutput])
+{
+    try { WpfKeyboardProbe.Run(wpfKeyboardOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(wpfKeyboardOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--live-storage", var liveStorageOutput])
 {
     try { LiveStorageProbe.Run(liveStorageOutput); }
