@@ -35,6 +35,11 @@ internal static class NativeWindowProbe
         first.Controls.Add(child);
         form.Show();
 
+        var factory = Resolve("CefSharp.Core", "CefSharp.WindowInfo").GetMethod("Create", Type.EmptyTypes)!;
+        var windowInfoType = Resolve("CefSharp.Core.Runtime", "CefSharp.Core.WindowInfo");
+        using (var window = (IDisposable)Invoke(factory, null)!)
+            ValidateWindowInfo(factory, windowInfoType, window, first);
+
         var source = Marshal.AllocHGlobal(8);
         var target = Marshal.AllocHGlobal(8);
         try
@@ -95,5 +100,39 @@ internal static class NativeWindowProbe
             Marshal.FreeHGlobal(target);
             form.Close();
         }
+    }
+
+    private static void ValidateWindowInfo(MethodInfo factory, Type type, IDisposable window, Panel parent)
+    {
+        using var other = (IDisposable)factory.Invoke(null, null)!;
+        if (window.GetType() != type || other.GetType() != type || ReferenceEquals(window, other))
+            throw new InvalidDataException("WindowInfo factory identity");
+
+        object? Read(IDisposable target, string name) => type.GetProperty(name)!.GetValue(target);
+        void Expect(IDisposable target, string name, object value)
+        {
+            var actual = Read(target, name);
+            if (!Equals(actual, value))
+                throw new InvalidDataException($"WindowInfo {name}: expected {value}, observed {actual}");
+        }
+
+        Expect(window, "ParentWindowHandle", IntPtr.Zero);
+        Expect(window, "WindowHandle", IntPtr.Zero);
+        Expect(window, "WindowlessRenderingEnabled", false);
+        Expect(window, "Width", 0);
+        Expect(window, "Height", 0);
+        type.GetMethod("SetAsChild", [typeof(IntPtr)])!.Invoke(window, [parent.Handle]);
+        Expect(window, "ParentWindowHandle", parent.Handle);
+        Expect(window, "X", 0);
+        Expect(window, "Y", 0);
+        Expect(window, "Width", parent.ClientSize.Width);
+        Expect(window, "Height", parent.ClientSize.Height);
+        Expect(window, "WindowlessRenderingEnabled", false);
+        type.GetMethod("SetAsWindowless", [typeof(IntPtr)])!.Invoke(window, [parent.Handle]);
+        Expect(window, "ParentWindowHandle", parent.Handle);
+        Expect(window, "WindowlessRenderingEnabled", true);
+        Expect(other, "ParentWindowHandle", IntPtr.Zero);
+        Expect(other, "WindowlessRenderingEnabled", false);
+        window.Dispose();
     }
 }

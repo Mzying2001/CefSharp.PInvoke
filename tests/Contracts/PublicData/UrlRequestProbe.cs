@@ -102,6 +102,8 @@ internal static class UrlRequestProbe
         var type = typeof(UrlRequest);
         var runtime = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "CefSharp.Core.Runtime.dll"))
             .GetType("CefSharp.Core.UrlRequest", true)!;
+        var release = runtime.GetMethod("Dispose", BindingFlags.Instance | BindingFlags.NonPublic |
+            BindingFlags.DeclaredOnly, null, [typeof(bool)], null)!;
         var factory = type.Assembly.GetType("CefSharp.Core.ObjectFactory", true)!;
         using var seedRequest = new Request { Url = url, Method = "GET", Flags = UrlRequestFlags.DisableCache };
         var seedClient = new Client();
@@ -148,12 +150,36 @@ internal static class UrlRequestProbe
                 {
                     await Cef.UIThreadTaskFactory.StartNew(() =>
                     {
-                        if (opened.GetType() == runtime) Invoke(runtime.GetMethod("Dispose", Type.EmptyTypes)!, opened);
-                        else opened.Dispose();
+                        if (opened.GetType() != runtime)
+                        {
+                            opened.Dispose();
+                            return;
+                        }
+
+                        if (mode == "constructor" && !explicitContext)
+                        {
+                            release.Invoke(opened, [true]);
+                            records.Add(new
+                            {
+                                type = runtime.FullName, name = release.Name, parameters = new[] { nameof(Boolean) },
+                                statusAfterRelease = ReadReleasedStatus(opened)
+                            });
+                        }
+                        Invoke(runtime.GetMethod("Dispose", Type.EmptyTypes)!, opened);
                     }).WaitAsync(Timeout);
                 }
             }
         }
+    }
+
+    private static string ReadReleasedStatus(IUrlRequest request)
+    {
+        try { _ = request.RequestStatus; }
+        catch (Exception error) when (error is ObjectDisposedException or NullReferenceException)
+        {
+            return error.GetType().Name;
+        }
+        throw new InvalidDataException("The URL request still reports status after disposal.");
     }
 }
 #endif

@@ -116,6 +116,7 @@ internal static class OffScreenLifecycleProbe
                 Expect(Call(features, "get_Height", []), 320);
                 Expect(Call(features, "get_X", []), 40);
                 Expect(Call(features, "get_Y", []), 50);
+                Call(features, "Dispose", [typeof(bool)], true);
                 Call(features, "Dispose", []);
                 return true;
             }

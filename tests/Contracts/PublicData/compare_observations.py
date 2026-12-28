@@ -239,9 +239,9 @@ def verify(folder, report_path, controls):
     counts["extensions"] = 62
     counts["extension-dispatch"] = 78
     counts["request-context"] = 19
-    counts["offscreen-lifecycle"] = 33
+    counts["offscreen-lifecycle"] = 34
     counts["desktop-input-data"] = 43
-    counts["runtime-cleanup"] = 23
+    counts["runtime-cleanup"] = 32
     counts["managed-contracts"] = 45
     counts["folder-download"] = 6
     counts["desktop-control-state"] = 124
@@ -253,8 +253,8 @@ def verify(folder, report_path, controls):
     counts["host-control"] = 66
     counts["render-handlers"] = 72
     counts["accessibility"] = 69
-    counts["url-requests"] = 32
-    counts["native-windows"] = 26
+    counts["url-requests"] = 33
+    counts["native-windows"] = 27
     counts["objects"] = 113
     counts["domain-data"] = 71
     counts["event-stream"] = 224
@@ -274,8 +274,15 @@ def verify(folder, report_path, controls):
             raise ValueError(f"Incomplete {mode} records")
         if mode == "settings":
             compare(left, right, report["declarations"])
-        elif left != right:
-            raise ValueError(f"Different {mode} records")
+        else:
+            if mode == "url-requests":
+                for records, expected in ((left, "NullReferenceException"), (right, "ObjectDisposedException")):
+                    release, = (row for row in records if row["type"] == "CefSharp.Core.UrlRequest" and
+                                row["name"] == "Dispose" and row["parameters"] == ["Boolean"])
+                    if release.pop("statusAfterRelease", None) != expected:
+                        raise ValueError("Unexpected URL request status error after release")
+            if left != right:
+                raise ValueError(f"Different {mode} records")
         probes[mode] = right
     if len({r["type"] for r in probes["wire"]}) != 838:
         raise ValueError("Missing serialization types")
@@ -297,8 +304,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 2958:
-        raise ValueError(f"Expected 2958 linked declarations, got {len(links)}")
+    if len(links) != 2970:
+        raise ValueError(f"Expected 2970 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

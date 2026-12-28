@@ -1,5 +1,6 @@
 #if LIVE_PROTOCOL
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using CefSharp;
 using CefSharp.Internals;
@@ -134,6 +135,12 @@ internal static class RuntimeCleanupProbe
                 Call(owner, publicInstance, "Dispose", []);
                 Release(Activator.CreateInstance(owner)!, null);
             }
+
+            foreach (string name in new[] { "Request", "PostData", "PostDataElement", "DragData" })
+                Record(VerifyFinalizer(Runtime(name), () => Create(name)));
+            foreach (string name in new[] { "CefSettingsBase", "RequestContextSettings", "WindowInfo", "RequestContext" })
+                Record(VerifyFinalizer(Runtime(name), () => Activator.CreateInstance(Runtime(name))!));
+            Record(VerifyFinalizer(Runtime("BrowserSettings"), () => Activator.CreateInstance(Runtime("BrowserSettings"), [false])!));
         }
         finally
         {
@@ -141,6 +148,34 @@ internal static class RuntimeCleanupProbe
             finally { Cef.Shutdown(); }
         }
         File.WriteAllText(output, JsonSerializer.Serialize(records));
+    }
+
+    private static MethodInfo VerifyFinalizer(Type owner, Func<object> create)
+    {
+        var finalizer = owner.GetMethod("Finalize", Declared, null, Type.EmptyTypes, null)
+            ?? throw new MissingMethodException(owner.FullName, "Finalize");
+        var explicitRelease = Drop(create, owner, dispose: true);
+        var implicitRelease = Drop(create, owner, dispose: false);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        // The first collection clears short references. The long reference survives
+        // while the object is queued for finalization and until the next collection.
+        if (explicitRelease.Short.IsAlive || explicitRelease.Long.IsAlive ||
+            implicitRelease.Short.IsAlive || !implicitRelease.Long.IsAlive)
+            throw new InvalidDataException($"Unexpected finalization state for {owner.FullName}");
+        GC.Collect();
+        if (implicitRelease.Long.IsAlive)
+            throw new InvalidDataException($"Finalized object is still reachable: {owner.FullName}");
+        return finalizer;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (WeakReference Short, WeakReference Long) Drop(Func<object> create, Type owner, bool dispose)
+    {
+        var target = create();
+        if (target.GetType() != owner) throw new InvalidDataException($"Unexpected finalization target {target.GetType()}");
+        if (dispose) ((IDisposable)target).Dispose();
+        return (new WeakReference(target), new WeakReference(target, trackResurrection: true));
     }
 }
 #endif
