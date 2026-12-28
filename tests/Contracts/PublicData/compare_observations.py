@@ -41,7 +41,8 @@ def link(report, probes, managed):
     mixed_probes = ("request-context", "offscreen-lifecycle")
     for probe in ("utilities", "extensions", "callbacks-fluent", "delegates", "accessibility", "render-handlers",
                   "managed-utilities", "managed-contracts", "extension-dispatch", "desktop-input-data",
-                  "folder-download", "desktop-control-state", "wpf-keyboard", "desktop-popup", *mixed_probes):
+                  "folder-download", "desktop-control-state", "wpf-keyboard", "desktop-popup",
+                  "winforms-window", *mixed_probes):
         for i, record in enumerate(probes[probe]):
             if probe in mixed_probes and "parameters" in record:
                 continue
@@ -239,6 +240,7 @@ def verify(folder, report_path, controls):
     counts["desktop-control-state"] = 95
     counts["wpf-keyboard"] = 31
     counts["desktop-popup"] = 37
+    counts["winforms-window"] = 9
     counts["managed-utilities"] = 73
     counts["host-control"] = 66
     counts["render-handlers"] = 59
@@ -287,8 +289,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 2875:
-        raise ValueError(f"Expected 2875 linked declarations, got {len(links)}")
+    if len(links) != 2887:
+        raise ValueError(f"Expected 2887 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

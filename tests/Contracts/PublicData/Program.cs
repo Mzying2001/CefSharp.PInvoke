@@ -121,6 +121,17 @@ if (args is ["--folder-download", var folderDownloadOutput])
     return;
 }
 
+if (args is ["--winforms-window", var winFormsWindowOutput])
+{
+    try { WinFormsWindowProbe.Run(winFormsWindowOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(winFormsWindowOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--desktop-popup", var desktopPopupOutput])
 {
     try { DesktopPopupProbe.Run(desktopPopupOutput); }

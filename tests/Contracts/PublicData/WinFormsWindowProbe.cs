@@ -1,0 +1,212 @@
+#if LIVE_PROTOCOL
+using System.Diagnostics;
+using System.Linq.Expressions;
+using System.Reflection;
+using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using CefSharp;
+using CefSharp.OffScreen;
+
+internal static class WinFormsWindowProbe
+{
+    private const BindingFlags Declared = BindingFlags.Instance | BindingFlags.Static |
+        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+    private const int ProbeMessage = 0x8000 + 42;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindow(IntPtr handle);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsChild(IntPtr parent, IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetParent(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessageW(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+    internal static void Run(string output)
+    {
+        ExceptionDispatchInfo? failure = null;
+        var thread = new Thread(() =>
+        {
+            try { RunSta(output); }
+            catch (Exception ex) { failure = ExceptionDispatchInfo.Capture(ex); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        failure?.Throw();
+    }
+
+    private static void RunSta(string output)
+    {
+        CefSharpSettings.ShutdownOnExit = false;
+        using var settings = new CefSettings { RootCachePath = Path.Combine(AppContext.BaseDirectory, "profile-" + Guid.NewGuid().ToString("N")) };
+        WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
+        Cef.EnableWaitForBrowsersToClose();
+        Require(Cef.Initialize(settings), "CEF initialization");
+        var records = new List<object>();
+        try { Observe(records); }
+        finally
+        {
+            try { Cef.WaitForBrowsersToClose(10000); }
+            finally { Cef.Shutdown(); }
+        }
+        File.WriteAllText(output, JsonSerializer.Serialize(records));
+    }
+
+    private static void Observe(List<object> records)
+    {
+        const string library = "CefSharp.WinForms";
+        var assembly = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, library + ".dll"));
+        Type Type(string name) => assembly.GetType(library + "." + name, throwOnError: true)!;
+        void Record(MemberInfo member) => records.Add(new
+        {
+            type = member.DeclaringType!.FullName, member.Name, id = $"{library}/0x{member.MetadataToken:x8}"
+        });
+        var viewType = Type("ChromiumWebBrowser");
+        using var view = (Control)Activator.CreateInstance(viewType, ["data:text/html,<title>window probe</title>", null])!;
+        var webBrowser = (IWebBrowser)view;
+        var lifeSpanType = Type("Handler.LifeSpanHandler");
+        webBrowser.LifeSpanHandler = (ILifeSpanHandler)lifeSpanType.GetConstructors().Single().Invoke([null]);
+        using var form = new Form { Left = -5000, Top = -5000, StartPosition = FormStartPosition.Manual,
+            Width = 600, Height = 400, ShowInTaskbar = false };
+        using var panel = new Panel { Dock = DockStyle.Bottom, Height = 210 };
+        view.Dock = DockStyle.Fill;
+        form.Controls.Add(view);
+        form.Controls.Add(panel);
+        form.Show();
+        Wait(() => webBrowser.IsBrowserInitialized && webBrowser.CanExecuteJavascriptInMainFrame, "WinForms browser initialized");
+        var browser = webBrowser.GetBrowser();
+        var host = browser.GetHost();
+        var window = host.GetWindowHandle();
+        Require(IsWindow(window) && IsChild(view.Handle, window), "CEF browser window");
+
+        var finder = Type("Experimental.ChromiumRenderWidgetHandleFinder");
+        var byHandle = finder.GetMethod("TryFindHandle", [typeof(IntPtr), typeof(string), typeof(IntPtr).MakeByRefType()])!;
+        var byView = finder.GetMethod("TryFindHandle", [typeof(IWebBrowser), typeof(IntPtr).MakeByRefType()])!;
+        var byBrowser = finder.GetMethod("TryFindHandle", [typeof(IBrowser), typeof(IntPtr).MakeByRefType()])!;
+        var className = (string)finder.GetField("ChromeRenderWidgetHostClassName")!.GetRawConstantValue()!;
+        object?[] handleArgs = [window, className, null];
+        Wait(() => byHandle.Invoke(null, handleArgs) is true, "renderer HWND");
+        var renderer = (IntPtr)handleArgs[2]!;
+        Require(IsWindow(renderer) && IsChild(window, renderer), "renderer child window");
+        object?[] missingArgs = [window, "UnregisteredCefSharpFixture", renderer];
+        Require(byHandle.Invoke(null, missingArgs) is false && Equals(missingArgs[2], IntPtr.Zero), "unknown window class");
+        foreach (var (method, target) in new[] { (byView, (object)webBrowser), (byBrowser, browser) })
+        {
+            object?[] args = [target, null];
+            Require(method.Invoke(null, args) is true && Equals(args[1], renderer), method.ToString()!);
+            Record(method);
+        }
+        Record(byHandle);
+
+        var widgetType = Type("Experimental.ChromiumWidgetNativeWindow");
+        var widgetCtor = widgetType.GetConstructor([typeof(Control), typeof(IntPtr)])!;
+        var onMessage = widgetType.GetMethod("OnWndProc", Declared)!;
+        using (var child = new Panel())
+        {
+            panel.Controls.Add(child);
+            var intercept = (NativeWindow)widgetCtor.Invoke([child, child.Handle]);
+            try
+            {
+                int delivered = 0;
+                Func<Message, bool> callback = message =>
+                {
+                    if (message.Msg != ProbeMessage) return false;
+                    Require(message.HWnd == child.Handle && message.WParam == (IntPtr)17 && message.LParam == (IntPtr)23,
+                        "native message parameters");
+                    delivered++;
+                    return true;
+                };
+                onMessage.Invoke(intercept, [callback]);
+                SendMessageW(child.Handle, ProbeMessage, (IntPtr)17, (IntPtr)23);
+                Require(delivered == 1, "native hook dispatch");
+                onMessage.Invoke(intercept, [null]);
+                SendMessageW(child.Handle, ProbeMessage, (IntPtr)17, (IntPtr)23);
+                Require(delivered == 1, "native hook removal");
+                onMessage.Invoke(intercept, [callback]);
+                child.Dispose();
+                Require(intercept.Handle == IntPtr.Zero, "native hook release on handle destruction");
+            }
+            finally { if (intercept.Handle != IntPtr.Zero) intercept.ReleaseHandle(); }
+        }
+        Record(widgetCtor);
+        Record(onMessage);
+        Record(widgetType.GetMethod("WndProc", Declared)!);
+
+        var extensions = Type("WebBrowserExtensions");
+        var destroy = extensions.GetMethod("DestroyWindow", [typeof(IChromiumWebBrowserBase)])!;
+        try
+        {
+            destroy.Invoke(null, [view]);
+            throw new InvalidDataException("DestroyWindow accepted a non-CEF thread");
+        }
+        catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { }
+        using var empty = (Control)Activator.CreateInstance(Type("Host.ChromiumHostControl"))!;
+        Require(!Await(Cef.UIThreadTaskFactory.StartNew(() => (bool)destroy.Invoke(null, [empty])!), "DestroyWindow without a browser"),
+            "DestroyWindow without a browser");
+        foreach (var show in extensions.GetMethods(Declared).Where(method => method.Name == "ShowDevToolsDocked"))
+        {
+            var parameter = show.GetParameters()[1].ParameterType;
+            object parent = panel;
+            Control? callbackControl = null;
+            if (parameter != typeof(Control))
+            {
+                Action<Control> attach = control => { callbackControl = control; panel.Controls.Add(control); };
+                var control = Expression.Parameter(parameter.GenericTypeArguments.Single());
+                parent = Expression.Lambda(parameter, Expression.Invoke(Expression.Constant(attach), control), control).Compile();
+            }
+            const string name = "DockedDevTools";
+            Require(show.Invoke(null, [view, null, name, DockStyle.Fill, 0, 0]) == null, "null DevTools parent");
+            using var dock = (Control?)show.Invoke(null, [view, parent, name, DockStyle.Fill, 5, 5])
+                ?? throw new InvalidDataException($"DevTools host control ({parameter}, browser disposed {view.IsDisposed})");
+            Require(dock.Parent == panel && dock.Name == name && dock.Dock == DockStyle.Fill &&
+                (parameter == typeof(Control) || callbackControl == dock), "DevTools parent attachment");
+            var tools = (IChromiumWebBrowserBase)dock;
+            Wait(() => tools.BrowserCore is { IsValid: true }, "docked DevTools browser");
+            var toolsBrowser = tools.BrowserCore;
+            var toolsWindow = Await(Cef.UIThreadTaskFactory.StartNew(() => toolsBrowser.GetHost().GetWindowHandle()),
+                "DevTools browser handle");
+            Require(toolsBrowser.Identifier != browser.Identifier && IsWindow(toolsWindow) && IsChild(dock.Handle, toolsWindow),
+                $"docked native DevTools child (host {dock.Handle}, window {toolsWindow}, parent {GetParent(toolsWindow)})");
+            Require(Await(Cef.UIThreadTaskFactory.StartNew(() => host.HasDevTools), "DevTools state"), "DevTools did not open");
+            host.CloseDevTools();
+            Wait(() => !IsWindow(toolsWindow), "DevTools child released");
+            Require(IsWindow(window) && browser.IsValid, "DevTools shutdown affected the main window");
+            Wait(() => !Await(Cef.UIThreadTaskFactory.StartNew(() => host.HasDevTools), "DevTools state"), "DevTools detached");
+            Record(show);
+        }
+        Require(Await(Cef.UIThreadTaskFactory.StartNew(() => (bool)destroy.Invoke(null, [view])!), "DestroyWindow"),
+            "DestroyWindow did not destroy the native browser window");
+        Wait(() => !IsWindow(window), "WinForms browser HWND released");
+        Record(destroy);
+    }
+
+    private static T Await<T>(Task<T> task, string stage)
+    {
+        Wait(() => task.IsCompleted, stage);
+        return task.GetAwaiter().GetResult();
+    }
+
+    private static void Wait(Func<bool> ready, string stage)
+    {
+        var timer = Stopwatch.StartNew();
+        while (!ready())
+        {
+            if (timer.Elapsed > TimeSpan.FromSeconds(10)) throw new TimeoutException(stage);
+            Application.DoEvents();
+            Thread.Sleep(5);
+        }
+    }
+
+    private static void Require(bool valid, string stage)
+    {
+        if (!valid) throw new InvalidDataException(stage);
+    }
+}
+#endif
