@@ -77,6 +77,17 @@ if (args is ["--globals", var globalLayer, var globalMode, var globalOutput])
 }
 
 #if LIVE_PROTOCOL
+if (args is ["--folder-download", var folderDownloadOutput])
+{
+    try { FolderDownloadProbe.Run(folderDownloadOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(folderDownloadOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--desktop-popup", var desktopPopupOutput])
 {
     try { DesktopPopupProbe.Run(desktopPopupOutput); }
