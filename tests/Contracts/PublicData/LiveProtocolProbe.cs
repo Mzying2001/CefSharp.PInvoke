@@ -134,8 +134,29 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             "CSS.GetLonghandProperties", "Animation.SetPlaybackRate",
             "IndexedDB.RequestDatabaseNames", "CacheStorage.RequestCacheNames", "Audits.CheckFormsIssues"
         ];
-        int root = 0, node = 0;
-        string? script = null;
+        string[] scenario =
+        [
+            "Runtime.CompileScript", "Runtime.RunScript", "Runtime.GetProperties", "Runtime.CallFunctionOn",
+            "Runtime.ReleaseObject", "Runtime.ReleaseObjectGroup",
+            "Debugger.SetBlackboxPatterns", "Debugger.SetPauseOnExceptions", "Debugger.SetBreakpointByUrl", "Debugger.RemoveBreakpoint",
+            "CSS.CreateStyleSheet", "CSS.SetStyleSheetText", "CSS.GetStyleSheetText", "CSS.CollectClassNames",
+            "CSS.ForcePseudoState", "CSS.ForceStartingStyle", "CSS.ResolveValues",
+            "Page.CreateIsolatedWorld", "Page.GetPermissionsPolicyState", "Page.GetOriginTrials",
+            "Page.GetSpellCheckCustomDictionary", "Page.SetInputVisualization", "Page.GenerateTestReport",
+            "Network.SetExtraHTTPHeaders", "Network.SetCookieControls", "Network.OverrideNetworkState",
+            "Network.GetCertificate", "Network.GetResponseBody",
+            "Emulation.SetDisabledImageTypes", "Emulation.SetSmallViewportHeightDifferenceOverride",
+            "Emulation.SetSafeAreaInsetsOverride", "Emulation.SetEmulatedVisionDeficiency",
+            "Storage.GetUsageAndQuota", "Storage.TrackCacheStorageForOrigin", "Storage.TrackIndexedDBForOrigin",
+            "Storage.UntrackCacheStorageForOrigin", "Storage.UntrackIndexedDBForOrigin", "Storage.SetPrivateVerificationTokensTracking",
+            "Input.SetIgnoreInputEvents", "Input.InsertText", "Input.ImeSetComposition", "Input.SetInterceptDrags",
+            "DOM.PerformSearch", "DOM.GetSearchResults", "DOM.DiscardSearchResults",
+            "DOM.CopyTo", "DOM.MoveTo", "DOM.RemoveNode", "DOM.SetAttributesAsText", "DOM.SetOuterHTML"
+        ];
+        int root = 0, node = 0, bodyNode = 0, copyNode = 0;
+        string? script = null, frameId = null, compiled = null, objectId = null, breakpoint = null, styleSheet = null, search = null;
+        const string group = "cefsharp-fixture";
+        const string css = ".fixture { color: rgb(120, 30, 20); }";
         var modified = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var removed = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         tools.DOM.AttributeModified += (_, args) =>
@@ -146,7 +167,7 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
         {
             if (args.Name == "data-probe") removed.TrySetResult(args.NodeId);
         };
-        foreach (var query in domains.Select(d => d + ".Enable").Concat(queries).Concat(isolated)
+        foreach (var query in domains.Select(d => d + ".Enable").Concat(queries).Concat(isolated).Concat(scenario)
                      .Concat(domains.Reverse().Select(d => d + ".Disable")))
         {
             var parts = query.Split('.');
@@ -154,7 +175,51 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             var method = domain.GetType().GetMethod(parts[1] + "Async") ?? throw new InvalidDataException(query);
             object? Argument(ParameterInfo p) => p.Name switch
             {
-                "nodeId" => query.StartsWith("DOM.QuerySelector", StringComparison.Ordinal) ? root : node,
+                "nodeId" when query.StartsWith("DOM.QuerySelector", StringComparison.Ordinal) => root,
+                "nodeId" when query is "DOM.MoveTo" or "DOM.RemoveNode" => copyNode,
+                "nodeId" => node,
+                "targetNodeId" => bodyNode,
+                "searchId" => search,
+                "query" => "main",
+                "fromIndex" => 0,
+                "toIndex" => 1,
+                "text" when query == "DOM.SetAttributesAsText" => "data-extra=\"literal\"",
+                "outerHTML" => "<main>updated fixture</main>",
+                "frameId" when scenario.Contains(query) => frameId,
+                "styleSheetId" => styleSheet,
+                "text" when query == "CSS.SetStyleSheetText" => css,
+                "forcedPseudoClasses" => new[] { "hover" },
+                "forced" => false,
+                "values" => new[] { "calc(20px + 22px)" },
+                "propertyName" => "width",
+                "worldName" => group,
+                "message" when query == "Page.GenerateTestReport" => "Generated report for the isolated browser fixture",
+                "patterns" when query == "Debugger.SetBlackboxPatterns" => new[] { "^fixture-blackbox" },
+                "state" when query == "Debugger.SetPauseOnExceptions" => CefSharp.DevTools.Debugger.SetPauseOnExceptionsState.None,
+                "lineNumber" => 0,
+                "url" when query == "Debugger.SetBreakpointByUrl" => "cefsharp-fixture.js",
+                "breakpointId" => breakpoint,
+                "sourceURL" => "cefsharp-fixture.js",
+                "persistScript" => true,
+                "scriptId" => compiled,
+                "objectId" => objectId,
+                "objectGroup" => group,
+                "ownProperties" => true,
+                "returnByValue" when query == "Runtime.CallFunctionOn" => true,
+                "functionDeclaration" => "function() { return this.answer; }",
+                "enableThirdPartyCookieRestriction" or "offline" => false,
+                "latency" => 0d,
+                "downloadThroughput" or "uploadThroughput" => -1d,
+                "headers" => new CefSharp.DevTools.Network.Headers { ["X-CefSharp-Fixture"] = "true" },
+                "requestId" => "cefsharp-fixture-missing-request",
+                "imageTypes" => Array.Empty<CefSharp.DevTools.Emulation.DisabledImageType>(),
+                "difference" => 12,
+                "insets" => new CefSharp.DevTools.Emulation.SafeAreaInsets { Top = 2, Right = 4, Bottom = 6, Left = 8 },
+                "type" when query == "Emulation.SetEmulatedVisionDeficiency" => CefSharp.DevTools.Emulation.SetEmulatedVisionDeficiencyType.None,
+                "ignore" or "clicks" => false,
+                "text" when query is "Input.InsertText" or "Input.ImeSetComposition" => "fixture",
+                "selectionStart" => 0,
+                "selectionEnd" => 7,
                 "maxDepth" => 0,
                 "size" => 20,
                 "source" when query.StartsWith("Page.", StringComparison.Ordinal) => "window.fixtureScript=1",
@@ -173,6 +238,7 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
                 "value" when query == "CSS.GetLonghandProperties" => "1px 2px",
                 "selector" => "main",
                 "name" => "data-probe",
+                "expression" when query == "Runtime.CompileScript" => "({answer: 42})",
                 "expression" => "document.querySelector('main').textContent",
                 "value" when query == "DOM.SetAttributeValue" => "verified",
                 "enabled" or "active" or "show" when !p.IsOptional => false,
@@ -200,6 +266,8 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             if (raw.Browser != browser.Identifier || raw.Id <= 0 || !ids.Add(raw.Id) || raw.Success != (model != null || decoding != null))
                 throw new InvalidDataException(query);
             using var doc = JsonDocument.Parse(raw.Json);
+            JsonElement Required(string key) => doc.RootElement.TryGetProperty(key, out var value) ? value :
+                throw new InvalidDataException($"{query} response lacks {key}: {raw.Json}");
             if (decoding != null && doc.RootElement.GetProperty("quads")[0].GetArrayLength() != 8) throw new InvalidDataException(query);
             if (raw.Success && decoding == null && (model == null || model is DevToolsMethodResponse m && (!m.Success || m.MessageId != raw.Id)))
                 throw new InvalidDataException(query + " response");
@@ -207,8 +275,21 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
                 throw new InvalidDataException(query + " error");
             if (query == "Page.AddScriptToEvaluateOnNewDocument")
                 script = doc.RootElement.GetProperty("identifier").GetString();
-            if (query == "DOM.GetDocument") root = doc.RootElement.GetProperty("root").GetProperty("nodeId").GetInt32();
+            if (query == "DOM.GetDocument")
+            {
+                var rootNode = Required("root");
+                root = rootNode.GetProperty("nodeId").GetInt32();
+                bodyNode = rootNode.GetProperty("children").EnumerateArray().Single(n => n.GetProperty("nodeName").GetString() == "HTML")
+                    .GetProperty("children").EnumerateArray().Single(n => n.GetProperty("nodeName").GetString() == "BODY").GetProperty("nodeId").GetInt32();
+            }
             if (query == "DOM.QuerySelector") node = doc.RootElement.GetProperty("nodeId").GetInt32();
+            if (query == "Page.GetFrameTree") frameId = Required("frameTree").GetProperty("frame").GetProperty("id").GetString();
+            if (query == "Runtime.CompileScript") compiled = Required("scriptId").GetString();
+            if (query == "Runtime.RunScript") objectId = Required("result").GetProperty("objectId").GetString();
+            if (query == "Debugger.SetBreakpointByUrl") breakpoint = Required("breakpointId").GetString();
+            if (query == "CSS.CreateStyleSheet") styleSheet = Required("styleSheetId").GetString();
+            if (query == "DOM.PerformSearch") search = Required("searchId").GetString();
+            if (query is "DOM.CopyTo" or "DOM.MoveTo") copyNode = Required("nodeId").GetInt32();
             if (query == "DOM.GetAttributes" && !doc.RootElement.GetProperty("attributes").EnumerateArray()
                 .Select(x => x.GetString()).SequenceEqual(new[] { "data-probe", "verified" })) throw new InvalidDataException(query);
             if (query == "Runtime.Evaluate" && doc.RootElement.GetProperty("result").GetProperty("value").GetString() != "test")
@@ -218,6 +299,9 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
         }
         if (node <= 0 || await modified.Task.WaitAsync(Timeout) != node || await removed.Task.WaitAsync(Timeout) != node)
             throw new InvalidDataException("DOM attribute events");
+        var updated = await view.EvaluateScriptAsync("document.querySelector('main').textContent").WaitAsync(Timeout);
+        if (!updated.Success || !Equals(updated.Result, "updated fixture"))
+            throw new InvalidDataException("DOM replacement: " + updated.Message);
         return new { records, node, modified = modified.Task.Result, removed = removed.Task.Result };
     }
 }

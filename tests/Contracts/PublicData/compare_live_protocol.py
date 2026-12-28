@@ -11,6 +11,7 @@ REJECTED = {
     "IndexedDB.RequestDatabaseNames": -32602, "CacheStorage.RequestCacheNames": -32602,
     "Storage.GetStorageKey": -32602, "DOM.HighlightNode": -32602,
     "BluetoothEmulation.Disable": -32601,
+    "Network.GetResponseBody": -32000, "Storage.SetPrivateVerificationTokensTracking": -32000,
     **dict.fromkeys(("HeapProfiler.GetSamplingProfile", "Target.GetBrowserContexts", "SystemInfo.GetInfo",
                      "SystemInfo.GetProcessInfo", "Browser.GetWindowForTarget", "Browser.GetGlobalPrivacyControl",
                      "DOM.GetImplicitAnchorCandidates", "Storage.GetPrivateVerificationTokens",
@@ -25,7 +26,7 @@ def validate(sample):
     records = sample["records"]
     if node <= 0 or node != sample["modified"] or node != sample["removed"]:
         raise ValueError("DOM event node mismatch")
-    if (len(records) != 266 or len({r["Id"] for r in records}) != len(records) or
+    if (len(records) != 316 or len({r["Id"] for r in records}) != len(records) or
             len({r["Browser"] for r in records}) != 1 or len({r["query"] for r in records}) != len(records)):
         raise ValueError("Missing or duplicate protocol calls")
     for r in records:
@@ -45,16 +46,25 @@ def validate(sample):
             "DOM.QuerySelector": {"nodeId": node}, "DOM.QuerySelectorAll": {"nodeIds": [node]},
             "DOM.GetAttributes": {"attributes": ["data-probe", "verified"]},
             "DOM.GetOuterHTML": {"outerHTML": "<main>test</main>"},
+            "DOM.GetSearchResults": {"nodeIds": [node]},
+            "CSS.CollectClassNames": {"classNames": ["fixture"]},
+            "CSS.GetStyleSheetText": {"text": ".fixture { color: rgb(120, 30, 20); }"},
+            "CSS.ResolveValues": {"results": ["42px"]},
             "Network.FetchSchemefulSite": {"schemefulSite": "https://example.invalid"},
             "CSS.GetLonghandProperties": {"longhandProperties": [
                 {"name": "margin-" + side, "value": value}
                 for side, value in zip(("top", "right", "bottom", "left"), ("1px", "2px", "1px", "2px"), strict=True)
             ]},
-            "Runtime.Evaluate": {"result": {"type": "string", "value": "test"}}
+            "Runtime.Evaluate": {"result": {"type": "string", "value": "test"}},
+            "Runtime.CallFunctionOn": {"result": {"type": "number", "value": 42, "description": "42"}},
         }
         if query == "DOM.GetNodeForLocation" and body.get("nodeId") != node:
             raise ValueError(query)
         if query == "Page.AddScriptToEvaluateOnNewDocument" and not body.get("identifier"):
+            raise ValueError(query)
+        if query == "Page.CreateIsolatedWorld" and body["executionContextId"] <= 0:
+            raise ValueError(query)
+        if query == "Runtime.GetProperties" and [(p["name"], p["value"]["value"]) for p in body["result"]] != [("answer", 42)]:
             raise ValueError(query)
         if query in expected and body != expected[query]:
             raise ValueError(query)
