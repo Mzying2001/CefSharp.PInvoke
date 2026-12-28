@@ -38,20 +38,21 @@ def link(report, probes, managed):
             raise ValueError(f"{key} does not implement {name}")
         add(row, source)
 
+    mixed_probes = ("request-context", "offscreen-lifecycle")
     for probe in ("utilities", "extensions", "callbacks-fluent", "delegates", "accessibility", "render-handlers",
-                  "managed-utilities", "extension-dispatch", "request-context"):
+                  "managed-utilities", "extension-dispatch", *mixed_probes):
         for i, record in enumerate(probes[probe]):
-            if probe == "request-context" and "parameters" in record:
+            if probe in mixed_probes and "parameters" in record:
                 continue
             source = f"{probe}/{i}"
             mark(record["type"] + "::" + record["Name"], record["id"], source)
             mark_type(record["type"], source)
 
     for source, records in probes.items():
-        if source not in ("objects", "native-windows", "url-requests", "request-context") and not source.startswith("globals-"):
+        if source not in ("objects", "native-windows", "url-requests", *mixed_probes) and not source.startswith("globals-"):
             continue
         for i, record in enumerate(records):
-            if source == "request-context" and "id" in record:
+            if source in mixed_probes and "id" in record:
                 continue
             owner = record["type"]
             if source.startswith("globals-"):
@@ -69,7 +70,7 @@ def link(report, probes, managed):
                     matches.append(row)
             row, = matches
             add(row, location)
-            if source in ("native-windows", "url-requests") or record["name"] in (".ctor", "Create", "CreateWindowInfo", "Initialize", "InitializeAsync"):
+            if source in ("native-windows", "url-requests", "offscreen-lifecycle") or record["name"] in (".ctor", "Create", "CreateWindowInfo", "Initialize", "InitializeAsync"):
                 mark_type(owner, location)
 
     for source, records in probes.items():
@@ -172,6 +173,9 @@ def link(report, probes, managed):
         "CefSharp.Internals.CefThread::Initialized",
         "CefSharp.Internals.MethodRunnerQueue::MethodInvocationComplete",
         "CefSharp.Internals.ConcurrentMethodRunnerQueue::MethodInvocationComplete",
+        "CefSharp.Internals.JavascriptObjectRepository::ResolveObject",
+        "CefSharp.Internals.JavascriptObjectRepository::ObjectBoundInJavascript",
+        "CefSharp.Internals.JavascriptObjectRepository::ObjectsBoundInJavascript",
     }
     for row in declarations:
         actual_event = row["kind"] == "event" and (
@@ -206,6 +210,7 @@ def verify(folder, report_path, controls):
     counts["extensions"] = 62
     counts["extension-dispatch"] = 78
     counts["request-context"] = 19
+    counts["offscreen-lifecycle"] = 29
     counts["managed-utilities"] = 73
     counts["host-control"] = 66
     counts["render-handlers"] = 59
@@ -254,8 +259,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 2549:
-        raise ValueError(f"Expected 2549 linked declarations, got {len(links)}")
+    if len(links) != 2592:
+        raise ValueError(f"Expected 2592 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

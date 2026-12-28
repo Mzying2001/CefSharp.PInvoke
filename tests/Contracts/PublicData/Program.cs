@@ -66,6 +66,17 @@ if (args is ["--globals", var globalLayer, var globalMode, var globalOutput])
 }
 
 #if LIVE_PROTOCOL
+if (args is ["--offscreen-lifecycle", var offScreenLifecycleOutput])
+{
+    try { OffScreenLifecycleProbe.Run(offScreenLifecycleOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(offScreenLifecycleOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--request-context", var requestContextOutput])
 {
     try { RequestContextProbe.Run(requestContextOutput); }
