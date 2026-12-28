@@ -2,11 +2,14 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using CefSharp;
+using CefSharp.Enums;
+using CefSharp.Internals;
 using CefSharp.OffScreen;
 
 internal static class DesktopControlStateProbe
@@ -15,6 +18,14 @@ internal static class DesktopControlStateProbe
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
     private const string StartPage = "data:text/html,<title>Initial fixture</title><main>initial</main>";
     private const string NextPage = "data:text/html,<title>Next fixture</title><main>next</main>";
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindow(IntPtr window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsChild(IntPtr parent, IntPtr window);
 
     internal static void Run(string output)
     {
@@ -139,7 +150,17 @@ internal static class DesktopControlStateProbe
                 var visual = (FrameworkElement)view;
                 Set("Address", typeof(string), NextPage);
                 Until(() => Equals(owner.GetProperty("Title")!.GetValue(view), "Next fixture") && !chromium.IsLoading, "native title");
+                Record(owner.GetMethod("OnAddressChanged", Declared, null, [typeof(string), typeof(string)], null)!);
                 Record(owner.GetProperty("Title")!.SetMethod!);
+                var initialZoom = chromium.GetZoomLevelAsync();
+                Until(() => initialZoom.IsCompleted, "initial native zoom");
+                Expect(Get("ZoomLevel"), initialZoom.GetAwaiter().GetResult());
+                Record(owner.GetMethod("OnIsBrowserInitializedChanged", Declared, null, [typeof(bool), typeof(bool)], null)!);
+                Set("ZoomLevel", typeof(double), 1d);
+                var nativeZoom = chromium.GetZoomLevelAsync();
+                Until(() => nativeZoom.IsCompleted, "native zoom");
+                Expect(nativeZoom.GetAwaiter().GetResult(), 1d);
+                Record(owner.GetMethod("OnZoomLevelChanged", Declared, null, [typeof(double), typeof(double)], null)!);
                 foreach (string name in new[] { "CanGoBack", "CanGoForward", "Address", "IsLoading", "Title", "ZoomLevel",
                              "ZoomLevelIncrement", "CleanupElement", "TooltipText", "WebBrowser" })
                 {
@@ -155,8 +176,71 @@ internal static class DesktopControlStateProbe
                 using var windowInfo = (IWindowInfo)Call(factory, [typeof(IntPtr)], parentHandle)!;
                 Expect(windowInfo.ParentWindowHandle, parentHandle);
                 Expect(windowInfo.WindowlessRenderingEnabled, kind == "Wpf");
+                IntPtr childHandle = IntPtr.Zero;
                 if (kind == "Wpf")
                 {
+                    var template = ((System.Windows.Controls.Control)view).Template;
+                    var image = (System.Windows.Controls.Image)template.FindName("PART_image", visual);
+                    Until(() => image.Source is System.Windows.Media.Imaging.BitmapSource, "WPF template paint");
+                    Record(owner.GetMethod("OnApplyTemplate", Declared)!);
+                    Record(owner.GetMethod("CreateBrowser", Declared, null, [typeof(HwndSource), typeof(System.Windows.Size)], null)!);
+                    Record(owner.GetMethod("CreateOffscreenBrowser", Declared)!);
+
+                    var timer = (DispatcherTimer)owner.GetField("tooltipTimer", Declared)!.GetValue(view)!;
+                    ((IWebBrowserInternal)view).SetTooltipText("WPF fixture tooltip");
+                    Until(() => timer.IsEnabled, "WPF tooltip callback timer");
+                    Expect(owner.GetProperty("TooltipText")!.GetValue(view), "WPF fixture tooltip");
+                    ((IWebBrowserInternal)view).SetTooltipText(string.Empty);
+                    Until(() => !timer.IsEnabled, "WPF tooltip reset");
+                    Expect(owner.GetProperty("TooltipText")!.GetValue(view), string.Empty);
+                    Record(owner.GetMethod("OnTooltipTextChanged", Declared, null, [typeof(string), typeof(string)], null)!);
+
+                    var keyboard = owner.GetEvent("VirtualKeyboardRequested")!;
+                    int browserId = chromium.GetBrowser().Identifier;
+                    int delivered = 0;
+                    EventHandler observe = (_, args) =>
+                    {
+                        var data = args.GetType();
+                        if (data.GetProperty("Browser")!.GetValue(args) is IBrowser browser && browser.Identifier == browserId &&
+                            Equals(data.GetProperty("TextInputMode")!.GetValue(args), TextInputMode.Text))
+                            Interlocked.Increment(ref delivered);
+                    };
+                    var listener = Delegate.CreateDelegate(keyboard.EventHandlerType!, observe.Target, observe.Method);
+                    void RequestKeyboard()
+                    {
+                        var simulate = Cef.UIThreadTaskFactory.StartNew(() =>
+                            ((IRenderWebBrowser)view).OnVirtualKeyboardRequested(chromium.GetBrowser(), TextInputMode.Text));
+                        Until(() => simulate.IsCompleted, "virtual keyboard callback");
+                        simulate.GetAwaiter().GetResult();
+                    }
+                    keyboard.AddEventHandler(view, listener);
+                    try
+                    {
+                        RequestKeyboard();
+                        Expect(Volatile.Read(ref delivered), 1);
+                    }
+                    finally { keyboard.RemoveEventHandler(view, listener); }
+                    RequestKeyboard();
+                    Expect(Volatile.Read(ref delivered), 1);
+                    Record(owner.GetMethod("OnVirtualKeyboardRequested", Declared)!);
+                    Record(keyboard.AddMethod!);
+                    Record(keyboard.RemoveMethod!);
+                    Record(keyboard);
+
+                    string? BrowserVisibility()
+                    {
+                        var get = chromium.EvaluateScriptAsync("document.visibilityState");
+                        Until(() => get.IsCompleted, "page visibility");
+                        var reply = get.GetAwaiter().GetResult();
+                        if (!reply.Success) throw new InvalidDataException(reply.Message);
+                        return reply.Result as string;
+                    }
+                    visual.Visibility = Visibility.Collapsed;
+                    Until(() => BrowserVisibility() == "hidden", "hidden WPF browser");
+                    visual.Visibility = Visibility.Visible;
+                    Until(() => BrowserVisibility() == "visible", "visible WPF browser");
+                    Record(owner.GetMethod("OnBrowserWasHidden", Declared)!);
+
                     var initialScale = (float)Get("DpiScaleFactor")!;
                     var initial = new DpiScale(initialScale, initialScale);
                     var alternate = new DpiScale(1.5, 1.5);
@@ -182,6 +266,21 @@ internal static class DesktopControlStateProbe
                     Until(() => idle.IsCompleted, "render idle");
                     idle.GetAwaiter().GetResult();
                 }
+                else
+                {
+                    childHandle = ((HwndHost)view).Handle;
+                    if (!IsWindow(childHandle) || !IsChild(parentHandle, childHandle))
+                        throw new InvalidDataException("WPF native child window");
+                    Record(owner.GetMethod("BuildWindowCore", Declared)!);
+                    var scale = owner.GetField("dpiScale", Declared)!;
+                    var original = (double)scale.GetValue(view)!;
+                    var before = new DpiScale(original, original);
+                    var after = new DpiScale(1.5, 1.5);
+                    Call("OnDpiChanged", [typeof(DpiScale), typeof(DpiScale)], before, after);
+                    Expect(scale.GetValue(view), 1.5d);
+                    Call("OnDpiChanged", [typeof(DpiScale), typeof(DpiScale)], after, before);
+                    Expect(scale.GetValue(view), original);
+                }
                 var first = new System.Windows.Controls.Border();
                 var second = new System.Windows.Controls.Border();
                 Set("CleanupElement", typeof(FrameworkElement), first);
@@ -190,6 +289,13 @@ internal static class DesktopControlStateProbe
                 Expect(chromium.IsDisposed, false);
                 second.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
                 Expect(chromium.IsDisposed, true);
+                Record(owner.GetMethod("Dispose", Declared, null, [typeof(bool)], null)!);
+                if (kind == "Wpf") Record(owner.GetMethod("Dispose", Declared, null, Type.EmptyTypes, null)!);
+                else
+                {
+                    Until(() => !IsWindow(childHandle), "WPF native child window destruction");
+                    Record(owner.GetMethod("DestroyWindowCore", Declared)!);
+                }
                 Record(owner.GetMethod("OnCleanupElementChanged", Declared, [typeof(FrameworkElement), typeof(FrameworkElement)])!);
             }
             else if (form != null)

@@ -38,6 +38,18 @@ def link(report, probes, managed):
             raise ValueError(f"{key} does not implement {name}")
         add(row, source)
 
+    def mark_event(owner, record, source):
+        name = owner + "::" + record["Name"]
+        event, = names[name]
+        assembly, _ = record["id"].split("/")
+        if event["kind"] != "event" or not event["accessors"] or not event["asset"].endswith("/" + assembly + ".dll"):
+            raise ValueError(name)
+        for action in ("add", "remove"):
+            accessor, = names[owner + "::" + action + "_" + record["Name"]]
+            if accessor["asset"] != event["asset"] or accessor["token"] not in event["accessors"]:
+                raise ValueError(name)
+        add(event, source)
+
     mixed_probes = ("request-context", "offscreen-lifecycle")
     for probe in ("utilities", "extensions", "callbacks-fluent", "delegates", "accessibility", "render-handlers",
                   "managed-utilities", "managed-contracts", "extension-dispatch", "desktop-input-data",
@@ -59,6 +71,8 @@ def link(report, probes, managed):
                 if field["kind"] != "field" or not field["asset"].endswith("/" + assembly + ".dll"):
                     raise ValueError(field["name"])
                 add(field, source)
+            elif probe == "desktop-control-state" and "/0x14" in record["id"]:
+                mark_event(owner, record, source)
             else:
                 mark(owner + "::" + record["Name"], record["id"], source)
             mark_type(owner, source)
@@ -106,14 +120,7 @@ def link(report, probes, managed):
             name = owner + "::" + record["Name"]
             location = f"{source}/{i}"
             if "/0x14" in record["id"]:
-                event, = names[name]
-                if event["kind"] != "event" or not event["accessors"]:
-                    raise ValueError(name)
-                for action in ("add", "remove"):
-                    accessor, = names[owner + "::" + action + "_" + record["Name"]]
-                    if accessor["asset"] != event["asset"] or accessor["token"] not in event["accessors"]:
-                        raise ValueError(name)
-                add(event, location)
+                mark_event(owner, record, location)
             else:
                 mark(name, record["id"], location)
                 if source == "host-control" and record["Name"] == ".ctor":
@@ -237,7 +244,7 @@ def verify(folder, report_path, controls):
     counts["runtime-cleanup"] = 23
     counts["managed-contracts"] = 45
     counts["folder-download"] = 6
-    counts["desktop-control-state"] = 95
+    counts["desktop-control-state"] = 121
     counts["wpf-keyboard"] = 31
     counts["desktop-popup"] = 40
     counts["winforms-window"] = 15
@@ -290,8 +297,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 2935:
-        raise ValueError(f"Expected 2935 linked declarations, got {len(links)}")
+    if len(links) != 2954:
+        raise ValueError(f"Expected 2954 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 
