@@ -22,12 +22,13 @@ REJECTED = {
 }
 
 LIVE_EVENTS = {
-    "DOM.attributeRemoved", "DOM.childNodeInserted", "DOM.childNodeRemoved", "DOM.documentUpdated",
-    "CSS.styleSheetAdded", "Runtime.executionContextCreated", "Runtime.bindingCalled", "Runtime.consoleAPICalled",
+    "DOM.attributeRemoved", "DOM.childNodeInserted", "DOM.childNodeRemoved", "DOM.documentUpdated", "DOM.characterDataModified",
+    "CSS.styleSheetAdded", "CSS.styleSheetRemoved", "Runtime.executionContextCreated", "Runtime.executionContextDestroyed",
+    "Runtime.bindingCalled", "Runtime.consoleAPICalled",
     "Runtime.exceptionThrown", "Debugger.scriptParsed", "Debugger.paused", "Debugger.resumed",
     "Page.frameAttached", "Page.frameDetached", "Page.frameNavigated", "Page.loadEventFired",
-    "Page.domContentEventFired", "Network.requestWillBeSent", "Network.loadingFinished",
-    "Network.responseReceived", "Network.dataReceived",
+    "Page.domContentEventFired", "Page.frameStartedLoading", "Page.frameStoppedLoading", "Page.lifecycleEvent",
+    "Network.requestWillBeSent", "Network.loadingFinished", "Network.responseReceived", "Network.dataReceived", "Network.loadingFailed",
 }
 EVENT_PAGE = "data:text/html,<title>Next</title><main>next-fixture</main>"
 STORAGE_CALLS = {
@@ -72,13 +73,21 @@ def validate_events(records):
     detached = bodies["Page.frameDetached"]
     response = bodies["Network.responseReceived"]
     data = bodies["Network.dataReceived"]
+    edited_text = bodies["DOM.characterDataModified"]
+    removed_sheet = bodies["CSS.styleSheetRemoved"]["styleSheetId"]
+    destroyed_context = bodies["Runtime.executionContextDestroyed"]
+    lifecycle = bodies["Page.lifecycleEvent"]
+    failed = bodies["Network.loadingFailed"]
     payload = "cefsharp-event-payload"
     if (parent <= 0 or node["nodeName"] != "SPAN" or node["nodeId"] <= 0 or
             removed["parentNodeId"] != parent or removed["nodeId"] != node["nodeId"] or
+            edited_text != {"nodeId": node["children"][0]["nodeId"], "characterData": "updated text"} or
             bodies["DOM.attributeRemoved"] != {"nodeId": parent, "name": "data-fixture"} or
             bodies["DOM.documentUpdated"] != {} or
             stylesheet["origin"] != "inspector" or not stylesheet["styleSheetId"] or
+            not removed_sheet or removed_sheet == stylesheet["styleSheetId"] or
             context["name"] != "cefsharp-event-world" or context["id"] <= 0 or
+            destroyed_context["executionContextId"] <= 0 or destroyed_context["executionContextId"] == context["id"] or
             script["url"] != "cefsharp-live-events.js" or not script["scriptId"] or
             frame["url"] != EVENT_PAGE or frame["id"] != request["frameId"] or
             not 0 < bodies["Page.domContentEventFired"]["timestamp"] <= bodies["Page.loadEventFired"]["timestamp"] or
@@ -92,8 +101,14 @@ def validate_events(records):
             not paused["callFrames"] or bodies["Debugger.resumed"] != {} or
             child["parentFrameId"] != frame["id"] or not child["frameId"] or child["frameId"] == frame["id"] or
             detached != {"frameId": child["frameId"], "reason": "remove"} or
+            bodies["Page.frameStartedLoading"]["frameId"] != frame["id"] or
+            bodies["Page.frameStoppedLoading"]["frameId"] != frame["id"] or
+            lifecycle["frameId"] != frame["id"] or lifecycle["loaderId"] != frame["loaderId"] or
+            lifecycle["name"] != "load" or lifecycle["timestamp"] <= 0 or
             response["requestId"] != request["requestId"] or response["response"]["url"] != EVENT_PAGE or
-            response["response"]["status"] != 200 or data["requestId"] != request["requestId"] or data["dataLength"] <= 0):
+            response["response"]["status"] != 200 or data["requestId"] != request["requestId"] or data["dataLength"] <= 0 or
+            not failed["requestId"] or failed["requestId"] == request["requestId"] or failed["type"] != "Fetch" or
+            failed["blockedReason"] != "inspector"):
         raise ValueError("Live event payload")
     values = {
         "DOM.attributeRemoved": str(parent), "DOM.childNodeInserted": str(node["nodeId"]),
@@ -108,6 +123,10 @@ def validate_events(records):
         "Page.frameAttached": child["frameId"], "Page.frameDetached": detached["frameId"],
         "Page.domContentEventFired": "ready", "Network.responseReceived": response["requestId"],
         "Network.dataReceived": data["requestId"],
+        "DOM.characterDataModified": str(edited_text["nodeId"]), "CSS.styleSheetRemoved": removed_sheet,
+        "Runtime.executionContextDestroyed": str(destroyed_context["executionContextId"]),
+        "Page.frameStartedLoading": frame["id"], "Page.frameStoppedLoading": frame["id"],
+        "Page.lifecycleEvent": frame["id"], "Network.loadingFailed": failed["requestId"],
     }
     if any(r["typed"] != values[r["query"]] or not r["typed"] for r in records):
         raise ValueError("Typed and raw live event values differ")

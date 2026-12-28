@@ -93,6 +93,8 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             element.TryGetProperty(property, out var value) && value.ValueKind != JsonValueKind.Null ? value.ToString() : null;
 
         int node = 0, inserted = 0;
+        int childContext = 0;
+        string? removedSheet = null;
         const string script = "cefsharp-live-events.js";
         const string world = "cefsharp-event-world";
         const string binding = "cefsharpEventBinding";
@@ -111,14 +113,28 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         var removal = Watch<CefSharp.DevTools.DOM.ChildNodeRemovedEventArgs>(tools.DOM, "DOM", "ChildNodeRemoved",
             e => e.ParentNodeId == node && e.NodeId == inserted ? e.NodeId.ToString() : null,
             (raw, value) => Read(raw, "parentNodeId") == node.ToString() && Read(raw, "nodeId") == value);
+        var changedText = Watch<CefSharp.DevTools.DOM.CharacterDataModifiedEventArgs>(tools.DOM, "DOM", "CharacterDataModified",
+            e => e.CharacterData == "updated text" ? e.NodeId.ToString() : null,
+            (raw, value) => Read(raw, "characterData") == "updated text" && Read(raw, "nodeId") == value);
         _ = Watch<EventArgs>(tools.DOM, "DOM", "DocumentUpdated", _ => Volatile.Read(ref navigating) == 1 ? "updated" : null,
             (raw, _) => raw.ValueKind == JsonValueKind.Object);
         _ = Watch<CefSharp.DevTools.CSS.StyleSheetAddedEventArgs>(tools.CSS, "CSS", "StyleSheetAdded",
             e => e.Header.Origin.ToString() == "Inspector" ? e.Header.StyleSheetId : null,
             (raw, value) => Read(raw.GetProperty("header"), "origin") == "inspector" && Read(raw.GetProperty("header"), "styleSheetId") == value);
+        var inlineSheet = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler<CefSharp.DevTools.CSS.StyleSheetAddedEventArgs> addedSheet = (_, e) =>
+        {
+            if (e.Header.Origin.ToString() == "Regular") inlineSheet.TrySetResult(e.Header.StyleSheetId);
+        };
+        var sheetRemoved = Watch<CefSharp.DevTools.CSS.StyleSheetRemovedEventArgs>(tools.CSS, "CSS", "StyleSheetRemoved",
+            e => removedSheet != null && e.StyleSheetId == removedSheet ? removedSheet : null,
+            (raw, value) => Read(raw, "styleSheetId") == value);
         _ = Watch<CefSharp.DevTools.Runtime.ExecutionContextCreatedEventArgs>(tools.Runtime, "Runtime", "ExecutionContextCreated",
             e => e.Context.Name == world ? e.Context.Id.ToString() : null,
             (raw, value) => Read(raw.GetProperty("context"), "name") == world && Read(raw.GetProperty("context"), "id") == value);
+        var contextRemoved = Watch<CefSharp.DevTools.Runtime.ExecutionContextDestroyedEventArgs>(tools.Runtime, "Runtime", "ExecutionContextDestroyed",
+            e => childContext != 0 && e.ExecutionContextId == childContext ? e.ExecutionContextId.ToString() : null,
+            (raw, value) => Read(raw, "executionContextId") == value);
         var called = Watch<CefSharp.DevTools.Runtime.BindingCalledEventArgs>(tools.Runtime, "Runtime", "BindingCalled",
             e => e.Name == binding && e.Payload == payload ? e.ExecutionContextId.ToString() : null,
             (raw, value) => Read(raw, "name") == binding && Read(raw, "payload") == payload && Read(raw, "executionContextId") == value);
@@ -147,6 +163,15 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         var detached = Watch<CefSharp.DevTools.Page.FrameDetachedEventArgs>(tools.Page, "Page", "FrameDetached",
             e => attached.IsCompletedSuccessfully && e.FrameId == attached.Result ? e.FrameId : null,
             (raw, value) => Read(raw, "frameId") == value && Read(raw, "reason") == "remove");
+        _ = Watch<CefSharp.DevTools.Page.FrameStartedLoadingEventArgs>(tools.Page, "Page", "FrameStartedLoading",
+            e => Volatile.Read(ref navigating) == 1 && e.FrameId == mainFrame ? e.FrameId : null,
+            (raw, value) => Read(raw, "frameId") == value);
+        _ = Watch<CefSharp.DevTools.Page.FrameStoppedLoadingEventArgs>(tools.Page, "Page", "FrameStoppedLoading",
+            e => Volatile.Read(ref navigating) == 1 && e.FrameId == mainFrame ? e.FrameId : null,
+            (raw, value) => Read(raw, "frameId") == value);
+        _ = Watch<CefSharp.DevTools.Page.LifecycleEventEventArgs>(tools.Page, "Page", "LifecycleEvent",
+            e => Volatile.Read(ref navigating) == 1 && e.FrameId == mainFrame && e.Name == "load" ? e.FrameId : null,
+            (raw, value) => Read(raw, "frameId") == value && Read(raw, "name") == "load");
         var childNavigation = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         EventHandler<CefSharp.DevTools.Page.FrameNavigatedEventArgs> childLoaded = (_, e) =>
         {
@@ -164,6 +189,16 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         var requested = Watch<CefSharp.DevTools.Network.RequestWillBeSentEventArgs>(tools.Network, "Network", "RequestWillBeSent",
             e => e.Request.Url == nextPage ? e.RequestId : null,
             (raw, value) => Read(raw.GetProperty("request"), "url") == nextPage && Read(raw, "requestId") == value);
+        const string blockedUrl = "http://127.0.0.1:49152/blocked";
+        var blockedRequest = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler<CefSharp.DevTools.Network.RequestWillBeSentEventArgs> blocked = (_, e) =>
+        {
+            if (e.Request.Url == blockedUrl) blockedRequest.TrySetResult(e.RequestId);
+        };
+        var blockedLoad = Watch<CefSharp.DevTools.Network.LoadingFailedEventArgs>(tools.Network, "Network", "LoadingFailed",
+            e => blockedRequest.Task.IsCompletedSuccessfully && e.RequestId == blockedRequest.Task.Result &&
+                e.BlockedReason?.ToString() == "Inspector" ? e.RequestId : null,
+            (raw, value) => Read(raw, "requestId") == value && Read(raw, "blockedReason") == "inspector" && Read(raw, "type") == "Fetch");
         _ = Watch<CefSharp.DevTools.Network.LoadingFinishedEventArgs>(tools.Network, "Network", "LoadingFinished",
             e => requested.IsCompletedSuccessfully && e.RequestId == requested.Result && e.Timestamp > 0 ? e.RequestId : null,
             (raw, value) => Read(raw, "requestId") == value && raw.GetProperty("timestamp").GetDouble() > 0);
@@ -176,14 +211,25 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             (raw, value) => Read(raw, "requestId") == value && raw.GetProperty("dataLength").GetInt32() > 0);
 
         tools.Page.FrameNavigated += childLoaded;
+        tools.Network.RequestWillBeSent += blocked;
+        tools.CSS.StyleSheetAdded += addedSheet;
         try
         {
             await tools.DOM.EnableAsync().WaitAsync(Timeout);
             await tools.CSS.EnableAsync().WaitAsync(Timeout);
             await tools.Page.EnableAsync().WaitAsync(Timeout);
+            await tools.Page.SetLifecycleEventsEnabledAsync(true).WaitAsync(Timeout);
             await tools.Runtime.EnableAsync().WaitAsync(Timeout);
             await tools.Debugger.EnableAsync().WaitAsync(Timeout);
             await tools.Network.EnableAsync().WaitAsync(Timeout);
+            await tools.Network.SetBlockedURLsAsync(urls: [blockedUrl]).WaitAsync(Timeout);
+            var refused = await view.EvaluateScriptAsPromiseAsync($"return await fetch('{blockedUrl}').then(() => false, () => true);").WaitAsync(Timeout);
+            if (!refused.Success || refused.Result is not true) throw new InvalidDataException("Blocked request");
+            try { await blockedLoad.WaitAsync(Timeout); }
+            catch (TimeoutException ex)
+            {
+                throw new InvalidDataException("Blocked request event: " + string.Join(", ", probe.incoming["Network.loadingFailed"]), ex);
+            }
             await tools.Runtime.AddBindingAsync(binding).WaitAsync(Timeout);
             var evaluation = await view.EvaluateScriptAsync(
                 $"{binding}('{payload}'); console.log('{payload}'); setTimeout(() => {{ throw new Error('{exception}'); }}, 0); true;").WaitAsync(Timeout);
@@ -207,9 +253,18 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             await tools.DOM.SetAttributeValueAsync(node, "data-fixture", "value").WaitAsync(Timeout);
             await tools.DOM.RemoveAttributeAsync(node, "data-fixture").WaitAsync(Timeout);
             await attribute.WaitAsync(Timeout);
-            var added = await view.EvaluateScriptAsync("document.querySelector('main').append(document.createElement('span')); true;").WaitAsync(Timeout);
+            var added = await view.EvaluateScriptAsync("""
+                const element = document.createElement('span');
+                element.textContent = 'before';
+                document.querySelector('main').append(element);
+                true;
+                """).WaitAsync(Timeout);
             if (!added.Success || added.Result is not true) throw new InvalidDataException(added.Message);
             inserted = int.Parse(await child.WaitAsync(Timeout), System.Globalization.CultureInfo.InvariantCulture);
+            await tools.DOM.RequestChildNodesAsync(inserted, depth: 1).WaitAsync(Timeout);
+            var mutation = await view.EvaluateScriptAsync("document.querySelector('span').firstChild.nodeValue = 'updated text'; true;").WaitAsync(Timeout);
+            if (!mutation.Success || mutation.Result is not true) throw new InvalidDataException("Text node mutation");
+            await changedText.WaitAsync(Timeout);
             await tools.DOM.RemoveNodeAsync(inserted).WaitAsync(Timeout);
             await removal.WaitAsync(Timeout);
             string frame = (await tools.Page.GetFrameTreeAsync().WaitAsync(Timeout)).FrameTree.Frame.Id;
@@ -219,17 +274,34 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             if (!addFrame.Success || addFrame.Result is not true ||
                 await childNavigation.Task.WaitAsync(Timeout) != await attached.WaitAsync(Timeout))
                 throw new InvalidDataException("Child frame attached");
+            childContext = (await tools.Page.CreateIsolatedWorldAsync(await attached, "child-fixture-world").WaitAsync(Timeout)).ExecutionContextId;
             var removeFrame = await view.EvaluateScriptAsync("document.querySelector('#child-fixture').remove(); true;").WaitAsync(Timeout);
             if (!removeFrame.Success || removeFrame.Result is not true) throw new InvalidDataException("Child frame removal");
             await detached.WaitAsync(Timeout);
+            await contextRemoved.WaitAsync(Timeout);
             var cssId = (await tools.CSS.CreateStyleSheetAsync(frame).WaitAsync(Timeout)).StyleSheetId;
             await tools.CSS.SetStyleSheetTextAsync(cssId, "main { color: red; }").WaitAsync(Timeout);
+            var style = await view.EvaluateScriptAsync("""
+                const sheet = document.createElement('style');
+                sheet.id = 'inline-fixture';
+                sheet.textContent = 'main { margin: 0 }';
+                document.head.append(sheet);
+                true;
+                """).WaitAsync(Timeout);
+            if (!style.Success || style.Result is not true) throw new InvalidDataException("Inline stylesheet creation");
+            removedSheet = await inlineSheet.Task.WaitAsync(Timeout);
+            var removedStyle = await view.EvaluateScriptAsync("document.querySelector('#inline-fixture').remove(); true;").WaitAsync(Timeout);
+            if (!removedStyle.Success || removedStyle.Result is not true || await sheetRemoved.WaitAsync(Timeout) != removedSheet)
+                throw new InvalidDataException("Inline stylesheet removal");
             await tools.Page.CreateIsolatedWorldAsync(frame, world).WaitAsync(Timeout);
             var compiled = await tools.Runtime.CompileScriptAsync("42", script, true).WaitAsync(Timeout);
             if (string.IsNullOrEmpty(compiled.ScriptId)) throw new InvalidDataException("Compiled script");
             probe.incoming["DOM.documentUpdated"].Clear();
             probe.incoming["Page.loadEventFired"].Clear();
             probe.incoming["Page.domContentEventFired"].Clear();
+            probe.incoming["Page.frameStartedLoading"].Clear();
+            probe.incoming["Page.frameStoppedLoading"].Clear();
+            probe.incoming["Page.lifecycleEvent"].Clear();
             Volatile.Write(ref navigating, 1);
             view.LoadUrl(nextPage);
             if (await navigation.WaitAsync(Timeout) != frame) throw new InvalidDataException("Main frame navigation");
@@ -238,6 +310,8 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         finally
         {
             tools.Page.FrameNavigated -= childLoaded;
+            tools.Network.RequestWillBeSent -= blocked;
+            tools.CSS.StyleSheetAdded -= addedSheet;
             foreach (var watch in watches) watch.Event.RemoveEventHandler(watch.Target, watch.Handler);
         }
     }
