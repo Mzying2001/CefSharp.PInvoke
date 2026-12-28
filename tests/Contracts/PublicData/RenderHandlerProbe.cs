@@ -54,6 +54,9 @@ internal static class RenderHandlerProbe
             var renderer = (IDisposable)Create(Resolve("OffScreen", "OffScreen.DefaultRenderHandler"), view);
             try
             {
+                var bitmapLock = renderer.GetType().GetField("BitmapLock", flags)!;
+                var gate = bitmapLock.GetValue(renderer);
+                if (gate == null) throw new InvalidDataException("Renderer bitmap lock");
                 Check(renderer, "GetViewRect", Rect(0, 0, 320, 200));
                 var screen = Call(renderer, "GetScreenInfo")!;
                 if (!Equals(screen.GetType().GetProperty("DeviceScaleFactor")!.GetValue(screen), 1.25f))
@@ -74,9 +77,12 @@ internal static class RenderHandlerProbe
                     Marshal.Copy(pixels, 0, buffer, pixels.Length);
                     Call(renderer, "OnPaint", EnumOf("PaintElementType", kind), Rect(0, 0, 2, 2), buffer, 2, 2);
                     var bitmap = Call(renderer, kind == "View" ? "get_BitmapBuffer" : "get_PopupBuffer")!;
+                    if (!ReferenceEquals(bitmap.GetType().GetProperty("BitmapLock")!.GetValue(bitmap), gate))
+                        throw new InvalidDataException(kind + " bitmap lock");
                     if (!((byte[])bitmap.GetType().GetProperty("Buffer")!.GetValue(bitmap)!).SequenceEqual(pixels))
                         throw new InvalidDataException(kind + " pixels");
                 }
+                Record(bitmapLock);
                 var mask = EnumOf("Enums.DragOperationsMask", "None");
                 Check(renderer, "StartDragging", false, null, mask, 1, 2);
                 Call(renderer, "UpdateDragCursor", mask);

@@ -65,7 +65,7 @@ def link(report, probes, managed):
                 if field["kind"] != "field":
                     raise ValueError(field["name"])
                 add(field, source)
-            elif probe in ("desktop-control-state", "wpf-keyboard", "render-handlers") and "/0x04" in record["id"]:
+            elif probe in ("accessibility", "desktop-control-state", "wpf-keyboard", "render-handlers") and "/0x04" in record["id"]:
                 field, = names[owner + "::" + record["Name"]]
                 assembly, _ = record["id"].split("/")
                 if field["kind"] != "field" or not field["asset"].endswith("/" + assembly + ".dll"):
@@ -73,14 +73,15 @@ def link(report, probes, managed):
                 add(field, source)
             elif probe in ("desktop-control-state", "winforms-window") and "/0x14" in record["id"]:
                 mark_event(owner, record, source)
-            elif probe == "winforms-window" and "/0x17" in record["id"]:
+            elif probe in ("accessibility", "winforms-window") and "/0x17" in record["id"]:
                 name = owner + "::" + record["Name"]
                 prop, = names[name]
                 assembly, _ = record["id"].split("/")
                 if prop["kind"] != "property" or not prop["asset"].endswith("/" + assembly + ".dll"):
                     raise ValueError(name)
-                getter, = names[owner + "::get_" + record["Name"]]
-                if getter["asset"] != prop["asset"] or getter["token"] not in prop["accessors"]:
+                accessors = [row for action in ("get_", "set_") for row in names[owner + "::" + action + record["Name"]]]
+                if ({row["token"] for row in accessors if row["asset"] == prop["asset"]} != set(prop["accessors"]) or
+                        not all(any(item.get("id") == row["windows"]["implementation"] for item in probes[probe]) for row in accessors)):
                     raise ValueError(name)
                 add(prop, source)
             else:
@@ -264,8 +265,8 @@ def verify(folder, report_path, controls):
     counts["handler-lifetime"] = 13
     counts["managed-utilities"] = 73
     counts["host-control"] = 66
-    counts["render-handlers"] = 72
-    counts["accessibility"] = 69
+    counts["render-handlers"] = 73
+    counts["accessibility"] = 76
     counts["url-requests"] = 33
     counts["native-windows"] = 27
     counts["objects"] = 113
@@ -317,8 +318,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 2984:
-        raise ValueError(f"Expected 2984 linked declarations, got {len(links)}")
+    if len(links) != 2988:
+        raise ValueError(f"Expected 2988 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

@@ -39,12 +39,16 @@ public class AccessibilityProbe : DispatchProxy
     private static void VerifyTree(Assembly assembly, FrameworkElement owner, List<object> records)
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        void Record(MemberInfo member) => records.Add(new
+        {
+            type = member.DeclaringType!.FullName, member.Name, id = $"CefSharp.Wpf/0x{member.MetadataToken:x8}"
+        });
         object? Call(object instance, string name, params object?[] args)
         {
             var type = instance as Type ?? instance.GetType();
             MethodBase method = name == ".ctor" ? type.GetConstructors(flags).Single() : type.GetMethod(name, flags)!;
             var value = method is ConstructorInfo ctor ? ctor.Invoke(args) : method.Invoke(instance, args);
-            records.Add(new { type = type.FullName, method.Name, id = $"CefSharp.Wpf/0x{method.MetadataToken:x8}" });
+            Record(method);
             return value;
         }
         void Check(object instance, string name, object? expected, params object?[] args)
@@ -126,6 +130,16 @@ public class AccessibilityProbe : DispatchProxy
         var independent = Call(Resolve("BrowserAutomationPeer"), ".ctor", owner)!;
         Call(independent, "OnAccessibilityTreeChange", "fixture", change);
         if (((IList)Call(independent, "GetChildrenCore")!).Count != 1) throw new InvalidDataException("Peer update");
+        var ownerField = handler.GetType().GetField("owner", flags)!;
+        if (!ReferenceEquals(ownerField.GetValue(handler), owner)) throw new InvalidDataException("Accessibility handler owner");
+        Record(ownerField);
+        Call(handler, "set_AutomationPeer", independent);
+        Check(handler, "get_AutomationPeer", independent);
+        Call(handler, "OnAccessibilityTreeChange", Value(Data(("ax_tree_id", "replacement-fixture"),
+            ("events", Items(layout)), ("updates", Items(update)))));
+        if (((IList)Call(independent, "GetChildrenCore")!).Count != 2 || ((IList)Call(peer, "GetChildrenCore")!).Count != 1)
+            throw new InvalidDataException("Accessibility updates reached the wrong peer");
+        Record(handler.GetType().GetProperty("AutomationPeer", flags)!);
     }
 }
 #endif
