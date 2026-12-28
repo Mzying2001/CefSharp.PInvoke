@@ -68,11 +68,12 @@ def link(report, probes, managed):
                 mark_type(owner, location)
 
     for source, records in probes.items():
-        if not source.startswith("views-"):
+        if source != "host-control" and not source.startswith("views-"):
             continue
-        owner = "CefSharp." + source[6:] + ".ChromiumWebBrowser"
+        expected = "CefSharp." + source[6:] + ".ChromiumWebBrowser"
         for i, record in enumerate(records):
-            if record["type"] != owner:
+            owner = record["type"]
+            if source != "host-control" and owner != expected:
                 raise ValueError(source)
             name = owner + "::" + record["Name"]
             location = f"{source}/{i}"
@@ -87,6 +88,8 @@ def link(report, probes, managed):
                 add(event, location)
             else:
                 mark(name, record["id"], location)
+                if source == "host-control" and record["Name"] == ".ctor":
+                    mark_type(owner, location)
 
     for i, record in enumerate(probes["settings"]):
         source = f"settings/{i}"
@@ -189,6 +192,7 @@ def verify(folder, report_path, controls):
     counts["callbacks-fluent"] = 42
     counts["utilities"] = 59
     counts["extensions"] = 62
+    counts["host-control"] = 66
     counts["render-handlers"] = 59
     counts["accessibility"] = 69
     counts["url-requests"] = 32
@@ -235,8 +239,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 2319:
-        raise ValueError(f"Expected 2319 linked declarations, got {len(links)}")
+    if len(links) != 2389:
+        raise ValueError(f"Expected 2389 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

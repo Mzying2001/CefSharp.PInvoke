@@ -55,7 +55,7 @@ if (args is ["--globals", var globalLayer, var globalMode, var globalOutput])
 }
 
 #if LIVE_PROTOCOL
-if (args is ["--accessibility", var accessibilityOutput])
+if (args is ["--accessibility" or "--host-control", var accessibilityOutput])
 {
     ControlProbe.Run(accessibilityOutput, args[0]);
     return;
