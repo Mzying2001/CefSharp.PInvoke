@@ -30,7 +30,7 @@ Automated acceptance includes Windows popup geometry and hit testing with pixel 
 
 The CI behavior report tracks 682 direct members of 102 interfaces separately from the 19,160 reference metadata entries. A member counts globally when all applicable hosts have passing assertions. The report keeps lifecycle checks for interfaces without direct members, including `IRegistration`. Existing scenario mappings remain pending until backed by individual assertions. See [API behavior evidence](build-and-test.md#api-behavior-evidence) for reproduction.
 
-The [158.0.70 comparison at `5ea24ff`](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52101299454/attempts/1) verified **678 of 682 members** and **98 of 102 interfaces** across applicable hosts. Each row uses its own applicable denominator. The [completed candidate run](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52101299454/attempts/3) passed 24 checks, verified 1,058 digests for `158.0.70-candidate.52101299454.1` and passed all three Windows control switch and rollback checks.
+The 158.0.70 comparison at `583822d` verified **678 of 682 members** and **98 of 102 interfaces** across applicable hosts. Each row uses its own applicable denominator. The candidate `158.0.70-candidate.52205795515.1` passed all 24 jobs, including all three Windows control upgrades and rollbacks. The verification checked 1,057 evidence digests. [Source comparison](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52205795515/attempts/1), [completed candidate run](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52205795515/attempts/2).
 
 | Host | Verified | Partial | Missing | Pending | Inapplicable | Coverage | Verified interfaces |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -51,7 +51,7 @@ Real WinForms and WPF popups report address and loading changes to their handler
 
 The shared request checks cover header replacement, referrer policy, request classification, wrapper identity, post elements and disposal. After the first non-null `IRequest.PostData` read, assigning another body changes the submitted data but leaves the cached wrapper in place, even after that wrapper is disposed. The frame navigation fixture checks the submitted bytes against the loopback response.
 
-All six hosts verified downloads, file selection, JavaScript dialogs, PDF generation, media requests and permission prompts. Linux required Xvfb for prompt delivery. Native `IBrowserHost.Print` cancellation passed on all four Windows hosts and macOS in CI. A [separate Ubuntu check](linux-offscreen.md#console-browser) at `5ea24ff` confirmed cancellation through the XDG print portal.
+All six hosts verified downloads, file selection, JavaScript dialogs, PDF generation, media requests and permission prompts. Linux required Xvfb for prompt delivery. Native `IBrowserHost.Print` cancellation passed on all four Windows hosts and macOS in CI. An Ubuntu check at the candidate commit confirmed cancellation through the XDG print portal. [Linux console browser](linux-offscreen.md#console-browser).
 
 The link context menu test exercises all 49 menu model members through command and index operations. It verifies link parameters, cancellation, command delivery and callback disposal.
 
