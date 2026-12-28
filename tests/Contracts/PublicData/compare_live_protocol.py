@@ -8,8 +8,13 @@ import sys
 from urllib.parse import urlsplit
 
 
+SMART_CARD_UNAVAILABLE = {
+    "Enable", "Disable", "ReportEstablishContextResult", "ReportReleaseContextResult",
+    "ReportListReadersResult", "ReportGetStatusChangeResult", "ReportBeginTransactionResult",
+    "ReportPlainResult", "ReportConnectResult", "ReportDataResult", "ReportStatusResult", "ReportError",
+}
 REJECTED = {
-    "SmartCardEmulation.Enable": -32601, "SmartCardEmulation.Disable": -32601,
+    **{f"SmartCardEmulation.{operation}": -32601 for operation in SMART_CARD_UNAVAILABLE},
     "IndexedDB.RequestDatabaseNames": -32602, "CacheStorage.RequestCacheNames": -32602,
     "Storage.GetStorageKey": -32602, "DOM.HighlightNode": -32602,
     "BluetoothEmulation.Disable": -32601,
@@ -251,7 +256,7 @@ def validate(sample):
     records = sample["records"]
     if node <= 0 or node != sample["modified"] or node != sample["removed"]:
         raise ValueError("DOM event node mismatch")
-    if (len(records) != 316 or len({r["Id"] for r in records}) != len(records) or
+    if (len(records) != 326 or len({r["Id"] for r in records}) != len(records) or
             len({r["Browser"] for r in records}) != 1 or len({r["query"] for r in records}) != len(records)):
         raise ValueError("Missing or duplicate protocol calls")
     for r in records:
@@ -262,6 +267,11 @@ def validate(sample):
         if query in REJECTED:
             if r["Success"] or body.get("code") != REJECTED[query] or not body.get("message") or r["model"] or r["decoding"]:
                 raise ValueError(query)
+            domain, operation = query.split(".")
+            if operation in SMART_CARD_UNAVAILABLE and domain == "SmartCardEmulation":
+                name = operation[0].lower() + operation[1:]
+                if body["message"] != f"'SmartCardEmulation.{name}' wasn't found":
+                    raise ValueError(query)
         elif query == "DOM.GetContentQuads":
             if not r["Success"] or r["decoding"] != "$.quads[0]" or r["model"] or len(body["quads"][0]) != 8:
                 raise ValueError(query)

@@ -6,6 +6,7 @@ using CefSharp.OffScreen;
 using System.Reflection;
 using System.Text.Json;
 using System.Threading.Channels;
+using SmartCard = CefSharp.DevTools.SmartCardEmulation;
 
 internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
 {
@@ -156,6 +157,27 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             "DOM.PerformSearch", "DOM.GetSearchResults", "DOM.DiscardSearchResults",
             "DOM.CopyTo", "DOM.MoveTo", "DOM.RemoveNode", "DOM.SetAttributesAsText", "DOM.SetOuterHTML"
         ];
+        string[] smartCard =
+        [
+            "SmartCardEmulation.ReportEstablishContextResult", "SmartCardEmulation.ReportReleaseContextResult",
+            "SmartCardEmulation.ReportListReadersResult", "SmartCardEmulation.ReportGetStatusChangeResult",
+            "SmartCardEmulation.ReportBeginTransactionResult", "SmartCardEmulation.ReportPlainResult",
+            "SmartCardEmulation.ReportConnectResult", "SmartCardEmulation.ReportDataResult",
+            "SmartCardEmulation.ReportStatusResult", "SmartCardEmulation.ReportError"
+        ];
+        static object CardArgument(ParameterInfo parameter) => parameter.Name switch
+        {
+            "requestId" => "fixture-request",
+            "contextId" or "handle" => 1,
+            "readers" => new[] { "Fixture reader" },
+            "readerStates" => Array.Empty<SmartCard.ReaderStateOut>(),
+            "readerName" => "Fixture reader",
+            "activeProtocol" or "protocol" => SmartCard.Protocol.T1,
+            "data" or "atr" => new byte[] { 0x3b, 0 },
+            "state" => SmartCard.ConnectionState.Present,
+            "resultCode" => SmartCard.ResultCode.NoReadersAvailable,
+            _ => throw new InvalidDataException(parameter.Name)
+        };
         int root = 0, node = 0, bodyNode = 0, copyNode = 0;
         string? script = null, frameId = null, compiled = null, objectId = null, breakpoint = null, styleSheet = null, search = null;
         const string group = "cefsharp-fixture";
@@ -170,7 +192,7 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
         {
             if (args.Name == "data-probe") removed.TrySetResult(args.NodeId);
         };
-        foreach (var query in domains.Select(d => d + ".Enable").Concat(queries).Concat(isolated).Concat(scenario)
+        foreach (var query in domains.Select(d => d + ".Enable").Concat(queries).Concat(isolated).Concat(scenario).Concat(smartCard)
                      .Concat(domains.Reverse().Select(d => d + ".Disable")))
         {
             var parts = query.Split('.');
@@ -248,7 +270,8 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
                 _ when p.IsOptional => p.DefaultValue,
                 _ => throw new InvalidDataException(query)
             };
-            var args = method.GetParameters().Select(Argument).ToArray();
+            Func<ParameterInfo, object?> argument = smartCard.Contains(query) ? CardArgument : Argument;
+            var args = method.GetParameters().Select(argument).ToArray();
             var task = (Task)method.Invoke(domain, args)!;
             object? model = null;
             DevToolsClientException? failure = null;
