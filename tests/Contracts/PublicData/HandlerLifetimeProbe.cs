@@ -7,6 +7,7 @@ using CefSharp;
 using CefSharp.Handler;
 using CefSharp.Internals;
 using CefSharp.OffScreen;
+using CefSharp.SchemeHandler;
 
 internal static class HandlerLifetimeProbe
 {
@@ -29,11 +30,45 @@ internal static class HandlerLifetimeProbe
         }
     }
 
+    private sealed class FixtureResource(Func<IResourceHandler> create) : ResourceRequestHandler
+    {
+        protected override IResourceHandler GetResourceHandler(IWebBrowser control, IBrowser browser, IFrame frame, IRequest request) =>
+            create();
+    }
+
+    private sealed class LegacyResource(bool pending) : CefSharp.Lagacy.ResourceHandler(
+        "text/plain", pending ? null : new MemoryStream(Encoding.UTF8.GetBytes("legacy fixture")), autoDisposeStream: true, charset: "utf-8")
+    {
+        internal TaskCompletionSource<ICallback> Opening { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<bool> HeadersRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<bool> Canceled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override bool ProcessRequestAsync(IRequest request, ICallback callback) =>
+            pending ? Opening.TrySetResult(callback) : base.ProcessRequestAsync(request, callback);
+
+        protected override Stream GetResponse(IResponse response, out long length, out string redirect)
+        {
+            var body = base.GetResponse(response, out length, out redirect);
+            HeadersRead.TrySetResult(ReferenceEquals(body, Stream) && length == Encoding.UTF8.GetByteCount("legacy fixture") &&
+                redirect == null && response.StatusCode == 202 && response.StatusText == "Accepted" &&
+                response.MimeType == "text/plain" && response.Charset == "utf-8" && response.Headers["X-Legacy-Fixture"] == "present");
+            return body;
+        }
+
+        protected override void Cancel()
+        {
+            base.Cancel();
+            Canceled.TrySetResult(!HeadersRead.Task.IsCompleted);
+        }
+    }
+
     private sealed class Factory : IResourceRequestHandlerFactory
     {
         internal Resource Resource { get; } = new();
         internal InMemoryResourceRequestHandler Memory { get; } =
             new(Encoding.UTF8.GetBytes("<title>memory fixture</title>"), "text/html");
+        internal LegacyResource Legacy { get; } = new(false) { StatusCode = 202, StatusText = "Accepted" };
+        internal LegacyResource Pending { get; } = new(true);
         public bool HasHandlers => true;
 
         public IResourceRequestHandler? GetResourceRequestHandler(IWebBrowser chromiumWebBrowser, IBrowser browser,
@@ -44,8 +79,20 @@ internal static class HandlerLifetimeProbe
             {
                 Origin + "/memory" => Memory,
                 Origin + "/resource" => Resource,
+                Origin + "/legacy" => new FixtureResource(() => Legacy),
+                Origin + "/legacy-cancel" => new FixtureResource(() => Pending),
+                Origin + "/owin?fixture=1" => new FixtureResource(() => new OwinResourceHandler(ServeOwin)),
                 _ => null
             };
+        }
+
+        private static async Task ServeOwin(IDictionary<string, object> environment)
+        {
+            Require(Equals(environment["owin.RequestPath"], "/owin") && Equals(environment["owin.RequestQueryString"], "fixture=1") &&
+                Equals(environment["owin.RequestMethod"], "GET"), "OWIN request");
+            var headers = (IDictionary<string, string[]>)environment["owin.ResponseHeaders"];
+            headers["Content-Type"] = ["text/plain; charset=utf-8"];
+            await ((Stream)environment["owin.ResponseBody"]).WriteAsync(Encoding.UTF8.GetBytes("owin fixture"));
         }
     }
 
@@ -99,6 +146,28 @@ internal static class HandlerLifetimeProbe
         Require(response.Success && Equals(response.Result, "resource fixture"), "Resource request body");
         Require(await factory.Resource.Released.Task.WaitAsync(Timeout), "Resource request disposal");
         Record(records, typeof(ResourceRequestHandler).GetMethod("Dispose", Methods)!);
+
+        var owin = await view.EvaluateScriptAsPromiseAsync("return await (await fetch('/owin?fixture=1')).text();").WaitAsync(Timeout);
+        Require(owin.Success && Equals(owin.Result, "owin fixture"), "OWIN constructor request body");
+        Record(records, typeof(OwinResourceHandler).GetConstructor([typeof(Func<IDictionary<string, object>, Task>)])!);
+        factory.Legacy.Headers["X-Legacy-Fixture"] = "present";
+        var legacy = await view.EvaluateScriptAsPromiseAsync("""
+            const response = await fetch('/legacy');
+            return response.status + ':' + response.headers.get('X-Legacy-Fixture') + ':' + await response.text();
+            """).WaitAsync(Timeout);
+        Require(legacy.Success && Equals(legacy.Result, "202:present:legacy fixture") &&
+            await factory.Legacy.HeadersRead.Task.WaitAsync(Timeout), "Legacy response status, headers and body");
+        Record(records, typeof(CefSharp.Lagacy.ResourceHandler).GetMethod("GetResponse", Methods)!);
+        var interrupted = view.EvaluateScriptAsPromiseAsync("""
+            window.cancelLegacy = new AbortController();
+            return await fetch('/legacy-cancel', {signal: cancelLegacy.signal}).then(() => 'completed', error => error.name);
+            """);
+        using var pending = await factory.Pending.Opening.Task.WaitAsync(Timeout);
+        var abort = await view.EvaluateScriptAsync("cancelLegacy.abort(); true;").WaitAsync(Timeout);
+        var outcome = await interrupted.WaitAsync(Timeout);
+        Require(abort.Success && outcome.Success && Equals(outcome.Result, "AbortError") &&
+            await factory.Pending.Canceled.Task.WaitAsync(Timeout), "Legacy request canceled before response");
+        Record(records, typeof(CefSharp.Lagacy.ResourceHandler).GetMethod("Cancel", Methods)!);
 
         var audio = new AudioHandler();
         Require(!audio.IsDisposed, "Live audio handler");

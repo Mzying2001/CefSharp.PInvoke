@@ -32,8 +32,40 @@ public class AccessibilityProbe : DispatchProxy
         var window = new Window { Content = owner, Left = -5000, Top = -5000, Width = 320, Height = 240,
             ShowInTaskbar = false, ShowActivated = false };
         window.Show();
-        try { VerifyTree(assembly, owner, records); }
+        try
+        {
+            VerifyTree(assembly, owner, records);
+            VerifyTabPeers(assembly, window, records);
+        }
         finally { window.Close(); }
+    }
+
+    private static void VerifyTabPeers(Assembly assembly, Window window, List<object> records)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        var first = new System.Windows.Controls.Button { Content = "first content" };
+        var second = new System.Windows.Controls.Button { Content = "second content" };
+        var tabs = new System.Windows.Controls.TabControl();
+        tabs.Items.Add(new System.Windows.Controls.TabItem { Header = "First", Content = first });
+        tabs.Items.Add(new System.Windows.Controls.TabItem { Header = "Second", Content = second });
+        window.Content = tabs;
+        var type = assembly.GetType("CefSharp.Wpf.Experimental.Accessibility.TabControlAutomationPeer", true)!;
+        var constructor = type.GetConstructor([typeof(UIElement)])!;
+        var peer = (UIElementAutomationPeer)constructor.Invoke([tabs]);
+        var children = type.GetMethod("GetChildrenCore", flags)!;
+        if (!ReferenceEquals(peer.Owner, tabs)) throw new InvalidDataException("Tab peer owner");
+        for (int i = 0; i < tabs.Items.Count; i++)
+        {
+            tabs.SelectedIndex = i;
+            window.UpdateLayout();
+            var expected = i == 0 ? first : second;
+            var inactive = i == 0 ? second : first;
+            var visible = ((IList)children.Invoke(peer, null)!).OfType<UIElementAutomationPeer>();
+            if (!visible.Any(item => item.Owner == expected) || visible.Any(item => item.Owner == inactive))
+                throw new InvalidDataException("Selected tab accessibility children");
+        }
+        foreach (var method in new MethodBase[] { constructor, children })
+            records.Add(new { type = type.FullName, method.Name, id = $"CefSharp.Wpf/0x{method.MetadataToken:x8}" });
     }
 
     private static void VerifyTree(Assembly assembly, FrameworkElement owner, List<object> records)
@@ -135,6 +167,8 @@ public class AccessibilityProbe : DispatchProxy
         Record(ownerField);
         Call(handler, "set_AutomationPeer", independent);
         Check(handler, "get_AutomationPeer", independent);
+        owner.GetType().GetProperty("AccessibilityHandler", flags)!.SetValue(owner, handler);
+        Check(owner, "OnCreateAutomationPeer", independent);
         Call(handler, "OnAccessibilityTreeChange", Value(Data(("ax_tree_id", "replacement-fixture"),
             ("events", Items(layout)), ("updates", Items(update)))));
         if (((IList)Call(independent, "GetChildrenCore")!).Count != 2 || ((IList)Call(peer, "GetChildrenCore")!).Count != 1)

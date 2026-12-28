@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Windows.Input;
 using System.Windows.Interop;
 using CefSharp;
+using CefSharp.Enums;
 using CefSharp.OffScreen;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
@@ -193,6 +194,30 @@ public class DesktopInputDataProbe : DispatchProxy
             Type transformType = Wpf("Internals.IMousePositionTransform");
             Type experimental = Wpf("Experimental.ExperimentalExtensions");
             using var browser = (IDisposable)Activator.CreateInstance(controlType)!;
+            var makeTransform = Wpf("Internals.MousePositionTransform").GetConstructor(Type.EmptyTypes)!;
+            var makeNoOp = Wpf("Internals.NoOpMousePositionTransform").GetConstructor(Type.EmptyTypes)!;
+            var positioned = makeTransform.Invoke(null);
+            var unchanged = makeNoOp.Invoke(null);
+            var update = transformType.GetMethod("UpdatePopupSizeAndPosition")!;
+            object[] popup = [new CefSharp.Structs.Rect(90, 20, 30, 20), new CefSharp.Structs.Rect(0, 0, 100, 100)];
+            Expect(update.Invoke(positioned, popup), new System.Windows.Point(70, 20));
+            Expect(update.Invoke(unchanged, popup), new System.Windows.Point(90, 20));
+            Record(makeTransform);
+            Record(makeNoOp);
+
+            const System.Windows.DragDropEffects copy = System.Windows.DragDropEffects.Copy;
+            const System.Windows.DragDropEffects move = System.Windows.DragDropEffects.Move;
+            var cursor = controlType.GetMethod("UpdateDragCursor", declared)!;
+            var drop = controlType.GetMethod("GetDragOperationsMask", declared)!;
+            var effect = controlType.GetField("currentDragDropEffects", declared)!;
+            cursor.Invoke(browser, [DragOperationsMask.Copy]);
+            Expect(effect.GetValue(browser), copy);
+            Expect(drop.Invoke(browser, [copy | move, effect.GetValue(browser)]), DragOperationsMask.Copy);
+            Expect(drop.Invoke(browser, [move, effect.GetValue(browser)]), DragOperationsMask.None);
+            Expect(drop.Invoke(browser, [copy, null]), DragOperationsMask.None);
+            Record(cursor);
+            Record(drop);
+
             var property = controlType.GetProperty("MousePositionTransform", declared)!;
             Call(experimental, "UsePopupMouseTransform", [controlType], browser);
             Expect(property.GetValue(browser)!.GetType().Name, "MousePositionTransform");
