@@ -9,6 +9,17 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
+if (args is ["--utilities", var utilitiesOutput])
+{
+    try { UtilityProbe.Run(utilitiesOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(utilitiesOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--views", var viewKind, var viewOutput])
 {
     ViewProbe.Run(viewKind, viewOutput);
