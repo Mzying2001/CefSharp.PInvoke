@@ -113,9 +113,16 @@ internal static class WinFormsWindowProbe
         resize.Invoke(view, [195, 85]);
         Wait(() => GetClientRect(window, out var rect) && rect.Right - rect.Left == 195 && rect.Bottom - rect.Top == 85,
             "explicit native browser resize");
-        resize.Invoke(view, [view.Width, view.Height]);
+        var adapter = viewType.GetField("managedCefBrowserAdapter", Declared)!.GetValue(view)!;
+        var runtimeResize = adapter.GetType().GetMethod("Resize", [typeof(int), typeof(int)])!;
+        runtimeResize.Invoke(adapter, [view.Width, view.Height]);
         Wait(() => GetClientRect(window, out var rect) && rect.Right - rect.Left == view.Width && rect.Bottom - rect.Top == view.Height,
             "native browser resize restored");
+        records.Add(new
+        {
+            type = runtimeResize.DeclaringType!.FullName, name = runtimeResize.Name,
+            parameters = runtimeResize.GetParameters().Select(parameter => parameter.ParameterType.Name)
+        });
         var tooltip = viewType.GetProperty("TooltipText")!.GetMethod!;
         var callbacks = (IWebBrowserInternal)view;
         callbacks.SetTooltipText("window tooltip");
