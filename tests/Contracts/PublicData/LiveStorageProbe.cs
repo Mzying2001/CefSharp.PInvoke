@@ -24,7 +24,8 @@ internal static class LiveStorageProbe
     {
         CefSharpSettings.ShutdownOnExit = false;
         Cef.EnableWaitForBrowsersToClose();
-        string profile = Path.Combine(AppContext.BaseDirectory, "profile-" + Guid.NewGuid().ToString("N"));
+        // Chromium creates additional subdirectories for persistent storage on Windows.
+        string profile = Directory.CreateTempSubdirectory("cefsharp-storage-").FullName;
         using var settings = new CefSettings { RootCachePath = profile, CachePath = Path.Combine(profile, "Default") };
         WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
         if (!Cef.Initialize(settings)) throw new InvalidOperationException("CEF initialization");
@@ -81,23 +82,43 @@ internal static class LiveStorageProbe
                 "/intercept-fulfill" or "/intercept-fail" => "unexpected transport",
                 _ => null
             };
-            string type = content == null ? "text/html" : "text/plain";
-            content ??= "<!doctype html><title>Storage</title><main>fixture</main>";
+            string type;
+            switch (path)
+            {
+                case "/navigation-fixture":
+                    type = "text/html";
+                    content = "<!doctype html><title>Navigation fixture</title><link rel=stylesheet href=/fixture.css><main>navigation fixture</main>";
+                    break;
+                case "/fixture.css":
+                    type = "text/css";
+                    content = "main { color: rgb(17, 34, 51); }\n";
+                    break;
+                case "/event-stream-fixture":
+                    type = "text/event-stream";
+                    content = "id: 7\nevent: fixture\ndata: loopback event\n\n";
+                    break;
+                default:
+                    type = content == null ? "text/html" : "text/plain";
+                    content ??= "<!doctype html><title>Storage</title><main>fixture</main>";
+                    break;
+            }
             string status = challenge ? "401 Unauthorized" : "200 OK";
             string auth = challenge ? $"WWW-Authenticate: Basic realm=\"{AuthRealm}\"\r\n" : "";
-            string reply = $"HTTP/1.1 {status}\r\n{auth}Content-Type: {type}\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n{content}";
+            string reply = $"HTTP/1.1 {status}\r\n{auth}X-Fixture-Path: {path}\r\nContent-Type: {type}\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n{content}";
             await stream.WriteAsync(Encoding.ASCII.GetBytes(reply), cancel);
         }
     }
 
-    private static async Task<List<object>> Observe()
+    private static Task<List<object>> Observe() => WithLoopback(Browse);
+
+    internal static async Task<List<object>> WithLoopback(Func<string, Task<List<object>>> browse)
     {
         using var server = new TcpListener(IPAddress.Loopback, 0);
         server.Start();
         using var cancel = new CancellationTokenSource();
         var responding = Serve(server, cancel.Token);
         string origin = $"http://127.0.0.1:{((IPEndPoint)server.LocalEndpoint).Port}";
-        try { return await Browse(origin); }
+        try { return await browse(origin); }
         finally
         {
             cancel.Cancel();
@@ -194,6 +215,7 @@ internal static class LiveStorageProbe
         await ExpectScript("localStorage.setItem('cleanup', 'second'); return localStorage.length;", 1);
         await Send(tools.DOMStorage, "Clear", local);
         await ExpectScript("return localStorage.length;", 0);
+        string frame = (await Issue(tools.Page, "GetFrameTree", false)).GetProperty("frameTree").GetProperty("frame").GetProperty("id").GetString()!;
 
         await ExpectScript("""
             const opened = indexedDB.open('cefsharp-fixture', 1);
@@ -246,6 +268,21 @@ internal static class LiveStorageProbe
         await ExpectScript("return (await caches.keys()).length;", 0);
         await Send(tools.Storage, "ClearDataForOrigin", origin, "cookies");
         await ExpectScript("return document.cookie;", "");
+        string storageKey = (await Issue(tools.Storage, "GetStorageKey", false, frame)).GetProperty("storageKey").GetString()!;
+        Require(storageKey == origin + "/", "Storage key");
+        await ExpectScript("localStorage.setItem('cleanup', 'by-storage-key'); return localStorage.length;", 1);
+        await Send(tools.Storage, "ClearDataForStorageKey", storageKey, "local_storage");
+        await ExpectScript("return localStorage.length;", 0);
+
+        const double quota = 12345678;
+        await Send(tools.Storage, "OverrideQuotaForOrigin", origin, quota);
+        try
+        {
+            var estimate = await Issue(tools.Storage, "GetUsageAndQuota", false, origin);
+            Require(estimate.GetProperty("quota").GetDouble() == quota && estimate.GetProperty("overrideActive").GetBoolean(), "Quota override");
+        }
+        finally { await Issue(tools.Storage, "OverrideQuotaForOrigin", false, origin); }
+        Require(!(await Issue(tools.Storage, "GetUsageAndQuota", false, origin)).GetProperty("overrideActive").GetBoolean(), "Quota reset");
         var paused = Channel.CreateUnbounded<RequestPausedEventArgs>();
         var challenge = new TaskCompletionSource<AuthRequiredEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
         EventHandler<RequestPausedEventArgs> capture = (_, args) => paused.Writer.TryWrite(args);
@@ -324,6 +361,56 @@ internal static class LiveStorageProbe
             tools.Fetch.RequestPaused -= capture;
             tools.Fetch.AuthRequired -= authRequired;
         }
+
+        await Issue(tools.Page, "Enable", false);
+        async Task<JsonElement> Load(Func<Task<JsonElement>> action)
+        {
+            var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            EventHandler<CefSharp.DevTools.Page.LoadEventFiredEventArgs> loaded = (_, _) => completed.TrySetResult();
+            tools.Page.LoadEventFired += loaded;
+            try
+            {
+                var reply = await action();
+                await completed.Task.WaitAsync(Timeout);
+                return reply;
+            }
+            finally { tools.Page.LoadEventFired -= loaded; }
+        }
+        async Task WaitForTitle(string expected)
+        {
+            using var deadline = new CancellationTokenSource(Timeout);
+            while (!deadline.IsCancellationRequested)
+            {
+                if (view.CanExecuteJavascriptInMainFrame)
+                {
+                    using var main = browser.MainFrame;
+                    var current = await main.EvaluateScriptAsync("document.title").WaitAsync(Timeout);
+                    if (current.Success && Equals(current.Result, expected) && view.CanExecuteJavascriptInMainFrame) return;
+                }
+                await Task.Delay(20);
+            }
+            throw new TimeoutException("Page title " + expected);
+        }
+
+        var history = await Issue(tools.Page, "GetNavigationHistory", false);
+        int initialEntry = history.GetProperty("entries")[history.GetProperty("currentIndex").GetInt32()].GetProperty("id").GetInt32();
+        var navigation = await Load(() => Send(tools.Page, "Navigate", origin + "/navigation-fixture"));
+        Require(navigation.GetProperty("frameId").GetString() == frame && !navigation.TryGetProperty("errorText", out _), "Page navigate");
+        await WaitForTitle("Navigation fixture");
+        await ExpectScript("return getComputedStyle(document.querySelector('main')).color;", "rgb(17, 34, 51)");
+        var stylesheet = await Send(tools.Page, "GetResourceContent", frame, origin + "/fixture.css");
+        Require(stylesheet.GetProperty("content").GetString() == "main { color: rgb(17, 34, 51); }\n" &&
+            !stylesheet.GetProperty("base64Encoded").GetBoolean(), "Stylesheet content");
+        var lines = await Send(tools.Page, "SearchInResource", frame, origin + "/fixture.css", "rgb(17, 34, 51)", true, false);
+        Require(lines.GetProperty("result")[0].GetProperty("lineNumber").GetDouble() == 0, "Stylesheet match");
+        await ExpectScript("document.title = 'before reload'; return document.title;", "before reload");
+        await Load(() => Send(tools.Page, "Reload", true));
+        await WaitForTitle("Navigation fixture");
+        await Send(tools.Page, "NavigateToHistoryEntry", initialEntry);
+        await WaitForTitle("Storage");
+        await Send(tools.Page, "SetDocumentContent", frame, "<!doctype html><title>Replacement fixture</title><main>replaced</main>");
+        await WaitForTitle("Replacement fixture");
+        await ExpectScript("return document.title + ':' + document.querySelector('main').textContent;", "Replacement fixture:replaced");
         return records;
     }
 }

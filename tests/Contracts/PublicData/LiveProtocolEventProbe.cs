@@ -41,7 +41,9 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         }
     }
 
-    private static async Task<List<object>> Observe()
+    private static Task<List<object>> Observe() => LiveStorageProbe.WithLoopback(Observe);
+
+    private static async Task<List<object>> Observe(string origin)
     {
         using var view = new ChromiumWebBrowser("data:text/html,<title>Events</title><main></main>");
         if (!(await view.WaitForInitialLoadAsync().WaitAsync(Timeout)).Success)
@@ -428,7 +430,87 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             Volatile.Write(ref navigating, 1);
             view.LoadUrl(nextPage);
             if (await navigation.WaitAsync(Timeout) != frame) throw new InvalidDataException("Main frame navigation");
-            return (await Task.WhenAll(watches.Select(w => w.Observe()))).ToList();
+            var records = (await Task.WhenAll(watches.Select(w => w.Observe()))).ToList();
+            int firstLoopbackWatch = watches.Count;
+            string address = origin + "/";
+            if (!(await view.LoadUrlAsync(address).WaitAsync(Timeout)).Success) throw new InvalidDataException("Loopback navigation");
+            frame = (await tools.Page.GetFrameTreeAsync().WaitAsync(Timeout)).FrameTree.Frame.Id;
+            await tools.DOMStorage.EnableAsync().WaitAsync(Timeout);
+            const string storageKey = "event-fixture";
+            bool Local(CefSharp.DevTools.DOMStorage.StorageId id) => id.IsLocalStorage && id.SecurityOrigin == origin;
+            bool LocalRaw(JsonElement body)
+            {
+                var id = body.GetProperty("storageId");
+                return id.GetProperty("isLocalStorage").GetBoolean() && Read(id, "securityOrigin") == origin;
+            }
+            var stored = Watch<CefSharp.DevTools.DOMStorage.DomStorageItemAddedEventArgs>(tools.DOMStorage, "DOMStorage", "DomStorageItemAdded",
+                e => Local(e.StorageId) && e.Key == storageKey && e.NewValue == "first" ? e.Key : null,
+                (raw, value) => LocalRaw(raw) && Read(raw, "key") == value && Read(raw, "newValue") == "first");
+            var updated = Watch<CefSharp.DevTools.DOMStorage.DomStorageItemUpdatedEventArgs>(tools.DOMStorage, "DOMStorage", "DomStorageItemUpdated",
+                e => Local(e.StorageId) && e.Key == storageKey && e.OldValue == "first" && e.NewValue == "second" ? e.Key : null,
+                (raw, value) => LocalRaw(raw) && Read(raw, "key") == value && Read(raw, "oldValue") == "first" && Read(raw, "newValue") == "second");
+            var deleted = Watch<CefSharp.DevTools.DOMStorage.DomStorageItemRemovedEventArgs>(tools.DOMStorage, "DOMStorage", "DomStorageItemRemoved",
+                e => Local(e.StorageId) && e.Key == storageKey ? e.Key : null,
+                (raw, value) => LocalRaw(raw) && Read(raw, "key") == value);
+            var cleared = Watch<CefSharp.DevTools.DOMStorage.DomStorageItemsClearedEventArgs>(tools.DOMStorage, "DOMStorage", "DomStorageItemsCleared",
+                e => Local(e.StorageId) ? e.StorageId.SecurityOrigin : null,
+                (raw, value) => LocalRaw(raw) && Read(raw.GetProperty("storageId"), "securityOrigin") == value);
+            var fragment = Watch<CefSharp.DevTools.Page.NavigatedWithinDocumentEventArgs>(tools.Page, "Page", "NavigatedWithinDocument",
+                e => e.FrameId == frame && e.Url == address + "#fixture" && e.NavigationType.ToString() == "Fragment" ? e.FrameId : null,
+                (raw, value) => Read(raw, "frameId") == value && Read(raw, "url") == address + "#fixture" && Read(raw, "navigationType") == "fragment");
+
+            var navigated = Watch<CefSharp.DevTools.Page.FrameStartedNavigatingEventArgs>(tools.Page, "Page", "FrameStartedNavigating",
+                e => e.FrameId == frame && e.Url == origin + "/navigation-fixture" ? e.LoaderId : null,
+                (raw, value) => Read(raw, "frameId") == frame && Read(raw, "url") == origin + "/navigation-fixture" && Read(raw, "loaderId") == value);
+            var streamMessage = Watch<CefSharp.DevTools.Network.EventSourceMessageReceivedEventArgs>(tools.Network, "Network", "EventSourceMessageReceived",
+                e => e.EventId == "7" && e.EventName == "fixture" && e.Data == "loopback event" ? e.RequestId : null,
+                (raw, value) => Read(raw, "requestId") == value && Read(raw, "eventId") == "7" &&
+                    Read(raw, "eventName") == "fixture" && Read(raw, "data") == "loopback event");
+            var requestExtra = Watch<CefSharp.DevTools.Network.RequestWillBeSentExtraInfoEventArgs>(tools.Network, "Network", "RequestWillBeSentExtraInfo",
+                e => e.Headers.TryGetValues("X-Cef-Fixture", out var values) && values.Contains("extra-info") ? e.RequestId : null,
+                (raw, value) => Read(raw, "requestId") == value && HeaderValue(raw, "X-Cef-Fixture", "extra-info"));
+            var responseExtra = Watch<CefSharp.DevTools.Network.ResponseReceivedExtraInfoEventArgs>(tools.Network, "Network", "ResponseReceivedExtraInfo",
+                e => e.StatusCode == 200 && e.Headers.TryGetValues("X-Fixture-Path", out var values) && values.Contains("/payload") ? e.RequestId : null,
+                (raw, value) => Read(raw, "requestId") == value && raw.GetProperty("statusCode").GetInt32() == 200 &&
+                    HeaderValue(raw, "X-Fixture-Path", "/payload"));
+            static bool HeaderValue(JsonElement body, string key, string value) =>
+                body.GetProperty("headers").EnumerateObject().Any(header =>
+                    header.Name.Equals(key, StringComparison.OrdinalIgnoreCase) && header.Value.GetString() == value);
+
+            async Task RunScript(string code, object expected)
+            {
+                var result = await view.EvaluateScriptAsPromiseAsync(code).WaitAsync(Timeout);
+                if (!result.Success || !Equals(result.Result, expected)) throw new InvalidDataException("Loopback script: " + result.Message);
+            }
+            await RunScript("localStorage.setItem('event-fixture', 'first'); return localStorage.getItem('event-fixture');", "first");
+            await stored.WaitAsync(Timeout);
+            await RunScript("localStorage.setItem('event-fixture', 'second'); return localStorage.getItem('event-fixture');", "second");
+            await updated.WaitAsync(Timeout);
+            await RunScript("localStorage.removeItem('event-fixture'); return localStorage.length;", 0);
+            await deleted.WaitAsync(Timeout);
+            await RunScript("localStorage.setItem('clear-fixture', 'value'); localStorage.clear(); return localStorage.length;", 0);
+            await cleared.WaitAsync(Timeout);
+            await RunScript("location.hash = 'fixture'; return location.hash;", "#fixture");
+            await fragment.WaitAsync(Timeout);
+
+            await RunScript("""
+                return await new Promise((resolve, reject) => {
+                    const source = new EventSource('/event-stream-fixture');
+                    source.addEventListener('fixture', event => { source.close(); resolve(event.data); });
+                    source.onerror = () => { source.close(); reject(new Error('EventSource failed')); };
+                });
+                """, "loopback event");
+            await streamMessage.WaitAsync(Timeout);
+            await RunScript("return await (await fetch('/payload', {headers: {'X-Cef-Fixture': 'extra-info'}})).text();", "fixture-response");
+            if (await requestExtra.WaitAsync(Timeout) != await responseExtra.WaitAsync(Timeout))
+                throw new InvalidDataException("Network extra info request ID");
+            if (!(await view.LoadUrlAsync(origin + "/navigation-fixture").WaitAsync(Timeout)).Success)
+                throw new InvalidDataException("Loopback second navigation");
+            var currentFrame = (await tools.Page.GetFrameTreeAsync().WaitAsync(Timeout)).FrameTree.Frame;
+            if (await navigated.WaitAsync(Timeout) != currentFrame.LoaderId)
+                throw new InvalidDataException("Loopback navigation loader");
+            records.AddRange(await Task.WhenAll(watches.Skip(firstLoopbackWatch).Select(w => w.Observe())));
+            return records;
         }
         finally
         {

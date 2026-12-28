@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import sys
+from urllib.parse import urlsplit
 
 
 REJECTED = {
@@ -33,6 +34,9 @@ LIVE_EVENTS = {
     "Page.domContentEventFired", "Page.frameStartedLoading", "Page.frameStoppedLoading", "Page.lifecycleEvent",
     "DOM.shadowRootPushed", "Page.fileChooserOpened",
     "Network.requestWillBeSent", "Network.loadingFinished", "Network.responseReceived", "Network.dataReceived", "Network.loadingFailed",
+    "DOMStorage.domStorageItemAdded", "DOMStorage.domStorageItemUpdated", "DOMStorage.domStorageItemRemoved",
+    "DOMStorage.domStorageItemsCleared", "Page.navigatedWithinDocument", "Page.frameStartedNavigating",
+    "Network.eventSourceMessageReceived", "Network.requestWillBeSentExtraInfo", "Network.responseReceivedExtraInfo",
 }
 EVENT_PAGE = "data:text/html,<title>Next</title><main>next-fixture</main>"
 STORAGE_CALLS = {
@@ -44,6 +48,8 @@ STORAGE_CALLS = {
     "CacheStorage.RequestCacheNames", "CacheStorage.RequestEntries", "CacheStorage.DeleteCache", "Storage.ClearDataForOrigin",
     "Fetch.ContinueRequest", "Fetch.FulfillRequest", "Fetch.FailRequest", "Fetch.GetResponseBody",
     "Fetch.ContinueResponse", "Fetch.TakeResponseBodyAsStream", "Fetch.ContinueWithAuth", "IO.Read", "IO.Close",
+    "Storage.ClearDataForStorageKey", "Storage.OverrideQuotaForOrigin", "Page.Navigate", "Page.NavigateToHistoryEntry",
+    "Page.GetResourceContent", "Page.SearchInResource", "Page.Reload", "Page.SetDocumentContent",
 }
 DOCUMENT_CALLS = {
     "DOM.SetNodeName", "DOM.SetNodeValue", "DOM.PushNodesByBackendIdsToFrontend", "DOM.RequestNode",
@@ -62,6 +68,48 @@ DOCUMENT_CALLS = {
     "DOMDebugger.SetDOMBreakpoint", "DOMDebugger.RemoveDOMBreakpoint",
     "DOMDebugger.SetEventListenerBreakpoint", "DOMDebugger.RemoveEventListenerBreakpoint",
 }
+
+
+def loopback_event_values(bodies, frame):
+    added = bodies["DOMStorage.domStorageItemAdded"]
+    updated = bodies["DOMStorage.domStorageItemUpdated"]
+    removed = bodies["DOMStorage.domStorageItemRemoved"]
+    cleared = bodies["DOMStorage.domStorageItemsCleared"]
+    origin = added["storageId"]["securityOrigin"]
+    address = urlsplit(origin)
+    storage = {"securityOrigin": origin, "storageKey": origin + "/", "isLocalStorage": True}
+    key = "event-fixture"
+    fragment = bodies["Page.navigatedWithinDocument"]
+    navigation = bodies["Page.frameStartedNavigating"]
+    event = bodies["Network.eventSourceMessageReceived"]
+    request = bodies["Network.requestWillBeSentExtraInfo"]
+    response = bodies["Network.responseReceivedExtraInfo"]
+    request_headers = {name.lower(): value for name, value in request["headers"].items()}
+    response_headers = {name.lower(): value for name, value in response["headers"].items()}
+    if (address.scheme != "http" or address.hostname != "127.0.0.1" or not address.port or
+            added != {"storageId": storage, "key": key, "newValue": "first"} or
+            updated != {"storageId": storage, "key": key, "oldValue": "first", "newValue": "second"} or
+            removed != {"storageId": storage, "key": key} or cleared != {"storageId": storage} or
+            fragment != {"frameId": frame, "url": origin + "/#fixture", "navigationType": "fragment"} or
+            navigation["frameId"] != frame or navigation["url"] != origin + "/navigation-fixture" or
+            navigation["navigationType"] != "differentDocument" or not navigation["loaderId"] or
+            event["eventId"] != "7" or event["eventName"] != "fixture" or event["data"] != "loopback event" or
+            event["timestamp"] <= 0 or not event["requestId"] or event["requestId"] == request["requestId"] or
+            not request["requestId"] or request["requestId"] != response["requestId"] or
+            request_headers.get("x-cef-fixture") != "extra-info" or response_headers.get("x-fixture-path") != "/payload" or
+            response["statusCode"] != 200):
+        raise ValueError("Loopback storage, navigation or network event payload")
+    return {
+        "DOMStorage.domStorageItemAdded": key,
+        "DOMStorage.domStorageItemUpdated": key,
+        "DOMStorage.domStorageItemRemoved": key,
+        "DOMStorage.domStorageItemsCleared": origin,
+        "Page.navigatedWithinDocument": frame,
+        "Page.frameStartedNavigating": navigation["loaderId"],
+        "Network.eventSourceMessageReceived": event["requestId"],
+        "Network.requestWillBeSentExtraInfo": request["requestId"],
+        "Network.responseReceivedExtraInfo": response["requestId"],
+    }
 
 
 def validate_events(records):
@@ -170,6 +218,7 @@ def validate_events(records):
         "HeapProfiler.lastSeenObjectId": str(heap_object["lastSeenObjectId"]),
         "DOM.shadowRootPushed": str(shadow["root"]["nodeId"]),
         "Page.fileChooserOpened": str(chooser["backendNodeId"]),
+        **loopback_event_values(bodies, frame["id"]),
     }
     if any(r["typed"] != values[r["query"]] or not r["typed"] for r in records):
         raise ValueError("Typed and raw live event values differ")
@@ -269,6 +318,14 @@ def validate_storage(records):
         raw = bodies[query]
         return b64decode(raw[key], validate=True).decode("utf-8") if raw.get("base64Encoded") else raw[key]
 
+    navigation = bodies["Page.Navigate"]
+    if (not navigation["frameId"] or not navigation["loaderId"] or "errorText" in navigation or
+            bodies["Page.GetResourceContent"] != {"content": "main { color: rgb(17, 34, 51); }\n", "base64Encoded": False} or
+            bodies["Page.SearchInResource"] != {"result": [{"lineNumber": 0, "lineContent": "main { color: rgb(17, 34, 51); }"}]} or
+            any(bodies[query] for query in (
+                "Page.NavigateToHistoryEntry", "Page.Reload", "Page.SetDocumentContent",
+                "Storage.ClearDataForStorageKey", "Storage.OverrideQuotaForOrigin"))):
+        raise ValueError("Loopback navigation and storage response values")
     if (bodies["Network.GetRequestPostData"]["postData"] != "fixture-request" or
             bodies["Network.GetResponseBody"] != {"body": "fixture-response", "base64Encoded": False} or
             bodies["Network.SearchInResponseBody"]["result"] != [{"lineContent": "fixture-response", "lineNumber": 0}] or
