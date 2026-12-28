@@ -128,7 +128,7 @@ if (args is ["--launch-settings", var launchPath, var launchOutput])
     return;
 }
 
-if (args is ["--controls" or "--payloads" or "--objects" or "--native-windows", var controlOutput])
+if (args is ["--controls" or "--payloads" or "--objects" or "--native-windows" or "--render-handlers", var controlOutput])
 {
     ControlProbe.Run(controlOutput, args[0]);
     return;
