@@ -4,15 +4,21 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 using CefSharp;
 using CefSharp.DevTools;
+using CefSharp.DevTools.Fetch;
 using CefSharp.DevTools.IndexedDB;
 using CefSharp.DevTools.Network;
 using CefSharp.OffScreen;
+using Fetch = CefSharp.DevTools.Fetch;
 
 internal static class LiveStorageProbe
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+    private const string AuthUser = "fixture-user";
+    private const string AuthPassword = "fixture-password";
+    private const string AuthRealm = "fixture-auth";
 
     internal static void Run(string output)
     {
@@ -40,6 +46,8 @@ internal static class LiveStorageProbe
             string? request = await reader.ReadLineAsync(cancel);
             if (request == null) continue;
             int contentLength = 0;
+            string? intercepted = null;
+            bool authenticated = false;
             string? header;
             while (!string.IsNullOrEmpty(header = await reader.ReadLineAsync(cancel)))
             {
@@ -48,16 +56,36 @@ internal static class LiveStorageProbe
                 {
                     contentLength = int.Parse(header.AsSpan(key.Length), System.Globalization.CultureInfo.InvariantCulture);
                 }
+                const string fixture = "X-Intercepted: ";
+                if (header.StartsWith(fixture, StringComparison.OrdinalIgnoreCase))
+                    intercepted = header[fixture.Length..];
+                const string authorization = "Authorization: Basic ";
+                if (header.StartsWith(authorization, StringComparison.OrdinalIgnoreCase))
+                    authenticated = header[authorization.Length..] ==
+                        Convert.ToBase64String(Encoding.ASCII.GetBytes(AuthUser + ":" + AuthPassword));
             }
             if (contentLength > 0)
             {
                 var body = new char[contentLength];
                 await reader.ReadBlockAsync(body, cancel);
             }
-            bool payload = request.StartsWith("POST /payload ", StringComparison.Ordinal);
-            string content = payload ? "fixture-response" : "<!doctype html><title>Storage</title><main>fixture</main>";
-            string type = payload ? "text/plain" : "text/html";
-            string reply = $"HTTP/1.1 200 OK\r\nContent-Type: {type}\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n{content}";
+            string path = request.Split(' ')[1];
+            bool challenge = path == "/intercept-auth" && !authenticated;
+            string? content = path switch
+            {
+                "/payload" => "fixture-response",
+                "/intercept-continue" => intercepted ?? "missing-header",
+                "/response-body" => "response fixture",
+                "/response-stream" => "stream fixture",
+                "/intercept-auth" => challenge ? "auth required" : "auth fixture",
+                "/intercept-fulfill" or "/intercept-fail" => "unexpected transport",
+                _ => null
+            };
+            string type = content == null ? "text/html" : "text/plain";
+            content ??= "<!doctype html><title>Storage</title><main>fixture</main>";
+            string status = challenge ? "401 Unauthorized" : "200 OK";
+            string auth = challenge ? $"WWW-Authenticate: Basic realm=\"{AuthRealm}\"\r\n" : "";
+            string reply = $"HTTP/1.1 {status}\r\n{auth}Content-Type: {type}\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n{content}";
             await stream.WriteAsync(Encoding.ASCII.GetBytes(reply), cancel);
         }
     }
@@ -94,7 +122,8 @@ internal static class LiveStorageProbe
         using var registration = await Cef.UIThreadTaskFactory.StartNew(() => browser.GetHost().AddDevToolsMessageObserver(probe)).WaitAsync(Timeout);
         var records = new List<object>();
         var identifiers = new HashSet<int>();
-        async Task<JsonElement> Send(object domain, string operation, params object?[] args)
+        Task<JsonElement> Send(object domain, string operation, params object?[] args) => Issue(domain, operation, true, args);
+        async Task<JsonElement> Issue(object domain, string operation, bool record, params object?[] args)
         {
             var owner = domain.GetType();
             string query = owner.FullName!.Split('.')[^2] + "." + operation;
@@ -117,7 +146,7 @@ internal static class LiveStorageProbe
                 model is DevToolsMethodResponse outcome && (!outcome.Success || outcome.MessageId != raw.Id))
                 throw new InvalidDataException(query + " " + raw.Json);
             using var json = JsonDocument.Parse(raw.Json);
-            records.Add(new
+            if (record) records.Add(new
             {
                 type = owner.FullName, method.Name, token = $"0x{method.MetadataToken:x8}",
                 query, raw.Browser, raw.Id, raw.Success, decoding, model = model?.GetType().FullName, raw.Json
@@ -217,6 +246,84 @@ internal static class LiveStorageProbe
         await ExpectScript("return (await caches.keys()).length;", 0);
         await Send(tools.Storage, "ClearDataForOrigin", origin, "cookies");
         await ExpectScript("return document.cookie;", "");
+        var paused = Channel.CreateUnbounded<RequestPausedEventArgs>();
+        var challenge = new TaskCompletionSource<AuthRequiredEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler<RequestPausedEventArgs> capture = (_, args) => paused.Writer.TryWrite(args);
+        EventHandler<AuthRequiredEventArgs> authRequired = (_, args) => challenge.TrySetResult(args);
+        tools.Fetch.RequestPaused += capture;
+        tools.Fetch.AuthRequired += authRequired;
+        try
+        {
+            await Issue(tools.Fetch, "Enable", false, new List<RequestPattern>
+            {
+                new() { UrlPattern = origin + "/intercept-*", RequestStage = RequestStage.Request },
+                new() { UrlPattern = origin + "/response-*", RequestStage = RequestStage.Response }
+            }, true);
+            async Task<(Task<JavascriptResponse> Fetch, string Id)> Intercept(string path, bool responseStage)
+            {
+                var fetch = view.EvaluateScriptAsPromiseAsync(
+                    $"return await fetch('/{path}').then(async r => r.status + ':' + await r.text(), () => 'failed');");
+                var pendingRequest = await paused.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
+                Require(pendingRequest.Request.Url == origin + "/" + path &&
+                    pendingRequest.ResponseStatusCode.HasValue == responseStage && !string.IsNullOrEmpty(pendingRequest.RequestId),
+                    "Intercepted request " + path);
+                return (fetch, pendingRequest.RequestId);
+            }
+            async Task Check(Task<JavascriptResponse> task, string value)
+            {
+                var result = await task.WaitAsync(Timeout);
+                Require(result.Success && Equals(result.Result, value), "Intercept result " + result.Result);
+            }
+            string ReadBody(JsonElement raw, string property)
+            {
+                string data = raw.GetProperty(property).GetString()!;
+                return raw.TryGetProperty("base64Encoded", out var encoded) && encoded.GetBoolean()
+                    ? Encoding.UTF8.GetString(Convert.FromBase64String(data)) : data;
+            }
+
+            var continued = await Intercept("intercept-continue", false);
+            await Send(tools.Fetch, "ContinueRequest", continued.Id, null, null, null,
+                new List<HeaderEntry> { new() { Name = "X-Intercepted", Value = "continue fixture" } });
+            await Check(continued.Fetch, "200:continue fixture");
+            var fulfilled = await Intercept("intercept-fulfill", false);
+            var headers = new List<HeaderEntry> { new() { Name = "Content-Type", Value = "text/plain" } };
+            await Send(tools.Fetch, "FulfillRequest", fulfilled.Id, 201, headers, null, Encoding.UTF8.GetBytes("fulfilled fixture"));
+            await Check(fulfilled.Fetch, "201:fulfilled fixture");
+            var failed = await Intercept("intercept-fail", false);
+            await Send(tools.Fetch, "FailRequest", failed.Id, ErrorReason.Aborted);
+            await Check(failed.Fetch, "failed");
+
+            var response = await Intercept("response-body", true);
+            var fullBody = await Send(tools.Fetch, "GetResponseBody", response.Id);
+            Require(ReadBody(fullBody, "body") == "response fixture", "Paused response body");
+            await Send(tools.Fetch, "ContinueResponse", response.Id);
+            await Check(response.Fetch, "200:response fixture");
+
+            var streaming = await Intercept("response-stream", true);
+            var stream = await Send(tools.Fetch, "TakeResponseBodyAsStream", streaming.Id);
+            string handle = stream.GetProperty("stream").GetString()!;
+            var block = await Send(tools.IO, "Read", handle, null, 64);
+            Require(ReadBody(block, "data") == "stream fixture", "Stream response body");
+            await Send(tools.IO, "Close", handle);
+            await Issue(tools.Fetch, "FulfillRequest", false, streaming.Id, 200, headers, null, Encoding.UTF8.GetBytes("stream replay"));
+            await Check(streaming.Fetch, "200:stream replay");
+            var guarded = await Intercept("intercept-auth", false);
+            await Issue(tools.Fetch, "ContinueRequest", false, guarded.Id);
+            var required = await challenge.Task.WaitAsync(Timeout);
+            Require(required.Request.Url == origin + "/intercept-auth" && required.AuthChallenge.Realm == AuthRealm, "Basic authentication challenge");
+            var credentials = new Fetch.AuthChallengeResponse
+            {
+                Response = Fetch.AuthChallengeResponseResponse.ProvideCredentials, Username = AuthUser, Password = AuthPassword
+            };
+            await Send(tools.Fetch, "ContinueWithAuth", required.RequestId, credentials);
+            await Check(guarded.Fetch, "200:auth fixture");
+            await Issue(tools.Fetch, "Disable", false);
+        }
+        finally
+        {
+            tools.Fetch.RequestPaused -= capture;
+            tools.Fetch.AuthRequired -= authRequired;
+        }
         return records;
     }
 }

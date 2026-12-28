@@ -1,5 +1,6 @@
 """Compare isolated OffScreen protocol calls without equating process-specific values."""
 
+from base64 import b64decode
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -36,6 +37,8 @@ STORAGE_CALLS = {
     "IndexedDB.RequestDatabaseNames", "IndexedDB.RequestDatabase", "IndexedDB.GetMetadata", "IndexedDB.RequestData",
     "IndexedDB.DeleteObjectStoreEntries", "IndexedDB.ClearObjectStore", "IndexedDB.DeleteDatabase",
     "CacheStorage.RequestCacheNames", "CacheStorage.RequestEntries", "CacheStorage.DeleteCache", "Storage.ClearDataForOrigin",
+    "Fetch.ContinueRequest", "Fetch.FulfillRequest", "Fetch.FailRequest", "Fetch.GetResponseBody",
+    "Fetch.ContinueResponse", "Fetch.TakeResponseBodyAsStream", "Fetch.ContinueWithAuth", "IO.Read", "IO.Close",
 }
 DOCUMENT_CALLS = {
     "DOM.SetNodeName", "DOM.SetNodeValue", "DOM.PushNodesByBackendIdsToFrontend", "DOM.RequestNode",
@@ -199,6 +202,11 @@ def validate_storage(records):
     database = bodies["IndexedDB.RequestDatabase"]["databaseWithObjectStores"]
     entries = bodies["IndexedDB.RequestData"]["objectStoreDataEntries"]
     cache, = bodies["CacheStorage.RequestCacheNames"]["caches"]
+
+    def text(query, key):
+        raw = bodies[query]
+        return b64decode(raw[key], validate=True).decode("utf-8") if raw.get("base64Encoded") else raw[key]
+
     if (bodies["Network.GetRequestPostData"]["postData"] != "fixture-request" or
             bodies["Network.GetResponseBody"] != {"body": "fixture-response", "base64Encoded": False} or
             bodies["Network.SearchInResponseBody"]["result"] != [{"lineContent": "fixture-response", "lineNumber": 0}] or
@@ -209,7 +217,9 @@ def validate_storage(records):
             bodies["IndexedDB.GetMetadata"]["entriesCount"] != 2 or
             [(r["key"]["value"], r["value"]["value"]) for r in entries] != [("key-one", "alpha"), ("key-two", "beta")] or
             cache["cacheName"] != "cefsharp-cache" or not cache["cacheId"] or
-            bodies["CacheStorage.RequestEntries"] != {"cacheDataEntries": [], "returnCount": 0}):
+            bodies["CacheStorage.RequestEntries"] != {"cacheDataEntries": [], "returnCount": 0} or
+            text("Fetch.GetResponseBody", "body") != "response fixture" or
+            not bodies["Fetch.TakeResponseBodyAsStream"]["stream"] or text("IO.Read", "data") != "stream fixture"):
         raise ValueError("Storage response values")
     return records
 
