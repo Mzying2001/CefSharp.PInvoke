@@ -6,13 +6,24 @@ using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using CefSharp;
+using CefSharp.Internals;
 using CefSharp.OffScreen;
+using CefSharp.Web;
 
 internal static class WinFormsWindowProbe
 {
     private const BindingFlags Declared = BindingFlags.Instance | BindingFlags.Static |
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
     private const int ProbeMessage = 0x8000 + 42;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -24,6 +35,10 @@ internal static class WinFormsWindowProbe
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetParent(IntPtr window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetClientRect(IntPtr window, out WindowRect rect);
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessageW(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
@@ -69,13 +84,20 @@ internal static class WinFormsWindowProbe
             type = member.DeclaringType!.FullName, member.Name, id = $"{library}/0x{member.MetadataToken:x8}"
         });
         var viewType = Type("ChromiumWebBrowser");
-        using var view = (Control)Activator.CreateInstance(viewType, ["data:text/html,<title>window probe</title>", null])!;
+        var constructor = viewType.GetConstructor([typeof(HtmlString), typeof(IRequestContext)])!;
+        const string page = "<!doctype html><title>window probe</title><body style='margin:0'>" +
+            "<section title='window tooltip' style='width:180px;height:70px'>fixture</section></body>";
+        using var view = (Control)constructor.Invoke([(HtmlString)page, null]);
         var webBrowser = (IWebBrowser)view;
         var lifeSpanType = Type("Handler.LifeSpanHandler");
         webBrowser.LifeSpanHandler = (ILifeSpanHandler)lifeSpanType.GetConstructors().Single().Invoke([null]);
         using var form = new Form { Left = -5000, Top = -5000, StartPosition = FormStartPosition.Manual,
             Width = 600, Height = 400, ShowInTaskbar = false };
         using var panel = new Panel { Dock = DockStyle.Bottom, Height = 210 };
+        int created = 0, destroyed = 0, disposed = 0;
+        view.HandleCreated += (_, _) => created++;
+        view.HandleDestroyed += (_, _) => destroyed++;
+        view.Disposed += (_, _) => disposed++;
         view.Dock = DockStyle.Fill;
         form.Controls.Add(view);
         form.Controls.Add(panel);
@@ -85,6 +107,25 @@ internal static class WinFormsWindowProbe
         var host = browser.GetHost();
         var window = host.GetWindowHandle();
         Require(IsWindow(window) && IsChild(view.Handle, window), "CEF browser window");
+        var title = Await(webBrowser.EvaluateScriptAsync("document.title"), "HtmlString navigation");
+        Require(title.Success && Equals(title.Result, "window probe") && created == 1, "HtmlString and creation");
+        var resize = viewType.GetMethod("ResizeBrowser", Declared)!;
+        resize.Invoke(view, [195, 85]);
+        Wait(() => GetClientRect(window, out var rect) && rect.Right - rect.Left == 195 && rect.Bottom - rect.Top == 85,
+            "explicit native browser resize");
+        resize.Invoke(view, [view.Width, view.Height]);
+        Wait(() => GetClientRect(window, out var rect) && rect.Right - rect.Left == view.Width && rect.Bottom - rect.Top == view.Height,
+            "native browser resize restored");
+        var tooltip = viewType.GetProperty("TooltipText")!.GetMethod!;
+        var callbacks = (IWebBrowserInternal)view;
+        callbacks.SetTooltipText("window tooltip");
+        Require(Equals(tooltip.Invoke(view, null), "window tooltip"), "WinForms tooltip value");
+        callbacks.SetTooltipText(string.Empty);
+        Require(Equals(tooltip.Invoke(view, null), string.Empty), "WinForms tooltip reset");
+        Record(constructor);
+        Record(viewType.GetMethod("OnHandleCreated", Declared)!);
+        Record(resize);
+        Record(tooltip);
 
         var finder = Type("Experimental.ChromiumRenderWidgetHandleFinder");
         var byHandle = finder.GetMethod("TryFindHandle", [typeof(IntPtr), typeof(string), typeof(IntPtr).MakeByRefType()])!;
@@ -184,6 +225,10 @@ internal static class WinFormsWindowProbe
         Require(Await(Cef.UIThreadTaskFactory.StartNew(() => (bool)destroy.Invoke(null, [view])!), "DestroyWindow"),
             "DestroyWindow did not destroy the native browser window");
         Wait(() => !IsWindow(window), "WinForms browser HWND released");
+        view.Dispose();
+        Require(destroyed == 1 && disposed == 1 && !view.IsHandleCreated && webBrowser.IsDisposed, "WinForms view released");
+        Record(viewType.GetMethod("OnHandleDestroyed", Declared)!);
+        Record(viewType.GetMethod("Dispose", Declared, null, [typeof(bool)], null)!);
         Record(destroy);
     }
 
