@@ -129,19 +129,19 @@ namespace CefSharp.Core
                 },
                 AddressChanged = (native, url) =>
                 {
-                    if (!IsDisposed && native != 0 && MainBrowser(CefBrowser.Identifier(native)) is IBrowser target)
+                    if (!IsDisposed && FindBrowser(native) is IBrowser target)
                     {
                         var args = new AddressChangedEventArgs(target, url);
-                        control.SetAddress(args);
+                        if (MainBrowser(target.Identifier) != null) { control.SetAddress(args); }
                         control.DisplayHandler?.OnAddressChanged(control, args);
                     }
                 },
                 LoadingStateChanged = (id, loading, back, forward) =>
                 {
-                    if (!IsDisposed && MainBrowser(id) is IBrowser target)
+                    if (!IsDisposed && GetBrowser(id) is IBrowser target)
                     {
                         var args = new LoadingStateChangedEventArgs(target, back, forward, loading);
-                        control.SetLoadingStateChange(args);
+                        if (MainBrowser(id) != null) { control.SetLoadingStateChange(args); }
                         control.LoadHandler?.OnLoadingStateChange(control, args);
                     }
                 },
