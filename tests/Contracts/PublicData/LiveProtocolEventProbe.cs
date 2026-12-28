@@ -7,6 +7,7 @@ using System.Text.Json;
 using CefSharp;
 using CefSharp.Callback;
 using CefSharp.OffScreen;
+using WebAudio = CefSharp.DevTools.WebAudio;
 
 internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
 {
@@ -95,6 +96,97 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         }
         static string? Read(JsonElement element, string property) =>
             element.TryGetProperty(property, out var value) && value.ValueKind != JsonValueKind.Null ? value.ToString() : null;
+
+        async Task ObserveAudio()
+        {
+            string? context = null;
+            string? gain = null;
+            string? parameter = null;
+            int contextsDelivered = 0;
+            var created = Watch<WebAudio.ContextCreatedEventArgs>(tools.WebAudio, "WebAudio", "ContextCreated",
+                e =>
+                {
+                    if (e.Context.ContextType.ToString() != "Offline" || e.Context.SampleRate != 48000) return null;
+                    Interlocked.Increment(ref contextsDelivered);
+                    return e.Context.ContextId;
+                },
+                (raw, value) => Read(raw.GetProperty("context"), "contextId") == value);
+            var listener = Watch<WebAudio.AudioListenerCreatedEventArgs>(tools.WebAudio, "WebAudio", "AudioListenerCreated",
+                e => e.Listener.ListenerId, (raw, value) => Read(raw.GetProperty("listener"), "listenerId") == value);
+            var node = Watch<WebAudio.AudioNodeCreatedEventArgs>(tools.WebAudio, "WebAudio", "AudioNodeCreated",
+                e => e.Node.NodeType == "Gain" && e.Node.ContextId == context ? e.Node.NodeId : null,
+                (raw, value) => Read(raw.GetProperty("node"), "contextId") == context && Read(raw.GetProperty("node"), "nodeId") == value);
+            var param = Watch<WebAudio.AudioParamCreatedEventArgs>(tools.WebAudio, "WebAudio", "AudioParamCreated",
+                e => e.Param.ContextId == context && e.Param.ParamType == "gain" && e.Param.DefaultValue == 1 ? e.Param.ParamId : null,
+                (raw, value) => Read(raw.GetProperty("param"), "contextId") == context && Read(raw.GetProperty("param"), "paramId") == value);
+            var changed = Watch<WebAudio.ContextChangedEventArgs>(tools.WebAudio, "WebAudio", "ContextChanged",
+                e => e.Context.ContextId == context && e.Context.ContextState.ToString() == "Closed" ? e.Context.ContextId : null,
+                (raw, value) => Read(raw.GetProperty("context"), "contextId") == value && Read(raw.GetProperty("context"), "contextState") == "closed");
+            bool Edge(JsonElement body, string destination, string source) =>
+                Read(body, "contextId") == context && Read(body, "destinationId") == destination &&
+                Read(body, "sourceId") == source && body.GetProperty("sourceOutputIndex").GetInt32() == 0;
+            var connected = Watch<WebAudio.NodesConnectedEventArgs>(tools.WebAudio, "WebAudio", "NodesConnected",
+                e => e.ContextId == context && e.DestinationId == gain && e.SourceOutputIndex == 0 && e.DestinationInputIndex == 0 ? e.SourceId : null,
+                (raw, value) => Edge(raw, gain!, value) && raw.GetProperty("destinationInputIndex").GetInt32() == 0);
+            var disconnected = Watch<WebAudio.NodesDisconnectedEventArgs>(tools.WebAudio, "WebAudio", "NodesDisconnected",
+                e => e.ContextId == context && e.DestinationId == gain && e.SourceOutputIndex == 0 && e.DestinationInputIndex == 0 ? e.SourceId : null,
+                (raw, value) => Edge(raw, gain!, value) && raw.GetProperty("destinationInputIndex").GetInt32() == 0);
+            var bound = Watch<WebAudio.NodeParamConnectedEventArgs>(tools.WebAudio, "WebAudio", "NodeParamConnected",
+                e => e.ContextId == context && e.DestinationId == parameter && e.SourceOutputIndex == 0 ? e.SourceId : null,
+                (raw, value) => Edge(raw, parameter!, value));
+            var unbound = Watch<WebAudio.NodeParamDisconnectedEventArgs>(tools.WebAudio, "WebAudio", "NodeParamDisconnected",
+                e => e.ContextId == context && e.DestinationId == parameter && e.SourceOutputIndex == 0 ? e.SourceId : null,
+                (raw, value) => Edge(raw, parameter!, value));
+            async Task Script(string script, object expected)
+            {
+                var result = await view.EvaluateScriptAsPromiseAsync(script).WaitAsync(Timeout);
+                if (!result.Success || !Equals(result.Result, expected)) throw new InvalidDataException("WebAudio fixture " + result.Message);
+            }
+
+            await tools.WebAudio.EnableAsync().WaitAsync(Timeout);
+            try
+            {
+                await Script("window.fixtureAudio = new OfflineAudioContext(1, 4800, 48000); return fixtureAudio.sampleRate;", 48000);
+                context = await created.WaitAsync(Timeout);
+                await listener.WaitAsync(Timeout);
+                await Script("window.fixtureGain = fixtureAudio.createGain(); return fixtureGain.gain.value;", 1);
+                gain = await node.WaitAsync(Timeout);
+                parameter = await param.WaitAsync(Timeout);
+                await Script("""
+                    window.fixtureSource = fixtureAudio.createConstantSource();
+                    fixtureSource.connect(fixtureGain);
+                    fixtureSource.connect(fixtureGain.gain);
+                    return true;
+                    """, true);
+                string source = await connected.WaitAsync(Timeout);
+                if (source == gain || await bound.WaitAsync(Timeout) != source) throw new InvalidDataException("Audio graph connection IDs");
+                await Script("fixtureSource.disconnect(fixtureGain); fixtureSource.disconnect(fixtureGain.gain); return true;", true);
+                if (await disconnected.WaitAsync(Timeout) != source || await unbound.WaitAsync(Timeout) != source)
+                    throw new InvalidDataException("Audio graph disconnection IDs");
+                await Script("return (await fixtureAudio.startRendering()).length;", 4800);
+                await changed.WaitAsync(Timeout);
+                var contextWatch = watches.Single(watch => watch.Event.Name == "ContextCreated");
+                contextWatch.Event.RemoveEventHandler(contextWatch.Target, contextWatch.Handler);
+                var second = await tools.Runtime.EvaluateAsync(
+                    "globalThis.anotherAudio = new OfflineAudioContext(1, 4800, 48000); anotherAudio.sampleRate",
+                    returnByValue: true).WaitAsync(Timeout);
+                bool anotherContext = probe.incoming["WebAudio.contextCreated"].Any(json =>
+                {
+                    using var body = JsonDocument.Parse(json);
+                    return Read(body.RootElement.GetProperty("context"), "contextId") != context;
+                });
+                if (second.ExceptionDetails != null || second.Result.Value?.ToString() != "48000" ||
+                    !anotherContext || Volatile.Read(ref contextsDelivered) != 1)
+                    throw new InvalidDataException("WebAudio context event unsubscription");
+            }
+            catch (TimeoutException ex)
+            {
+                string raw = string.Join(Environment.NewLine, probe.incoming.Where(pair => pair.Key.StartsWith("WebAudio.", StringComparison.Ordinal))
+                    .Select(pair => pair.Key + " " + string.Join(" ", pair.Value)));
+                throw new InvalidDataException(raw, ex);
+            }
+            finally { await tools.WebAudio.DisableAsync().WaitAsync(Timeout); }
+        }
 
         int node = 0, inserted = 0;
         int childContext = 0;
@@ -273,6 +365,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             await tools.Runtime.EnableAsync().WaitAsync(Timeout);
             await tools.Debugger.EnableAsync().WaitAsync(Timeout);
             await tools.Network.EnableAsync().WaitAsync(Timeout);
+            await ObserveAudio();
             await tools.Profiler.EnableAsync().WaitAsync(Timeout);
             var profiled = await view.EvaluateScriptAsync($$"""
                 console.profile('{{profile}}');

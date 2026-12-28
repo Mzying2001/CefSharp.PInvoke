@@ -42,6 +42,9 @@ LIVE_EVENTS = {
     "DOMStorage.domStorageItemAdded", "DOMStorage.domStorageItemUpdated", "DOMStorage.domStorageItemRemoved",
     "DOMStorage.domStorageItemsCleared", "Page.navigatedWithinDocument", "Page.frameStartedNavigating",
     "Network.eventSourceMessageReceived", "Network.requestWillBeSentExtraInfo", "Network.responseReceivedExtraInfo",
+    "WebAudio.contextCreated", "WebAudio.contextChanged", "WebAudio.audioListenerCreated", "WebAudio.audioNodeCreated",
+    "WebAudio.audioParamCreated", "WebAudio.nodesConnected", "WebAudio.nodesDisconnected",
+    "WebAudio.nodeParamConnected", "WebAudio.nodeParamDisconnected",
 }
 EVENT_PAGE = "data:text/html,<title>Next</title><main>next-fixture</main>"
 STORAGE_CALLS = {
@@ -114,6 +117,39 @@ def loopback_event_values(bodies, frame):
         "Network.eventSourceMessageReceived": event["requestId"],
         "Network.requestWillBeSentExtraInfo": request["requestId"],
         "Network.responseReceivedExtraInfo": response["requestId"],
+    }
+
+
+def audio_event_values(bodies):
+    created = bodies["WebAudio.contextCreated"]["context"]
+    changed = bodies["WebAudio.contextChanged"]["context"]
+    listener = bodies["WebAudio.audioListenerCreated"]["listener"]
+    node = bodies["WebAudio.audioNodeCreated"]["node"]
+    parameter = bodies["WebAudio.audioParamCreated"]["param"]
+    context = created["contextId"]
+    source = bodies["WebAudio.nodesConnected"]["sourceId"]
+    gain = node["nodeId"]
+    param_id = parameter["paramId"]
+    listener_id = listener["listenerId"]
+    if (len({context, source, gain, param_id, listener_id}) != 5 or
+            not all((context, source, gain, param_id, listener_id)) or
+            created["contextType"] != "offline" or created["contextState"] != "suspended" or created["sampleRate"] != 48000 or
+            changed != {**created, "contextState": "closed"} or
+            any(item["contextId"] != context for item in (node, parameter, listener)) or
+            node["nodeType"] != "Gain" or (node["numberOfInputs"], node["numberOfOutputs"]) != (1, 1) or
+            parameter["nodeId"] != gain or parameter["paramType"] != "gain" or parameter["defaultValue"] != 1):
+        raise ValueError("WebAudio context and node payload")
+    base_edge = {"contextId": context, "sourceId": source, "sourceOutputIndex": 0}
+    node_edge = {**base_edge, "destinationId": gain, "destinationInputIndex": 0}
+    parameter_edge = {**base_edge, "destinationId": param_id}
+    if (any(bodies["WebAudio." + event] != node_edge for event in ("nodesConnected", "nodesDisconnected")) or
+            any(bodies["WebAudio." + event] != parameter_edge for event in ("nodeParamConnected", "nodeParamDisconnected"))):
+        raise ValueError("WebAudio graph connection payload")
+    return {
+        "WebAudio.contextCreated": context, "WebAudio.contextChanged": context,
+        "WebAudio.audioListenerCreated": listener_id, "WebAudio.audioNodeCreated": gain,
+        "WebAudio.audioParamCreated": param_id, "WebAudio.nodesConnected": source,
+        "WebAudio.nodesDisconnected": source, "WebAudio.nodeParamConnected": source, "WebAudio.nodeParamDisconnected": source,
     }
 
 
@@ -224,6 +260,7 @@ def validate_events(records):
         "DOM.shadowRootPushed": str(shadow["root"]["nodeId"]),
         "Page.fileChooserOpened": str(chooser["backendNodeId"]),
         **loopback_event_values(bodies, frame["id"]),
+        **audio_event_values(bodies),
     }
     if any(r["typed"] != values[r["query"]] or not r["typed"] for r in records):
         raise ValueError("Typed and raw live event values differ")
