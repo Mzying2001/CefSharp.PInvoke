@@ -7,6 +7,8 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
+from compare_live_protocol import compare_events
+
 
 def require(condition, message):
     if not condition:
@@ -85,10 +87,15 @@ def validate(candidate, local):
     require(len(declaration_rows) == len(inventory) == 19160 and len(report["references"]) == 6, "Declaration count")
     observations = read(local / "observations/observations.json", load_json)
     protocol = read(local / "observations/live-links.json", load_json)
+    live_events = read(local / "observations/live-event-links.json", load_json)
+    event_pairs = [read(local / f"observations/live-events-{side}.json", load_json) for side in ("official", "replacement")]
     require(observations["commit"] == protocol["commit"] == commit and observations["references"] == report["references"],
             "Supplemental identity")
+    require(live_events["commit"] == commit and live_events["links"] == compare_events(*event_pairs, report["declarations"]),
+            "Live event index")
     linked = {(r["asset"], r["token"]): r for r in observations["links"]}
     commands = {(r["asset"], r["token"]): r for r in protocol["links"] if r["source"] == "proxy only"}
+    delivered = {(r["asset"], r["token"]): r for r in live_events["links"] if r["source"] == "proxy only"}
     streams = {(r["asset"], r["token"]): r for r in observations["injectedEvents"].values() if r["source"] == "proxy only"}
     supplemental_tables = {}
     wire = read(local / "wire-official.json", load_json)
@@ -132,6 +139,14 @@ def validate(candidate, local):
                 position = int(proof.rsplit("/", 1)[1])
                 require(protocol["links"][position] == item, f"Incorrect protocol offset {key}")
                 counts["protocolObserved"] += 1
+            elif key in delivered:
+                item = delivered.pop(key)
+                require(key in streams and item["signature"] == source["signature"] and
+                        proof.startswith("observations/live-event-links.json#/links/"), f"Broken live event observation {key}")
+                streams.pop(key)
+                position = int(proof.rsplit("/", 1)[1])
+                require(position == item["record"] and live_events["links"][position] == item, f"Incorrect live event offset {key}")
+                counts["eventObserved"] += 1
             elif key in streams:
                 item = streams.pop(key)
                 require(proof.startswith("observations/event-stream-official.json#/"), f"Missing stream observation {key}")
@@ -149,7 +164,7 @@ def validate(candidate, local):
             require(0 <= first <= last < len(wire) and all(r["type"] == row["名称"] for r in wire[first:last + 1]),
                     f"Incorrect serialization offset {key}")
             counts["wireChecked"] += 1
-    require(not (linked or commands or streams), "Unused records")
+    require(not (linked or commands or delivered or streams), "Unused records")
     totals = sum(groups.values(), Counter())
     return dict(commit=commit, run=run["databaseId"], attempt=run["attempt"], candidate=manifest["packageVersion"],
                 verifiedDigests=verification["verifiedDigests"], members=len(members), interfaces=len(interfaces),

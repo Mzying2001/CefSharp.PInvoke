@@ -20,6 +20,70 @@ REJECTED = {
                      "DOM.Focus", "Browser.GetBrowserCommandLine"), -32000)
 }
 
+LIVE_EVENTS = {
+    "DOM.attributeRemoved", "DOM.childNodeInserted", "DOM.childNodeRemoved", "DOM.documentUpdated",
+    "CSS.styleSheetAdded", "Runtime.executionContextCreated", "Debugger.scriptParsed",
+    "Page.frameNavigated", "Page.loadEventFired", "Network.requestWillBeSent", "Network.loadingFinished",
+}
+EVENT_PAGE = "data:text/html,<title>Next</title><main>next-fixture</main>"
+
+
+def validate_events(records):
+    if len(records) != len(LIVE_EVENTS) or {r["query"] for r in records} != LIVE_EVENTS:
+        raise ValueError("Missing or duplicate live events")
+    bodies = {r["query"]: json.loads(r["raw"]) for r in records}
+    parent = bodies["DOM.childNodeInserted"]["parentNodeId"]
+    node = bodies["DOM.childNodeInserted"]["node"]
+    removed = bodies["DOM.childNodeRemoved"]
+    stylesheet = bodies["CSS.styleSheetAdded"]["header"]
+    context = bodies["Runtime.executionContextCreated"]["context"]
+    script = bodies["Debugger.scriptParsed"]
+    frame = bodies["Page.frameNavigated"]["frame"]
+    request = bodies["Network.requestWillBeSent"]
+    finish = bodies["Network.loadingFinished"]
+    if (parent <= 0 or node["nodeName"] != "SPAN" or node["nodeId"] <= 0 or
+            removed["parentNodeId"] != parent or removed["nodeId"] != node["nodeId"] or
+            bodies["DOM.attributeRemoved"] != {"nodeId": parent, "name": "data-fixture"} or
+            bodies["DOM.documentUpdated"] != {} or
+            stylesheet["origin"] != "inspector" or not stylesheet["styleSheetId"] or
+            context["name"] != "cefsharp-event-world" or context["id"] <= 0 or
+            script["url"] != "cefsharp-live-events.js" or not script["scriptId"] or
+            frame["url"] != EVENT_PAGE or frame["id"] != request["frameId"] or
+            bodies["Page.loadEventFired"]["timestamp"] <= 0 or request["request"]["url"] != EVENT_PAGE or
+            request["requestId"] != finish["requestId"] or finish["timestamp"] <= 0):
+        raise ValueError("Live event payload")
+    values = {
+        "DOM.attributeRemoved": str(parent), "DOM.childNodeInserted": str(node["nodeId"]),
+        "DOM.childNodeRemoved": str(node["nodeId"]), "DOM.documentUpdated": "updated",
+        "CSS.styleSheetAdded": stylesheet["styleSheetId"], "Runtime.executionContextCreated": str(context["id"]),
+        "Debugger.scriptParsed": script["scriptId"], "Page.frameNavigated": frame["id"], "Page.loadEventFired": "load",
+        "Network.requestWillBeSent": request["requestId"], "Network.loadingFinished": finish["requestId"],
+    }
+    if any(r["typed"] != values[r["query"]] or not r["typed"] for r in records):
+        raise ValueError("Typed and raw live event values differ")
+    return records
+
+
+def compare_events(left, right, declarations):
+    events = {r["name"]: r for r in declarations if r["kind"] == "event"}
+    methods = {r["windows"].get("implementation"): r for r in declarations if r["kind"] == "method"}
+    links = []
+    for i, (a, b) in enumerate(zip(validate_events(left), validate_events(right), strict=True)):
+        name = a["type"] + "::" + a["Name"]
+        row = events[name]
+        if (any(a[k] != b[k] for k in ("query", "type", "Name", "token", "add", "remove")) or
+                a["query"] != a["type"].split(".")[-2] + "." + a["Name"][0].lower() + a["Name"][1:] or
+                row["behavior"] not in ("proxy only", "OffScreen protocol observed")):
+            raise ValueError(name)
+        for access in ("add", "remove"):
+            method = methods["CefSharp.Core/" + a[access]]
+            if (method["name"] != a["type"] + "::" + access + "_" + a["Name"] or
+                    method["asset"] != row["asset"] or method["token"] not in row["accessors"]):
+                raise ValueError(name)
+        links.append(dict(query=a["query"], asset=row["asset"], token=row["token"], signature=row["signature"],
+                          source=row["behavior"], record=i, name=name))
+    return links
+
 
 def validate(sample):
     node = sample["node"]
@@ -103,3 +167,9 @@ if __name__ == "__main__":
     (folder / "live-links.json").write_text(json.dumps(dict(commit=report["commit"], inputs=digests,
                                                           links=links), indent=2), encoding="utf-8")
     print(len(links), "paired protocol calls")
+    files = [folder / f"live-events-{side}.json" for side in ("official", "replacement")]
+    events = compare_events(*(json.loads(f.read_bytes()) for f in files), report["declarations"])
+    digests = {f.name: sha256(f.read_bytes()).hexdigest() for f in [source, *files]}
+    (folder / "live-event-links.json").write_text(json.dumps(dict(commit=report["commit"], inputs=digests,
+                                                                links=events), indent=2), encoding="utf-8")
+    print(len(events), "paired protocol events")
