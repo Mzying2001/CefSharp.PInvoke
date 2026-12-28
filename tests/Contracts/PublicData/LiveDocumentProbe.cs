@@ -138,8 +138,29 @@ internal static class LiveDocumentProbe
             new SourceRange { StartLine = 0, StartColumn = 0, EndLine = 0, EndColumn = 0 });
         Require(rule.GetProperty("rule").GetProperty("selectorList").GetProperty("text").GetString() == "#button", "CSS rule");
         await ExpectScript("getComputedStyle(document.querySelector('#button')).backgroundColor", "rgb(12, 34, 56)");
+        var declarationRange = rule.GetProperty("rule").GetProperty("style").GetProperty("range");
+        SourceRange Range(JsonElement range) => new()
+        {
+            StartLine = range.GetProperty("startLine").GetInt32(), StartColumn = range.GetProperty("startColumn").GetInt32(),
+            EndLine = range.GetProperty("endLine").GetInt32(), EndColumn = range.GetProperty("endColumn").GetInt32()
+        };
+        var styles = await Send(tools.CSS, "SetStyleTexts", new List<StyleDeclarationEdit>
+        {
+            new() { StyleSheetId = sheet, Range = Range(declarationRange), Text = " background-color: rgb(77, 88, 99); " }
+        });
+        Require(styles.GetProperty("styles").GetArrayLength() == 1, "Edited CSS declaration");
+        await ExpectScript("getComputedStyle(document.querySelector('#button')).backgroundColor", "rgb(77, 88, 99)");
+        var location = await Send(tools.CSS, "GetLocationForSelector", sheet, "#button");
+        var ranges = location.GetProperty("ranges");
+        Require(ranges.GetArrayLength() == 1, "CSS selector location");
+        const string selector = "article#fixture";
+        await Send(tools.CSS, "SetRuleSelector", sheet, Range(ranges[0]), selector);
+        await ExpectScript($"getComputedStyle(document.querySelector('{selector}')).backgroundColor", "rgb(77, 88, 99)");
         await Send(tools.CSS, "SetEffectivePropertyValueForNode", fixture, "color", "rgb(31, 41, 59)");
         await ExpectScript("getComputedStyle(document.querySelector('#fixture')).color", "rgb(31, 41, 59)");
+        var styled = await Send(tools.DOM, "GetNodesForSubtreeByStyle", document.NodeId,
+            new List<CefSharp.DevTools.DOM.CSSComputedStyleProperty> { new() { Name = "color", Value = "rgb(31, 41, 59)" } });
+        Require(styled.GetProperty("nodeIds").EnumerateArray().Any(node => node.GetInt32() == fixture), "Computed style node lookup");
         var snapshot = await Send(tools.DOMSnapshot, "CaptureSnapshot", (object)new[] { "color" });
         var strings = snapshot.GetProperty("strings").EnumerateArray().Select(s => s.GetString()).ToArray();
         Require(strings.Contains("ARTICLE") && strings.Contains("rgb(31, 41, 59)"), "DOM snapshot contents");
@@ -151,6 +172,17 @@ internal static class LiveDocumentProbe
         Require(listeners.GetProperty("listeners")[0].GetProperty("type").GetString() == "click", "Event listener");
         var promise = await Send(tools.Runtime, "AwaitPromise", await EvaluateObject("Promise.resolve(42)"), true);
         Require(promise.GetProperty("result").GetProperty("value").GetInt32() == 42, "Resolved promise");
+        string prototype = await EvaluateObject("globalThis.probeClass = class {}; globalThis.instances = [new probeClass(), new probeClass()]; probeClass.prototype");
+        var objects = await Send(tools.Runtime, "QueryObjects", prototype);
+        string objectId = objects.GetProperty("objects").GetProperty("objectId").GetString()!;
+        var length = await tools.Runtime.CallFunctionOnAsync("function () { return this.length; }", objectId: objectId,
+            returnByValue: true).WaitAsync(Timeout);
+        Require(length.Result.Value?.ToString() == "2", "Object prototype lookup");
+        const string exception = "runtime exception fixture";
+        var evaluation = await tools.Runtime.EvaluateAsync($"throw new Error('{exception}')").WaitAsync(Timeout);
+        var exceptionDetails = await Send(tools.Runtime, "GetExceptionDetails", evaluation.Result.ObjectId);
+        Require(exceptionDetails.GetProperty("exceptionDetails").GetProperty("exception").GetProperty("description")
+            .GetString()!.Contains(exception, StringComparison.Ordinal), "Runtime exception details");
 
         await Send(tools.Emulation, "SetDeviceMetricsOverride", 640, 480, 1.25d, false);
         await ExpectScript("[innerWidth,innerHeight,devicePixelRatio].join('/')", "640/480/1.25");
@@ -162,6 +194,24 @@ internal static class LiveDocumentProbe
         await ExpectScript("document.querySelector('#entry').focus(); document.activeElement.id", "entry");
         await Send(tools.Input, "DispatchKeyEvent", DispatchKeyEventType.Char, null, null, "z");
         await ExpectScript("document.querySelector('#entry').value", "z");
+        await tools.Emulation.SetTouchEmulationEnabledAsync(true, 1).WaitAsync(Timeout);
+        await ExpectScript("""
+            window.touches = [];
+            const button = document.querySelector('#button');
+            button.addEventListener('touchstart', e => touches.push(e.touches.length));
+            button.addEventListener('touchend', e => touches.push(e.touches.length));
+            true;
+            """, true);
+        await Send(tools.Input, "DispatchTouchEvent", DispatchTouchEventType.TouchStart, new List<TouchPoint> { new() { X = 30, Y = 115 } });
+        await tools.Input.DispatchTouchEventAsync(DispatchTouchEventType.TouchEnd, []).WaitAsync(Timeout);
+        await ExpectScript("touches.join('/')", "1/0");
+
+        await tools.Profiler.EnableAsync().WaitAsync(Timeout);
+        await Send(tools.Profiler, "SetSamplingInterval", 500);
+        await tools.Profiler.StartAsync().WaitAsync(Timeout);
+        await ExpectScript("const end = performance.now() + 30; while (performance.now() < end) {} true;", true);
+        var profile = (await tools.Profiler.StopAsync().WaitAsync(Timeout)).Profile;
+        Require(profile.EndTime > profile.StartTime && profile.Samples is { Length: > 0 }, "Sampling profile");
         return records;
     }
 

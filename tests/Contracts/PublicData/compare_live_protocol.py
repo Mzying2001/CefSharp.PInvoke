@@ -40,9 +40,11 @@ STORAGE_CALLS = {
 DOCUMENT_CALLS = {
     "DOM.SetNodeName", "DOM.SetNodeValue", "DOM.PushNodesByBackendIdsToFrontend", "DOM.RequestNode",
     "DOM.GetFrameOwner", "DOM.ForceShowPopover", "DOM.SetFileInputFiles", "DOM.GetFileInfo",
-    "CSS.AddRule", "CSS.SetEffectivePropertyValueForNode", "DOMSnapshot.CaptureSnapshot",
+    "CSS.AddRule", "CSS.SetStyleTexts", "CSS.GetLocationForSelector", "CSS.SetRuleSelector",
+    "CSS.SetEffectivePropertyValueForNode", "DOM.GetNodesForSubtreeByStyle", "DOMSnapshot.CaptureSnapshot",
     "Accessibility.GetChildAXNodes", "DOMDebugger.GetEventListeners", "Runtime.AwaitPromise",
-    "Emulation.SetDeviceMetricsOverride", "Input.DispatchMouseEvent", "Input.DispatchKeyEvent",
+    "Runtime.QueryObjects", "Runtime.GetExceptionDetails", "Profiler.SetSamplingInterval",
+    "Emulation.SetDeviceMetricsOverride", "Input.DispatchMouseEvent", "Input.DispatchKeyEvent", "Input.DispatchTouchEvent",
 }
 
 
@@ -229,15 +231,24 @@ def validate_document(records):
     snapshot = bodies["DOMSnapshot.CaptureSnapshot"]
     attributes = snapshot["documents"][0]["nodes"]["attributes"]
     input_file = bodies["DOM.GetFileInfo"]["path"].replace("\\", "/").rsplit("/", 1)[-1]
+    styles = bodies["CSS.SetStyleTexts"]["styles"]
+    location = bodies["CSS.GetLocationForSelector"]["ranges"]
+    objects = bodies["Runtime.QueryObjects"]["objects"]
     if (node <= 0 or bodies["DOM.RequestNode"]["nodeId"] != node or
             bodies["DOM.PushNodesByBackendIdsToFrontend"]["nodeIds"] != [node] or
             bodies["DOM.GetFrameOwner"]["backendNodeId"] <= 0 or
             not input_file.startswith("cefsharp-document-") or not input_file.endswith(".txt") or
             bodies["CSS.AddRule"]["rule"]["selectorList"]["text"] != "#button" or
+            len(styles) != 1 or "rgb(77, 88, 99)" not in styles[0]["cssText"] or
+            location != [{"startLine": 0, "startColumn": 0, "endLine": 0, "endColumn": 7}] or
+            bodies["CSS.SetRuleSelector"]["selectorList"]["text"] != "article#fixture" or
+            node not in bodies["DOM.GetNodesForSubtreeByStyle"]["nodeIds"] or
             not attributes or not isinstance(attributes[0], list) or
             not {"ARTICLE", "rgb(31, 41, 59)"} <= set(snapshot["strings"]) or
             not bodies["Accessibility.GetChildAXNodes"]["nodes"] or
             bodies["DOMDebugger.GetEventListeners"]["listeners"][0]["type"] != "click" or
+            objects["description"] != "Array(2)" or not objects["objectId"] or
+            "runtime exception fixture" not in bodies["Runtime.GetExceptionDetails"]["exceptionDetails"]["text"] or
             bodies["Runtime.AwaitPromise"]["result"]["value"] != 42):
         raise ValueError("Document response values")
     return records
