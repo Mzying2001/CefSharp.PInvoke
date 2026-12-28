@@ -56,12 +56,19 @@ def link(report, probes, managed):
             mark_type(owner, source)
 
     for source, records in probes.items():
-        if source not in ("objects", "native-windows", "url-requests", *mixed_probes) and not source.startswith("globals-"):
+        if source not in ("objects", "native-windows", "url-requests", "runtime-cleanup", *mixed_probes) and not source.startswith("globals-"):
             continue
         for i, record in enumerate(records):
             if source in mixed_probes and "id" in record:
                 continue
             owner = record["type"]
+            if source == "runtime-cleanup" and "field" in record:
+                field, = names[owner + "::" + record["field"]]
+                if field["kind"] != "field":
+                    raise ValueError(field["name"])
+                add(field, f"{source}/{i}")
+                mark_type(owner, f"{source}/{i}")
+                continue
             if source.startswith("globals-"):
                 _, layer, mode = source.split("-")
                 expected = "CefSharp.Core.Cef" if layer == "runtime" else "CefSharp.Cef"
@@ -219,6 +226,7 @@ def verify(folder, report_path, controls):
     counts["request-context"] = 19
     counts["offscreen-lifecycle"] = 29
     counts["desktop-input-data"] = 43
+    counts["runtime-cleanup"] = 23
     counts["managed-utilities"] = 73
     counts["host-control"] = 66
     counts["render-handlers"] = 59
@@ -267,8 +275,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 2644:
-        raise ValueError(f"Expected 2644 linked declarations, got {len(links)}")
+    if len(links) != 2667:
+        raise ValueError(f"Expected 2667 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

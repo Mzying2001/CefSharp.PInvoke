@@ -66,6 +66,17 @@ if (args is ["--globals", var globalLayer, var globalMode, var globalOutput])
 }
 
 #if LIVE_PROTOCOL
+if (args is ["--runtime-cleanup", var runtimeCleanupOutput])
+{
+    try { RuntimeCleanupProbe.Run(runtimeCleanupOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(runtimeCleanupOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--desktop-input-data", var desktopInputOutput])
 {
     try { DesktopInputDataProbe.Run(desktopInputOutput); }
