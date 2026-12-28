@@ -45,7 +45,7 @@ def link(report, probes, managed):
             mark_type(record["type"], source)
 
     for source, records in probes.items():
-        if source not in ("objects", "native-windows") and not source.startswith("globals-"):
+        if source not in ("objects", "native-windows", "url-requests") and not source.startswith("globals-"):
             continue
         for i, record in enumerate(records):
             owner = record["type"]
@@ -64,7 +64,7 @@ def link(report, probes, managed):
                     matches.append(row)
             row, = matches
             add(row, location)
-            if source == "native-windows" or record["name"] in (".ctor", "Create", "CreateWindowInfo", "Initialize", "InitializeAsync"):
+            if source in ("native-windows", "url-requests") or record["name"] in (".ctor", "Create", "CreateWindowInfo", "Initialize", "InitializeAsync"):
                 mark_type(owner, location)
 
     for source, records in probes.items():
@@ -188,6 +188,7 @@ def verify(folder, report_path, controls):
     counts["callbacks-fluent"] = 42
     counts["utilities"] = 59
     counts["extensions"] = 47
+    counts["url-requests"] = 32
     counts["native-windows"] = 26
     counts["objects"] = 113
     counts["domain-data"] = 53
@@ -231,8 +232,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 2057:
-        raise ValueError(f"Expected 2057 linked declarations, got {len(links)}")
+    if len(links) != 2074:
+        raise ValueError(f"Expected 2074 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

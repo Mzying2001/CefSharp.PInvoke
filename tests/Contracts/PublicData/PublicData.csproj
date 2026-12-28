@@ -13,6 +13,7 @@
   <ItemGroup Condition="'$(ProtocolInputs)' != ''">
     <Reference Include="CefSharp" HintPath="$(ProtocolInputs)/CefSharp.dll" Private="false" />
     <Reference Include="CefSharp.Core" HintPath="$(ProtocolInputs)/CefSharp.Core.dll" Private="false" />
+    <Reference Include="CefSharp.Core.Runtime" HintPath="$(ProtocolInputs)/CefSharp.Core.Runtime.dll" Private="false" />
     <Reference Include="CefSharp.OffScreen" HintPath="$(ProtocolInputs)/CefSharp.OffScreen.dll" Private="false" />
   </ItemGroup>
   <ItemGroup>

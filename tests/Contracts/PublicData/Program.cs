@@ -44,6 +44,12 @@ if (args is ["--globals", var globalLayer, var globalMode, var globalOutput])
 }
 
 #if LIVE_PROTOCOL
+if (args is ["--url-requests", var requestsOutput])
+{
+    UrlRequestProbe.Run(requestsOutput);
+    return;
+}
+
 if (args is ["--extensions", var extensionOutput])
 {
     ExtensionProbe.Run(extensionOutput);
