@@ -44,6 +44,9 @@ internal static class ControlProbe
         {
             if (mode == "--objects") RuntimeObjectProbe.Verify(records);
             else if (mode == "--native-windows") NativeWindowProbe.Verify(records);
+#if LIVE_PROTOCOL
+            else if (mode == "--accessibility") AccessibilityProbe.Verify(records);
+#endif
             else if (mode == "--payloads") PayloadProbe.Verify(records);
             else VerifyControls(records);
         }
