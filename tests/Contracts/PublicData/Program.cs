@@ -77,6 +77,24 @@ if (args is ["--globals", var globalLayer, var globalMode, var globalOutput])
 }
 
 #if LIVE_PROTOCOL
+if (args is ["--parent-monitor-sentinel"])
+{
+    Console.ReadLine();
+    return;
+}
+
+if (args is ["--parent-monitor-child", var monitoredPid])
+{
+    RuntimeCleanupProbe.WaitForParentExit(int.Parse(monitoredPid, System.Globalization.CultureInfo.InvariantCulture));
+    return;
+}
+
+if (args is ["--self-host-primary-check"])
+{
+    RuntimeCleanupProbe.CheckSelfHostPrimaryProcess();
+    return;
+}
+
 if (args is ["--wpf-keyboard", var wpfKeyboardOutput])
 {
     try { WpfKeyboardProbe.Run(wpfKeyboardOutput); }

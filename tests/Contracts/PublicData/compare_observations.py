@@ -84,6 +84,9 @@ def link(report, probes, managed):
             if source in mixed_probes and "id" in record:
                 continue
             owner = record["type"]
+            if source == "runtime-cleanup" and set(record) == {"type"}:
+                mark_type(owner, f"{source}/{i}")
+                continue
             if source == "runtime-cleanup" and "field" in record:
                 field, = names[owner + "::" + record["field"]]
                 if field["kind"] != "field":
@@ -241,7 +244,7 @@ def verify(folder, report_path, controls):
     counts["request-context"] = 19
     counts["offscreen-lifecycle"] = 34
     counts["desktop-input-data"] = 43
-    counts["runtime-cleanup"] = 32
+    counts["runtime-cleanup"] = 39
     counts["managed-contracts"] = 45
     counts["folder-download"] = 6
     counts["desktop-control-state"] = 124
@@ -304,8 +307,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 2970:
-        raise ValueError(f"Expected 2970 linked declarations, got {len(links)}")
+    if len(links) != 2978:
+        raise ValueError(f"Expected 2978 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

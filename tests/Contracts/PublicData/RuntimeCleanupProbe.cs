@@ -1,8 +1,12 @@
 #if LIVE_PROTOCOL
+using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using CefSharp;
+using CefSharp.Callback;
 using CefSharp.Internals;
 using CefSharp.OffScreen;
 
@@ -141,6 +145,11 @@ internal static class RuntimeCleanupProbe
             foreach (string name in new[] { "CefSettingsBase", "RequestContextSettings", "WindowInfo", "RequestContext" })
                 Record(VerifyFinalizer(Runtime(name), () => Activator.CreateInstance(Runtime(name))!));
             Record(VerifyFinalizer(Runtime("BrowserSettings"), () => Activator.CreateInstance(Runtime("BrowserSettings"), [false])!));
+            VerifyFacadeHelpers(records);
+            var monitor = VerifyParentProcessMonitor();
+            Record(monitor);
+            records.Add(new { type = monitor.DeclaringType!.FullName });
+            Record(VerifySelfHostConstruction());
         }
         finally
         {
@@ -148,6 +157,137 @@ internal static class RuntimeCleanupProbe
             finally { Cef.Shutdown(); }
         }
         File.WriteAllText(output, JsonSerializer.Serialize(records));
+    }
+
+    private static MethodInfo ParentMonitorMethod => typeof(IRequest).Assembly
+        .GetType("CefSharp.Internals.ParentProcessMonitor", true)!
+        .GetMethod("StartMonitorTask", [typeof(int)])!;
+
+    internal static void WaitForParentExit(int pid)
+    {
+        ParentMonitorMethod.Invoke(null, [pid]);
+        Console.WriteLine("Monitoring");
+        Thread.Sleep(Timeout);
+        Environment.ExitCode = 2;
+    }
+
+    private static Type SelfHostType => typeof(Request).Assembly.GetType("CefSharp.BrowserSubprocess.SelfHost", true)!;
+
+    internal static void CheckSelfHostPrimaryProcess()
+    {
+        var owner = SelfHostType;
+        var instance = owner.GetConstructor(Type.EmptyTypes)!.Invoke(null);
+        var result = owner.GetMethod("Main", [typeof(string[])])!.Invoke(null, [Array.Empty<string>()]);
+        if (instance.GetType() != owner || result is not -1)
+            throw new InvalidDataException("Unexpected SelfHost primary process result");
+    }
+
+    private static ProcessStartInfo StartInfo(string mode)
+    {
+        var info = new ProcessStartInfo(Environment.ProcessPath!)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        if (Path.GetFileNameWithoutExtension(info.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+            info.ArgumentList.Add(typeof(RuntimeCleanupProbe).Assembly.Location);
+        info.ArgumentList.Add(mode);
+        return info;
+    }
+
+    private static ConstructorInfo VerifySelfHostConstruction()
+    {
+        using var child = Process.Start(StartInfo("--self-host-primary-check"))!;
+        if (!child.WaitForExit((int)Timeout.TotalMilliseconds))
+        {
+            child.Kill(entireProcessTree: true);
+            throw new TimeoutException("SelfHost primary process did not exit");
+        }
+        if (child.ExitCode != 0) throw new InvalidDataException($"SelfHost primary process exit code {child.ExitCode}");
+        return SelfHostType.GetConstructor(Type.EmptyTypes)!;
+    }
+
+    private static MethodInfo VerifyParentProcessMonitor()
+    {
+        var sentinelInfo = StartInfo("--parent-monitor-sentinel");
+        sentinelInfo.RedirectStandardInput = true;
+        using var sentinel = Process.Start(sentinelInfo)!;
+        var watcherInfo = StartInfo("--parent-monitor-child");
+        watcherInfo.ArgumentList.Add(sentinel.Id.ToString(CultureInfo.InvariantCulture));
+        watcherInfo.RedirectStandardOutput = true;
+        using var watcher = Process.Start(watcherInfo)!;
+        try
+        {
+            if (watcher.StandardOutput.ReadLineAsync().WaitAsync(Timeout).GetAwaiter().GetResult() != "Monitoring" ||
+                watcher.WaitForExit(1500) || sentinel.HasExited)
+                throw new InvalidDataException("Parent monitor did not stay alive with its parent");
+            sentinel.StandardInput.Close();
+            if (!sentinel.WaitForExit(3000) || sentinel.ExitCode != 0 || !watcher.WaitForExit(5000) || watcher.ExitCode != -1)
+                throw new InvalidDataException("Parent monitor did not terminate after its parent exited");
+            return ParentMonitorMethod;
+        }
+        finally
+        {
+            if (!sentinel.HasExited) sentinel.Kill();
+            if (!watcher.HasExited) watcher.Kill();
+        }
+    }
+
+    private static void VerifyFacadeHelpers(List<object> records)
+    {
+        var common = typeof(IRequest).Assembly;
+        var metadata = common.GetType("CefSharp.AssemblyInfo", true)!;
+        object? Constant(Type owner, string name) => owner.GetField(name, Declared)!.GetRawConstantValue();
+        void Mark(Type owner) => records.Add(new { type = owner.FullName });
+
+        if (!Equals(Constant(metadata, "AssemblyVersion"), common.GetName().Version!.ToString(3)) ||
+            !Equals(Constant(metadata, "AssemblyFileVersion"), common.GetCustomAttribute<AssemblyFileVersionAttribute>()!.Version) ||
+            !Equals(Constant(metadata, "AssemblyCompany"), common.GetCustomAttribute<AssemblyCompanyAttribute>()!.Company) ||
+            !Equals(Constant(metadata, "ComVisible"), common.GetCustomAttribute<ComVisibleAttribute>()!.Value))
+            throw new InvalidDataException("CefSharp assembly metadata");
+        Mark(metadata);
+
+        var arguments = common.GetType("CefSharp.Internals.CefSharpArguments", true)!;
+        if (!Equals(Constant(arguments, "SubProcessTypeArgument"), "--type") ||
+            !Equals(Constant(arguments, "HostProcessIdArgument"), "--host-process-id") ||
+            !Equals(Constant(arguments, "ExitIfParentProcessClosed"), "--cefsharpexitsub"))
+            throw new InvalidDataException("CefSharp subprocess switches");
+        Mark(arguments);
+
+        var initializer = typeof(Request).Assembly.GetType("CefSharp.Initializer", true)!;
+        string? cefPath = (string?)initializer.GetProperty("LibCefPath", Declared)!.GetValue(null);
+        if (cefPath == null || !File.Exists(cefPath) ||
+            !string.Equals(Path.GetFullPath(cefPath), Path.Combine(AppContext.BaseDirectory, "libcef.dll"), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("CefSharp initializer native library path");
+        Mark(initializer);
+
+        var decorator = common.GetType("CefSharp.Internals.CookieManagerDecorator", true)!;
+        var constructor = decorator.GetConstructor(Declared, null, [typeof(ICookieManager), typeof(TaskCompletionCallback)], null)!;
+        using var context = new RequestContext();
+        using var managerReady = new TaskCompletionCallback();
+        using var manager = context.GetCookieManager(managerReady);
+        if (!managerReady.Task.WaitAsync(Timeout).GetAwaiter().GetResult())
+            throw new InvalidDataException("Cookie manager initialization");
+        using (var pending = new TaskCompletionCallback())
+        using (var other = context.GetCookieManager(null))
+        using (var blocked = (ICookieManager)constructor.Invoke([other, pending]))
+        {
+            try
+            {
+                blocked.FlushStore(null);
+                throw new InvalidDataException("Uninitialized cookie decorator accepted a flush");
+            }
+            catch (InvalidOperationException error) when (error.Message.Contains("not initialized", StringComparison.OrdinalIgnoreCase)) { }
+        }
+        using var ready = (ICookieManager)constructor.Invoke([manager, managerReady]);
+        const string origin = "https://cookie.fixture.invalid/";
+        if (!ready.SetCookieAsync(origin, new Cookie { Name = "cleanup", Value = "fixture", Path = "/" }).WaitAsync(Timeout).GetAwaiter().GetResult() ||
+            ready.VisitUrlCookiesAsync(origin, false).WaitAsync(Timeout).GetAwaiter().GetResult().Single(c => c.Name == "cleanup").Value != "fixture" ||
+            ready.DeleteCookiesAsync(origin, "cleanup").WaitAsync(Timeout).GetAwaiter().GetResult() != 1)
+            throw new InvalidDataException("Initialized cookie decorator did not forward operations");
+        ready.Dispose();
+        if (!manager.IsDisposed) throw new InvalidDataException("Cookie decorator did not release its cookie manager");
+        Mark(decorator);
     }
 
     private static MethodInfo VerifyFinalizer(Type owner, Func<object> create)
