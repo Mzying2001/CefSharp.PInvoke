@@ -5,6 +5,7 @@ using CefSharp.DevTools;
 using CefSharp.DevTools.CSS;
 using CefSharp.DevTools.Input;
 using CefSharp.OffScreen;
+using Debugger = CefSharp.DevTools.Debugger;
 
 internal static class LiveDocumentProbe
 {
@@ -260,6 +261,76 @@ internal static class LiveDocumentProbe
         var inspected = await tools.Runtime.EvaluateAsync("$0 === heapFixture", includeCommandLineAPI: true, returnByValue: true).WaitAsync(Timeout);
         Require(inspected.Result.Value?.ToString() == "True", "Inspected heap object");
         await Send(tools.HeapProfiler, "StopTrackingHeapObjects");
+
+        const string sourceUrl = "https://debugger.fixture.invalid/probe.js";
+        const string source = "globalThis.debuggerFixture = function () {\n  const answer = 42;\n  return answer + 1;\n};\n//# sourceURL=" + sourceUrl;
+        var parsed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var breakpointHit = new TaskCompletionSource<Debugger.PausedEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler<Debugger.ScriptParsedEventArgs> scriptParsed = (_, args) =>
+        {
+            if (args.Url == sourceUrl) parsed.TrySetResult(args.ScriptId);
+        };
+        EventHandler<Debugger.PausedEventArgs> paused = (_, args) => breakpointHit.TrySetResult(args);
+        tools.Debugger.ScriptParsed += scriptParsed;
+        tools.Debugger.Paused += paused;
+        try
+        {
+            await tools.Debugger.EnableAsync().WaitAsync(Timeout);
+            var installed = await tools.Runtime.EvaluateAsync(source).WaitAsync(Timeout);
+            Require(installed.ExceptionDetails is null, "Debugger fixture script installation");
+            string scriptId = await parsed.Task.WaitAsync(Timeout);
+            var script = await Send(tools.Debugger, "GetScriptSource", scriptId);
+            Require(script.GetProperty("scriptSource").GetString()!.StartsWith(source, StringComparison.Ordinal), "Debugger script source");
+            var matches = await Send(tools.Debugger, "SearchInContent", scriptId, "return answer + 1");
+            Require(matches.GetProperty("result")[0].GetProperty("lineNumber").GetDouble() == 2, "Debugger script search result");
+            var returnLocation = new Debugger.Location { ScriptId = scriptId, LineNumber = 2 };
+            var possible = await Send(tools.Debugger, "GetPossibleBreakpoints", returnLocation);
+            Require(possible.GetProperty("locations").EnumerateArray().Any(item =>
+                item.GetProperty("scriptId").GetString() == scriptId && item.GetProperty("lineNumber").GetInt32() == 2),
+                "Debugger breakable source line");
+            var breakpoint = await Send(tools.Debugger, "SetBreakpoint", returnLocation);
+            string breakpointId = breakpoint.GetProperty("breakpointId").GetString()!;
+            var execution = view.EvaluateScriptAsync("debuggerFixture()");
+            var hit = await breakpointHit.Task.WaitAsync(Timeout);
+            var frame = hit.CallFrames[0];
+            Require(hit.HitBreakpoints.Contains(breakpointId) && frame.Location.ScriptId == scriptId && frame.Location.LineNumber == 2,
+                "Debugger paused at the installed breakpoint");
+            var local = await Send(tools.Debugger, "EvaluateOnCallFrame", frame.CallFrameId, "answer");
+            Require(local.GetProperty("result").GetProperty("value").GetInt32() == 42, "Debugger frame local value");
+            await Send(tools.Debugger, "Resume");
+            var resumed = await execution.WaitAsync(Timeout);
+            Require(resumed.Success && resumed.Result?.ToString() == "43", "Debugger resumed fixture result");
+            await tools.Debugger.RemoveBreakpointAsync(breakpointId).WaitAsync(Timeout);
+
+            var subtree = CefSharp.DevTools.DOMDebugger.DOMBreakpointType.SubtreeModified;
+            await Send(tools.DOMDebugger, "SetDOMBreakpoint", fixture, subtree);
+            breakpointHit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var mutation = view.EvaluateScriptAsync("document.querySelector('#fixture').append(' debugger'); true;");
+            var domHit = await breakpointHit.Task.WaitAsync(Timeout);
+            Require(domHit.Reason.ToString() == "DOM", "DOM mutation breakpoint reason");
+            await tools.Debugger.ResumeAsync().WaitAsync(Timeout);
+            Require((await mutation.WaitAsync(Timeout)).Success, "DOM mutation resumed");
+            await Send(tools.DOMDebugger, "RemoveDOMBreakpoint", fixture, subtree);
+            await ExpectScript("document.querySelector('#fixture').append(' removed'); document.querySelector('#fixture').textContent", "after debugger removed");
+
+            await ExpectScript("window.clicks = 0", 0);
+            await Send(tools.DOMDebugger, "SetEventListenerBreakpoint", "click");
+            breakpointHit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var click = view.EvaluateScriptAsync("document.querySelector('#button').click(); window.clicks;");
+            var listenerHit = await breakpointHit.Task.WaitAsync(Timeout);
+            Require(listenerHit.Reason.ToString() == "EventListener", "Event listener breakpoint reason");
+            await tools.Debugger.ResumeAsync().WaitAsync(Timeout);
+            var delivered = await click.WaitAsync(Timeout);
+            Require(delivered.Success && delivered.Result?.ToString() == "1", "Click listener resumed");
+            await Send(tools.DOMDebugger, "RemoveEventListenerBreakpoint", "click");
+            await ExpectScript("document.querySelector('#button').click(); window.clicks", 2);
+        }
+        finally
+        {
+            tools.Debugger.ScriptParsed -= scriptParsed;
+            tools.Debugger.Paused -= paused;
+            await tools.Debugger.DisableAsync().WaitAsync(Timeout);
+        }
         return records;
     }
 

@@ -56,6 +56,10 @@ DOCUMENT_CALLS = {
     "Animation.ResolveAnimation", "Animation.ReleaseAnimations", "HeapProfiler.StartTrackingHeapObjects",
     "HeapProfiler.TakeHeapSnapshot", "HeapProfiler.GetHeapObjectId", "HeapProfiler.GetObjectByHeapObjectId",
     "HeapProfiler.AddInspectedHeapObject", "HeapProfiler.StopTrackingHeapObjects",
+    "Debugger.GetScriptSource", "Debugger.SearchInContent", "Debugger.GetPossibleBreakpoints",
+    "Debugger.SetBreakpoint", "Debugger.EvaluateOnCallFrame", "Debugger.Resume",
+    "DOMDebugger.SetDOMBreakpoint", "DOMDebugger.RemoveDOMBreakpoint",
+    "DOMDebugger.SetEventListenerBreakpoint", "DOMDebugger.RemoveEventListenerBreakpoint",
 }
 
 
@@ -293,6 +297,18 @@ def validate_document(records):
     styles = bodies["CSS.SetStyleTexts"]["styles"]
     location = bodies["CSS.GetLocationForSelector"]["ranges"]
     objects = bodies["Runtime.QueryObjects"]["objects"]
+    breakpoint = bodies["Debugger.SetBreakpoint"]
+    actual_location = breakpoint["actualLocation"]
+    if (not breakpoint["breakpointId"] or actual_location["lineNumber"] != 2 or not actual_location["scriptId"] or
+            actual_location not in [{k: v for k, v in row.items() if k != "type"}
+                             for row in bodies["Debugger.GetPossibleBreakpoints"]["locations"]] or
+            "return answer + 1;" not in bodies["Debugger.GetScriptSource"]["scriptSource"] or
+            bodies["Debugger.SearchInContent"]["result"] != [{"lineNumber": 2, "lineContent": "  return answer + 1;"}] or
+            bodies["Debugger.EvaluateOnCallFrame"]["result"]["value"] != 42 or bodies["Debugger.Resume"] != {}):
+        raise ValueError("Debugger source, breakpoint or frame response")
+    if any(bodies["DOMDebugger." + command] != {} for command in
+           ("SetDOMBreakpoint", "RemoveDOMBreakpoint", "SetEventListenerBreakpoint", "RemoveEventListenerBreakpoint")):
+        raise ValueError("DOM debugger response")
     if (node <= 0 or bodies["DOM.RequestNode"]["nodeId"] != node or
             bodies["DOM.PushNodesByBackendIdsToFrontend"]["nodeIds"] != [node] or
             bodies["DOM.GetFrameOwner"]["backendNodeId"] <= 0 or
