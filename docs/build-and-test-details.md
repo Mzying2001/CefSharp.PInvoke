@@ -96,11 +96,9 @@ foreach ($side in 'official', 'replacement') {
         if ($process.ExitCode) { throw "$probe failed for $side" }
     }
 }
-python -B "$project/compare_observations.py" $out $declarations $controls
-if ($LASTEXITCODE) { throw 'Observation comparison failed' }
 ```
 
-The comparison records input hashes and links the paired observations to 1,862 pending declarations in `observations.json`. It leaves the source classifications and browser protocol counts unchanged. Serialization checks cover 9,198 records across 838 types. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations.
+The comparison records input hashes and links the paired observations to 1,908 pending declarations in `observations.json`. It leaves the source classifications and browser protocol counts unchanged. Serialization checks cover 9,198 records across 838 types. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations.
 
 Settings checks compare 290 observations, including the expected subprocess path for each deployment. Additional checks cover launch switches, global state restoration, geometry, navigation results, stream ownership, callback disposal and task timeouts.
 
@@ -120,15 +118,20 @@ foreach ($side in 'official', 'replacement') {
     foreach ($file in 'PublicData.exe', 'PublicData.dll', 'PublicData.runtimeconfig.json') {
         Copy-Item "$project/bin/Release/net8.0-windows/$file" $app
     }
-    $target = Join-Path (Resolve-Path $out) "live-$side.json"
-    $process = Start-Process "$app/PublicData.exe" -WorkingDirectory $app -ArgumentList "--live-protocol `"$target`"" -WindowStyle Hidden -PassThru -Wait
-    if ($process.ExitCode) { throw "Live protocol failed for $side" }
+    foreach ($probe in 'live-protocol', 'extensions') {
+        $name = if ($probe -eq 'live-protocol') { 'live' } else { $probe }
+        $target = Join-Path (Resolve-Path $out) "$name-$side.json"
+        $process = Start-Process "$app/PublicData.exe" -WorkingDirectory $app -ArgumentList "--$probe `"$target`"" -WindowStyle Hidden -PassThru -Wait
+        if ($process.ExitCode) { throw "$probe failed for $side" }
+    }
 }
 python -B "$project/compare_live_protocol.py" $out $declarations
 if ($LASTEXITCODE) { throw 'Live comparison failed' }
+python -B "$project/compare_observations.py" $out $declarations $controls
+if ($LASTEXITCODE) { throw 'Observation comparison failed' }
 ```
 
-The 167 live calls include 152 typed returns, 14 matching protocol rejections and one shared decoding failure. The page target returns nested arrays for `DOM.getContentQuads`, and both clients raise `JsonException` at `$.quads[0]`. The report links each request ID to the typed method and compares response fields, model types, error details and selected DOM values. Timing, process and heap measurements vary. These Windows observations supplement the cross-platform report.
+Extension checks exercise real scripts, navigation cancellation, selector timeout, zoom, cookies and preference updates. The 167 live calls include 152 typed returns, 14 matching protocol rejections and one shared decoding failure. The page target returns nested arrays for `DOM.getContentQuads`, and both clients raise `JsonException` at `$.quads[0]`. The report links each request ID to the typed method and compares response fields, model types, error details and selected DOM values. Timing, process and heap measurements vary. These Windows observations supplement the cross-platform report.
 
 ### Managed and browser behavior
 
