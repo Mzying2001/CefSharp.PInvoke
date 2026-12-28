@@ -25,6 +25,9 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
     public bool OnDevToolsMessage(IBrowser browser, Stream data) => false;
     public void Dispose() { }
 
+    internal Task<(int Browser, int Id, bool Success, string Json)> NextReplyAsync() =>
+        replies.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
+
     public static void Run(string output)
     {
         try
@@ -257,7 +260,7 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             }
             catch (DevToolsClientException ex) { failure = ex; }
             catch (JsonException ex) when (query == "DOM.GetContentQuads" && ex.Path == "$.quads[0]") { decoding = ex.Path; }
-            var raw = await probe.replies.Reader.ReadAsync().AsTask().WaitAsync(Timeout);
+            var raw = await probe.NextReplyAsync();
             if (model is DevToolsMethodResponse { Success: false } rejected)
             {
                 if (rejected.MessageId != raw.Id || raw.Success) throw new InvalidDataException(query);

@@ -26,6 +26,14 @@ LIVE_EVENTS = {
     "Page.frameNavigated", "Page.loadEventFired", "Network.requestWillBeSent", "Network.loadingFinished",
 }
 EVENT_PAGE = "data:text/html,<title>Next</title><main>next-fixture</main>"
+STORAGE_CALLS = {
+    "Network.GetRequestPostData", "Network.GetResponseBody", "Network.SearchInResponseBody", "Network.SetCookie",
+    "Network.SetCookies", "Storage.SetCookies", "Network.DeleteCookies", "DOMStorage.SetDOMStorageItem",
+    "DOMStorage.GetDOMStorageItems", "DOMStorage.RemoveDOMStorageItem", "DOMStorage.Clear",
+    "IndexedDB.RequestDatabaseNames", "IndexedDB.RequestDatabase", "IndexedDB.GetMetadata", "IndexedDB.RequestData",
+    "IndexedDB.DeleteObjectStoreEntries", "IndexedDB.ClearObjectStore", "IndexedDB.DeleteDatabase",
+    "CacheStorage.RequestCacheNames", "CacheStorage.RequestEntries", "CacheStorage.DeleteCache", "Storage.ClearDataForOrigin",
+}
 
 
 def validate_events(records):
@@ -137,10 +145,40 @@ def validate(sample):
     return records
 
 
-def compare(left, right, declarations):
+def validate_storage(records):
+    if (len(records) != len(STORAGE_CALLS) or {r["query"] for r in records} != STORAGE_CALLS or
+            len({r["Id"] for r in records}) != len(records) or len({r["Browser"] for r in records}) != 1):
+        raise ValueError("Missing or duplicate storage calls")
+    bodies = {}
+    for record in records:
+        query = record["query"]
+        body = json.loads(record["Json"])
+        if (record["Id"] <= 0 or record["Browser"] <= 0 or not record["Success"] or not isinstance(body, dict) or
+                (record["decoding"], bool(record["model"])) != (("$.entries[0]", False) if query == "DOMStorage.GetDOMStorageItems" else (None, True))):
+            raise ValueError(query)
+        bodies[query] = body
+    database = bodies["IndexedDB.RequestDatabase"]["databaseWithObjectStores"]
+    entries = bodies["IndexedDB.RequestData"]["objectStoreDataEntries"]
+    cache, = bodies["CacheStorage.RequestCacheNames"]["caches"]
+    if (bodies["Network.GetRequestPostData"]["postData"] != "fixture-request" or
+            bodies["Network.GetResponseBody"] != {"body": "fixture-response", "base64Encoded": False} or
+            bodies["Network.SearchInResponseBody"]["result"] != [{"lineContent": "fixture-response", "lineNumber": 0}] or
+            bodies["Network.SetCookie"] != {"success": True} or
+            bodies["DOMStorage.GetDOMStorageItems"] != {"entries": [["flag", "fixture"]]} or
+            bodies["IndexedDB.RequestDatabaseNames"]["databaseNames"] != ["cefsharp-fixture"] or
+            database["name"] != "cefsharp-fixture" or [store["name"] for store in database["objectStores"]] != ["records"] or
+            bodies["IndexedDB.GetMetadata"]["entriesCount"] != 2 or
+            [(r["key"]["value"], r["value"]["value"]) for r in entries] != [("key-one", "alpha"), ("key-two", "beta")] or
+            cache["cacheName"] != "cefsharp-cache" or not cache["cacheId"] or
+            bodies["CacheStorage.RequestEntries"] != {"cacheDataEntries": [], "returnCount": 0}):
+        raise ValueError("Storage response values")
+    return records
+
+
+def compare_records(left, right, declarations):
     methods = {r["windows"].get("implementation"): r for r in declarations if r["kind"] == "method"}
     links = []
-    for a, b in zip(validate(left), validate(right), strict=True):
+    for a, b in zip(left, right, strict=True):
         query = a["query"]
         if any(a[k] != b[k] for k in ("query", "type", "Name", "token", "Success", "decoding", "model")):
             raise ValueError(query)
@@ -158,11 +196,18 @@ def compare(left, right, declarations):
     return links
 
 
+def compare_commands(left, right, storage_left, storage_right, declarations):
+    baseline = compare_records(validate(left), validate(right), declarations)
+    storage = compare_records(validate_storage(storage_left), validate_storage(storage_right), declarations)
+    supported = {(r["asset"], r["token"]) for r in storage}
+    return [r for r in baseline if (r["asset"], r["token"]) not in supported] + storage
+
+
 if __name__ == "__main__":
     folder, source = map(Path, sys.argv[1:])
     report = json.loads(source.read_bytes())
-    files = [folder / f"live-{side}.json" for side in ("official", "replacement")]
-    links = compare(*(json.loads(f.read_bytes()) for f in files), report["declarations"])
+    files = [folder / f"{probe}-{side}.json" for probe in ("live", "live-storage") for side in ("official", "replacement")]
+    links = compare_commands(*(json.loads(f.read_bytes()) for f in files), report["declarations"])
     digests = {f.name: sha256(f.read_bytes()).hexdigest() for f in [source, *files]}
     (folder / "live-links.json").write_text(json.dumps(dict(commit=report["commit"], inputs=digests,
                                                           links=links), indent=2), encoding="utf-8")

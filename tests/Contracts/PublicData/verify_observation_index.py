@@ -7,7 +7,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from compare_live_protocol import compare_events
+from compare_live_protocol import compare_commands, compare_events
 
 
 def require(condition, message):
@@ -87,10 +87,13 @@ def validate(candidate, local):
     require(len(declaration_rows) == len(inventory) == 19160 and len(report["references"]) == 6, "Declaration count")
     observations = read(local / "observations/observations.json", load_json)
     protocol = read(local / "observations/live-links.json", load_json)
+    command_pairs = [read(local / f"observations/{probe}-{side}.json", load_json)
+                     for probe in ("live", "live-storage") for side in ("official", "replacement")]
     live_events = read(local / "observations/live-event-links.json", load_json)
     event_pairs = [read(local / f"observations/live-events-{side}.json", load_json) for side in ("official", "replacement")]
     require(observations["commit"] == protocol["commit"] == commit and observations["references"] == report["references"],
             "Supplemental identity")
+    require(protocol["links"] == compare_commands(*command_pairs, report["declarations"]), "Live command index")
     require(live_events["commit"] == commit and live_events["links"] == compare_events(*event_pairs, report["declarations"]),
             "Live event index")
     linked = {(r["asset"], r["token"]): r for r in observations["links"]}

@@ -77,6 +77,17 @@ if (args is ["--globals", var globalLayer, var globalMode, var globalOutput])
 }
 
 #if LIVE_PROTOCOL
+if (args is ["--live-storage", var liveStorageOutput])
+{
+    try { LiveStorageProbe.Run(liveStorageOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(liveStorageOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--desktop-control-state", var desktopControlStateOutput])
 {
     try { DesktopControlStateProbe.Run(desktopControlStateOutput); }
