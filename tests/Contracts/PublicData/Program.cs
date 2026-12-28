@@ -66,6 +66,17 @@ if (args is ["--globals", var globalLayer, var globalMode, var globalOutput])
 }
 
 #if LIVE_PROTOCOL
+if (args is ["--desktop-input-data", var desktopInputOutput])
+{
+    try { DesktopInputDataProbe.Run(desktopInputOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(desktopInputOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--live-events", var liveEventOutput])
 {
     try { LiveProtocolEventProbe.Run(liveEventOutput); }

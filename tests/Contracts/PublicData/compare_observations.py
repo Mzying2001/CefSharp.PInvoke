@@ -40,13 +40,20 @@ def link(report, probes, managed):
 
     mixed_probes = ("request-context", "offscreen-lifecycle")
     for probe in ("utilities", "extensions", "callbacks-fluent", "delegates", "accessibility", "render-handlers",
-                  "managed-utilities", "extension-dispatch", *mixed_probes):
+                  "managed-utilities", "extension-dispatch", "desktop-input-data", *mixed_probes):
         for i, record in enumerate(probes[probe]):
             if probe in mixed_probes and "parameters" in record:
                 continue
             source = f"{probe}/{i}"
-            mark(record["type"] + "::" + record["Name"], record["id"], source)
-            mark_type(record["type"], source)
+            owner = record["type"]
+            if probe == "desktop-input-data" and "offset" in record:
+                field, = names[owner + "::" + record["name"]]
+                if field["kind"] != "field":
+                    raise ValueError(field["name"])
+                add(field, source)
+            else:
+                mark(owner + "::" + record["Name"], record["id"], source)
+            mark_type(owner, source)
 
     for source, records in probes.items():
         if source not in ("objects", "native-windows", "url-requests", *mixed_probes) and not source.startswith("globals-"):
@@ -211,6 +218,7 @@ def verify(folder, report_path, controls):
     counts["extension-dispatch"] = 78
     counts["request-context"] = 19
     counts["offscreen-lifecycle"] = 29
+    counts["desktop-input-data"] = 43
     counts["managed-utilities"] = 73
     counts["host-control"] = 66
     counts["render-handlers"] = 59
@@ -259,8 +267,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 2592:
-        raise ValueError(f"Expected 2592 linked declarations, got {len(links)}")
+    if len(links) != 2644:
+        raise ValueError(f"Expected 2644 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 
