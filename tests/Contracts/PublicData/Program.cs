@@ -22,6 +22,12 @@ if (args is ["--globals", var globalLayer, var globalMode, var globalOutput])
 }
 
 #if LIVE_PROTOCOL
+if (args is ["--extensions", var extensionOutput])
+{
+    ExtensionProbe.Run(extensionOutput);
+    return;
+}
+
 if (args is ["--live-protocol", var liveOutput])
 {
     LiveProtocolProbe.Run(liveOutput);
