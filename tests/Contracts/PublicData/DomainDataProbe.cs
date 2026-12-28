@@ -1,10 +1,22 @@
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.Serialization;
 using System.Text.Json.Serialization;
 using System.Text.Json;
 
 internal static class DomainDataProbe
 {
+    public class Registration : DispatchProxy
+    {
+        public int Disposals;
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            if (method!.Name != "Dispose") throw new InvalidOperationException(method.Name);
+            Disposals++;
+            return null;
+        }
+    }
+
     public static void Run(string directory, string output)
     {
         var assembly = Assembly.LoadFrom(Path.GetFullPath(Path.Combine(directory, "CefSharp.Core.dll")));
@@ -42,6 +54,14 @@ internal static class DomainDataProbe
             if (ex.InnerException != args.OfType<Exception>().SingleOrDefault() || details != args.SingleOrDefault(x => x == error))
                 throw new InvalidDataException("Error details");
         }
+#pragma warning disable SYSLIB0050, SYSLIB0051 // Exercise the compatibility constructor.
+        var info = new SerializationInfo(exception, new FormatterConverter());
+        new Exception("serialized").GetObjectData(info, default);
+        var restore = exception.GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null,
+            [typeof(SerializationInfo), typeof(StreamingContext)], null)!;
+        if (((Exception)Invoke(restore, null, info, default(StreamingContext))!).Message != "serialized")
+            throw new InvalidDataException("Exception serialization");
+#pragma warning restore SYSLIB0050, SYSLIB0051
         var filter = Create("Target.TargetFilter");
         Set(filter, "Type", "page");
         Set(filter, "Exclude", true);
@@ -58,11 +78,40 @@ internal static class DomainDataProbe
         if (!Equals(Header("TryGetValues", lookup), true) || lookup[1] is not string[] { Length: > 0 } ||
             !Equals(Header("TryGetValues", "Missing", null), false)) throw new InvalidDataException("Header lookup");
 
+        foreach (var (name, property) in new[]
+        {
+            ("Network.Response", "RequestHeaders"), ("Network.WebSocketResponse", "RequestHeaders"),
+            ("Network.SignedExchangeHeader", "ResponseHeaders")
+        })
+            Set(Create(name), property, headers);
+
         var domain = Resolve("DevToolsDomainBase");
-        var builder = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("DomainFixture"), AssemblyBuilderAccess.Run)
-            .DefineDynamicModule("Fixture").DefineType("MinimalDomain", TypeAttributes.Public, domain);
-        builder.DefineDefaultConstructor(MethodAttributes.Public);
-        var instance = Activator.CreateInstance(builder.CreateType()!);
+        var module = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("DomainFixture"), AssemblyBuilderAccess.Run)
+            .DefineDynamicModule("Fixture");
+        object Construct(Type parent)
+        {
+            var builder = module.DefineType("Minimal" + parent.Name, TypeAttributes.Public, parent);
+            builder.DefineDefaultConstructor(MethodAttributes.Public);
+            var instance = Activator.CreateInstance(builder.CreateType()!)!;
+            var ctor = parent.GetConstructor(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
+                null, Type.EmptyTypes, null)!;
+            rows.Add(new { type = parent.FullName, ctor.Name, id = $"CefSharp.Core/0x{ctor.MetadataToken:x8}" });
+            return instance;
+        }
+        var instance = Construct(domain);
+        Construct(Resolve("DevToolsDomainEventArgsBase"));
+        var baseEntity = Resolve("DevToolsDomainEntityBase");
+        Construct(baseEntity);
+        var origin = Create("Network.CookieParam");
+        origin.GetType().GetProperty("Name")!.SetValue(origin, "test");
+        origin.GetType().GetProperty("Value")!.SetValue(origin, "one");
+        var dictionary = (IDictionary<string, object>)Invoke(baseEntity.GetMethod("ToDictionary")!, origin)!;
+        if (!Equals(dictionary["name"], "test") || !Equals(dictionary["value"], "one"))
+            throw new InvalidDataException("Entity conversion");
+        var baseResponse = Resolve("DevToolsDomainResponseBase");
+        var conversion = Construct(baseResponse);
+        if (!((byte[])Invoke(baseResponse.GetMethod("Convert")!, conversion, "AAH/")!).SequenceEqual(new byte[] { 0, 1, 255 }))
+            throw new InvalidDataException("Response conversion");
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
         foreach (var method in domain.GetMethods(flags))
         {
@@ -104,6 +153,9 @@ internal static class DomainDataProbe
         }
         var clientType = Resolve("DevToolsClient");
         var client = (IDisposable)Invoke(clientType.GetConstructors().Single(), null, (object?)null)!;
+        var register = clientType.GetMethod("SetDevToolsObserverRegistration")!;
+        var observed = (Registration)DispatchProxy.Create(register.GetParameters()[0].ParameterType, typeof(Registration));
+        Invoke(register, client, observed);
         try
         {
             Set(client, "SyncContext", new SynchronizationContext());
@@ -152,6 +204,7 @@ internal static class DomainDataProbe
             if (typed.Count != 1 || raw.Count != before) throw new InvalidDataException("Unsubscribe");
         }
         finally { Invoke(clientType.GetMethod("Dispose")!, client); }
+        if (observed.Disposals != 1) throw new InvalidDataException("Observer disposal");
         File.WriteAllText(output, JsonSerializer.Serialize(rows));
     }
 }
