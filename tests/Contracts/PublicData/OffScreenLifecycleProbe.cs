@@ -6,6 +6,7 @@ using CefSharp.Event;
 using CefSharp.Handler;
 using CefSharp.Internals;
 using CefSharp.OffScreen;
+using CefSharp.Web;
 
 internal static class OffScreenLifecycleProbe
 {
@@ -79,6 +80,29 @@ internal static class OffScreenLifecycleProbe
             if (!Equals(actual, expected)) throw new InvalidDataException($"Expected {expected}, observed {actual}");
         }
 
+        var initialized = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var offScreen = typeof(ChromiumWebBrowser);
+        var adapterField = offScreen.GetField("managedCefBrowserAdapter", Members)!;
+        using (var html = new ChromiumWebBrowser((HtmlString)"<title>HtmlString fixture</title><main>offscreen HTML</main>",
+            onAfterBrowserCreated: created => initialized.TrySetResult(created.Identifier)))
+        {
+            Expect((await html.WaitForInitialLoadAsync().WaitAsync(Timeout)).Success, true);
+            Expect(await initialized.Task.WaitAsync(Timeout), html.GetBrowser().Identifier);
+            var expected = await html.EvaluateScriptAsync("document.title + ':' + document.querySelector('main').textContent").WaitAsync(Timeout);
+            Expect(expected.Success, true);
+            Expect(expected.Result, "HtmlString fixture:offscreen HTML");
+            Record(offScreen.GetConstructor([typeof(HtmlString), typeof(IBrowserSettings), typeof(IRequestContext),
+                typeof(bool), typeof(Action<IBrowser>), typeof(bool)])!);
+            ((IWebBrowserInternal)html).SetTooltipText("offscreen tooltip");
+            Expect(Call(html, "get_TooltipText", []), "offscreen tooltip");
+            ((IWebBrowserInternal)html).SetTooltipText(string.Empty);
+            Expect(html.TooltipText, string.Empty);
+            var htmlAdapter = (IBrowserAdapter)adapterField.GetValue(html)!;
+            Call(html, "Dispose", []);
+            html.Dispose();
+            Expect(html.IsDisposed && !html.IsBrowserInitialized && htmlAdapter.IsDisposed, true);
+            Record(offScreen.GetMethod("Dispose", Members, null, [typeof(bool)], null)!);
+        }
         using var context = new RequestContext();
         const string page = "data:text/html,<title>Lifecycle</title><body style='background:red'>fixture</body>";
         using var view = new ChromiumWebBrowser(page, requestContext: context, automaticallyCreateBrowser: false);
@@ -97,7 +121,6 @@ internal static class OffScreenLifecycleProbe
             }
         };
         view.LifeSpanHandler = popup;
-        var adapterField = typeof(ChromiumWebBrowser).GetField("managedCefBrowserAdapter", Members)!;
         using var idleView = new ChromiumWebBrowser("about:blank", automaticallyCreateBrowser: false);
         var adapter = (IBrowserAdapter)adapterField.GetValue(view)!;
         Expect(Call(adapter, "get_IsDisposed", []), false);

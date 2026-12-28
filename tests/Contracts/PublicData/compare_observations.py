@@ -232,7 +232,7 @@ def verify(folder, report_path, controls):
     counts["extensions"] = 62
     counts["extension-dispatch"] = 78
     counts["request-context"] = 19
-    counts["offscreen-lifecycle"] = 29
+    counts["offscreen-lifecycle"] = 33
     counts["desktop-input-data"] = 43
     counts["runtime-cleanup"] = 23
     counts["managed-contracts"] = 45
@@ -289,8 +289,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 2894:
-        raise ValueError(f"Expected 2894 linked declarations, got {len(links)}")
+    if len(links) != 2899:
+        raise ValueError(f"Expected 2899 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 
