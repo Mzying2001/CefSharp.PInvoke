@@ -102,7 +102,7 @@ def validate_declarations(candidate, local, read):
     observations = read(local / "observations/observations.json", load_json)
     protocol = read(local / "observations/live-links.json", load_json)
     command_paths = [local / f"observations/{probe}-{side}.json"
-                     for probe in ("live", "live-storage") for side in ("official", "replacement")]
+                     for probe in ("live", "live-storage", "live-document") for side in ("official", "replacement")]
     command_pairs = [read(path, load_json) for path in command_paths]
     live_events = read(local / "observations/live-event-links.json", load_json)
     event_paths = [local / f"observations/live-events-{side}.json" for side in ("official", "replacement")]

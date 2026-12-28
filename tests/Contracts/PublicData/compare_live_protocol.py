@@ -37,6 +37,13 @@ STORAGE_CALLS = {
     "IndexedDB.DeleteObjectStoreEntries", "IndexedDB.ClearObjectStore", "IndexedDB.DeleteDatabase",
     "CacheStorage.RequestCacheNames", "CacheStorage.RequestEntries", "CacheStorage.DeleteCache", "Storage.ClearDataForOrigin",
 }
+DOCUMENT_CALLS = {
+    "DOM.SetNodeName", "DOM.SetNodeValue", "DOM.PushNodesByBackendIdsToFrontend", "DOM.RequestNode",
+    "DOM.GetFrameOwner", "DOM.ForceShowPopover", "DOM.SetFileInputFiles", "DOM.GetFileInfo",
+    "CSS.AddRule", "CSS.SetEffectivePropertyValueForNode", "DOMSnapshot.CaptureSnapshot",
+    "Accessibility.GetChildAXNodes", "DOMDebugger.GetEventListeners", "Runtime.AwaitPromise",
+    "Emulation.SetDeviceMetricsOverride", "Input.DispatchMouseEvent", "Input.DispatchKeyEvent",
+}
 
 
 def validate_events(records):
@@ -205,6 +212,37 @@ def validate_storage(records):
     return records
 
 
+def validate_document(records):
+    if (len(records) != len(DOCUMENT_CALLS) or {r["query"] for r in records} != DOCUMENT_CALLS or
+            len({r["Id"] for r in records}) != len(records) or len({r["Browser"] for r in records}) != 1):
+        raise ValueError("Missing or duplicate document calls")
+    bodies = {}
+    for record in records:
+        query = record["query"]
+        body = json.loads(record["Json"])
+        model = ("$.documents[0].nodes.attributes[0]", False) if query == "DOMSnapshot.CaptureSnapshot" else (None, True)
+        if (record["Id"] <= 0 or record["Browser"] <= 0 or not record["Success"] or not isinstance(body, dict) or
+                (record["decoding"], bool(record["model"])) != model):
+            raise ValueError(query)
+        bodies[query] = body
+    node = bodies["DOM.SetNodeName"]["nodeId"]
+    snapshot = bodies["DOMSnapshot.CaptureSnapshot"]
+    attributes = snapshot["documents"][0]["nodes"]["attributes"]
+    input_file = bodies["DOM.GetFileInfo"]["path"].replace("\\", "/").rsplit("/", 1)[-1]
+    if (node <= 0 or bodies["DOM.RequestNode"]["nodeId"] != node or
+            bodies["DOM.PushNodesByBackendIdsToFrontend"]["nodeIds"] != [node] or
+            bodies["DOM.GetFrameOwner"]["backendNodeId"] <= 0 or
+            not input_file.startswith("cefsharp-document-") or not input_file.endswith(".txt") or
+            bodies["CSS.AddRule"]["rule"]["selectorList"]["text"] != "#button" or
+            not attributes or not isinstance(attributes[0], list) or
+            not {"ARTICLE", "rgb(31, 41, 59)"} <= set(snapshot["strings"]) or
+            not bodies["Accessibility.GetChildAXNodes"]["nodes"] or
+            bodies["DOMDebugger.GetEventListeners"]["listeners"][0]["type"] != "click" or
+            bodies["Runtime.AwaitPromise"]["result"]["value"] != 42):
+        raise ValueError("Document response values")
+    return records
+
+
 def compare_records(left, right, declarations):
     methods = {r["windows"].get("implementation"): r for r in declarations if r["kind"] == "method"}
     links = []
@@ -226,17 +264,21 @@ def compare_records(left, right, declarations):
     return links
 
 
-def compare_commands(left, right, storage_left, storage_right, declarations):
+def compare_commands(left, right, storage_left, storage_right, document_left, document_right, declarations):
     baseline = compare_records(validate(left), validate(right), declarations)
     storage = compare_records(validate_storage(storage_left), validate_storage(storage_right), declarations)
-    supported = {(r["asset"], r["token"]) for r in storage}
-    return [r for r in baseline if (r["asset"], r["token"]) not in supported] + storage
+    document = compare_records(validate_document(document_left), validate_document(document_right), declarations)
+    supported = {(r["asset"], r["token"]) for r in storage + document}
+    if len(supported) != len(storage) + len(document):
+        raise ValueError("Overlapping storage and document calls")
+    return [r for r in baseline if (r["asset"], r["token"]) not in supported] + storage + document
 
 
 if __name__ == "__main__":
     folder, source = map(Path, sys.argv[1:])
     report = json.loads(source.read_bytes())
-    files = [folder / f"{probe}-{side}.json" for probe in ("live", "live-storage") for side in ("official", "replacement")]
+    files = [folder / f"{probe}-{side}.json" for probe in ("live", "live-storage", "live-document")
+             for side in ("official", "replacement")]
     links = compare_commands(*(json.loads(f.read_bytes()) for f in files), report["declarations"])
     digests = {f.name: sha256(f.read_bytes()).hexdigest() for f in [source, *files]}
     (folder / "live-links.json").write_text(json.dumps(dict(commit=report["commit"], inputs=digests,

@@ -1,0 +1,173 @@
+#if LIVE_PROTOCOL
+using System.Text.Json;
+using CefSharp;
+using CefSharp.DevTools;
+using CefSharp.DevTools.CSS;
+using CefSharp.DevTools.Input;
+using CefSharp.OffScreen;
+
+internal static class LiveDocumentProbe
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+    private const string Markup = """
+        <!doctype html><title>Document fixture</title>
+        <main id="fixture" style="color: black">before</main>
+        <button id="button" style="position:absolute;left:20px;top:100px;width:100px;height:40px">click</button>
+        <input id="entry" style="position:absolute;left:20px;top:160px">
+        <input id="file" type="file"><div id="popover" popover>popover</div>
+        <iframe id="child" srcdoc="<p>subframe</p>"></iframe>
+        <script>
+        window.clicks = 0;
+        document.querySelector('#button').addEventListener('click', () => window.clicks++);
+        </script>
+        """;
+
+    internal static void Run(string output)
+    {
+        CefSharpSettings.ShutdownOnExit = false;
+        Cef.EnableWaitForBrowsersToClose();
+        using var settings = new CefSettings { RootCachePath = Path.Combine(AppContext.BaseDirectory, "profile-" + Guid.NewGuid().ToString("N")) };
+        WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
+        if (!Cef.Initialize(settings)) throw new InvalidOperationException("CEF initialization");
+        try { File.WriteAllText(output, JsonSerializer.Serialize(Observe().GetAwaiter().GetResult())); }
+        finally
+        {
+            try { Cef.WaitForBrowsersToClose(10000); }
+            finally { Cef.Shutdown(); }
+        }
+    }
+
+    private static async Task<List<object>> Observe()
+    {
+        using var view = new ChromiumWebBrowser("data:text/html," + Uri.EscapeDataString(Markup));
+        if (!(await view.WaitForInitialLoadAsync().WaitAsync(Timeout)).Success)
+            throw new InvalidDataException("Document fixture did not load");
+        var browser = view.GetBrowser();
+        using var tools = browser.GetDevToolsClient();
+        await tools.DOM.EnableAsync().WaitAsync(Timeout);
+        await tools.CSS.EnableAsync().WaitAsync(Timeout);
+        await tools.Accessibility.EnableAsync().WaitAsync(Timeout);
+        var identifiers = new HashSet<int>();
+        var records = new List<object>();
+
+        async Task<JsonElement> Send(object client, string operation, params object?[] args)
+        {
+            var owner = client.GetType();
+            string query = owner.FullName!.Split('.')[^2] + "." + operation;
+            var method = owner.GetMethod(operation + "Async") ?? throw new MissingMethodException(owner.FullName, operation);
+            var inputs = method.GetParameters().Select((p, i) => i < args.Length ? args[i] : p.DefaultValue).ToArray();
+            using var probe = new LiveProtocolProbe();
+            using var registration = await Cef.UIThreadTaskFactory
+                .StartNew(() => browser.GetHost().AddDevToolsMessageObserver(probe)).WaitAsync(Timeout);
+            var request = (Task)method.Invoke(client, inputs)!;
+            object? model = null;
+            string? decoding = null;
+            try
+            {
+                await request.WaitAsync(Timeout);
+                model = request.GetType().GetProperty("Result")!.GetValue(request);
+            }
+            catch (JsonException ex) when (query == "DOMSnapshot.CaptureSnapshot" && ex.Path == "$.documents[0].nodes.attributes[0]")
+            {
+                decoding = ex.Path;
+            }
+            catch (Exception ex) { throw new InvalidDataException(query, ex); }
+            var raw = await probe.NextReplyAsync();
+            if (raw.Browser != browser.Identifier || raw.Id <= 0 || !identifiers.Add(raw.Id) || !raw.Success ||
+                model == null && decoding == null ||
+                model is DevToolsMethodResponse response && (!response.Success || response.MessageId != raw.Id))
+                throw new InvalidDataException(query + " " + raw.Json);
+            using var json = JsonDocument.Parse(raw.Json);
+            records.Add(new
+            {
+                type = owner.FullName, method.Name, token = $"0x{method.MetadataToken:x8}",
+                query, raw.Browser, raw.Id, raw.Success, decoding, model = model?.GetType().FullName, raw.Json
+            });
+            return json.RootElement.Clone();
+        }
+
+        async Task ExpectScript(string expression, object expected)
+        {
+            var result = await view.EvaluateScriptAsync(expression).WaitAsync(Timeout);
+            Require(result.Success && result.Result?.ToString() == expected.ToString(), $"Expected {expected}: {expression}");
+        }
+
+        var document = (await tools.DOM.GetDocumentAsync(depth: -1).WaitAsync(Timeout)).Root;
+        async Task<int> Find(string selector) =>
+            (await tools.DOM.QuerySelectorAsync(document.NodeId, selector).WaitAsync(Timeout)).NodeId;
+        async Task<string> EvaluateObject(string expression) =>
+            (await tools.Runtime.EvaluateAsync(expression).WaitAsync(Timeout)).Result.ObjectId
+            ?? throw new InvalidDataException("Missing remote object: " + expression);
+
+        int fixture = await Find("#fixture");
+        var renamed = await Send(tools.DOM, "SetNodeName", fixture, "article");
+        fixture = renamed.GetProperty("nodeId").GetInt32();
+        Require(fixture == await Find("article#fixture"), "Renamed DOM element");
+        var described = (await tools.DOM.DescribeNodeAsync(nodeId: fixture, depth: 1).WaitAsync(Timeout)).Node;
+        await Send(tools.DOM, "SetNodeValue", described.Children.Single().NodeId, "after");
+        await ExpectScript("document.querySelector('article#fixture').textContent", "after");
+        var pushed = await Send(tools.DOM, "PushNodesByBackendIdsToFrontend", new[] { described.BackendNodeId });
+        Require(pushed.GetProperty("nodeIds")[0].GetInt32() == fixture, "Pushed node ID");
+        var requested = await Send(tools.DOM, "RequestNode", await EvaluateObject("document.querySelector('#fixture')"));
+        Require(requested.GetProperty("nodeId").GetInt32() == fixture, "Requested node ID");
+
+        var tree = (await tools.Page.GetFrameTreeAsync().WaitAsync(Timeout)).FrameTree;
+        var child = (await Send(tools.DOM, "GetFrameOwner", tree.ChildFrames.Single().Frame.Id)).GetProperty("backendNodeId").GetInt32();
+        var childNode = (await tools.DOM.DescribeNodeAsync(backendNodeId: child).WaitAsync(Timeout)).Node;
+        Require(childNode.NodeName == "IFRAME", "Frame owner");
+
+        int popover = await Find("#popover");
+        await Send(tools.DOM, "ForceShowPopover", popover, true);
+        await ExpectScript("document.querySelector('#popover').matches(':popover-open')", true);
+        await tools.DOM.ForceShowPopoverAsync(popover, false).WaitAsync(Timeout);
+        await ExpectScript("document.querySelector('#popover').matches(':popover-open')", false);
+
+        string file = Path.Combine(Path.GetTempPath(), "cefsharp-document-" + Guid.NewGuid().ToString("N") + ".txt");
+        await File.WriteAllTextAsync(file, "fixture-file").WaitAsync(Timeout);
+        try
+        {
+            await Send(tools.DOM, "SetFileInputFiles", new[] { file }, await Find("#file"));
+            await ExpectScript("document.querySelector('#file').files[0].name", Path.GetFileName(file));
+            var fileInfo = await Send(tools.DOM, "GetFileInfo", await EvaluateObject("document.querySelector('#file').files[0]"));
+            Require(fileInfo.GetProperty("path").GetString() == file, "File input path");
+        }
+        finally { File.Delete(file); }
+
+        string sheet = (await tools.CSS.CreateStyleSheetAsync(tree.Frame.Id).WaitAsync(Timeout)).StyleSheetId;
+        var rule = await Send(tools.CSS, "AddRule", sheet, "#button { background-color: rgb(12, 34, 56); }",
+            new SourceRange { StartLine = 0, StartColumn = 0, EndLine = 0, EndColumn = 0 });
+        Require(rule.GetProperty("rule").GetProperty("selectorList").GetProperty("text").GetString() == "#button", "CSS rule");
+        await ExpectScript("getComputedStyle(document.querySelector('#button')).backgroundColor", "rgb(12, 34, 56)");
+        await Send(tools.CSS, "SetEffectivePropertyValueForNode", fixture, "color", "rgb(31, 41, 59)");
+        await ExpectScript("getComputedStyle(document.querySelector('#fixture')).color", "rgb(31, 41, 59)");
+        var snapshot = await Send(tools.DOMSnapshot, "CaptureSnapshot", (object)new[] { "color" });
+        var strings = snapshot.GetProperty("strings").EnumerateArray().Select(s => s.GetString()).ToArray();
+        Require(strings.Contains("ARTICLE") && strings.Contains("rgb(31, 41, 59)"), "DOM snapshot contents");
+
+        var ax = (await tools.Accessibility.GetRootAXNodeAsync().WaitAsync(Timeout)).Node;
+        var children = await Send(tools.Accessibility, "GetChildAXNodes", ax.NodeId);
+        Require(children.GetProperty("nodes").GetArrayLength() > 0, "Accessibility children");
+        var listeners = await Send(tools.DOMDebugger, "GetEventListeners", await EvaluateObject("document.querySelector('#button')"));
+        Require(listeners.GetProperty("listeners")[0].GetProperty("type").GetString() == "click", "Event listener");
+        var promise = await Send(tools.Runtime, "AwaitPromise", await EvaluateObject("Promise.resolve(42)"), true);
+        Require(promise.GetProperty("result").GetProperty("value").GetInt32() == 42, "Resolved promise");
+
+        await Send(tools.Emulation, "SetDeviceMetricsOverride", 640, 480, 1.25d, false);
+        await ExpectScript("[innerWidth,innerHeight,devicePixelRatio].join('/')", "640/480/1.25");
+        await Send(tools.Input, "DispatchMouseEvent", DispatchMouseEventType.MousePressed, 30d, 115d,
+            null, null, MouseButton.Left, 1, 1);
+        await tools.Input.DispatchMouseEventAsync(DispatchMouseEventType.MouseReleased, 30, 115,
+            button: MouseButton.Left, clickCount: 1).WaitAsync(Timeout);
+        await ExpectScript("window.clicks", 1);
+        await ExpectScript("document.querySelector('#entry').focus(); document.activeElement.id", "entry");
+        await Send(tools.Input, "DispatchKeyEvent", DispatchKeyEventType.Char, null, null, "z");
+        await ExpectScript("document.querySelector('#entry').value", "z");
+        return records;
+    }
+
+    private static void Require(bool valid, string stage)
+    {
+        if (!valid) throw new InvalidDataException(stage);
+    }
+}
+#endif

@@ -88,6 +88,17 @@ if (args is ["--wpf-keyboard", var wpfKeyboardOutput])
     return;
 }
 
+if (args is ["--live-document", var liveDocumentOutput])
+{
+    try { LiveDocumentProbe.Run(liveDocumentOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(liveDocumentOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 if (args is ["--live-storage", var liveStorageOutput])
 {
     try { LiveStorageProbe.Run(liveStorageOutput); }
