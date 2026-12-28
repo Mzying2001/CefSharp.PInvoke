@@ -90,7 +90,7 @@ foreach ($side in 'official', 'replacement') {
             if ($process.ExitCode) { throw "$layer $mode failed for $side" }
         }
     }
-    foreach ($probe in 'controls', 'payloads', 'objects', 'utilities') {
+    foreach ($probe in 'controls', 'payloads', 'objects', 'utilities', 'callbacks-fluent') {
         $target = Join-Path (Resolve-Path $out) "$probe-$side.json"
         $process = Start-Process "$app/PublicData.exe" -WorkingDirectory $app -ArgumentList "--$probe `"$target`"" -WindowStyle Hidden -PassThru -Wait
         if ($process.ExitCode) { throw "$probe failed for $side" }
@@ -98,7 +98,7 @@ foreach ($side in 'official', 'replacement') {
 }
 ```
 
-The comparison records input hashes and links the paired observations to 1,976 pending declarations in `observations.json`. It leaves the source classifications and browser protocol counts unchanged. Serialization checks cover 9,198 records across 838 types. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations.
+The comparison records input hashes and links the paired observations to 2,026 pending declarations in `observations.json`. It leaves the source classifications and browser protocol counts unchanged. Serialization checks cover 9,198 records across 838 types. With DataContract JSON, nested objects in `JavascriptResponse.Result` and `JavascriptProperty.PropertyValue` lose their fields in both implementations.
 
 Settings checks compare 290 observations, including the expected subprocess path for each deployment. Additional checks cover launch switches, global state restoration, geometry, navigation results, stream ownership, callback disposal and task timeouts.
 
@@ -106,7 +106,7 @@ Keep `protocol.json` beside `roundtrip.json`. The stream probe delivers 224 fixe
 
 The global probe runs each initialization overload and the external message pump in separate processes. It checks callback thread identity and shutdown. The crash key call checks invocation only when reporting is disabled. In a separate Windows run, the official runtime exited with `0x80000003` during shutdown after `QuitMessageLoop`. The replacement exited normally. For the paired internal loop test, both runtimes dispatch the delayed task on the initializing STA, return from `RunMessageLoop` and exit cleanly with `ShutdownWithoutChecks`. This avoids the additional pump in the official checked shutdown path.
 
-The staged checks initialize CEF and exercise 73 handler properties and 41 event subscriptions across WinForms, WPF, WPF HwndHost and OffScreen. Separate navigation tests observe 40 events across the four controls, including script messages and missing-file errors. The command checks exercise getter identity and query availability. They do not execute the commands. The utility checks cover pending tasks, thread initialization, HTML encoding, resource registration and local cookie timestamps. The object checks verify window bounds, wrapper disposal, request context constructors, shared storage, completion callbacks and preference changes. The payload checks compare drag clones, request headers and encoded uploads. Both runtimes retain the first materialized `PostData` after reassignment and keep a cached `Elements` list after `RemoveElements()`. A fresh request verifies that the underlying upload was cleared.
+The staged checks initialize CEF and exercise 73 handler properties and 41 event subscriptions across WinForms, WPF, WPF HwndHost and OffScreen. Separate navigation tests observe 40 events across the four controls, including script messages and missing-file errors. The command checks exercise getter identity and query availability. They do not execute the commands. The callback checks use controlled inputs to exercise fluent delegates, download paths, stream filtering and application settings. The utility checks cover pending tasks, thread initialization, HTML encoding, resource registration and local cookie timestamps. The object checks verify window bounds, wrapper disposal, request context constructors, shared storage, completion callbacks and preference changes. The payload checks compare drag clones, request headers and encoded uploads. Both runtimes retain the first materialized `PostData` after reassignment and keep a cached `Elements` list after `RemoveElements()`. A fresh request verifies that the underlying upload was cleared.
 
 For the additional Windows OffScreen protocol comparison, build once against the official staged assemblies. Run the same probe DLL in both disposable copies.
 
