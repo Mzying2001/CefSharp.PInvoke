@@ -1,6 +1,8 @@
 #if LIVE_PROTOCOL
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using CefSharp;
 using CefSharp.Callback;
@@ -156,6 +158,39 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         var resumed = Watch<EventArgs>(tools.Debugger, "Debugger", "Resumed",
             _ => paused.IsCompletedSuccessfully ? "resumed" : null,
             (raw, _) => raw.ValueKind == JsonValueKind.Object);
+        const string profile = "cefsharp-console-profile";
+        var profileStarted = Watch<CefSharp.DevTools.Profiler.ConsoleProfileStartedEventArgs>(tools.Profiler, "Profiler", "ConsoleProfileStarted",
+            e => e.Title == profile ? e.Id : null,
+            (raw, value) => Read(raw, "title") == profile && Read(raw, "id") == value);
+        var profileFinished = Watch<CefSharp.DevTools.Profiler.ConsoleProfileFinishedEventArgs>(tools.Profiler, "Profiler", "ConsoleProfileFinished",
+            e => e.Title == profile && e.Profile.EndTime > e.Profile.StartTime ? e.Id : null,
+            (raw, value) => Read(raw, "title") == profile && Read(raw, "id") == value &&
+                raw.GetProperty("profile").GetProperty("nodes").GetArrayLength() > 0);
+        var animationCreated = Watch<CefSharp.DevTools.Animation.AnimationCreatedEventArgs>(tools.Animation, "Animation", "AnimationCreated",
+            e => e.Id, (raw, value) => Read(raw, "id") == value);
+        var animationStarted = Watch<CefSharp.DevTools.Animation.AnimationStartedEventArgs>(tools.Animation, "Animation", "AnimationStarted",
+            e => animationCreated.IsCompletedSuccessfully && e.Animation.Id == animationCreated.Result ? e.Animation.Id : null,
+            (raw, value) => Read(raw.GetProperty("animation"), "id") == value);
+        var animationUpdated = Watch<CefSharp.DevTools.Animation.AnimationUpdatedEventArgs>(tools.Animation, "Animation", "AnimationUpdated",
+            e => animationStarted.IsCompletedSuccessfully && e.Animation.Id == animationStarted.Result &&
+                e.Animation.Source?.Duration == 1500d ? e.Animation.Id : null,
+            (raw, value) => Read(raw.GetProperty("animation"), "id") == value &&
+                raw.GetProperty("animation").GetProperty("source").GetProperty("duration").GetDouble() == 1500d);
+        var animationCanceled = Watch<CefSharp.DevTools.Animation.AnimationCanceledEventArgs>(tools.Animation, "Animation", "AnimationCanceled",
+            e => animationStarted.IsCompletedSuccessfully && e.Id == animationStarted.Result ? e.Id : null,
+            (raw, value) => Read(raw, "id") == value);
+        static string Digest(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+        static bool Header(string value) => value.StartsWith("{\"snapshot\":", StringComparison.Ordinal) &&
+            value.Contains("\"node_fields\"", StringComparison.Ordinal);
+        var heapChunk = Watch<CefSharp.DevTools.HeapProfiler.AddHeapSnapshotChunkEventArgs>(tools.HeapProfiler, "HeapProfiler", "AddHeapSnapshotChunk",
+            e => Header(e.Chunk) ? Digest(e.Chunk) : null,
+            (raw, value) => Read(raw, "chunk") is { } chunk && Header(chunk) && Digest(chunk) == value);
+        var heapStats = Watch<CefSharp.DevTools.HeapProfiler.HeapStatsUpdateEventArgs>(tools.HeapProfiler, "HeapProfiler", "HeapStatsUpdate",
+            e => e.StatsUpdate.Length > 0 ? string.Join(",", e.StatsUpdate) : null,
+            (raw, value) => string.Join(",", raw.GetProperty("statsUpdate").EnumerateArray().Select(number => number.GetInt32())) == value);
+        var latestHeapId = Watch<CefSharp.DevTools.HeapProfiler.LastSeenObjectIdEventArgs>(tools.HeapProfiler, "HeapProfiler", "LastSeenObjectId",
+            e => e.LastSeenObjectId > 0 && e.Timestamp > 0 ? e.LastSeenObjectId.ToString() : null,
+            (raw, value) => Read(raw, "lastSeenObjectId") == value && raw.GetProperty("timestamp").GetDouble() > 0);
         string? mainFrame = null;
         var attached = Watch<CefSharp.DevTools.Page.FrameAttachedEventArgs>(tools.Page, "Page", "FrameAttached",
             e => e.ParentFrameId == mainFrame ? e.FrameId : null,
@@ -222,6 +257,39 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             await tools.Runtime.EnableAsync().WaitAsync(Timeout);
             await tools.Debugger.EnableAsync().WaitAsync(Timeout);
             await tools.Network.EnableAsync().WaitAsync(Timeout);
+            await tools.Profiler.EnableAsync().WaitAsync(Timeout);
+            var profiled = await view.EvaluateScriptAsync($$"""
+                console.profile('{{profile}}');
+                const deadline = performance.now() + 25;
+                while (performance.now() < deadline) {}
+                console.profileEnd('{{profile}}');
+                true;
+                """).WaitAsync(Timeout);
+            if (!profiled.Success || profiled.Result is not true ||
+                await profileStarted.WaitAsync(Timeout) != await profileFinished.WaitAsync(Timeout))
+                throw new InvalidDataException("Console profiling");
+            await tools.Animation.EnableAsync().WaitAsync(Timeout);
+            var animation = await view.EvaluateScriptAsync("""
+                window.animationFixture = document.querySelector('main').animate([{opacity: 0}, {opacity: 1}], {duration: 10000});
+                true;
+                """).WaitAsync(Timeout);
+            if (!animation.Success || animation.Result is not true) throw new InvalidDataException("Animation creation");
+            string animationId = await animationStarted.WaitAsync(Timeout);
+            var update = await view.EvaluateScriptAsync("window.animationFixture.effect.updateTiming({duration: 1500}); true;").WaitAsync(Timeout);
+            if (!update.Success || update.Result is not true || await animationUpdated.WaitAsync(Timeout) != animationId)
+                throw new InvalidDataException("Animation update");
+            var cancel = await view.EvaluateScriptAsync("window.animationFixture.cancel(); true;").WaitAsync(Timeout);
+            if (!cancel.Success || cancel.Result is not true || await animationCanceled.WaitAsync(Timeout) != animationId)
+                throw new InvalidDataException("Animation cancellation");
+
+            await tools.HeapProfiler.EnableAsync().WaitAsync(Timeout);
+            await tools.HeapProfiler.StartTrackingHeapObjectsAsync(true).WaitAsync(Timeout);
+            var allocated = await view.EvaluateScriptAsync("window.heapFixture = Array.from({length: 300}, (_, i) => ({i})); true;").WaitAsync(Timeout);
+            if (!allocated.Success || allocated.Result is not true) throw new InvalidDataException("Heap fixture allocation");
+            await heapStats.WaitAsync(Timeout);
+            await latestHeapId.WaitAsync(Timeout);
+            await tools.HeapProfiler.StopTrackingHeapObjectsAsync().WaitAsync(Timeout);
+            await heapChunk.WaitAsync(Timeout);
             await tools.Network.SetBlockedURLsAsync(urls: [blockedUrl]).WaitAsync(Timeout);
             var refused = await view.EvaluateScriptAsPromiseAsync($"return await fetch('{blockedUrl}').then(() => false, () => true);").WaitAsync(Timeout);
             if (!refused.Success || refused.Result is not true) throw new InvalidDataException("Blocked request");

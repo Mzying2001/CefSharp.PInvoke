@@ -26,6 +26,9 @@ LIVE_EVENTS = {
     "CSS.styleSheetAdded", "CSS.styleSheetRemoved", "Runtime.executionContextCreated", "Runtime.executionContextDestroyed",
     "Runtime.bindingCalled", "Runtime.consoleAPICalled",
     "Runtime.exceptionThrown", "Debugger.scriptParsed", "Debugger.paused", "Debugger.resumed",
+    "Profiler.consoleProfileStarted", "Profiler.consoleProfileFinished",
+    "Animation.animationCreated", "Animation.animationStarted", "Animation.animationUpdated", "Animation.animationCanceled",
+    "HeapProfiler.addHeapSnapshotChunk", "HeapProfiler.heapStatsUpdate", "HeapProfiler.lastSeenObjectId",
     "Page.frameAttached", "Page.frameDetached", "Page.frameNavigated", "Page.loadEventFired",
     "Page.domContentEventFired", "Page.frameStartedLoading", "Page.frameStoppedLoading", "Page.lifecycleEvent",
     "Network.requestWillBeSent", "Network.loadingFinished", "Network.responseReceived", "Network.dataReceived", "Network.loadingFailed",
@@ -82,6 +85,15 @@ def validate_events(records):
     destroyed_context = bodies["Runtime.executionContextDestroyed"]
     lifecycle = bodies["Page.lifecycleEvent"]
     failed = bodies["Network.loadingFailed"]
+    profile_started = bodies["Profiler.consoleProfileStarted"]
+    profile_finished = bodies["Profiler.consoleProfileFinished"]
+    profile = profile_finished["profile"]
+    animation_id = bodies["Animation.animationCreated"]["id"]
+    animation_started = bodies["Animation.animationStarted"]["animation"]
+    animation_updated = bodies["Animation.animationUpdated"]["animation"]
+    heap_chunk = bodies["HeapProfiler.addHeapSnapshotChunk"]["chunk"]
+    heap_stats = bodies["HeapProfiler.heapStatsUpdate"]["statsUpdate"]
+    heap_object = bodies["HeapProfiler.lastSeenObjectId"]
     payload = "cefsharp-event-payload"
     if (parent <= 0 or node["nodeName"] != "SPAN" or node["nodeId"] <= 0 or
             removed["parentNodeId"] != parent or removed["nodeId"] != node["nodeId"] or
@@ -103,6 +115,14 @@ def validate_events(records):
             exception["exceptionDetails"]["exceptionId"] <= 0 or
             "cefsharp-event-exception" not in exception["exceptionDetails"]["exception"]["description"] or
             not paused["callFrames"] or bodies["Debugger.resumed"] != {} or
+            profile_started["title"] != "cefsharp-console-profile" or profile_finished["title"] != profile_started["title"] or
+            not profile_started["id"] or profile_finished["id"] != profile_started["id"] or
+            not profile["nodes"] or profile["endTime"] <= profile["startTime"] or
+            not animation_id or animation_started["id"] != animation_id or animation_updated["id"] != animation_id or
+            animation_updated["source"]["duration"] != 1500 or bodies["Animation.animationCanceled"]["id"] != animation_id or
+            not heap_chunk.startswith('{"snapshot":') or '"node_fields"' not in heap_chunk or
+            not heap_stats or len(heap_stats) % 3 or any(value < 0 for value in heap_stats) or
+            heap_object["lastSeenObjectId"] <= 0 or heap_object["timestamp"] <= 0 or
             child["parentFrameId"] != frame["id"] or not child["frameId"] or child["frameId"] == frame["id"] or
             detached != {"frameId": child["frameId"], "reason": "remove"} or
             bodies["Page.frameStartedLoading"]["frameId"] != frame["id"] or
@@ -131,6 +151,12 @@ def validate_events(records):
         "Runtime.executionContextDestroyed": str(destroyed_context["executionContextId"]),
         "Page.frameStartedLoading": frame["id"], "Page.frameStoppedLoading": frame["id"],
         "Page.lifecycleEvent": frame["id"], "Network.loadingFailed": failed["requestId"],
+        "Profiler.consoleProfileStarted": profile_started["id"], "Profiler.consoleProfileFinished": profile_finished["id"],
+        "Animation.animationCreated": animation_id, "Animation.animationStarted": animation_id,
+        "Animation.animationUpdated": animation_id, "Animation.animationCanceled": animation_id,
+        "HeapProfiler.addHeapSnapshotChunk": sha256(heap_chunk.encode("utf-8")).hexdigest().upper(),
+        "HeapProfiler.heapStatsUpdate": ",".join(map(str, heap_stats)),
+        "HeapProfiler.lastSeenObjectId": str(heap_object["lastSeenObjectId"]),
     }
     if any(r["typed"] != values[r["query"]] or not r["typed"] for r in records):
         raise ValueError("Typed and raw live event values differ")
