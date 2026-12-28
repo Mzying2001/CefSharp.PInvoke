@@ -116,15 +116,6 @@ internal static class ExtensionProbe
         var failure = await Run<JavascriptResponse>(web, "EvaluateScriptAsync", control, view,
             "throw new Error('fixture failure')", Timeout, false);
         if (failure.Success || !failure.Message.Contains("fixture failure")) throw new InvalidDataException("Script exception");
-        using var cancel = new CancellationTokenSource();
-        var waiting = (Task)Invoke(web, "WaitForNavigationAsync", control, view, Timeout, cancel.Token)!;
-        cancel.Cancel();
-        if (await Task.WhenAny(waiting, Task.Delay(Timeout)) != waiting || !waiting.IsCanceled)
-            throw new InvalidDataException("Navigation cancellation");
-        var loaded = await Run<LoadUrlAsyncResponse>(web, "LoadUrlAsync", control, view,
-            "data:text/html,<title>again</title><p>loaded</p>");
-        if (!loaded.Success) throw new InvalidDataException("Navigation");
-
         using var requestContext = (IRequestContext)Invoke(web, "GetRequestContext", control, view)!;
         using var manager = (ICookieManager)Invoke(web, "GetCookieManager", control, view, null)!;
         using var other = await Run<ICookieManager>(context, "GetCookieManagerAsync", "", requestContext);
@@ -141,6 +132,60 @@ internal static class ExtensionProbe
             requestContext, "intl.accept_languages", "fr-CA");
         if (!preference.Success || !Equals(await Cef.UIThreadTaskFactory.StartNew(() =>
             requestContext.GetPreference("intl.accept_languages")), "fr-CA")) throw new InvalidDataException("Preference");
+        foreach (var (receiver, target) in new (string, object)[] { (control, view), ("IBrowser", browser) })
+        {
+            if (!await Run<bool>(tools, "SetMainFrameDocumentContentAsync", receiver, target, "<title>probe</title><main>patched</main>") ||
+                !(await browser.GetSourceAsync().WaitAsync(Timeout)).Contains("<main>patched</main>"))
+                throw new InvalidDataException("Document update");
+            if (await Run<bool>(extra, "CanExecuteChromeCommandAsync", receiver, target, -1))
+                throw new InvalidDataException("Invalid Chrome command");
+            string pdf = Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N") + ".pdf");
+            try
+            {
+                if (!await Run<bool>(web, "PrintToPdfAsync", receiver, target, pdf, null) ||
+                    !File.ReadAllBytes(pdf).AsSpan().StartsWith("%PDF-"u8))
+                    throw new InvalidDataException("PDF");
+            }
+            finally { if (File.Exists(pdf)) File.Delete(pdf); }
+        }
+        using (var client = browser.GetDevToolsClient())
+        {
+            var methods = client.GetType().GetMethods().Where(m => m.Name == "ExecuteDevToolsMethodAsync").ToArray();
+            var raw = methods.Single(m => !m.IsGenericMethod);
+            var response = await ((Task<CefSharp.DevTools.DevToolsMethodResponse>)raw.Invoke(client, ["Browser.getVersion", null])!).WaitAsync(Timeout);
+            if (!response.Success || response.MessageId <= 0) throw new InvalidDataException("Raw response");
+            records.Add(new { type = raw.DeclaringType!.FullName, raw.Name, id = $"CefSharp.Core/0x{raw.MetadataToken:x8}" });
+            var typed = methods.Single(m => m.IsGenericMethod).MakeGenericMethod(typeof(CefSharp.DevTools.Browser.GetVersionResponse));
+            var version = await ((Task<CefSharp.DevTools.Browser.GetVersionResponse>)typed.Invoke(client, ["Browser.getVersion", null])!).WaitAsync(Timeout);
+            if (string.IsNullOrWhiteSpace(version.Product)) throw new InvalidDataException("Typed response");
+            records.Add(new { type = typed.DeclaringType!.FullName, typed.Name, id = $"CefSharp.Core/0x{typed.MetadataToken:x8}" });
+        }
+        var entry = await Run<NavigationEntry>(extra, "GetVisibleNavigationEntryAsync", control, view);
+        var history = await Run<List<NavigationEntry>>(cookies, "GetNavigationEntriesAsync", "", host, false);
+        if (entry.Title != "probe" || !history.Any(x => x.Url == entry.Url))
+            throw new InvalidDataException("Navigation entries");
+        var muted = await Cef.UIThreadTaskFactory.StartNew(() => host.IsAudioMuted).WaitAsync(Timeout);
+        Invoke(extra, "ToggleAudioMute", control, view);
+        if (await Cef.UIThreadTaskFactory.StartNew(() => host.IsAudioMuted).WaitAsync(Timeout) == muted)
+            throw new InvalidDataException("Audio state");
+        Invoke(extra, "ToggleAudioMute", control, view);
+        foreach (var (receiver, target) in new (string, object)[] { (control, view), ("IBrowser", browser) })
+        {
+            int requestId = await Run<int>(tools, "ExecuteDevToolsMethodAsync", receiver, target, 0, "Browser.getVersion", null);
+            if (requestId <= 0) throw new InvalidDataException("DevTools ID");
+        }
+        var directId = await Cef.UIThreadTaskFactory.StartNew(() => (int)Invoke(tools, "ExecuteDevToolsMethod",
+            "", host, 0, "Browser.getVersion", null)!).WaitAsync(Timeout);
+        if (directId <= 0) throw new InvalidDataException("Direct DevTools ID");
+        using var cancel = new CancellationTokenSource();
+        var waiting = (Task)Invoke(web, "WaitForNavigationAsync", control, view, Timeout, cancel.Token)!;
+        cancel.Cancel();
+        if (await Task.WhenAny(waiting, Task.Delay(Timeout)) != waiting || !waiting.IsCanceled)
+            throw new InvalidDataException("Navigation cancellation");
+        var loaded = await Run<LoadUrlAsyncResponse>(web, "LoadUrlAsync", control, view,
+            "data:text/html,<title>again</title><p>loaded</p>");
+        if (!loaded.Success) throw new InvalidDataException("Navigation");
+
         return records;
     }
 }
