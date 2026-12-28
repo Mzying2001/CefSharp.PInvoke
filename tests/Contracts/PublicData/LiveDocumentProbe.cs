@@ -212,6 +212,54 @@ internal static class LiveDocumentProbe
         await ExpectScript("const end = performance.now() + 30; while (performance.now() < end) {} true;", true);
         var profile = (await tools.Profiler.StopAsync().WaitAsync(Timeout)).Profile;
         Require(profile.EndTime > profile.StartTime && profile.Samples is { Length: > 0 }, "Sampling profile");
+
+        await tools.Animation.EnableAsync().WaitAsync(Timeout);
+        var started = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler<CefSharp.DevTools.Animation.AnimationStartedEventArgs> animationStarted = (_, e) =>
+        {
+            if (e.Animation.Source != null) started.TrySetResult(e.Animation.Id);
+        };
+        tools.Animation.AnimationStarted += animationStarted;
+        try
+        {
+            await ExpectScript("""
+                window.timeline = document.querySelector('#fixture').animate([{opacity: 0}, {opacity: 1}], {duration: 30000});
+                true;
+                """, true);
+            string id = await started.Task.WaitAsync(Timeout);
+            await Send(tools.Animation, "SetPaused", new[] { id }, true);
+            await ExpectScript("timeline.playState", "paused");
+            await Send(tools.Animation, "SeekAnimations", new[] { id }, 125d);
+            var current = await Send(tools.Animation, "GetCurrentTime", id);
+            Require(current.GetProperty("currentTime").GetDouble() == 125d, "Animation current time");
+            await Send(tools.Animation, "SetTiming", id, 2500d, 50d);
+            await ExpectScript("const timing = timeline.effect.getTiming(); [timing.duration, timing.delay].join('/')", "2500/50");
+            var resolved = await Send(tools.Animation, "ResolveAnimation", id);
+            string remote = resolved.GetProperty("remoteObject").GetProperty("objectId").GetString()!;
+            var identity = await tools.Runtime.CallFunctionOnAsync("function () { return this === window.timeline; }",
+                objectId: remote, returnByValue: true).WaitAsync(Timeout);
+            Require(identity.Result.Value?.ToString() == "True", "Resolved animation object");
+            await Send(tools.Animation, "ReleaseAnimations", (object)new[] { id });
+            await ExpectScript("timeline.playState", "paused");
+        }
+        finally { tools.Animation.AnimationStarted -= animationStarted; }
+
+        await tools.HeapProfiler.EnableAsync().WaitAsync(Timeout);
+        await Send(tools.HeapProfiler, "StartTrackingHeapObjects", true);
+        string retained = await EvaluateObject("globalThis.heapFixture = { answer: 42 }; heapFixture");
+        await Send(tools.HeapProfiler, "TakeHeapSnapshot");
+        var heap = await Send(tools.HeapProfiler, "GetHeapObjectId", retained);
+        string heapId = heap.GetProperty("heapSnapshotObjectId").GetString()!;
+        Require(int.TryParse(heapId, out int numeric) && numeric > 0, "Heap object identity");
+        var addressed = await Send(tools.HeapProfiler, "GetObjectByHeapObjectId", heapId);
+        string address = addressed.GetProperty("result").GetProperty("objectId").GetString()!;
+        var readback = await tools.Runtime.CallFunctionOnAsync("function () { return this.answer; }",
+            objectId: address, returnByValue: true).WaitAsync(Timeout);
+        Require(readback.Result.Value?.ToString() == "42", "Heap object property");
+        await Send(tools.HeapProfiler, "AddInspectedHeapObject", heapId);
+        var inspected = await tools.Runtime.EvaluateAsync("$0 === heapFixture", includeCommandLineAPI: true, returnByValue: true).WaitAsync(Timeout);
+        Require(inspected.Result.Value?.ToString() == "True", "Inspected heap object");
+        await Send(tools.HeapProfiler, "StopTrackingHeapObjects");
         return records;
     }
 

@@ -49,6 +49,10 @@ DOCUMENT_CALLS = {
     "Accessibility.GetChildAXNodes", "DOMDebugger.GetEventListeners", "Runtime.AwaitPromise",
     "Runtime.QueryObjects", "Runtime.GetExceptionDetails", "Profiler.SetSamplingInterval",
     "Emulation.SetDeviceMetricsOverride", "Input.DispatchMouseEvent", "Input.DispatchKeyEvent", "Input.DispatchTouchEvent",
+    "Animation.SetPaused", "Animation.SeekAnimations", "Animation.GetCurrentTime", "Animation.SetTiming",
+    "Animation.ResolveAnimation", "Animation.ReleaseAnimations", "HeapProfiler.StartTrackingHeapObjects",
+    "HeapProfiler.TakeHeapSnapshot", "HeapProfiler.GetHeapObjectId", "HeapProfiler.GetObjectByHeapObjectId",
+    "HeapProfiler.AddInspectedHeapObject", "HeapProfiler.StopTrackingHeapObjects",
 }
 
 
@@ -278,6 +282,10 @@ def validate_document(records):
             bodies["DOMDebugger.GetEventListeners"]["listeners"][0]["type"] != "click" or
             objects["description"] != "Array(2)" or not objects["objectId"] or
             "runtime exception fixture" not in bodies["Runtime.GetExceptionDetails"]["exceptionDetails"]["text"] or
+            bodies["Animation.GetCurrentTime"]["currentTime"] != 125 or
+            not bodies["Animation.ResolveAnimation"]["remoteObject"]["objectId"] or
+            int(bodies["HeapProfiler.GetHeapObjectId"]["heapSnapshotObjectId"]) <= 0 or
+            not bodies["HeapProfiler.GetObjectByHeapObjectId"]["result"]["objectId"] or
             bodies["Runtime.AwaitPromise"]["result"]["value"] != 42):
         raise ValueError("Document response values")
     return records
