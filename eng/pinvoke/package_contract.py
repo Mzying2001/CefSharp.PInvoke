@@ -107,6 +107,8 @@ def inspect_package(archive, component, version, rid, directory):
             sources.update({"tools/guard/" + p.name: p for p in (root / "guard").glob("*")})
         if component == "Native.win-x64":
             sources[f"buildTransitive/net8.0/{PREFIX}{component}.targets"] = ROOT / "packaging/Windows/CefSharp.PInvoke.Runtime.targets"
+            bridge = "CefSharp.BrowserSubprocess.Core.dll"
+            sources[f"tools/win-x64/selfhost/{bridge}"] = root / "selfhost" / bridge
             for group in ("bootstrap", "subprocess"):
                 for p in (root / group).rglob("*"):
                     if p.is_file() and p.suffix not in (".pdb", ".obj", ".h", ".lib", ".exp"):
