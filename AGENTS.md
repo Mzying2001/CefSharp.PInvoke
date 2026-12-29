@@ -27,6 +27,7 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
   - **Backend.Ipc/** — Message types shared by browser and renderer processes.
   - **Backend.Platform/** — Platform startup, browser sessions, and message loops.
   - **Backend.Renderer/** — Renderer callbacks, V8 execution, JavaScript bindings and sandboxed native child support.
+  - **Backend.SelfHost/** — Windows SelfHost bridge to the P/Invoke subprocess entry point.
   - **Backend.Subprocess/** — CEF helper executable.
   - **CefSharp.PInvoke.Hosting/** — Main-thread initialization, application dispatch and shutdown for OffScreen hosts.
   - **CefSharp.Runtime/** — Replacement `CefSharp.Core.Runtime.dll` that maps CefSharp APIs to the backend.

@@ -98,6 +98,7 @@ foreach ($name in 'CefSharp', 'CefSharp.Core', 'CefSharp.Wpf', 'CefSharp.WinForm
     if ($identity -cne $expected) { throw "Expected $expected, got $identity." }
 }
 
+Invoke-Dotnet build (Join-Path $repoRoot 'src/Backend.SelfHost') -c $Configuration -o "$OutputRoot/selfhost" --artifacts-path "$OutputRoot/selfhost-build" "-p:CefSharpRuntimeInputs=$inputRoot"
 $payload = Join-Path $OutputRoot 'subprocess'
 if (Test-Path -LiteralPath $payload) { throw "Use a fresh output root to avoid mixing helper versions: $OutputRoot" }
 $bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'

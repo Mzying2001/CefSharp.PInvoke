@@ -29,6 +29,7 @@
     <When Condition="'$(CefSharpComponent)' == 'Native.win-x64'">
       <ItemGroup>
         <None Include="CefSharp.PInvoke.Runtime.targets" Pack="true" PackagePath="buildTransitive/net8.0/$(PackageId).targets" />
+        <None Include="$(CefPackageRoot)/selfhost/CefSharp.BrowserSubprocess.Core.dll" Pack="true" PackagePath="tools/win-x64/selfhost/" />
         <None Include="$(CefPackageRoot)/bootstrap/*.exe;$(CefPackageRoot)/bootstrap/*.dll" Pack="true" PackagePath="tools/win-x64/bootstrap/" />
         <None Include="$(CefPackageRoot)/subprocess/**/*" Exclude="$(CefPackageRoot)/subprocess/**/*.pdb" Pack="true" PackagePath="tools/win-x64/subprocess/" />
       </ItemGroup>
