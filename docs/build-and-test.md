@@ -158,7 +158,7 @@ if ($IsWindows) {
 
 ## Candidate verification
 
-Run [CI](../.github/workflows/ci.yml) with `candidate` enabled and `runtimeOnly` and `officialOnly` disabled. Check out the tested commit. Extract each artifact under its own name in `artifacts/evidence`. Copy the JSON files from `shared-comparison` to the evidence root. Preserve [paths and file bytes](build-and-test-details.md#ci-workflows-and-candidate-evidence).
+Run [CI](../.github/workflows/ci.yml) with `candidate` enabled and `runtimeOnly` and `officialOnly` disabled. The shared business build fixes the candidate version for all three RIDs. Rerunning failed jobs retains that version. A full rerun creates a new version. Check out the tested commit. Extract each artifact under its own name in `artifacts/evidence`. Copy the JSON files from `shared-comparison` to the evidence root. Preserve [paths and file bytes](build-and-test-details.md#ci-workflows-and-candidate-evidence).
 
 ```powershell
 & $python -B eng/pinvoke/verify_upgrade.py artifacts/evidence --output artifacts/verification.json

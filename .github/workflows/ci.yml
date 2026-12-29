@@ -92,7 +92,7 @@ jobs:
         run: python3 -B tests/Contracts/check_common.py "$GITHUB_SHA" reports/common-*/common.json
 
   assemble:
-    needs: native
+    needs: [native, shared-business]
     if: ${{ !cancelled() && !inputs.officialOnly && (!inputs.runtimeOnly || inputs.candidate) }}
     runs-on: ubuntu-24.04
     steps:
@@ -115,8 +115,7 @@ jobs:
         run: |
           python -B tests/Packaging/test_candidate.py
           if ($LASTEXITCODE) { throw 'Candidate manifest tests failed.' }
-          $version = (Get-Content eng/pinvoke/versions.lock.json -Raw | ConvertFrom-Json).officialVersion
-          python -B eng/pinvoke/candidate.py assemble inputs candidate "$version-candidate.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT" Release
+          python -B eng/pinvoke/candidate.py assemble inputs candidate "${{ needs.shared-business.outputs.candidate-version }}" Release
       - uses: actions/upload-artifact@v4
         with:
           name: candidate-feed
@@ -203,6 +202,9 @@ jobs:
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/cef.log
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/obj/project.assets.json
   shared-business:
+    # Keep all RID inputs on the same version when only failed jobs are rerun.
+    outputs:
+      candidate-version: ${{ steps.business.outputs.candidate-version }}
     if: ${{ !inputs.officialOnly }}
     runs-on: ubuntu-24.04
     steps:
@@ -217,11 +219,14 @@ jobs:
         with:
           python-version: '3.12'
       - name: Compile the shared net8 business assembly once
+        id: business
         shell: pwsh
         run: |
           . ./eng/pinvoke/runtime-inputs.ps1
           Initialize-RuntimeInputs
           Invoke-Dotnet build tests/Integration/SharedOffScreen -c Release -o artifacts/shared
+          $version = (Get-Content eng/pinvoke/versions.lock.json -Raw | ConvertFrom-Json).officialVersion
+          "candidate-version=$version-candidate.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
           name: business
@@ -273,8 +278,7 @@ jobs:
         if: ${{ !inputs.runtimeOnly || inputs.candidate }}
         shell: pwsh
         run: |
-          $version = (Get-Content eng/pinvoke/versions.lock.json -Raw | ConvertFrom-Json).officialVersion
-          ./eng/pinvoke/pack.ps1 -Rid ${{ matrix.rid }} -OutputRoot artifacts/staging -CandidateVersion "$version-candidate.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT"
+          ./eng/pinvoke/pack.ps1 -Rid ${{ matrix.rid }} -OutputRoot artifacts/staging -CandidateVersion "${{ needs.shared-business.outputs.candidate-version }}"
       - uses: actions/upload-artifact@v4
         if: ${{ !inputs.runtimeOnly || inputs.candidate }}
         with:
