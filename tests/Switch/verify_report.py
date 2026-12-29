@@ -164,6 +164,8 @@ def deployment(stage, control, version):
         if control == "OffScreen" and any(name.startswith(REPLACEMENT + "Native.linux-x64.") for name in manifest):
             asset(folder + "CefSharp.PInvoke.Hosting.dll", REPLACEMENT + control,
                   "lib/net8.0-windows7.0/CefSharp.PInvoke.Hosting.dll")
+        asset(folder + "CefSharp.BrowserSubprocess.Core.dll", REPLACEMENT + "Native.win-x64",
+              "tools/win-x64/selfhost/CefSharp.BrowserSubprocess.Core.dll")
         for dll in (RUNTIME, "Backend.Cef.dll", "Backend.Cef.Interop.dll", "Backend.Ipc.dll", "Backend.Platform.dll", "Backend.Renderer.dll"):
             asset(folder + dll, REPLACEMENT + "Runtime", "runtimes/win-x64/lib/net8.0/" + dll)
         for filename in ("Backend.Cef.dll", "Backend.Cef.Interop.dll", "Backend.Ipc.dll", "Backend.Platform.dll",

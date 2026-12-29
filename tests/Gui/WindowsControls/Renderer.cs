@@ -16,7 +16,7 @@ namespace CefSharp.PInvoke.WindowsControls
         {
             // The two backends expose different managed helper entry points.
             string official = Path.Combine(AppContext.BaseDirectory, "CefSharp.BrowserSubprocess.Core.dll");
-            if (File.Exists(official))
+            if (File.Exists(official) && !File.Exists(Path.Combine(AppContext.BaseDirectory, "CefSharp.PInvoke.Hosting.dll")))
             {
                 var type = Assembly.LoadFrom(official).GetType("CefSharp.BrowserSubprocess.BrowserSubprocessExecutable", true)!;
                 return (int)type.GetMethod("Main", new[] { typeof(IEnumerable<string>), typeof(CefSharp.RenderProcess.IRenderProcessHandler) })!

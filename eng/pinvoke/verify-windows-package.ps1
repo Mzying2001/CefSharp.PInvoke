@@ -79,6 +79,7 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
         Assert-FileHash "$Folder/$($managed)SharedOffScreen.dll" (Get-FileHash $env:CefSharedOffScreen).Hash
         $sources["$($managed)SharedOffScreen.dll"] = 'application'
     }
+    $sources["$($managed)CefSharp.BrowserSubprocess.Core.dll"] = "$native/selfhost/CefSharp.BrowserSubprocess.Core.dll"
     $tools = [IO.Path]::GetFullPath("$Cache/$native")
     foreach ($file in Get-ChildItem "$tools/subprocess" -File -Recurse) {
         $path = [IO.Path]::GetRelativePath($tools, $file.FullName).Replace('\', '/')

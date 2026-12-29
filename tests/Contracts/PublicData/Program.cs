@@ -9,6 +9,20 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
+#if LIVE_PROTOCOL
+if (args is ["--self-host", var selfHostOutput])
+{
+    SelfHostProbe.Run(selfHostOutput);
+    return;
+}
+if (args.Any(arg => arg.StartsWith("--type=", StringComparison.Ordinal)) &&
+    Environment.GetEnvironmentVariable(SelfHostProbe.Trace) is string trace)
+{
+    Environment.ExitCode = SelfHostProbe.Child(args, trace);
+    return;
+}
+#endif
+
 if (args is ["--callbacks-fluent", var fluentOutput])
 {
     try { FluentHandlerProbe.Run(fluentOutput); }

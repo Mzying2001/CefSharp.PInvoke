@@ -50,6 +50,11 @@ def link(report, probes, managed):
                 raise ValueError(name)
         add(event, source)
 
+    if probes["self-host"] != [dict(main=-1, title="self-host", rendererExit=0, utilityExit=0, shutdown=True)]:
+        raise ValueError("Unexpected SelfHost subprocess result")
+    entry, = names["CefSharp.BrowserSubprocess.SelfHost::Main"]
+    add(entry, "self-host/0")
+
     mixed_probes = ("request-context", "offscreen-lifecycle", "winforms-window")
     for probe in ("utilities", "extensions", "callbacks-fluent", "delegates", "accessibility", "render-handlers",
                   "managed-utilities", "managed-contracts", "extension-dispatch", "desktop-input-data",
@@ -259,6 +264,7 @@ def verify(folder, report_path, controls):
     counts["request-context"] = 19
     counts["offscreen-lifecycle"] = 35
     counts["desktop-input-data"] = 47
+    counts["self-host"] = 1
     counts["runtime-cleanup"] = 41
     counts["managed-contracts"] = 45
     counts["folder-download"] = 6
@@ -322,8 +328,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 3057:
-        raise ValueError(f"Expected 3057 linked declarations, got {len(links)}")
+    if len(links) != 3058:
+        raise ValueError(f"Expected 3058 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 
