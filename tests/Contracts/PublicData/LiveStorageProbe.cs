@@ -1,6 +1,8 @@
 #if LIVE_PROTOCOL
 using System.Net;
 using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -48,10 +50,13 @@ internal static class LiveStorageProbe
             if (request == null) continue;
             int contentLength = 0;
             string? intercepted = null;
+            string? webSocketKey = null;
             bool authenticated = false;
             string? header;
             while (!string.IsNullOrEmpty(header = await reader.ReadLineAsync(cancel)))
             {
+                const string ws = "Sec-WebSocket-Key: ";
+                if (header.StartsWith(ws, StringComparison.OrdinalIgnoreCase)) webSocketKey = header[ws.Length..];
                 const string key = "Content-Length: ";
                 if (header.StartsWith(key, StringComparison.OrdinalIgnoreCase))
                 {
@@ -71,6 +76,21 @@ internal static class LiveStorageProbe
                 await reader.ReadBlockAsync(body, cancel);
             }
             string path = request.Split(' ')[1];
+            if (path == "/echo" && webSocketKey != null)
+            {
+                var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(webSocketKey + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+                await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n" +
+                    $"Connection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"), cancel);
+                using var ws = WebSocket.CreateFromStream(stream, true, null, Timeout);
+                var buffer = new byte[128];
+                var message = await ws.ReceiveAsync(buffer.AsMemory(), cancel);
+                if (message.MessageType != WebSocketMessageType.Text || !message.EndOfMessage ||
+                    Encoding.UTF8.GetString(buffer, 0, message.Count) != "fixture request")
+                    throw new InvalidDataException("WebSocket request");
+                await ws.SendAsync("fixture response"u8.ToArray().AsMemory(), WebSocketMessageType.Text, true, cancel);
+                await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "fixture complete", cancel);
+                continue;
+            }
             bool challenge = path == "/intercept-auth" && !authenticated;
             string? content = path switch
             {

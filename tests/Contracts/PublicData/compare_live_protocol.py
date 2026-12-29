@@ -1,7 +1,7 @@
 """Compare isolated OffScreen protocol calls without equating process-specific values."""
 
 from base64 import b64decode
-from hashlib import sha256
+from hashlib import sha1, sha256
 import json
 from pathlib import Path
 import sys
@@ -54,7 +54,13 @@ RENDERING_CALLS = {
     "Memory.SimulatePressureNotification",
 }
 
+SOCKET_EVENTS = (
+    "Network.webSocketCreated", "Network.webSocketWillSendHandshakeRequest", "Network.webSocketHandshakeResponseReceived",
+    "Network.webSocketFrameSent", "Network.webSocketFrameReceived", "Network.webSocketClosed",
+)
+
 LIVE_EVENTS = {
+    *SOCKET_EVENTS,
     "BackgroundService.recordingStateChanged", "BackgroundService.backgroundServiceEventReceived",
     "DOM.attributeRemoved", "DOM.childNodeInserted", "DOM.childNodeRemoved", "DOM.documentUpdated", "DOM.characterDataModified",
     "CSS.styleSheetAdded", "CSS.styleSheetRemoved", "Runtime.executionContextCreated", "Runtime.executionContextDestroyed",
@@ -119,6 +125,25 @@ DOCUMENT_CALLS = {
     "DOMDebugger.SetDOMBreakpoint", "DOMDebugger.RemoveDOMBreakpoint",
     "DOMDebugger.SetEventListenerBreakpoint", "DOMDebugger.RemoveEventListenerBreakpoint",
 }
+
+
+def socket_event_values(bodies, origin):
+    created, opening, handshake, sent, received, closed = (bodies[name] for name in SOCKET_EVENTS)
+    request_id = created["requestId"]
+    times = [body["timestamp"] for body in (opening, handshake, sent, received, closed)]
+    headers = opening["request"]["headers"]
+    key = headers["Sec-WebSocket-Key"]
+    response = handshake["response"]
+    accept = sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()
+    if (not request_id or any(bodies[name]["requestId"] != request_id for name in SOCKET_EVENTS) or
+            created["url"] != "ws" + origin[4:] + "/echo" or times[0] <= 0 or times != sorted(times) or
+            headers["Origin"] != origin or headers["Upgrade"] != "websocket" or len(b64decode(key, validate=True)) != 16 or
+            response["status"] != 101 or response["requestHeaders"] != headers or
+            b64decode(response["headers"]["Sec-WebSocket-Accept"], validate=True) != accept or
+            sent["response"] != {"opcode": 1, "mask": True, "payloadData": "fixture request"} or
+            received["response"] != {"opcode": 1, "mask": False, "payloadData": "fixture response"}):
+        raise ValueError("Loopback WebSocket exchange")
+    return dict.fromkeys(SOCKET_EVENTS, request_id)
 
 
 def loopback_event_values(bodies, frame):
@@ -189,6 +214,7 @@ def loopback_event_values(bodies, frame):
             response["statusCode"] != 200):
         raise ValueError("Loopback storage, navigation or network event payload")
     return {
+        **socket_event_values(bodies, origin),
         "BackgroundService.recordingStateChanged": "backgroundSync",
         "BackgroundService.backgroundServiceEventReceived": registration["registrationId"],
         "ServiceWorker.workerRegistrationUpdated": registration["registrationId"],

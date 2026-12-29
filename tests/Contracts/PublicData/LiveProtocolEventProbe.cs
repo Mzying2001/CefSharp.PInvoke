@@ -8,6 +8,7 @@ using CefSharp;
 using CefSharp.Callback;
 using CefSharp.OffScreen;
 using Background = CefSharp.DevTools.BackgroundService;
+using Network = CefSharp.DevTools.Network;
 using Worker = CefSharp.DevTools.ServiceWorker;
 using Storage = CefSharp.DevTools.Storage;
 using Fetch = CefSharp.DevTools.Fetch;
@@ -651,6 +652,36 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             {
                 var result = await view.EvaluateScriptAsPromiseAsync(code).WaitAsync(Timeout);
                 if (!result.Success || !Equals(result.Result, expected)) throw new InvalidDataException("Loopback script: " + result.Message);
+            }
+            await ObserveSocket();
+            async Task ObserveSocket()
+            {
+                string url = "ws" + origin[4..] + "/echo";
+                bool ForRequest(JsonElement raw, string id) => Read(raw, "requestId") == id;
+                var socket = Watch<Network.WebSocketCreatedEventArgs>(tools.Network, "Network", "WebSocketCreated",
+                    e => e.Url == url ? e.RequestId : null, ForRequest);
+                var opening = Watch<Network.WebSocketWillSendHandshakeRequestEventArgs>(tools.Network, "Network", "WebSocketWillSendHandshakeRequest",
+                    e => e.Request.Headers.ContainsKey("Sec-WebSocket-Key") ? e.RequestId : null, ForRequest);
+                var accepted = Watch<Network.WebSocketHandshakeResponseReceivedEventArgs>(tools.Network, "Network", "WebSocketHandshakeResponseReceived",
+                    e => e.Response.Status == 101 ? e.RequestId : null, ForRequest);
+                var sent = Watch<Network.WebSocketFrameSentEventArgs>(tools.Network, "Network", "WebSocketFrameSent",
+                    e => e.Response.Opcode == 1 && e.Response.Mask && e.Response.PayloadData == "fixture request" ? e.RequestId : null, ForRequest);
+                var received = Watch<Network.WebSocketFrameReceivedEventArgs>(tools.Network, "Network", "WebSocketFrameReceived",
+                    e => e.Response.Opcode == 1 && !e.Response.Mask && e.Response.PayloadData == "fixture response" ? e.RequestId : null, ForRequest);
+                var closed = Watch<Network.WebSocketClosedEventArgs>(tools.Network, "Network", "WebSocketClosed",
+                    e => e.RequestId, ForRequest);
+                await RunScript("""
+                    return await new Promise((resolve, reject) => {
+                        const ws = new WebSocket('ws://' + location.host + '/echo');
+                        let received;
+                        ws.onopen = () => ws.send('fixture request');
+                        ws.onmessage = e => received = e.data;
+                        ws.onerror = () => reject(new Error('WebSocket failed'));
+                        ws.onclose = e => resolve([received, e.code, e.reason, e.wasClean].join(':'));
+                    });
+                    """, "fixture response:1000:fixture complete:true");
+                var ids = await Task.WhenAll(socket, opening, accepted, sent, received, closed).WaitAsync(Timeout);
+                if (ids.Distinct().Count() != 1) throw new InvalidDataException("WebSocket request IDs");
             }
             await ObserveFetch();
             await ObserveStorage();
