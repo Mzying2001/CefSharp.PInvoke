@@ -7,6 +7,7 @@ using System.Text.Json;
 using CefSharp;
 using CefSharp.Callback;
 using CefSharp.OffScreen;
+using Storage = CefSharp.DevTools.Storage;
 using Fetch = CefSharp.DevTools.Fetch;
 using WebAudio = CefSharp.DevTools.WebAudio;
 
@@ -32,7 +33,8 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
     {
         CefSharpSettings.ShutdownOnExit = false;
         Cef.EnableWaitForBrowsersToClose();
-        using var settings = new CefSettings { RootCachePath = Path.Combine(AppContext.BaseDirectory, "profile-" + Guid.NewGuid().ToString("N")) };
+        string profile = Directory.CreateTempSubdirectory("cefsharp-events-").FullName;
+        using var settings = new CefSettings { RootCachePath = profile, CachePath = Path.Combine(profile, "Default") };
         WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
         if (!Cef.Initialize(settings)) throw new InvalidOperationException("CEF initialization");
         try { File.WriteAllText(output, JsonSerializer.Serialize(Observe().GetAwaiter().GetResult())); }
@@ -649,6 +651,67 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                 if (!result.Success || !Equals(result.Result, expected)) throw new InvalidDataException("Loopback script: " + result.Message);
             }
             await ObserveFetch();
+            await ObserveStorage();
+
+            async Task ObserveStorage()
+            {
+                string key = origin + "/";
+                bool Matches(JsonElement raw, string id) => Read(raw, "origin") == origin &&
+                    Read(raw, "storageKey") == key && Read(raw, "bucketId") == id;
+                var database = Watch<Storage.IndexedDBListUpdatedEventArgs>(tools.Storage, "Storage", "IndexedDBListUpdated",
+                    e => e.StorageKey == key && e.Origin == origin ? e.BucketId : null, Matches);
+                var written = Watch<Storage.IndexedDBContentUpdatedEventArgs>(tools.Storage, "Storage", "IndexedDBContentUpdated",
+                    e => e.StorageKey == key && e.Origin == origin && e.DatabaseName == "fixture" && e.ObjectStoreName == "items"
+                        ? e.BucketId : null, Matches);
+                var cache = Watch<Storage.CacheStorageListUpdatedEventArgs>(tools.Storage, "Storage", "CacheStorageListUpdated",
+                    e => e.StorageKey == key && e.Origin == origin ? e.BucketId : null, Matches);
+                var cached = Watch<Storage.CacheStorageContentUpdatedEventArgs>(tools.Storage, "Storage", "CacheStorageContentUpdated",
+                    e => e.StorageKey == key && e.Origin == origin && e.CacheName == "fixture" ? e.BucketId : null, Matches);
+                var created = Watch<Storage.StorageBucketCreatedOrUpdatedEventArgs>(tools.Storage, "Storage", "StorageBucketCreatedOrUpdated",
+                    e => e.BucketInfo.Bucket.StorageKey == key && e.BucketInfo.Bucket.Name == "fixture" ? e.BucketInfo.Id : null,
+                    (raw, id) => Read(raw.GetProperty("bucketInfo"), "id") == id);
+                var deletedBucket = Watch<Storage.StorageBucketDeletedEventArgs>(tools.Storage, "Storage", "StorageBucketDeleted",
+                    e => e.BucketId, (raw, id) => Read(raw, "bucketId") == id);
+                await tools.Storage.SetStorageBucketTrackingAsync(key, true).WaitAsync(Timeout);
+                await RunScript("await navigator.storageBuckets.open('fixture'); return true;", true);
+                var bucket = await created.WaitAsync(Timeout);
+                await tools.Storage.DeleteStorageBucketAsync(new Storage.StorageBucket { StorageKey = key, Name = "fixture" }).WaitAsync(Timeout);
+                if (await deletedBucket.WaitAsync(Timeout) != bucket) throw new InvalidDataException("Deleted storage bucket");
+                await tools.Storage.SetStorageBucketTrackingAsync(key, false).WaitAsync(Timeout);
+
+                await tools.Storage.TrackIndexedDBForStorageKeyAsync(key).WaitAsync(Timeout);
+                await tools.Storage.TrackCacheStorageForStorageKeyAsync(key).WaitAsync(Timeout);
+                const string write = """
+                    const open = indexedDB.open('fixture', 1);
+                    open.onupgradeneeded = () => open.result.createObjectStore('items');
+                    const db = await new Promise((resolve, reject) => {
+                        open.onsuccess = () => resolve(open.result);
+                        open.onerror = () => reject(open.error);
+                    });
+                    const tx = db.transaction('items', 'readwrite');
+                    tx.objectStore('items').put(value, 'key');
+                    await new Promise((resolve, reject) => {
+                        tx.oncomplete = resolve;
+                        tx.onabort = () => reject(tx.error);
+                    });
+                    db.close();
+                    const cache = await caches.open('fixture');
+                    await cache.put('/payload', new Response(value));
+                    return await (await cache.match('/payload')).text();
+                    """;
+                await RunScript("const value = 'first';" + write, "first");
+                var ids = await Task.WhenAll(database, written, cache, cached).WaitAsync(Timeout);
+                if (ids.Distinct().Count() != 1 || ids[0] == bucket) throw new InvalidDataException("Storage bucket identity");
+                await tools.Storage.UntrackIndexedDBForStorageKeyAsync(key).WaitAsync(Timeout);
+                await tools.Storage.UntrackCacheStorageForStorageKeyAsync(key).WaitAsync(Timeout);
+                var queues = probe.incoming.Where(pair => pair.Key.StartsWith("Storage.", StringComparison.Ordinal))
+                    .Select(pair => (Queue: pair.Value, Count: pair.Value.Count)).ToList();
+                await RunScript("const value = 'second';" + write, "second");
+                await RunScript("await caches.delete('fixture'); return (await caches.keys()).length;", 0);
+                await tools.Page.GetFrameTreeAsync().WaitAsync(Timeout);
+                if (queues.Any(q => q.Queue.Count != q.Count)) throw new InvalidDataException("Storage notification after untracking");
+            }
+
             await RunScript("localStorage.setItem('event-fixture', 'first'); return localStorage.getItem('event-fixture');", "first");
             await stored.WaitAsync(Timeout);
             await RunScript("localStorage.setItem('event-fixture', 'second'); return localStorage.getItem('event-fixture');", "second");

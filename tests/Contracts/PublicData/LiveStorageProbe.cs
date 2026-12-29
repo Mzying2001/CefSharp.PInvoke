@@ -116,7 +116,8 @@ internal static class LiveStorageProbe
         using var server = new TcpListener(IPAddress.Loopback, 0);
         server.Start();
         using var cancel = new CancellationTokenSource();
-        var responding = Serve(server, cancel.Token);
+        // A speculative connection can remain idle while another connection carries the navigation.
+        var responding = Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Serve(server, cancel.Token)));
         string origin = $"http://127.0.0.1:{((IPEndPoint)server.LocalEndpoint).Port}";
         try { return await browse(origin); }
         finally
@@ -217,6 +218,22 @@ internal static class LiveStorageProbe
         await ExpectScript("return localStorage.length;", 0);
         string frame = (await Issue(tools.Page, "GetFrameTree", false)).GetProperty("frameTree").GetProperty("frame").GetProperty("id").GetString()!;
 
+        string storageKey = (await Issue(tools.Storage, "GetStorageKey", false, frame)).GetProperty("storageKey").GetString()!;
+        Require(storageKey == origin + "/", "Storage key");
+        await Send(tools.Storage, "TrackIndexedDBForStorageKey", storageKey);
+        await Send(tools.Storage, "TrackCacheStorageForStorageKey", storageKey);
+        await Send(tools.Storage, "SetStorageBucketTracking", storageKey, true);
+        await ExpectScript("await navigator.storageBuckets.open('fixture'); return (await navigator.storageBuckets.keys()).includes('fixture');", true);
+        await Send(tools.Storage, "DeleteStorageBucket", new CefSharp.DevTools.Storage.StorageBucket { StorageKey = storageKey, Name = "fixture" });
+        await ExpectScript("""
+            for (let i = 0; i < 100; ++i) {
+                if (!(await navigator.storageBuckets.keys()).includes('fixture')) return true;
+                await new Promise(resolve => setTimeout(resolve, 20));
+            }
+            return false;
+            """, true);
+        await Issue(tools.Storage, "SetStorageBucketTracking", false, storageKey, false);
+
         await ExpectScript("""
             const opened = indexedDB.open('cefsharp-fixture', 1);
             opened.onupgradeneeded = () => opened.result.createObjectStore('records');
@@ -264,12 +281,23 @@ internal static class LiveStorageProbe
         string cacheId = descriptor.GetProperty("cacheId").GetString()!;
         var cached = await Send(tools.CacheStorage, "RequestEntries", cacheId, 0, 10);
         Require(cached.GetProperty("cacheDataEntries").GetArrayLength() == 0, "Empty cache");
+        await ExpectScript("""
+            const cache = await caches.open('cefsharp-cache');
+            await cache.put('/payload', new Response('cache fixture'));
+            return await (await cache.match('/payload')).text();
+            """, "cache fixture");
+        var responseBody = await Send(tools.CacheStorage, "RequestCachedResponse", cacheId, origin + "/payload",
+            new List<CefSharp.DevTools.CacheStorage.Header>());
+        Require(Encoding.UTF8.GetString(responseBody.GetProperty("response").GetProperty("body").GetBytesFromBase64()) == "cache fixture",
+            "Cache response");
+        await Send(tools.CacheStorage, "DeleteEntry", cacheId, origin + "/payload");
+        await ExpectScript("return (await caches.match('/payload')) === undefined;", true);
+        await Send(tools.Storage, "UntrackIndexedDBForStorageKey", storageKey);
+        await Send(tools.Storage, "UntrackCacheStorageForStorageKey", storageKey);
         await Send(tools.CacheStorage, "DeleteCache", cacheId);
         await ExpectScript("return (await caches.keys()).length;", 0);
         await Send(tools.Storage, "ClearDataForOrigin", origin, "cookies");
         await ExpectScript("return document.cookie;", "");
-        string storageKey = (await Issue(tools.Storage, "GetStorageKey", false, frame)).GetProperty("storageKey").GetString()!;
-        Require(storageKey == origin + "/", "Storage key");
         await ExpectScript("localStorage.setItem('cleanup', 'by-storage-key'); return localStorage.length;", 1);
         await Send(tools.Storage, "ClearDataForStorageKey", storageKey, "local_storage");
         await ExpectScript("return localStorage.length;", 0);
@@ -384,8 +412,15 @@ internal static class LiveStorageProbe
                 if (view.CanExecuteJavascriptInMainFrame)
                 {
                     using var main = browser.MainFrame;
-                    var current = await main.EvaluateScriptAsync("document.title").WaitAsync(Timeout);
-                    if (current.Success && Equals(current.Result, expected) && view.CanExecuteJavascriptInMainFrame) return;
+                    try
+                    {
+                        var current = await main.EvaluateScriptAsync("document.title").WaitAsync(deadline.Token);
+                        if (current.Success && Equals(current.Result, expected) && view.CanExecuteJavascriptInMainFrame) return;
+                    }
+                    catch (TaskCanceledException) when (!deadline.IsCancellationRequested)
+                    {
+                        // Navigation can destroy the old context while the title read is in flight.
+                    }
                 }
                 await Task.Delay(20);
             }

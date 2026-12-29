@@ -43,12 +43,21 @@ LIVE_EVENTS = {
     "DOMStorage.domStorageItemsCleared", "Page.navigatedWithinDocument", "Page.frameStartedNavigating",
     "Network.eventSourceMessageReceived", "Network.requestWillBeSentExtraInfo", "Network.responseReceivedExtraInfo",
     "Fetch.requestPaused", "Fetch.authRequired",
+    "Storage.indexedDBListUpdated", "Storage.indexedDBContentUpdated",
+    "Storage.cacheStorageListUpdated", "Storage.cacheStorageContentUpdated",
+    "Storage.storageBucketCreatedOrUpdated", "Storage.storageBucketDeleted",
     "WebAudio.contextCreated", "WebAudio.contextChanged", "WebAudio.audioListenerCreated", "WebAudio.audioNodeCreated",
     "WebAudio.audioParamCreated", "WebAudio.nodesConnected", "WebAudio.nodesDisconnected",
     "WebAudio.nodeParamConnected", "WebAudio.nodeParamDisconnected",
 }
 EVENT_PAGE = "data:text/html,<title>Next</title><main>next-fixture</main>"
-STORAGE_CALLS = {
+STORAGE_UPDATES = {
+    "Storage.TrackIndexedDBForStorageKey", "Storage.UntrackIndexedDBForStorageKey",
+    "Storage.TrackCacheStorageForStorageKey", "Storage.UntrackCacheStorageForStorageKey",
+    "Storage.SetStorageBucketTracking", "Storage.DeleteStorageBucket", "CacheStorage.DeleteEntry",
+}
+STORAGE_CALLS = STORAGE_UPDATES | {
+    "CacheStorage.RequestCachedResponse",
     "Network.GetRequestPostData", "Network.GetResponseBody", "Network.SearchInResponseBody", "Network.SetCookie",
     "Network.SetCookies", "Storage.SetCookies", "Network.DeleteCookies", "DOMStorage.SetDOMStorageItem",
     "DOMStorage.GetDOMStorageItems", "DOMStorage.RemoveDOMStorageItem", "DOMStorage.Clear",
@@ -87,6 +96,18 @@ def loopback_event_values(bodies, frame):
     origin = added["storageId"]["securityOrigin"]
     address = urlsplit(origin)
     storage = {"securityOrigin": origin, "storageKey": origin + "/", "isLocalStorage": True}
+    changes = ("Storage.indexedDBListUpdated", "Storage.indexedDBContentUpdated",
+               "Storage.cacheStorageListUpdated", "Storage.cacheStorageContentUpdated")
+    default_id = bodies[changes[0]]["bucketId"]
+    info = bodies["Storage.storageBucketCreatedOrUpdated"]["bucketInfo"]
+    if (not default_id or not info["id"] or info["id"] == default_id or
+            info["bucket"] != {"storageKey": origin + "/", "name": "fixture"} or
+            bodies["Storage.storageBucketDeleted"]["bucketId"] != info["id"] or
+            any(bodies[q]["origin"] != origin or bodies[q]["storageKey"] != origin + "/" or
+                bodies[q]["bucketId"] != default_id for q in changes) or
+            bodies[changes[1]]["databaseName"] != "fixture" or bodies[changes[1]]["objectStoreName"] != "items" or
+            bodies[changes[3]]["cacheName"] != "fixture"):
+        raise ValueError("Storage change notification")
     paused = bodies["Fetch.requestPaused"]
     auth = bodies["Fetch.authRequired"]
     challenge = auth["authChallenge"]
@@ -118,6 +139,9 @@ def loopback_event_values(bodies, frame):
             response["statusCode"] != 200):
         raise ValueError("Loopback storage, navigation or network event payload")
     return {
+        **{q: default_id for q in changes},
+        "Storage.storageBucketCreatedOrUpdated": info["id"],
+        "Storage.storageBucketDeleted": info["id"],
         "Fetch.requestPaused": paused["requestId"],
         "Fetch.authRequired": auth["requestId"],
         "DOMStorage.domStorageItemAdded": key,
@@ -369,6 +393,9 @@ def validate_storage(records):
                 (record["decoding"], bool(record["model"])) != (("$.entries[0]", False) if query == "DOMStorage.GetDOMStorageItems" else (None, True))):
             raise ValueError(query)
         bodies[query] = body
+    if (any(bodies[q] != {} for q in STORAGE_UPDATES) or
+            b64decode(bodies["CacheStorage.RequestCachedResponse"]["response"]["body"], validate=True) != b"cache fixture"):
+        raise ValueError("Storage tracking or cached response")
     database = bodies["IndexedDB.RequestDatabase"]["databaseWithObjectStores"]
     entries = bodies["IndexedDB.RequestData"]["objectStoreDataEntries"]
     cache, = bodies["CacheStorage.RequestCacheNames"]["caches"]
