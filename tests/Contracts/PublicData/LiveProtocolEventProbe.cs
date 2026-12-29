@@ -7,6 +7,7 @@ using System.Text.Json;
 using CefSharp;
 using CefSharp.Callback;
 using CefSharp.OffScreen;
+using Fetch = CefSharp.DevTools.Fetch;
 using WebAudio = CefSharp.DevTools.WebAudio;
 
 internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
@@ -96,6 +97,78 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         }
         static string? Read(JsonElement element, string property) =>
             element.TryGetProperty(property, out var value) && value.ValueKind != JsonValueKind.Null ? value.ToString() : null;
+
+        async Task ObserveFetch()
+        {
+            int start = watches.Count;
+            int deliveries = 0;
+            var continued = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var paused = Watch<Fetch.RequestPausedEventArgs>(tools.Fetch, "Fetch", "RequestPaused", e =>
+            {
+                Interlocked.Increment(ref deliveries);
+                if (e.Request.Method != "GET" || e.ResponseStatusCode.HasValue) return null;
+                if (e.Request.Url == origin + "/intercept-continue") continued.TrySetResult(e.RequestId);
+                return e.Request.Url == origin + "/intercept-auth" ? e.RequestId : null;
+            }, (raw, id) => Read(raw, "requestId") == id);
+            var challenge = Watch<Fetch.AuthRequiredEventArgs>(tools.Fetch, "Fetch", "AuthRequired", e =>
+            {
+                Interlocked.Increment(ref deliveries);
+                return e.Request.Method == "GET" && e.Request.Url == origin + "/intercept-auth" &&
+                    e.AuthChallenge.Source.ToString() == "Server" && e.AuthChallenge.Realm == LiveStorageProbe.AuthRealm
+                    ? e.RequestId : null;
+            }, (raw, id) => Read(raw, "requestId") == id);
+
+            async Task Request(string path, string expected)
+            {
+                var result = await view.EvaluateScriptAsPromiseAsync(
+                    $"const r = await fetch('/{path}'); return r.status + ':' + await r.text();").WaitAsync(Timeout);
+                if (!result.Success || !Equals(result.Result, expected)) throw new InvalidDataException(path + " response");
+            }
+            await tools.Fetch.EnableAsync(new List<Fetch.RequestPattern>
+            {
+                new() { UrlPattern = origin + "/intercept-*", RequestStage = Fetch.RequestStage.Request }
+            }, true).WaitAsync(Timeout);
+            try
+            {
+                var first = Request("intercept-continue", "200:continue fixture");
+                var firstId = await continued.Task.WaitAsync(Timeout);
+                await tools.Fetch.ContinueRequestAsync(firstId, null, null, null,
+                    new List<Fetch.HeaderEntry> { new() { Name = "X-Intercepted", Value = "continue fixture" } }).WaitAsync(Timeout);
+                await first;
+                var guarded = Request("intercept-auth", "200:auth fixture");
+                var id = await paused.WaitAsync(Timeout);
+                await tools.Fetch.ContinueRequestAsync(id).WaitAsync(Timeout);
+                if (id == firstId || await challenge.WaitAsync(Timeout) != id) throw new InvalidDataException("Fetch challenge ID");
+                await tools.Fetch.ContinueWithAuthAsync(id, new Fetch.AuthChallengeResponse
+                {
+                    Response = Fetch.AuthChallengeResponseResponse.ProvideCredentials,
+                    Username = LiveStorageProbe.AuthUser, Password = LiveStorageProbe.AuthPassword
+                }).WaitAsync(Timeout);
+                await guarded;
+
+                foreach (var watch in watches.Skip(start)) watch.Event.RemoveEventHandler(watch.Target, watch.Handler);
+                int before = Volatile.Read(ref deliveries);
+                var last = Request("intercept-fulfill", "200:after removal");
+                using var timeout = new CancellationTokenSource(Timeout);
+                string? lastId = null;
+                while (lastId == null)
+                {
+                    foreach (var json in probe.incoming["Fetch.requestPaused"])
+                    {
+                        using var body = JsonDocument.Parse(json);
+                        if (Read(body.RootElement.GetProperty("request"), "url") == origin + "/intercept-fulfill")
+                            lastId = Read(body.RootElement, "requestId");
+                    }
+                    if (lastId == null) await Task.Delay(10, timeout.Token);
+                }
+                await tools.Fetch.FulfillRequestAsync(lastId, 200,
+                    new List<Fetch.HeaderEntry> { new() { Name = "Content-Type", Value = "text/plain" } },
+                    null, Encoding.UTF8.GetBytes("after removal")).WaitAsync(Timeout);
+                await last;
+                if (Volatile.Read(ref deliveries) != before) throw new InvalidDataException("Fetch handler removal");
+            }
+            finally { await tools.Fetch.DisableAsync().WaitAsync(Timeout); }
+        }
 
         async Task ObserveAudio()
         {
@@ -575,6 +648,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                 var result = await view.EvaluateScriptAsPromiseAsync(code).WaitAsync(Timeout);
                 if (!result.Success || !Equals(result.Result, expected)) throw new InvalidDataException("Loopback script: " + result.Message);
             }
+            await ObserveFetch();
             await RunScript("localStorage.setItem('event-fixture', 'first'); return localStorage.getItem('event-fixture');", "first");
             await stored.WaitAsync(Timeout);
             await RunScript("localStorage.setItem('event-fixture', 'second'); return localStorage.getItem('event-fixture');", "second");

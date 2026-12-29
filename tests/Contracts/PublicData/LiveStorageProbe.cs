@@ -16,9 +16,9 @@ using Fetch = CefSharp.DevTools.Fetch;
 internal static class LiveStorageProbe
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
-    private const string AuthUser = "fixture-user";
-    private const string AuthPassword = "fixture-password";
-    private const string AuthRealm = "fixture-auth";
+    internal const string AuthUser = "fixture-user";
+    internal const string AuthPassword = "fixture-password";
+    internal const string AuthRealm = "fixture-auth";
 
     internal static void Run(string output)
     {

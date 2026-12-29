@@ -42,6 +42,7 @@ LIVE_EVENTS = {
     "DOMStorage.domStorageItemAdded", "DOMStorage.domStorageItemUpdated", "DOMStorage.domStorageItemRemoved",
     "DOMStorage.domStorageItemsCleared", "Page.navigatedWithinDocument", "Page.frameStartedNavigating",
     "Network.eventSourceMessageReceived", "Network.requestWillBeSentExtraInfo", "Network.responseReceivedExtraInfo",
+    "Fetch.requestPaused", "Fetch.authRequired",
     "WebAudio.contextCreated", "WebAudio.contextChanged", "WebAudio.audioListenerCreated", "WebAudio.audioNodeCreated",
     "WebAudio.audioParamCreated", "WebAudio.nodesConnected", "WebAudio.nodesDisconnected",
     "WebAudio.nodeParamConnected", "WebAudio.nodeParamDisconnected",
@@ -86,6 +87,15 @@ def loopback_event_values(bodies, frame):
     origin = added["storageId"]["securityOrigin"]
     address = urlsplit(origin)
     storage = {"securityOrigin": origin, "storageKey": origin + "/", "isLocalStorage": True}
+    paused = bodies["Fetch.requestPaused"]
+    auth = bodies["Fetch.authRequired"]
+    challenge = auth["authChallenge"]
+    if (not paused["requestId"] or auth["requestId"] != paused["requestId"] or
+            any(item["request"]["url"] != origin + "/intercept-auth" or item["request"]["method"] != "GET"
+                or item["frameId"] != frame for item in (paused, auth)) or
+            "responseStatusCode" in paused or challenge["source"] != "Server" or
+            challenge["scheme"] != "basic" or challenge["realm"] != "fixture-auth"):
+        raise ValueError("Fetch pause or authentication challenge")
     key = "event-fixture"
     fragment = bodies["Page.navigatedWithinDocument"]
     navigation = bodies["Page.frameStartedNavigating"]
@@ -108,6 +118,8 @@ def loopback_event_values(bodies, frame):
             response["statusCode"] != 200):
         raise ValueError("Loopback storage, navigation or network event payload")
     return {
+        "Fetch.requestPaused": paused["requestId"],
+        "Fetch.authRequired": auth["requestId"],
         "DOMStorage.domStorageItemAdded": key,
         "DOMStorage.domStorageItemUpdated": key,
         "DOMStorage.domStorageItemRemoved": key,
