@@ -106,6 +106,23 @@ internal static class LiveStorageProbe
             string type;
             switch (path)
             {
+                case "/.well-known/web-identity":
+                    type = "application/json";
+                    string provider = $"http://localhost:{((IPEndPoint)socket.LocalEndpoint).Port}/config.json";
+                    content = JsonSerializer.Serialize(new { provider_urls = new[] { provider } });
+                    break;
+                case "/config.json":
+                    type = "application/json";
+                    content = """{"accounts_endpoint":"/accounts","client_metadata_endpoint":"/client","id_assertion_endpoint":"/assert","login_url":"/login"}""";
+                    break;
+                case "/accounts":
+                    type = "application/json";
+                    content = """{"accounts":[{"id":"test","name":"Local Test","email":"test@example.test","approved_clients":[]}]}""";
+                    break;
+                case "/client?client_id=test":
+                    type = "application/json";
+                    content = "{}";
+                    break;
                 case "/worker.js":
                     type = "application/javascript";
                     content = """

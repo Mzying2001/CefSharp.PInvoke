@@ -197,6 +197,7 @@ PAGE_FIELDS = {
     "Media.playerCreated": "player.playerId"
 }
 LIVE_EVENTS = {
+    "FedCm.dialogShown", "FedCm.dialogClosed", "Network.deviceBoundSessionsAdded",
     *PAGE_FIELDS, "Cast.sinksUpdated",
     "WebAuthn.credentialAdded", "WebAuthn.credentialAsserted", "WebAuthn.credentialUpdated", "WebAuthn.credentialDeleted",
     "Page.screencastFrame", "Page.screencastVisibilityChanged", "Tracing.bufferUsage",
@@ -636,6 +637,17 @@ def validate_events(records):
     if len(records) != len(LIVE_EVENTS) or {r["query"] for r in records} != LIVE_EVENTS:
         raise ValueError("Missing or duplicate live events")
     bodies = {r["query"]: json.loads(r["raw"]) for r in records}
+    if bodies["Network.deviceBoundSessionsAdded"] != {"sessions": []}:
+        raise ValueError("Unexpected initial session snapshot")
+    dialog = bodies["FedCm.dialogShown"]
+    account, = dialog["accounts"]
+    provider = urlsplit(account["idpConfigUrl"])
+    if (not dialog["dialogId"] or dialog["dialogType"] != "AccountChooser" or
+            bodies["FedCm.dialogClosed"]["dialogId"] != dialog["dialogId"] or
+            account["accountId"] != "test" or account["email"] != "test@example.test" or
+            provider.scheme != "http" or provider.hostname != "localhost" or not provider.port or
+            provider.path != "/config.json" or account["idpLoginUrl"] != f"http://localhost:{provider.port}/login"):
+        raise ValueError("FedCM account or dialog identity")
     parent = bodies["DOM.childNodeInserted"]["parentNodeId"]
     node = bodies["DOM.childNodeInserted"]["node"]
     removed = bodies["DOM.childNodeRemoved"]
@@ -736,6 +748,8 @@ def validate_events(records):
         "HeapProfiler.addHeapSnapshotChunk": sha256(heap_chunk.encode("utf-8")).hexdigest().upper(),
         "HeapProfiler.heapStatsUpdate": ",".join(map(str, heap_stats)),
         "HeapProfiler.lastSeenObjectId": str(heap_object["lastSeenObjectId"]),
+        "Network.deviceBoundSessionsAdded": "0",
+        "FedCm.dialogShown": dialog["dialogId"], "FedCm.dialogClosed": dialog["dialogId"],
         "DOM.shadowRootPushed": str(shadow["root"]["nodeId"]),
         "Page.fileChooserOpened": str(chooser["backendNodeId"]),
         **loopback_event_values(bodies, frame["id"]),
@@ -1003,14 +1017,23 @@ def compare_records(left, right, declarations):
     return links
 
 
-def recovery_command(events):
+def event_commands(events):
     event, = (r for r in events if r["query"] == "Target.targetCrashed")
     command = event["command"]
     if (command["query"] != "Page.Crash" or command["Id"] <= 0 or command["Browser"] <= 0 or
             command["Success"] or command["decoding"] or command["model"] or
             json.loads(command["Json"]) != {"code": -32000, "message": "Target crashed"}):
         raise ValueError("Renderer termination response")
-    return [command]
+    shown, = (r for r in events if r["query"] == "FedCm.dialogShown")
+    opened, closed = shown["command"]
+    if (opened["action"] != "OpenTabSearch" or closed["action"] != "CloseTabSearch" or
+            not 0 < opened["Id"] < closed["Id"] or not 0 < opened["WindowId"] == closed["WindowId"] or
+            not 0 < opened["Browser"] == closed["Browser"] or opened["token"] != closed["token"] or
+            any(r["query"] != "Browser.ExecuteBrowserCommand" or not r["Success"] or r["decoding"] or
+                r["model"] != "CefSharp.DevTools.DevToolsMethodResponse" or json.loads(r["Json"]) != {}
+                for r in (opened, closed))):
+        raise ValueError("Chrome window command response")
+    return [command, opened]
 
 
 def compare_commands(left, right, storage_left, storage_right, document_left, document_right,
@@ -1018,7 +1041,7 @@ def compare_commands(left, right, storage_left, storage_right, document_left, do
     baseline = compare_records(validate(left), validate(right), declarations)
     storage = compare_records(validate_storage(storage_left), validate_storage(storage_right), declarations)
     document = compare_records(validate_document(document_left), validate_document(document_right), declarations)
-    recovery = compare_records(recovery_command(event_left), recovery_command(event_right), declarations)
+    recovery = compare_records(event_commands(event_left), event_commands(event_right), declarations)
     supported = {(r["asset"], r["token"]) for r in storage + document + recovery}
     if len(supported) != len(storage) + len(document) + len(recovery):
         raise ValueError("Overlapping storage and document calls")

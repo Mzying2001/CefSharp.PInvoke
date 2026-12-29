@@ -48,6 +48,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
         // The localhost WebMCP fixture needs the experimental page registration API.
         settings.CefCommandLineArgs["enable-experimental-web-platform-features"] = "1";
+        settings.CefCommandLineArgs["enable-features"] = "DeviceBoundSessions,DeviceBoundSessionsDevTools";
         settings.CefCommandLineArgs["short-reporting-delay"] = "1";
         if (!Cef.Initialize(settings)) throw new InvalidOperationException("CEF initialization");
         try { File.WriteAllText(output, JsonSerializer.Serialize(Observe().GetAwaiter().GetResult())); }
@@ -232,6 +233,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         using var registration = await Cef.UIThreadTaskFactory.StartNew(() => browser.GetHost().AddDevToolsMessageObserver(probe)).WaitAsync(Timeout);
         using var tools = browser.GetDevToolsClient();
         object? recoveryCommand = null;
+        object? windowCommand = null;
         var watches = new List<(object Target, EventInfo Event, Delegate Handler, Func<Task<object>> Observe)>();
         Task<string> Watch<T>(object source, string domain, string name, Func<T, string?> typed, Func<JsonElement, string, bool> match)
         {
@@ -266,7 +268,8 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                         add = $"0x{evt.AddMethod!.MetadataToken:x8}",
                         remove = $"0x{evt.RemoveMethod!.MetadataToken:x8}",
                         typed = typedValue, raw = json,
-                        command = query == "Target.targetCrashed" ? recoveryCommand : null
+                        command = query == "Target.targetCrashed" ? recoveryCommand :
+                            query == "FedCm.dialogShown" ? windowCommand : null
                     };
                 }
                 throw new InvalidDataException(query + " raw delivery");
@@ -276,6 +279,77 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         }
         static string? Read(JsonElement element, string property) =>
             element.TryGetProperty(property, out var value) && value.ValueKind != JsonValueKind.Null ? value.ToString() : null;
+
+        async Task ObserveChrome(List<object> records)
+        {
+            using var chrome = new ChromiumWebBrowser("about:blank", automaticallyCreateBrowser: false);
+            using var info = new WindowInfo();
+            info.SetAsPopup(IntPtr.Zero, "Browser command fixture");
+            info.RuntimeStyle = CefRuntimeStyle.Chrome;
+            chrome.CreateBrowser(info);
+            await chrome.WaitForInitialLoadAsync().WaitAsync(Timeout);
+            var target = chrome.GetBrowser();
+            using var client = target.GetDevToolsClient();
+            using var messages = await Cef.UIThreadTaskFactory.StartNew(() => target.GetHost().AddDevToolsMessageObserver(probe));
+            string provider = origin.Replace("127.0.0.1", "localhost");
+            int start = watches.Count;
+            var shown = Watch<CefSharp.DevTools.FedCm.DialogShownEventArgs>(client.FedCm, "FedCm", "DialogShown",
+                e => e.Accounts.Single().AccountId == "test" && e.Accounts[0].IdpConfigUrl == provider + "/config.json"
+                    ? e.DialogId : null, (raw, value) => Read(raw, "dialogId") == value);
+            var closed = Watch<CefSharp.DevTools.FedCm.DialogClosedEventArgs>(client.FedCm, "FedCm", "DialogClosed",
+                e => e.DialogId, (raw, value) => Read(raw, "dialogId") == value);
+            try
+            {
+                var window = await client.Browser.GetWindowForTargetAsync().WaitAsync(Timeout);
+                using (var audit = new LiveProtocolProbe())
+                using (await Cef.UIThreadTaskFactory.StartNew(() => target.GetHost().AddDevToolsMessageObserver(audit)))
+                {
+                    async Task<object> Command(CefSharp.DevTools.Browser.BrowserCommandId id)
+                    {
+                        var result = await client.Browser.ExecuteBrowserCommandAsync(id).WaitAsync(Timeout);
+                        var raw = await audit.NextReplyAsync();
+                        if (!result.Success || result.MessageId != raw.Id || !raw.Success || raw.Browser != target.Identifier)
+                            throw new InvalidDataException("Browser command reply");
+                        var owner = client.Browser.GetType();
+                        var method = owner.GetMethod(nameof(client.Browser.ExecuteBrowserCommandAsync))!;
+                        return new
+                        {
+                            type = owner.FullName, method.Name, token = $"0x{method.MetadataToken:x8}",
+                            query = "Browser.ExecuteBrowserCommand", raw.Browser, raw.Id, raw.Success, raw.Json,
+                            decoding = (string?)null, model = result.GetType().FullName, window.WindowId, action = id.ToString()
+                        };
+                    }
+                    windowCommand = new[]
+                    {
+                        await Command(CefSharp.DevTools.Browser.BrowserCommandId.OpenTabSearch),
+                        await Command(CefSharp.DevTools.Browser.BrowserCommandId.CloseTabSearch)
+                    };
+                }
+                if ((await client.Browser.GetWindowForTargetAsync().WaitAsync(Timeout)).WindowId != window.WindowId)
+                    throw new InvalidDataException("Browser window changed");
+                await client.FedCm.EnableAsync(true).WaitAsync(Timeout);
+                await chrome.LoadUrlAsync(provider + "/login").WaitAsync(Timeout);
+                var login = await client.Runtime.EvaluateAsync("navigator.login.setStatus('logged-in')", awaitPromise: true).WaitAsync(Timeout);
+                if (login.ExceptionDetails != null) throw new InvalidDataException("Local identity provider");
+                await chrome.LoadUrlAsync(origin + "/").WaitAsync(Timeout);
+                await client.Runtime.EvaluateAsync($$"""
+                    window.fixtureLogin = navigator.credentials.get({identity: {providers: [
+                        {configURL:'{{provider}}/config.json',clientId:'test'}
+                    ] } }).then(() => 'unexpected', error => error.name); true
+                    """, userGesture: true).WaitAsync(Timeout);
+                string dialog = await shown.WaitAsync(Timeout);
+                await client.FedCm.DismissDialogAsync(dialog, false).WaitAsync(Timeout);
+                if (await closed.WaitAsync(Timeout) != dialog) throw new InvalidDataException("FedCM dialog identity");
+                var dismissed = await client.Runtime.EvaluateAsync("fixtureLogin", awaitPromise: true).WaitAsync(Timeout);
+                if (dismissed.Result.Value?.ToString() != "NetworkError") throw new InvalidDataException("FedCM dismissal: " + dismissed.Result.Value);
+                records.AddRange(await Task.WhenAll(watches.Skip(start).Select(w => w.Observe())));
+            }
+            finally
+            {
+                foreach (var watch in watches.Skip(start)) watch.Event.RemoveEventHandler(watch.Target, watch.Handler);
+                watches.RemoveRange(start, watches.Count - start);
+            }
+        }
 
         async Task ObserveFetch()
         {
@@ -968,6 +1042,21 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             await ObserveAudio();
             var records = (await Task.WhenAll(watches.Take(pageStart).Concat(watches.Skip(pageEnd)).Select(w => w.Observe()))).ToList();
             int firstLoopbackWatch = watches.Count;
+            int snapshots = 0;
+            var sessions = Watch<Network.DeviceBoundSessionsAddedEventArgs>(tools.Network, "Network", "DeviceBoundSessionsAdded",
+                e => Interlocked.Increment(ref snapshots) == 1 ? e.Sessions.Count.ToString() : null,
+                (raw, value) => raw.GetProperty("sessions").GetArrayLength().ToString() == value);
+            await tools.Network.EnableDeviceBoundSessionsAsync(true).WaitAsync(Timeout);
+            if (await sessions.WaitAsync(Timeout) != "0") throw new InvalidDataException("Nonempty fresh session profile");
+            var sessionWatch = watches[^1];
+            sessionWatch.Event.RemoveEventHandler(sessionWatch.Target, sessionWatch.Handler);
+            await tools.Network.EnableDeviceBoundSessionsAsync(false).WaitAsync(Timeout);
+            await tools.Network.EnableDeviceBoundSessionsAsync(true).WaitAsync(Timeout);
+            var sessionMessages = probe.incoming["Network.deviceBoundSessionsAdded"];
+            for (int i = 0; i < 100 && sessionMessages.Count < 2; i++) await Task.Delay(20);
+            await tools.Network.EnableDeviceBoundSessionsAsync(false).WaitAsync(Timeout);
+            if (sessionMessages.Count != 2 || Volatile.Read(ref snapshots) != 1)
+                throw new InvalidDataException("Session snapshot unsubscription");
             string address = origin + "/";
             if (!(await view.LoadUrlAsync(address).WaitAsync(Timeout)).Success) throw new InvalidDataException("Loopback navigation");
             frame = (await tools.Page.GetFrameTreeAsync().WaitAsync(Timeout)).FrameTree.Frame.Id;
@@ -1546,6 +1635,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                 };
             }
             records.AddRange(await Task.WhenAll(watches.Skip(recoveryStart).Select(w => w.Observe())));
+            await ObserveChrome(records);
             return records;
         }
         finally
