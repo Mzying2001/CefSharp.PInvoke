@@ -10,6 +10,17 @@ using System.Text.Json;
 using CefSharp.PInvoke.ContractExtractor;
 
 #if LIVE_PROTOCOL
+if (args is ["--stylus", var stylusOutput])
+{
+    AppContext.SetSwitch("Switch.System.Windows.Input.Stylus.EnablePointerSupport", true);
+    try { DesktopControlStateProbe.Run(stylusOutput, stylus: true); }
+    catch (Exception error)
+    {
+        File.WriteAllText(stylusOutput + ".error", error.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
 if (args is ["--self-host", var selfHostOutput])
 {
     SelfHostProbe.Run(selfHostOutput);

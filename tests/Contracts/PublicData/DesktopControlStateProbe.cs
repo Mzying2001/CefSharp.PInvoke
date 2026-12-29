@@ -40,12 +40,12 @@ internal static class DesktopControlStateProbe
             new() { GetTouchPoint(relativeTo) };
     }
 
-    internal static void Run(string output)
+    internal static void Run(string output, bool stylus = false)
     {
         ExceptionDispatchInfo? failed = null;
         var thread = new Thread(() =>
         {
-            try { RunSta(output); }
+            try { RunSta(output, stylus); }
             catch (Exception e) { failed = ExceptionDispatchInfo.Capture(e); }
         });
         thread.SetApartmentState(ApartmentState.STA);
@@ -54,7 +54,7 @@ internal static class DesktopControlStateProbe
         failed?.Throw();
     }
 
-    private static void RunSta(string output)
+    private static void RunSta(string output, bool stylus)
     {
         CefSharpSettings.ShutdownOnExit = false;
         Cef.EnableWaitForBrowsersToClose();
@@ -64,6 +64,12 @@ internal static class DesktopControlStateProbe
         var records = new List<object>();
         try
         {
+            if (stylus)
+            {
+                StylusProbe.Observe(records);
+                File.WriteAllText(output, JsonSerializer.Serialize(records));
+                return;
+            }
             foreach (string kind in new[] { "Wpf", "Wpf.HwndHost", "WinForms", "OffScreen" }) Observe(kind, records);
             ObserveWpfCreation(records);
         }

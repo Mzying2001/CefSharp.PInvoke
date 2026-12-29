@@ -55,11 +55,20 @@ def link(report, probes, managed):
     entry, = names["CefSharp.BrowserSubprocess.SelfHost::Main"]
     add(entry, "self-host/0")
 
+    down, move, up = probes["stylus"]
+    if ([(r["Name"], r["x"], r["y"], r["captured"]) for r in (down, move, up)] != [
+            ("OnStylusDown", 240, 300, True), ("OnStylusMove", 340, 300, True), ("OnStylusUp", 340, 300, False)] or
+            not 0 <= down["sentX"] < move["sentX"] == up["sentX"] or
+            not 0 <= down["sentY"] == move["sentY"] == up["sentY"] or
+            any(r["source"] != "synthetic pen" or r["type"] !=
+                "CefSharp.Wpf.Experimental.ChromiumWebBrowserWithTouchSupport" for r in (down, move, up))):
+        raise ValueError("Unexpected WPF stylus sequence")
+
     mixed_probes = ("request-context", "offscreen-lifecycle", "winforms-window")
     for probe in ("utilities", "extensions", "callbacks-fluent", "delegates", "accessibility", "render-handlers",
                   "managed-utilities", "managed-contracts", "extension-dispatch", "desktop-input-data",
                   "folder-download", "desktop-control-state", "wpf-keyboard", "desktop-popup",
-                  "handler-lifetime", *mixed_probes):
+                  "stylus", "handler-lifetime", *mixed_probes):
         for i, record in enumerate(probes[probe]):
             if probe in mixed_probes and "parameters" in record:
                 continue
@@ -264,6 +273,7 @@ def verify(folder, report_path, controls):
     counts["request-context"] = 19
     counts["offscreen-lifecycle"] = 35
     counts["desktop-input-data"] = 47
+    counts["stylus"] = 3
     counts["self-host"] = 1
     counts["runtime-cleanup"] = 41
     counts["managed-contracts"] = 45
@@ -328,8 +338,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 3058:
-        raise ValueError(f"Expected 3058 linked declarations, got {len(links)}")
+    if len(links) != 3061:
+        raise ValueError(f"Expected 3061 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 
