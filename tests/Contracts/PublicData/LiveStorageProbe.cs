@@ -126,6 +126,10 @@ internal static class LiveStorageProbe
                     type = "text/css";
                     content = "main { color: rgb(17, 34, 51); }\n";
                     break;
+                case "/cache.svg":
+                    type = "image/svg+xml";
+                    content = "<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/>";
+                    break;
                 case "/event-stream-fixture":
                     type = "text/event-stream";
                     content = "id: 7\nevent: fixture\ndata: loopback event\n\n";
@@ -137,6 +141,7 @@ internal static class LiveStorageProbe
             }
             string status = challenge ? "401 Unauthorized" : "200 OK";
             string auth = challenge ? $"WWW-Authenticate: Basic realm=\"{AuthRealm}\"\r\n" : "";
+            if (path == "/cache.svg") auth += "Cache-Control: public, max-age=3600\r\n";
             string reply = $"HTTP/1.1 {status}\r\n{auth}X-Fixture-Path: {path}\r\nContent-Type: {type}\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n{content}";
             await stream.WriteAsync(Encoding.ASCII.GetBytes(reply), cancel);
         }
@@ -231,7 +236,9 @@ internal static class LiveStorageProbe
         {
             var owner = domain.GetType();
             string query = owner.FullName!.Split('.')[^2] + "." + operation;
-            var method = owner.GetMethod(operation + "Async") ?? throw new MissingMethodException(owner.FullName, operation);
+            var method = (operation == "LoadNetworkResource"
+                ? owner.GetMethod(operation + "Async", args.Select(arg => arg!.GetType()).ToArray())
+                : owner.GetMethod(operation + "Async")) ?? throw new MissingMethodException(owner.FullName, operation);
             var inputs = method.GetParameters().Select((p, i) => i < args.Length ? args[i] : p.DefaultValue).ToArray();
             var dispatched = (Task)method.Invoke(domain, inputs)!;
             object? model = null;
@@ -327,6 +334,31 @@ internal static class LiveStorageProbe
 
         string storageKey = (await Issue(tools.Storage, "GetStorageKey", false, frame)).GetProperty("storageKey").GetString()!;
         Require(storageKey == origin + "/", "Storage key");
+        var options = new LoadNetworkResourceOptions { DisableCache = true, IncludeCredentials = false };
+        foreach (bool frameFirst in new[] { false, true })
+        {
+            string url = origin + "/payload";
+            var loaded = frameFirst
+                ? await Send(tools.Network, "LoadNetworkResource", frame, url, options)
+                : await Send(tools.Network, "LoadNetworkResource", url, options, frame);
+            var resource = loaded.GetProperty("resource");
+            Require(resource.GetProperty("success").GetBoolean() && resource.GetProperty("httpStatusCode").GetInt32() == 200,
+                "Loopback network resource");
+            string stream = resource.GetProperty("stream").GetString()!;
+            try
+            {
+                var data = await Issue(tools.IO, "Read", false, stream);
+                Require(data.GetProperty("data").GetString() == "fixture-response", "Resource bytes");
+            }
+            finally { await Issue(tools.IO, "Close", false, stream); }
+        }
+        await ExpectScript("const root = await navigator.storage.getDirectory(); await root.getDirectoryHandle('sample', {create:true}); return true;", true);
+        var directory = await Send(tools.FileSystem, "GetDirectory", new CefSharp.DevTools.FileSystem.BucketFileSystemLocator
+        {
+            StorageKey = storageKey, PathComponents = Array.Empty<string>()
+        });
+        Require(directory.GetProperty("directory").GetProperty("nestedDirectories").EnumerateArray()
+            .Any(item => item.GetString() == "sample"), "Origin private directory");
         await Send(tools.Storage, "TrackIndexedDBForStorageKey", storageKey);
         await Send(tools.Storage, "TrackCacheStorageForStorageKey", storageKey);
         await Send(tools.Storage, "SetStorageBucketTracking", storageKey, true);

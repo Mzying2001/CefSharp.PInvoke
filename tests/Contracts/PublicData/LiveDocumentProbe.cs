@@ -5,6 +5,7 @@ using CefSharp.DevTools;
 using CefSharp.DevTools.CSS;
 using CefSharp.DevTools.Input;
 using CefSharp.OffScreen;
+using DOM = CefSharp.DevTools.DOM;
 using Debugger = CefSharp.DevTools.Debugger;
 
 internal static class LiveDocumentProbe
@@ -61,8 +62,16 @@ internal static class LiveDocumentProbe
             using var registration = await Cef.UIThreadTaskFactory
                 .StartNew(() => browser.GetHost().AddDevToolsMessageObserver(probe)).WaitAsync(Timeout);
             var request = (Task)method.Invoke(client, inputs)!;
+            int? resumeId = null;
+            if (query == "Page.WaitForDebugger")
+            {
+                var resume = await tools.Runtime.RunIfWaitingForDebuggerAsync().WaitAsync(Timeout);
+                Require(resume.Success, "Resume waiting page");
+                resumeId = resume.MessageId;
+            }
             object? model = null;
             string? decoding = null;
+            DevToolsClientException? rejected = null;
             try
             {
                 await request.WaitAsync(Timeout);
@@ -72,13 +81,23 @@ internal static class LiveDocumentProbe
             {
                 decoding = ex.Path;
             }
+            catch (DevToolsClientException ex) when (query == "CSS.SetNavigationText") { rejected = ex; }
             catch (Exception ex) { throw new InvalidDataException(query, ex); }
             var raw = await probe.NextReplyAsync();
-            if (raw.Browser != browser.Identifier || raw.Id <= 0 || !identifiers.Add(raw.Id) || !raw.Success ||
-                model == null && decoding == null ||
+            if (resumeId.HasValue)
+            {
+                var other = await probe.NextReplyAsync();
+                if (raw.Id == resumeId) (raw, other) = (other, raw);
+                Require(other.Id == resumeId && other.Success && other.Browser == browser.Identifier, "Debugger resume response");
+            }
+            if (raw.Browser != browser.Identifier || raw.Id <= 0 || !identifiers.Add(raw.Id) ||
+                raw.Success != (rejected == null) || rejected != null && rejected.Response.MessageId != raw.Id ||
+                model == null && decoding == null && rejected == null ||
                 model is DevToolsMethodResponse response && (!response.Success || response.MessageId != raw.Id))
                 throw new InvalidDataException(query + " " + raw.Json);
             using var json = JsonDocument.Parse(raw.Json);
+            if (rejected != null)
+                Require(rejected.Response.Code == json.RootElement.GetProperty("code").GetInt32(), query);
             records.Add(new
             {
                 type = owner.FullName, method.Name, token = $"0x{method.MetadataToken:x8}",
@@ -118,6 +137,14 @@ internal static class LiveDocumentProbe
         Require(childNode.NodeName == "IFRAME", "Frame owner");
 
         int popover = await Find("#popover");
+        await ExpectScript("document.querySelector('#button').popoverTargetElement = document.querySelector('#popover'); true", true);
+        var related = await Send(tools.DOM, "GetElementByRelation", await Find("#button"), DOM.GetElementByRelationRelation.PopoverTarget);
+        Require(related.GetProperty("nodeId").GetInt32() == popover, "Popover target node");
+        await ExpectScript("document.querySelector('#button').removeAttribute('popovertarget'); true", true);
+        var pathNode = await Send(tools.DOM, "PushNodeByPathToFrontend", "1,HTML,1,BODY,0,ARTICLE");
+        Require(pathNode.GetProperty("nodeId").GetInt32() == fixture, "DOM path to article");
+        await Send(tools.DOM, "SetTextMarker", DOM.SetTextMarkerType.Spelling, 0, 2, fixture);
+        await Send(tools.CSS, "ForcePositionTryOption", fixture);
         await Send(tools.DOM, "ForceShowPopover", popover, true);
         await ExpectScript("document.querySelector('#popover').matches(':popover-open')", true);
         await tools.DOM.ForceShowPopoverAsync(popover, false).WaitAsync(Timeout);
@@ -149,6 +176,12 @@ internal static class LiveDocumentProbe
         await EditRule("SetPropertyRulePropertyName", "@property --old { syntax: '*'; inherits: false; }", "--old", "--new");
         await EditRule("SetContainerQueryConditionText", "@container (width > 2px) { main { color: red; } }", "(width > 2px)", "(width > 3px)");
         await EditRule("SetSupportsText", "@supports (display: grid) { main { color: red; } }", "(display: grid)", "(display: flex)");
+        const string navigationRule = "@navigation (at: --home) { main { color: red; } }";
+        await tools.CSS.SetStyleSheetTextAsync(sheet, navigationRule).WaitAsync(Timeout);
+        var invalid = await Send(tools.CSS, "SetNavigationText", sheet,
+            new SourceRange { StartLine = 0, StartColumn = 12, EndLine = 0, EndColumn = 24 }, "(");
+        Require(invalid.GetProperty("message").GetString() == "SyntaxError Selector or navigation rule text is not valid." &&
+            (await tools.CSS.GetStyleSheetTextAsync(sheet).WaitAsync(Timeout)).Text == navigationRule, "Rejected navigation edit");
         await EditRule("SetScopeText", "@scope (main) { div { color: red; } }", "(main)", "(body)");
         await tools.CSS.SetStyleSheetTextAsync(sheet, "").WaitAsync(Timeout);
         var rule = await Send(tools.CSS, "AddRule", sheet, "#button { background-color: rgb(12, 34, 56); }",
@@ -340,6 +373,23 @@ internal static class LiveDocumentProbe
             Require(delivered.Success && delivered.Result?.ToString() == "1", "Click listener resumed");
             await Send(tools.DOMDebugger, "RemoveEventListenerBreakpoint", "click");
             await ExpectScript("document.querySelector('#button').click(); window.clicks", 2);
+
+            breakpointHit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            await Send(tools.Debugger, "Pause");
+            var pendingScript = view.EvaluateScriptAsync("1 + 2");
+            Require((await breakpointHit.Task.WaitAsync(Timeout)).CallFrames.Count > 0, "Paused script frame");
+            await tools.Debugger.ResumeAsync().WaitAsync(Timeout);
+            Require((await pendingScript.WaitAsync(Timeout)).Result?.ToString() == "3", "Manual pause resumed");
+
+            breakpointHit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var instrumentation = await Send(tools.Debugger, "SetInstrumentationBreakpoint",
+                Debugger.SetInstrumentationBreakpointInstrumentation.BeforeScriptExecution);
+            var instrumented = view.EvaluateScriptAsync("2 + 3");
+            var stopped = await breakpointHit.Task.WaitAsync(Timeout);
+            Require(stopped.Reason.ToString() == "Instrumentation", "Script instrumentation pause");
+            await tools.Debugger.RemoveBreakpointAsync(instrumentation.GetProperty("breakpointId").GetString()!).WaitAsync(Timeout);
+            await tools.Debugger.ResumeAsync().WaitAsync(Timeout);
+            Require((await instrumented.WaitAsync(Timeout)).Result?.ToString() == "5", "Instrumented script resumed");
         }
         finally
         {
@@ -347,6 +397,45 @@ internal static class LiveDocumentProbe
             tools.Debugger.Paused -= paused;
             await tools.Debugger.DisableAsync().WaitAsync(Timeout);
         }
+        // These gestures target only the private OffScreen view.
+        await ExpectScript("""
+            window.dragged = new Promise(resolve => document.addEventListener('dragenter', e => {
+                e.preventDefault();
+                resolve(e.dataTransfer.types.includes('text/plain'));
+            }, {once:true}));
+            true
+            """, true);
+        var drag = new CefSharp.DevTools.Input.DragData
+        {
+            Items = new[] { new DragDataItem { MimeType = "text/plain", Data = "fixture" } },
+            DragOperationsMask = 1
+        };
+        await Send(tools.Input, "DispatchDragEvent", DispatchDragEventType.DragEnter, 30d, 115d, drag);
+        await tools.Input.DispatchDragEventAsync(DispatchDragEventType.DragCancel, 30d, 115d, drag).WaitAsync(Timeout);
+        Require((await view.EvaluateScriptAsPromiseAsync("return await window.dragged;").WaitAsync(Timeout)).Result is true,
+            "Drag data delivered");
+        await Send(tools.Input, "EmulateTouchFromMouseEvent", EmulateTouchFromMouseEventType.MousePressed, 30, 115, MouseButton.Left);
+        await tools.Input.EmulateTouchFromMouseEventAsync(EmulateTouchFromMouseEventType.MouseReleased, 30, 115, MouseButton.Left)
+            .WaitAsync(Timeout);
+        await ExpectScript("window.clicks = 0", 0);
+        await Send(tools.Input, "SynthesizeTapGesture", 30d, 115d, 60, 1, GestureSourceType.Mouse);
+        await ExpectScript("window.clicks", 1);
+        await ExpectScript("document.body.style.height='3000px'; window.scrollTo(0,0); true", true);
+        await Send(tools.Input, "SynthesizeScrollGesture", 40d, 80d, 0d, -120d);
+        await ExpectScript("window.scrollY > 0", true);
+        await Send(tools.Input, "SynthesizePinchGesture", 40d, 80d, 1.1d);
+        // No user script is running on this isolated target. Verify it still evaluates after both commands.
+        await Send(tools.Runtime, "TerminateExecution");
+        await Send(tools.Page, "WaitForDebugger");
+        var elapsed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        tools.Emulation.VirtualTimeBudgetExpired += (_, _) => elapsed.TrySetResult();
+        await ExpectScript("window.timerFired = false; setTimeout(() => timerFired = true, 500); true", true);
+        await Send(tools.Emulation, "SetVirtualTimePolicy", CefSharp.DevTools.Emulation.VirtualTimePolicy.Advance, 1000d);
+        await elapsed.Task.WaitAsync(Timeout);
+        await ExpectScript("window.timerFired", true);
+        await Send(tools.Page, "Close");
+        using var closing = new CancellationTokenSource(Timeout);
+        while (!browser.IsDisposed && browser.IsValid) await Task.Delay(20, closing.Token);
         return records;
     }
 

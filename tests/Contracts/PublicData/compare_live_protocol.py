@@ -21,6 +21,7 @@ BLUETOOTH_UNAVAILABLE = {
 }
 LEAK_ERROR = {"code": -32000, "message": "Failed to run leak detection"}
 CAPABILITY_ERRORS = {
+    "DOM.HighlightRect": -32602, "Target.CreateTarget": -32000,
     **dict.fromkeys((
         "Storage.ClearPrivateVerificationTokens", "Storage.DeletePrivateVerificationToken",
         "Page.AddCompilationCache", "Network.ReplayXHR", "Audits.GetEncodedResponse", "WebAudio.GetRealtimeData",
@@ -56,6 +57,7 @@ CAPABILITY_ERRORS = {
     ), -32600),
 }
 CAPABILITY_RESULTS = {
+    "Browser.Close": {}, "Browser.CrashGpuProcess": {},
     "Storage.ClearTrustTokens": {"didDeleteTokens": False},
     "Storage.RunBounceTrackingMitigations": {"deletedSites": []},
     "Page.GetAdScriptAncestry": {},
@@ -112,6 +114,54 @@ SOCKET_EVENTS = (
 )
 
 PAGE_FIELDS = {
+    "Network.responseReceivedEarlyHints": "requestId",
+    "Network.reportingApiReportUpdated": "report.id",
+    "Network.reportingApiEndpointsChangedForOrigin": "origin",
+    "Network.reportingApiReportAdded": "report.id",
+    "Network.webSocketFrameError": "requestId",
+    "Page.backForwardCacheNotUsed": "loaderId",
+    "Network.requestServedFromCache": "requestId",
+    "Autofill.addressFormFilled": "filledFields.0.fieldId",
+    "Input.dragIntercepted": "data.dragOperationsMask",
+    "Inspector.targetCrashed": "",
+    "Inspector.targetReloadedAfterCrash": "",
+    "Target.targetCrashed": "targetId",
+    "Overlay.screenshotRequested": "viewport.width",
+    "Overlay.inspectModeCanceled": "",
+    "Network.webTransportCreated": "transportId",
+    "Network.webTransportClosed": "transportId",
+    "Browser.downloadWillBegin": "guid",
+    "Browser.downloadProgress": "guid",
+    "WebMCP.toolsAdded": "tools.0.name",
+    "WebMCP.toolsRemoved": "tools.0.name",
+    "WebMCP.toolInvoked": "invocationId",
+    "WebMCP.toolResponded": "invocationId",
+    "CSS.computedStyleUpdated": "nodeId",
+    "CSS.fontsUpdated": "",
+    "CSS.styleSheetChanged": "styleSheetId",
+    "DOM.affectedByStartingStylesFlagUpdated": "nodeId",
+    "DOM.distributedNodesUpdated": "insertionPointId",
+    "Network.resourceChangedPriority": "requestId",
+    "Preload.prerenderStatusUpdated": "pipelineId",
+    "Page.windowOpen": "windowName",
+    "Page.javascriptDialogOpening": "message",
+    "Page.javascriptDialogClosed": "frameId",
+    "Debugger.scriptFailedToParse": "scriptId",
+    "DOM.inlineStyleInvalidated": "nodeIds.0",
+    "Emulation.virtualTimeBudgetExpired": "",
+    "Media.playerErrorsRaised": "playerId",
+    "Media.playerEventsAdded": "playerId",
+    "Media.playerMessagesLogged": "playerId",
+    "Media.playerPropertiesChanged": "playerId",
+    "Overlay.inspectNodeRequested": "backendNodeId",
+    "Overlay.nodeHighlightRequested": "nodeId",
+    "Page.documentOpened": "frame.id",
+    "Page.frameResized": "",
+    "Target.attachedToTarget": "sessionId",
+    "Target.detachedFromTarget": "sessionId",
+    "Target.receivedMessageFromTarget": "sessionId",
+    "Target.targetDestroyed": "targetId",
+    "Target.targetInfoChanged": "targetInfo.targetId",
     "CSS.mediaQueryResultChanged": "",
     "DOM.topLayerElementsUpdated": "",
     "HeapProfiler.resetProfiles": "",
@@ -144,7 +194,7 @@ PAGE_FIELDS = {
     "Media.playerCreated": "player.playerId"
 }
 LIVE_EVENTS = {
-    *PAGE_FIELDS,
+    *PAGE_FIELDS, "Cast.sinksUpdated",
     "WebAuthn.credentialAdded", "WebAuthn.credentialAsserted", "WebAuthn.credentialUpdated", "WebAuthn.credentialDeleted",
     "Page.screencastFrame", "Page.screencastVisibilityChanged", "Tracing.bufferUsage",
     "Tracing.dataCollected", "Tracing.tracingComplete",
@@ -189,6 +239,7 @@ STORAGE_UPDATES = {
     "Storage.SetStorageBucketTracking", "Storage.DeleteStorageBucket", "CacheStorage.DeleteEntry",
 }
 STORAGE_CALLS = STORAGE_UPDATES | {
+    "Network.LoadNetworkResource", "FileSystem.GetDirectory",
     "WebAuthn.AddVirtualAuthenticator", "WebAuthn.AddCredential", "WebAuthn.GetCredentials", "WebAuthn.GetCredential",
     "Tracing.RequestMemoryDump",
     "Memory.PrepareForLeakDetection",
@@ -212,8 +263,15 @@ RULE_EDITS = {
     "CSS.SetSupportsText": ("supports", "(display: flex)"),
     "CSS.SetScopeText": ("scope", "(body)"),
 }
+GESTURES = {
+    "Input.DispatchDragEvent", "Input.EmulateTouchFromMouseEvent", "Input.SynthesizeTapGesture",
+    "Input.SynthesizeScrollGesture", "Input.SynthesizePinchGesture",
+}
 DOCUMENT_CALLS = {
+    *GESTURES, "Runtime.TerminateExecution", "Page.WaitForDebugger", "Page.Close",
     *RULE_EDITS,
+    "DOM.GetElementByRelation", "DOM.PushNodeByPathToFrontend", "DOM.SetTextMarker", "CSS.ForcePositionTryOption",
+    "Debugger.Pause", "Debugger.SetInstrumentationBreakpoint", "Emulation.SetVirtualTimePolicy", "CSS.SetNavigationText",
     "DOM.SetNodeName", "DOM.SetNodeValue", "DOM.PushNodesByBackendIdsToFrontend", "DOM.RequestNode",
     "DOM.GetFrameOwner", "DOM.ForceShowPopover", "DOM.SetFileInputFiles", "DOM.GetFileInfo",
     "CSS.AddRule", "CSS.SetStyleTexts", "CSS.GetLocationForSelector", "CSS.SetRuleSelector",
@@ -439,10 +497,100 @@ def page_event_values(bodies):
             continue
         for field in path.split("."):
             value = value[int(field) if field.isdigit() else field]
-        if value is None or isinstance(value, (list, dict)) or (type(value) is int and value <= 0):
+        if value is None or isinstance(value, (list, dict)) or (type(value) is int and value <= 0 and name != "Input.dragIntercepted"):
             raise ValueError(name)
         values[name] = str(value)
 
+    if bodies["Network.responseReceivedEarlyHints"]["headers"] != {"link": "</hint.js>; rel=preload; as=script"}:
+        raise ValueError("Early hints preload")
+    endpoints = bodies["Network.reportingApiEndpointsChangedForOrigin"]
+    report = bodies["Network.reportingApiReportAdded"]["report"]
+    updated_report = bodies["Network.reportingApiReportUpdated"]["report"]
+    if (updated_report["id"] != report["id"] or updated_report["body"] != report["body"] or
+            report["completedAttempts"] != 0 or updated_report["completedAttempts"] <= 0):
+        raise ValueError("Reporting API delivery attempt")
+    origin = endpoints["origin"]
+    if (not origin.startswith("https://127.0.0.1:") or not origin.rsplit(":", 1)[1].isdigit() or
+            endpoints["endpoints"] != [{"url": origin + "/receive", "groupName": "fixture"}] or
+            report["initiatorUrl"] != origin + "/report" or report["destination"] != "fixture" or
+            report["type"] != "csp-violation" or report["body"]["blockedURL"] != "inline" or
+            report["body"]["disposition"] != "report" or report["body"]["documentURL"] != report["initiatorUrl"]):
+        raise ValueError("Reporting API endpoint or report")
+    handshake_error = bodies["Network.webSocketFrameError"]
+    if (handshake_error["requestId"] == bodies["Network.webSocketCreated"]["requestId"] or
+            handshake_error["timestamp"] <= 0 or
+            handshake_error["errorMessage"] != "Error during WebSocket handshake: Unexpected response code: 200"):
+        raise ValueError("Rejected WebSocket handshake")
+    sinks = bodies["Cast.sinksUpdated"]["sinks"]
+    history = bodies["Page.backForwardCacheNotUsed"]
+    if (not isinstance(sinks, list) or history["frameId"] != bodies["Browser.downloadWillBegin"]["frameId"] or
+            not any(reason["reason"] == "BackForwardCacheDisabled" for reason in history["notRestoredExplanations"])):
+        raise ValueError("Cast sinks or history restoration")
+    values["Cast.sinksUpdated"] = str(len(sinks))
+    fields = bodies["Autofill.addressFormFilled"]["filledFields"]
+    if ([(field["id"], field["value"]) for field in fields[:2]] != [("home", "1 Fixture Road"), ("city", "Fixture City")] or
+            any(field["frameId"] != bodies["Browser.downloadWillBegin"]["frameId"] for field in fields) or
+            bodies["Input.dragIntercepted"]["data"] != {"items": [], "dragOperationsMask": -1}):
+        raise ValueError("Autofill fields or drag data")
+    crash = bodies["Target.targetCrashed"]
+    if (crash["status"] != "crashed" or not crash["errorCode"] or
+            crash["targetId"] != bodies["Browser.downloadWillBegin"]["frameId"]):
+        raise ValueError("Renderer target identity")
+    transport = bodies["Network.webTransportCreated"]
+    endpoint = urlsplit(transport["url"])
+    ended = bodies["Network.webTransportClosed"]
+    if (endpoint.scheme != "https" or endpoint.hostname != "localhost" or endpoint.path != "/transport" or
+            transport["transportId"] != ended["transportId"] or not 0 < transport["timestamp"] <= ended["timestamp"] or
+            bodies["Overlay.screenshotRequested"]["viewport"] != {"x": 10, "y": 10, "width": 130, "height": 90, "scale": 1}):
+        raise ValueError("WebTransport lifecycle or screenshot region")
+    download = bodies["Browser.downloadWillBegin"]
+    progress = bodies["Browser.downloadProgress"]
+    added_tool, = bodies["WebMCP.toolsAdded"]["tools"]
+    removed_tool, = bodies["WebMCP.toolsRemoved"]["tools"]
+    invocation = bodies["WebMCP.toolInvoked"]
+    response = bodies["WebMCP.toolResponded"]
+    if (download["guid"] != progress["guid"] or download["suggestedFilename"] != "fixture.txt" or
+            not download["url"].endswith("/payload") or progress["state"] != "canceled" or
+            progress["totalBytes"] != 16 or progress["receivedBytes"] != 0 or
+            added_tool["name"] != "fixturetool" or invocation["toolName"] != added_tool["name"] or
+            removed_tool != {"name": added_tool["name"], "frameId": added_tool["frameId"]} or
+            invocation["frameId"] != added_tool["frameId"] or invocation["frameId"] != download["frameId"] or
+            invocation["invocationId"] != response["invocationId"] or response["status"] != "Completed" or
+            json.loads(invocation["input"]) != {"value": "fixture"} or
+            response["output"] != {"content": [{"type": "text", "text": "fixture"}]}):
+        raise ValueError("Denied download or WebMCP tool lifecycle")
+    dialog = bodies["Page.javascriptDialogOpening"]
+    closed = bodies["Page.javascriptDialogClosed"]
+    window = bodies["Page.windowOpen"]
+    prerender = bodies["Preload.prerenderStatusUpdated"]
+    distributed, = bodies["DOM.distributedNodesUpdated"]["distributedNodes"]
+    if (dialog["type"] != "alert" or dialog["message"] != "fixture dialog" or dialog["frameId"] != closed["frameId"] or
+            closed["result"] is not False or closed["userInput"] or window["windowName"] != "fixture-popup" or
+            window["url"] != "about:blank" or not {"width=128", "height=100"} <= set(window["windowFeatures"]) or
+            prerender["key"]["action"] != "Prerender" or not prerender["key"]["url"].endswith("/prerender") or
+            prerender["status"] != "Failure" or prerender["prerenderStatus"] != "PreloadingDisabled" or
+            distributed["nodeName"] != "B" or distributed["backendNodeId"] <= 0 or
+            bodies["DOM.affectedByStartingStylesFlagUpdated"]["affectedByStartingStyles"] is not True or
+            bodies["Network.resourceChangedPriority"]["timestamp"] <= 0):
+        raise ValueError("Dialog, window, prerender or style event")
+    player = bodies["Media.playerCreated"]["player"]["playerId"]
+    for event, field in (("ErrorsRaised", "errors"), ("EventsAdded", "events"),
+                         ("MessagesLogged", "messages"), ("PropertiesChanged", "properties")):
+        report = bodies["Media.player" + event]
+        if report["playerId"] != player or not report[field]:
+            raise ValueError("Media player report")
+    attached = bodies["Target.attachedToTarget"]
+    worker = attached["targetInfo"]["targetId"]
+    detached = bodies["Target.detachedFromTarget"]
+    message = bodies["Target.receivedMessageFromTarget"]
+    changed = bodies["Target.targetInfoChanged"]["targetInfo"]
+    if (not worker or attached["targetInfo"]["type"] != "worker" or not changed["attached"] or
+            changed["targetId"] != worker or bodies["Target.targetDestroyed"]["targetId"] != worker or
+            message["sessionId"] != attached["sessionId"] or detached["sessionId"] != attached["sessionId"] or
+            detached["targetId"] != worker or message["targetId"] != worker or
+            json.loads(message["message"]) != {"method": "Inspector.workerScriptLoaded", "params": {}} or
+            bodies["Page.documentOpened"]["frame"]["parentId"] != changed["parentId"]):
+        raise ValueError("Worker lifecycle or child document")
     rule = bodies["Preload.ruleSetUpdated"]["ruleSet"]
     sources = bodies["Preload.preloadingAttemptSourcesUpdated"]
     attempt, = sources["preloadingAttemptSources"]
@@ -676,7 +824,9 @@ def validate(sample):
 
 
 def validate_storage(records):
-    if (len(records) != len(STORAGE_CALLS) or {r["query"] for r in records} != STORAGE_CALLS or
+    loads = [r for r in records if r["query"] == "Network.LoadNetworkResource"]
+    if (len(loads) != 2 or len({r["token"] for r in loads}) != 2 or
+            len(records) != len(STORAGE_CALLS) + 1 or {r["query"] for r in records} != STORAGE_CALLS or
             len({r["Id"] for r in records}) != len(records) or len({r["Browser"] for r in records}) != 1):
         raise ValueError("Missing or duplicate storage calls")
     bodies = {}
@@ -693,6 +843,12 @@ def validate_storage(records):
                 query == "Memory.PrepareForLeakDetection" and body != LEAK_ERROR):
             raise ValueError(query)
         bodies[query] = body
+    resources = [json.loads(r["Json"])["resource"] for r in loads]
+    if (len({r["stream"] for r in resources}) != 2 or
+            any(not r["stream"] or r["success"] is not True or r["httpStatusCode"] != 200 or
+                r["headers"]["X-Fixture-Path"] != "/payload" or r["headers"]["Content-Length"] != "16" for r in resources) or
+            bodies["FileSystem.GetDirectory"]["directory"] != {"name": "", "nestedDirectories": ["sample"], "nestedFiles": []}):
+        raise ValueError("Loopback resource or origin private directory")
     original, = bodies["WebAuthn.GetCredentials"]["credentials"]
     changed = bodies["WebAuthn.GetCredential"]["credential"]
     rejection = bodies["WebAuthn.AddCredential"]
@@ -750,7 +906,12 @@ def validate_document(records):
         query = record["query"]
         body = json.loads(record["Json"])
         model = ("$.documents[0].nodes.attributes[0]", False) if query == "DOMSnapshot.CaptureSnapshot" else (None, True)
-        if (record["Id"] <= 0 or record["Browser"] <= 0 or not record["Success"] or not isinstance(body, dict) or
+        rejected = query == "CSS.SetNavigationText"
+        if rejected:
+            model = (None, False)
+            if body != {"code": -32000, "message": "SyntaxError Selector or navigation rule text is not valid."}:
+                raise ValueError(query)
+        if (record["Id"] <= 0 or record["Browser"] <= 0 or record["Success"] == rejected or not isinstance(body, dict) or
                 (record["decoding"], bool(record["model"])) != model):
             raise ValueError(query)
         bodies[query] = body
@@ -758,6 +919,13 @@ def validate_document(records):
         if bodies[query][field]["text"] != text:
             raise ValueError(query)
     node = bodies["DOM.SetNodeName"]["nodeId"]
+    if (any(bodies[q] != {} for q in GESTURES | {"Runtime.TerminateExecution", "Page.WaitForDebugger", "Page.Close"}) or
+            bodies["DOM.PushNodeByPathToFrontend"] != {"nodeId": node} or
+            bodies["DOM.GetElementByRelation"]["nodeId"] <= 0 or
+            bodies["Debugger.Pause"] or bodies["DOM.SetTextMarker"] or bodies["CSS.ForcePositionTryOption"] or
+            not bodies["Debugger.SetInstrumentationBreakpoint"]["breakpointId"].endswith(":beforeScriptExecution") or
+            bodies["Emulation.SetVirtualTimePolicy"]["virtualTimeTicksBase"] <= 0):
+        raise ValueError("DOM relationship, breakpoint or virtual time")
     snapshot = bodies["DOMSnapshot.CaptureSnapshot"]
     attributes = snapshot["documents"][0]["nodes"]["attributes"]
     input_file = bodies["DOM.GetFileInfo"]["path"].replace("\\", "/").rsplit("/", 1)[-1]
@@ -821,20 +989,32 @@ def compare_records(left, right, declarations):
     return links
 
 
-def compare_commands(left, right, storage_left, storage_right, document_left, document_right, declarations):
+def recovery_command(events):
+    event, = (r for r in events if r["query"] == "Target.targetCrashed")
+    command = event["command"]
+    if (command["query"] != "Page.Crash" or command["Id"] <= 0 or command["Browser"] <= 0 or
+            command["Success"] or command["decoding"] or command["model"] or
+            json.loads(command["Json"]) != {"code": -32000, "message": "Target crashed"}):
+        raise ValueError("Renderer termination response")
+    return [command]
+
+
+def compare_commands(left, right, storage_left, storage_right, document_left, document_right,
+                     event_left, event_right, declarations):
     baseline = compare_records(validate(left), validate(right), declarations)
     storage = compare_records(validate_storage(storage_left), validate_storage(storage_right), declarations)
     document = compare_records(validate_document(document_left), validate_document(document_right), declarations)
-    supported = {(r["asset"], r["token"]) for r in storage + document}
-    if len(supported) != len(storage) + len(document):
+    recovery = compare_records(recovery_command(event_left), recovery_command(event_right), declarations)
+    supported = {(r["asset"], r["token"]) for r in storage + document + recovery}
+    if len(supported) != len(storage) + len(document) + len(recovery):
         raise ValueError("Overlapping storage and document calls")
-    return [r for r in baseline if (r["asset"], r["token"]) not in supported] + storage + document
+    return [r for r in baseline if (r["asset"], r["token"]) not in supported] + storage + document + recovery
 
 
 if __name__ == "__main__":
     folder, source = map(Path, sys.argv[1:])
     report = json.loads(source.read_bytes())
-    files = [folder / f"{probe}-{side}.json" for probe in ("live", "live-storage", "live-document")
+    files = [folder / f"{probe}-{side}.json" for probe in ("live", "live-storage", "live-document", "live-events")
              for side in ("official", "replacement")]
     links = compare_commands(*(json.loads(f.read_bytes()) for f in files), report["declarations"])
     digests = {f.name: sha256(f.read_bytes()).hexdigest() for f in [source, *files]}

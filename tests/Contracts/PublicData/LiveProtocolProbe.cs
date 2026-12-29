@@ -212,10 +212,12 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             "Debugger.DisassembleWasmModule", "Debugger.NextWasmDisassemblyChunk", "Debugger.GetStackTrace",
             "Debugger.RestartFrame", "Debugger.SetBlackboxedRanges", "Debugger.SetBreakpointOnFunctionCall",
             "Debugger.SetReturnValue", "Debugger.SetVariableValue", "Debugger.StepInto", "Debugger.StepOut",
-            "Debugger.StepOver"
+            "Debugger.StepOver", "DOM.HighlightRect", "Target.CreateTarget", "Browser.CrashGpuProcess"
         ];
         static object? CapabilityArgument(ParameterInfo p, string query) => p.Name switch
         {
+            "url" when query == "Target.CreateTarget" => "about:blank",
+            "browserContextId" when query == "Target.CreateTarget" => "missing-fixture",
             "sessionId" when query == "Target.DetachFromTarget" => "fixture-session",
             "width" when query == "Browser.SetContentsSize" => 320,
             _ when p.IsOptional => p.DefaultValue,
@@ -377,9 +379,9 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
         };
         foreach (var query in domains.Select(d => d + ".Enable").Concat(queries).Concat(isolated).Concat(rendering).Concat(scenario).Concat(bluetooth).Concat(smartCard).Concat(capabilities)
                      .Concat(domains.Reverse().Select(d => d + ".Disable"))
-                     .Concat(new[] { "Memory.ForciblyPurgeJavaScriptMemory", "Memory.GetDOMCountersForLeakDetection" }))
+                     .Concat(new[] { "Memory.ForciblyPurgeJavaScriptMemory", "Memory.GetDOMCountersForLeakDetection", "Browser.Close" }))
         {
-            // Leak detection can tear down the script context. Finish page assertions before memory cleanup.
+            // Verify the page before memory cleanup and the final browser shutdown request.
             if (query == "Memory.ForciblyPurgeJavaScriptMemory")
             {
                 if (node <= 0 || await modified.Task.WaitAsync(Timeout) != node || await removed.Task.WaitAsync(Timeout) != node)
@@ -387,6 +389,13 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
                 var updated = await view.EvaluateScriptAsync("document.querySelector('main').textContent").WaitAsync(Timeout);
                 if (!updated.Success || !Equals(updated.Result, "updated fixture"))
                     throw new InvalidDataException("DOM replacement: " + updated.Message);
+            }
+            if (query == "Browser.Close")
+            {
+                var loaded = await view.LoadUrlAsync("data:text/html,<title>closing</title>").WaitAsync(Timeout);
+                if (!loaded.Success || !browser.IsValid ||
+                    !Equals((await view.EvaluateScriptAsync("document.title").WaitAsync(Timeout)).Result, "closing"))
+                    throw new InvalidDataException("Browser not active before close");
             }
             var parts = query.Split('.');
             var domain = tools.GetType().GetProperty(parts[0])!.GetValue(tools)!;
@@ -496,6 +505,18 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
                 throw new InvalidDataException(query + " response");
             if (failure != null && (failure.Response.MessageId != raw.Id || failure.Response.Code != doc.RootElement.GetProperty("code").GetInt32()))
                 throw new InvalidDataException(query + " error");
+            if (query == "Browser.CrashGpuProcess")
+            {
+                // Verify that this isolated view can repaint after the GPU process request.
+                var painted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                view.Paint += (_, args) =>
+                {
+                    if (!args.IsPopup && args.Width == 512 && args.Height == 340)
+                        painted.TrySetResult();
+                };
+                view.Size = new System.Drawing.Size(512, 340);
+                await painted.Task.WaitAsync(Timeout);
+            }
             if (query == "Page.AddScriptToEvaluateOnNewDocument")
                 script = doc.RootElement.GetProperty("identifier").GetString();
             if (query == "DOM.GetDocument")
@@ -520,6 +541,8 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             records.Add(new { type = domain.GetType().FullName, method.Name, token = $"0x{method.MetadataToken:x8}",
                 query, raw.Browser, raw.Id, raw.Success, decoding, model = model?.GetType().FullName, raw.Json });
         }
+        if (!browser.IsValid || !view.CanExecuteJavascriptInMainFrame)
+            throw new InvalidDataException("Embedded browser state after close acknowledgement");
         return new { records, node, modified = modified.Task.Result, removed = removed.Task.Result };
     }
 }

@@ -1,5 +1,9 @@
 #if LIVE_PROTOCOL
 using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -42,12 +46,141 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         string profile = Directory.CreateTempSubdirectory("cefsharp-events-").FullName;
         using var settings = new CefSettings { RootCachePath = profile, CachePath = Path.Combine(profile, "Default") };
         WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
+        // The localhost WebMCP fixture needs the experimental page registration API.
+        settings.CefCommandLineArgs["enable-experimental-web-platform-features"] = "1";
+        settings.CefCommandLineArgs["short-reporting-delay"] = "1";
         if (!Cef.Initialize(settings)) throw new InvalidOperationException("CEF initialization");
         try { File.WriteAllText(output, JsonSerializer.Serialize(Observe().GetAwaiter().GetResult())); }
         finally
         {
             try { Cef.WaitForBrowsersToClose(10000); }
             finally { Cef.Shutdown(); }
+        }
+    }
+
+    private sealed class LocalPeer(string origin, string thumbprint) : CefSharp.Handler.RequestHandler
+    {
+        protected override bool OnCertificateError(IWebBrowser control, IBrowser browser, CefErrorCode errorCode,
+            string requestUrl, ISslInfo info, IRequestCallback callback)
+        {
+            if (!requestUrl.StartsWith(origin + "/", StringComparison.Ordinal) || info.X509Certificate?.Thumbprint != thumbprint)
+                return false;
+            using (callback) callback.Continue(true);
+            return true;
+        }
+    }
+
+    // Minimal HTTP/2 responder for a single navigation and its hinted resource.
+    private static async Task ServeHints(SslStream stream, CancellationToken token)
+    {
+        byte[] preface = new byte[24];
+        await stream.ReadExactlyAsync(preface, token);
+        if (Encoding.ASCII.GetString(preface) != "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n") throw new InvalidDataException("HTTP/2 preface");
+        byte[] header = new byte[9];
+        async Task Send(byte type, byte flags, byte[] content)
+        {
+            byte[] frame = new byte[9 + content.Length];
+            frame[2] = checked((byte)content.Length);
+            frame[3] = type;
+            frame[4] = flags;
+            Array.Copy(header, 5, frame, 5, 4);
+            content.CopyTo(frame, 9);
+            await stream.WriteAsync(frame, token);
+        }
+        await Send(4, 0, []); // SETTINGS
+        while (true)
+        {
+            await stream.ReadExactlyAsync(header, token);
+            int length = header[0] << 16 | header[1] << 8 | header[2];
+            if (length > 16384) throw new InvalidDataException("HTTP/2 frame");
+            await stream.ReadExactlyAsync(new byte[length], token);
+            if (header[3] == 4 && header[4] == 0) await Send(4, 1, []);
+            if (header[3] != 1) continue;
+            if (header[8] == 1)
+            {
+                // HPACK literal :status (8) and link (45), without indexing.
+                const string link = "</hint.js>; rel=preload; as=script";
+                await Send(1, 4, [8, 3, 49, 48, 51, 15, 30, (byte)link.Length, .. Encoding.ASCII.GetBytes(link)]);
+            }
+            await Send(1, 4, [0x88, 15, 16, 9, .. "text/html"u8.ToArray()]);
+            await Send(0, 1, "<!doctype html><title>Hints</title>"u8.ToArray());
+        }
+    }
+
+    private static async Task ObserveHttps(ChromiumWebBrowser view, Network.NetworkClient network, Task reported, Task<string>? hints = null)
+    {
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest("CN=127.0.0.1", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddIpAddress(IPAddress.Loopback);
+        request.CertificateExtensions.Add(names.Build());
+        using var generated = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(10));
+        using var certificate = new X509Certificate2(generated.Export(X509ContentType.Pfx));
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        string origin = $"https://{listener.LocalEndpoint}";
+        using var stop = new CancellationTokenSource();
+        var token = stop.Token;
+        async Task Serve()
+        {
+            while (!token.IsCancellationRequested)
+            {
+                using var client = await listener.AcceptTcpClientAsync(token);
+                using var stream = new SslStream(client.GetStream());
+                try
+                {
+                    await stream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                    {
+                        ServerCertificate = certificate,
+                        ApplicationProtocols = hints != null ? [SslApplicationProtocol.Http2] : null
+                    }, token);
+                    if (hints != null)
+                    {
+                        await ServeHints(stream, token);
+                        continue;
+                    }
+                    using var reader = new StreamReader(stream);
+                    string? line = await reader.ReadLineAsync(token);
+                    if (line == null) continue;
+                    while (!string.IsNullOrEmpty(await reader.ReadLineAsync(token))) { }
+                    const string content = "<!doctype html><title>Storage</title><script>window.flag=true;</script>";
+                    string reply = $"HTTP/1.1 200 OK\r\nReporting-Endpoints: fixture=\"{origin}/receive\"\r\n" +
+                        $"Content-Security-Policy-Report-Only: script-src 'none'; report-to fixture\r\nContent-Type: text/html\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n{content}";
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes(reply), token);
+                }
+                catch (IOException) { }
+                catch (System.Security.Authentication.AuthenticationException) { }
+            }
+        }
+        var server = Task.WhenAll(Serve(), Serve(), Serve());
+        var navigation = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void CaptureNavigation(object? sender, Network.RequestWillBeSentEventArgs args)
+        {
+            if (args.Request.Url == origin + "/report") navigation.TrySetResult(args.RequestId);
+        }
+        if (hints != null) network.RequestWillBeSent += CaptureNavigation;
+        var original = view.RequestHandler;
+        view.RequestHandler = new LocalPeer(origin, certificate.Thumbprint);
+        try
+        {
+            if (hints == null) await network.EnableReportingApiAsync(true).WaitAsync(Timeout);
+            if (!(await view.LoadUrlAsync(origin + "/report").WaitAsync(Timeout)).Success) throw new InvalidDataException("Report page");
+            if (hints != null)
+            {
+                if (await navigation.Task.WaitAsync(Timeout) != await hints.WaitAsync(Timeout))
+                    throw new InvalidDataException("Early hints navigation");
+                return;
+            }
+            // Delivery attempts run on the network service scheduler after navigation.
+            await reported.WaitAsync(TimeSpan.FromSeconds(35));
+        }
+        finally
+        {
+            if (hints != null) network.RequestWillBeSent -= CaptureNavigation;
+            view.RequestHandler = original;
+            stop.Cancel();
+            try { await server.WaitAsync(Timeout); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         }
     }
 
@@ -62,6 +195,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         using var probe = new LiveProtocolEventProbe();
         using var registration = await Cef.UIThreadTaskFactory.StartNew(() => browser.GetHost().AddDevToolsMessageObserver(probe)).WaitAsync(Timeout);
         using var tools = browser.GetDevToolsClient();
+        object? recoveryCommand = null;
         var watches = new List<(object Target, EventInfo Event, Delegate Handler, Func<Task<object>> Observe)>();
         Task<string> Watch<T>(object source, string domain, string name, Func<T, string?> typed, Func<JsonElement, string, bool> match)
         {
@@ -95,7 +229,8 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                         token = $"0x{evt.MetadataToken:x8}",
                         add = $"0x{evt.AddMethod!.MetadataToken:x8}",
                         remove = $"0x{evt.RemoveMethod!.MetadataToken:x8}",
-                        typed = typedValue, raw = json
+                        typed = typedValue, raw = json,
+                        command = query == "Target.targetCrashed" ? recoveryCommand : null
                     };
                 }
                 throw new InvalidDataException(query + " raw delivery");
@@ -514,7 +649,106 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                 e => e.Entry.Text.ToString(), (raw, value) => raw.GetProperty("entry").GetProperty("text").ToString() == value);
             _ = Watch<CefSharp.DevTools.Media.PlayerCreatedEventArgs>(tools.Media, "Media", "PlayerCreated",
                 e => e.Player.PlayerId.ToString(), (raw, value) => raw.GetProperty("player").GetProperty("playerId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Debugger.ScriptFailedToParseEventArgs>(tools.Debugger, "Debugger", "ScriptFailedToParse",
+                e => e.ScriptId.ToString(), (raw, value) => raw.GetProperty("scriptId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.DOM.InlineStyleInvalidatedEventArgs>(tools.DOM, "DOM", "InlineStyleInvalidated",
+                e => e.NodeIds[0].ToString(), (raw, value) => raw.GetProperty("nodeIds")[0].ToString() == value);
+            _ = Watch<EventArgs>(tools.Emulation, "Emulation", "VirtualTimeBudgetExpired",
+                e => "delivered", (raw, value) => !raw.EnumerateObject().Any());
+            _ = Watch<CefSharp.DevTools.Media.PlayerErrorsRaisedEventArgs>(tools.Media, "Media", "PlayerErrorsRaised",
+                e => e.PlayerId.ToString(), (raw, value) => raw.GetProperty("playerId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Media.PlayerEventsAddedEventArgs>(tools.Media, "Media", "PlayerEventsAdded",
+                e => e.PlayerId.ToString(), (raw, value) => raw.GetProperty("playerId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Media.PlayerMessagesLoggedEventArgs>(tools.Media, "Media", "PlayerMessagesLogged",
+                e => e.PlayerId.ToString(), (raw, value) => raw.GetProperty("playerId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Media.PlayerPropertiesChangedEventArgs>(tools.Media, "Media", "PlayerPropertiesChanged",
+                e => e.PlayerId.ToString(), (raw, value) => raw.GetProperty("playerId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Overlay.InspectNodeRequestedEventArgs>(tools.Overlay, "Overlay", "InspectNodeRequested",
+                e => e.BackendNodeId.ToString(), (raw, value) => raw.GetProperty("backendNodeId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Overlay.NodeHighlightRequestedEventArgs>(tools.Overlay, "Overlay", "NodeHighlightRequested",
+                e => e.NodeId.ToString(), (raw, value) => raw.GetProperty("nodeId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Page.DocumentOpenedEventArgs>(tools.Page, "Page", "DocumentOpened",
+                e => e.Frame.Id.ToString(), (raw, value) => raw.GetProperty("frame").GetProperty("id").ToString() == value);
+            _ = Watch<EventArgs>(tools.Page, "Page", "FrameResized",
+                e => "delivered", (raw, value) => !raw.EnumerateObject().Any());
+            _ = Watch<CefSharp.DevTools.Target.AttachedToTargetEventArgs>(tools.Target, "Target", "AttachedToTarget",
+                e => e.SessionId.ToString(), (raw, value) => raw.GetProperty("sessionId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Target.DetachedFromTargetEventArgs>(tools.Target, "Target", "DetachedFromTarget",
+                e => e.SessionId.ToString(), (raw, value) => raw.GetProperty("sessionId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Target.ReceivedMessageFromTargetEventArgs>(tools.Target, "Target", "ReceivedMessageFromTarget",
+                e => e.SessionId.ToString(), (raw, value) => raw.GetProperty("sessionId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Target.TargetDestroyedEventArgs>(tools.Target, "Target", "TargetDestroyed",
+                e => e.TargetId.ToString(), (raw, value) => raw.GetProperty("targetId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Target.TargetInfoChangedEventArgs>(tools.Target, "Target", "TargetInfoChanged",
+                e => e.TargetInfo.Type == "worker" && e.TargetInfo.Attached ? e.TargetInfo.TargetId : null, (raw, value) => raw.GetProperty("targetInfo").GetProperty("targetId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.CSS.ComputedStyleUpdatedEventArgs>(tools.CSS, "CSS", "ComputedStyleUpdated",
+                e => e.NodeId.ToString(), (raw, value) => raw.GetProperty("nodeId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.CSS.FontsUpdatedEventArgs>(tools.CSS, "CSS", "FontsUpdated",
+                e => "delivered", (raw, value) => !raw.EnumerateObject().Any());
+            _ = Watch<CefSharp.DevTools.CSS.StyleSheetChangedEventArgs>(tools.CSS, "CSS", "StyleSheetChanged",
+                e => e.StyleSheetId.ToString(), (raw, value) => raw.GetProperty("styleSheetId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.DOM.AffectedByStartingStylesFlagUpdatedEventArgs>(tools.DOM, "DOM", "AffectedByStartingStylesFlagUpdated",
+                e => e.NodeId.ToString(), (raw, value) => raw.GetProperty("nodeId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.DOM.DistributedNodesUpdatedEventArgs>(tools.DOM, "DOM", "DistributedNodesUpdated",
+                e => e.InsertionPointId.ToString(), (raw, value) => raw.GetProperty("insertionPointId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Network.ResourceChangedPriorityEventArgs>(tools.Network, "Network", "ResourceChangedPriority",
+                e => e.RequestId.ToString(), (raw, value) => raw.GetProperty("requestId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Preload.PrerenderStatusUpdatedEventArgs>(tools.Preload, "Preload", "PrerenderStatusUpdated",
+                e => e.PipelineId.ToString(), (raw, value) => raw.GetProperty("pipelineId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Page.WindowOpenEventArgs>(tools.Page, "Page", "WindowOpen",
+                e => e.WindowName.ToString(), (raw, value) => raw.GetProperty("windowName").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Page.JavascriptDialogOpeningEventArgs>(tools.Page, "Page", "JavascriptDialogOpening",
+                e => e.Message.ToString(), (raw, value) => raw.GetProperty("message").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Page.JavascriptDialogClosedEventArgs>(tools.Page, "Page", "JavascriptDialogClosed",
+                e => e.FrameId.ToString(), (raw, value) => raw.GetProperty("frameId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Browser.DownloadWillBeginEventArgs>(tools.Browser, "Browser", "DownloadWillBegin",
+                e => e.Guid.ToString(), (raw, value) => raw.GetProperty("guid").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Browser.DownloadProgressEventArgs>(tools.Browser, "Browser", "DownloadProgress",
+                e => e.State.ToString() == "Canceled" ? e.Guid : null,
+                (raw, value) => Read(raw, "guid") == value && Read(raw, "state") == "canceled");
+            _ = Watch<CefSharp.DevTools.WebMCP.ToolsAddedEventArgs>(tools.WebMCP, "WebMCP", "ToolsAdded",
+                e => e.Tools[0].Name.ToString(), (raw, value) => raw.GetProperty("tools")[0].GetProperty("name").ToString() == value);
+            _ = Watch<CefSharp.DevTools.WebMCP.ToolsRemovedEventArgs>(tools.WebMCP, "WebMCP", "ToolsRemoved",
+                e => e.Tools[0].Name.ToString(), (raw, value) => raw.GetProperty("tools")[0].GetProperty("name").ToString() == value);
+            _ = Watch<CefSharp.DevTools.WebMCP.ToolInvokedEventArgs>(tools.WebMCP, "WebMCP", "ToolInvoked",
+                e => e.InvocationId.ToString(), (raw, value) => raw.GetProperty("invocationId").ToString() == value);
+            var toolResponse = Watch<CefSharp.DevTools.WebMCP.ToolRespondedEventArgs>(tools.WebMCP, "WebMCP", "ToolResponded",
+                e => e.InvocationId.ToString(), (raw, value) => raw.GetProperty("invocationId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Overlay.ScreenshotRequestedEventArgs>(tools.Overlay, "Overlay", "ScreenshotRequested",
+                e => e.Viewport.Width.ToString(), (raw, value) => raw.GetProperty("viewport").GetProperty("width").ToString() == value);
+            _ = Watch<EventArgs>(tools.Overlay, "Overlay", "InspectModeCanceled",
+                e => "delivered", (raw, value) => !raw.EnumerateObject().Any());
+            _ = Watch<CefSharp.DevTools.Network.WebTransportCreatedEventArgs>(tools.Network, "Network", "WebTransportCreated",
+                e => e.TransportId.ToString(), (raw, value) => raw.GetProperty("transportId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Network.WebTransportClosedEventArgs>(tools.Network, "Network", "WebTransportClosed",
+                e => e.TransportId.ToString(), (raw, value) => raw.GetProperty("transportId").ToString() == value);
+            var filled = Watch<CefSharp.DevTools.Autofill.AddressFormFilledEventArgs>(tools.Autofill, "Autofill", "AddressFormFilled",
+                e => e.FilledFields.Single(f => f.Id == "home").FieldId.ToString(),
+                (raw, value) => raw.GetProperty("filledFields")[0].GetProperty("fieldId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Input.DragInterceptedEventArgs>(tools.Input, "Input", "DragIntercepted",
+                e => e.Data.DragOperationsMask.ToString(),
+                (raw, value) => Read(raw.GetProperty("data"), "dragOperationsMask") == value);
+            _ = Watch<CefSharp.DevTools.Cast.SinksUpdatedEventArgs>(tools.Cast, "Cast", "SinksUpdated",
+                e => e.Sinks.Count.ToString(), (raw, value) => raw.GetProperty("sinks").GetArrayLength().ToString() == value);
+            _ = Watch<Network.RequestServedFromCacheEventArgs>(tools.Network, "Network", "RequestServedFromCache",
+                e => e.RequestId, (raw, value) => Read(raw, "requestId") == value);
+            _ = Watch<Page.BackForwardCacheNotUsedEventArgs>(tools.Page, "Page", "BackForwardCacheNotUsed",
+                e => e.LoaderId, (raw, value) => Read(raw, "loaderId") == value);
+            _ = Watch<Network.WebSocketFrameErrorEventArgs>(tools.Network, "Network", "WebSocketFrameError",
+                e => e.RequestId, (raw, value) => Read(raw, "requestId") == value);
+            var endpoint = Watch<Network.ReportingApiEndpointsChangedForOriginEventArgs>(tools.Network, "Network",
+                "ReportingApiEndpointsChangedForOrigin", e => e.Origin, (raw, value) => Read(raw, "origin") == value);
+            var reportAdded = Watch<Network.ReportingApiReportAddedEventArgs>(tools.Network, "Network", "ReportingApiReportAdded",
+                e => e.Report.Id, (raw, value) => Read(raw.GetProperty("report"), "id") == value);
+            var reportUpdated = Watch<Network.ReportingApiReportUpdatedEventArgs>(tools.Network, "Network", "ReportingApiReportUpdated",
+                e => e.Report.CompletedAttempts > 0 ? e.Report.Id : null,
+                (raw, value) => Read(raw.GetProperty("report"), "id") == value &&
+                    raw.GetProperty("report").GetProperty("completedAttempts").GetInt32() > 0);
+            var earlyHints = Watch<Network.ResponseReceivedEarlyHintsEventArgs>(tools.Network, "Network",
+                "ResponseReceivedEarlyHints", e => e.RequestId, (raw, value) => Read(raw, "requestId") == value);
             int pageEnd = watches.Count;
+            await tools.Cast.EnableAsync().WaitAsync(Timeout);
+            await tools.Network.SetCacheDisabledAsync(false).WaitAsync(Timeout);
             await tools.LayerTree.EnableAsync().WaitAsync(Timeout);
             await tools.Audits.EnableAsync().WaitAsync(Timeout);
             await tools.Media.EnableAsync().WaitAsync(Timeout);
@@ -954,6 +1188,15 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             var currentFrame = (await tools.Page.GetFrameTreeAsync().WaitAsync(Timeout)).FrameTree.Frame;
             if (await navigated.WaitAsync(Timeout) != currentFrame.LoaderId)
                 throw new InvalidDataException("Loopback navigation loader");
+            await RunScript("window.addEventListener('unload',()=>{}); return true;", true);
+            var back = (await tools.Page.GetNavigationHistoryAsync().WaitAsync(Timeout)).Entries.Last();
+            if (!(await view.LoadUrlAsync(origin + "/visit").WaitAsync(Timeout)).Success) throw new InvalidDataException("History visit");
+            await tools.Page.NavigateToHistoryEntryAsync(back.Id).WaitAsync(Timeout);
+            using (var waitForHistory = new CancellationTokenSource(Timeout))
+            {
+                while (view.Address != origin + "/navigation-fixture" || view.IsLoading)
+                    await Task.Delay(25, waitForHistory.Token);
+            }
             if (!(await view.LoadUrlAsync(origin.Replace("127.0.0.1", "localhost") + "/").WaitAsync(Timeout)).Success)
                 throw new InvalidDataException("Virtual authenticator origin");
             await ObserveAuthenticator();
@@ -1037,8 +1280,215 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                 await wait(200);
                 return true;
                 """, true);
+            await tools.Target.SetDiscoverTargetsAsync(true).WaitAsync(Timeout);
+            await tools.Target.SetAutoAttachAsync(true, false, false).WaitAsync(Timeout);
+            await tools.Overlay.EnableAsync().WaitAsync(Timeout);
+            await tools.Overlay.SetInspectModeAsync(CefSharp.DevTools.Overlay.InspectMode.SearchForNode,
+                new CefSharp.DevTools.Overlay.HighlightConfig { ShowInfo = true }).WaitAsync(Timeout);
+            await tools.Input.DispatchMouseEventAsync(CefSharp.DevTools.Input.DispatchMouseEventType.MouseMoved, 20, 20).WaitAsync(Timeout);
+            await tools.Input.DispatchMouseEventAsync(CefSharp.DevTools.Input.DispatchMouseEventType.MousePressed, 20, 20,
+                button: CefSharp.DevTools.Input.MouseButton.Left, clickCount: 1).WaitAsync(Timeout);
+            await tools.Input.DispatchMouseEventAsync(CefSharp.DevTools.Input.DispatchMouseEventType.MouseReleased, 20, 20,
+                button: CefSharp.DevTools.Input.MouseButton.Left, clickCount: 1).WaitAsync(Timeout);
+            await tools.Overlay.SetInspectModeAsync(CefSharp.DevTools.Overlay.InspectMode.None, new CefSharp.DevTools.Overlay.HighlightConfig()).WaitAsync(Timeout);
+            await tools.Emulation.SetDeviceMetricsOverrideAsync(532, 384, 1, false).WaitAsync(Timeout);
+            await RunScript("""
+                const wait = ms=>new Promise(r=>setTimeout(r,ms));
+                const child = document.body.appendChild(document.createElement('iframe'));
+                const doc=child.contentDocument;
+                doc.open();doc.write('<p>fixture</p>');doc.close();
+                const bad=document.createElement('script'); bad.textContent='let =';document.head.appendChild(bad);
+                const host=document.body.appendChild(document.createElement('div'));
+                const shadow=host.attachShadow({mode:'open'});shadow.innerHTML='<slot></slot>';
+                const styles = document.createElement('style');
+                styles.textContent='.fixture { color: blue }';
+                document.head.append(styles);
+                const worker = new Worker(URL.createObjectURL(new Blob(['self.onmessage = e => postMessage(e.data)'],{type:'text/javascript'})));
+                await wait(200);
+                host.append('text');
+                host.style.color='purple';
+                styles.textContent='.fixture {color: green}';
+                await wait(500);
+                worker.terminate(); child.remove(); host.remove();
+                await wait(300);
+                return true;
+                """, true);
+            await tools.DOM.GetDocumentAsync(depth: -1, pierce: true).WaitAsync(Timeout);
+            await RunScript("""
+                const child=document.createElement("iframe");
+                child.src='/navigation-fixture'; document.body.append(child);
+                const slotHost=document.body.appendChild(document.createElement('div'));
+                slotHost.id='slot-host';
+                slotHost.attachShadow({mode:'open'}).innerHTML='<slot></slot>';
+                const sheet = document.createElement('style');
+                sheet.textContent='@starting-style { div { opacity:0 } } div {transition:opacity 1s}';
+                document.head.append(sheet);
+                window.hintSheet=sheet;
+                return true;
+                """, true);
+            var domRoot = (await tools.DOM.GetDocumentAsync(depth: -1, pierce: true).WaitAsync(Timeout)).Root;
+            var slotHost = await tools.DOM.QuerySelectorAsync(domRoot.NodeId, "#slot-host").WaitAsync(Timeout);
+            await tools.CSS.TrackComputedStyleUpdatesForNodeAsync(slotHost.NodeId).WaitAsync(Timeout);
+            await RunScript("""
+                const wait = ms=>new Promise(r=>setTimeout(r,ms));
+                const host=document.querySelector('#slot-host');
+                host.append(document.createElement('b'));
+                host.style.color='firebrick';
+                hintSheet.sheet.insertRule('b {color:blue}');
+                const rules = document.createElement('script');
+                rules.type='speculationrules';
+                rules.textContent=JSON.stringify({prerender:[{source:'list',urls:['/prerender']}]});
+                document.head.append(rules);
+                await document.fonts.load("16px Arial");
+                const font = new FontFace('FixtureFont','local(Arial)');
+                document.fonts.add(font); await font.load();
+                const image=()=>new Promise(r=>{const img=new Image(); img.onload=img.onerror=r;img.src='/cache.svg';document.body.append(img)});
+                await image(); await image();
+                await wait(650);
+                rules.remove();
+                return true;
+                """, true);
+            await RunScript("""
+                window.open('about:blank','fixture-popup','width=128,height=100')?.close();
+                alert('fixture dialog');
+                return true;
+                """, true);
+            await tools.WebMCP.EnableAsync().WaitAsync(Timeout);
+            await tools.Browser.SetDownloadBehaviorAsync(CefSharp.DevTools.Browser.SetDownloadBehaviorBehavior.Deny,
+                eventsEnabled: true).WaitAsync(Timeout);
+            await RunScript("""
+                const link=document.createElement('a'); link.download='fixture.txt';link.href='/payload';link.click();
+                const ctrl=window.toolController=new AbortController();
+                (navigator.modelContext ?? document.modelContext).registerTool({
+                    name:'fixturetool',description:'Test fixture',inputSchema:{type:'object',properties:{value:{type:'string'}}},
+                    execute:async input=>({content:[{type:'text',text:input.value}]})
+                }, {signal:ctrl.signal});
+                return true;
+                """, true);
+            var targetFrame = (await tools.Page.GetFrameTreeAsync().WaitAsync(Timeout)).FrameTree.Frame.Id;
+            await tools.WebMCP.InvokeToolAsync(targetFrame, "fixturetool", new Dictionary<string, object> { ["value"] = "fixture" })
+                .WaitAsync(Timeout);
+            await toolResponse.WaitAsync(Timeout);
+            await RunScript("toolController.abort(); return true;", true);
+            var highlight = new CefSharp.DevTools.Overlay.HighlightConfig { ShowInfo = true };
+            await tools.Overlay.SetInspectModeAsync(CefSharp.DevTools.Overlay.InspectMode.CaptureAreaScreenshot, highlight).WaitAsync(Timeout);
+            await tools.Input.DispatchMouseEventAsync(CefSharp.DevTools.Input.DispatchMouseEventType.MousePressed, 10, 10,
+                button: CefSharp.DevTools.Input.MouseButton.Left, buttons: 1, clickCount: 1).WaitAsync(Timeout);
+            await tools.Input.DispatchMouseEventAsync(CefSharp.DevTools.Input.DispatchMouseEventType.MouseMoved, 140, 100,
+                button: CefSharp.DevTools.Input.MouseButton.Left, buttons: 1).WaitAsync(Timeout);
+            await tools.Input.DispatchMouseEventAsync(CefSharp.DevTools.Input.DispatchMouseEventType.MouseReleased, 140, 100,
+                button: CefSharp.DevTools.Input.MouseButton.Left, clickCount: 1).WaitAsync(Timeout);
+            await tools.Overlay.SetInspectModeAsync(CefSharp.DevTools.Overlay.InspectMode.SearchForNode, highlight).WaitAsync(Timeout);
+            await tools.Input.DispatchKeyEventAsync(CefSharp.DevTools.Input.DispatchKeyEventType.RawKeyDown,
+                key:"Escape", code:"Escape", windowsVirtualKeyCode:27).WaitAsync(Timeout);
+            await tools.Input.DispatchKeyEventAsync(CefSharp.DevTools.Input.DispatchKeyEventType.KeyUp,
+                key:"Escape", code:"Escape", windowsVirtualKeyCode:27).WaitAsync(Timeout);
+            await tools.Overlay.SetInspectModeAsync(CefSharp.DevTools.Overlay.InspectMode.None, highlight).WaitAsync(Timeout);
+            await RunScript("""
+                const transport=new WebTransport('https://localhost:'+location.port+'/transport');
+                transport.ready.catch(()=>{}); transport.closed.catch(()=>{});
+                await new Promise(r=>setTimeout(r,100));
+                transport.close();
+                await new Promise(r=>setTimeout(r,200));
+                return true;
+                """, true);
+            await RunScript("""
+                const link = document.createElement('link');
+                link.rel='preload';link.as='image';link.href='/cache.svg';
+                document.head.appendChild(link);
+                await new Promise(r=>setTimeout(r,300));
+                const img=new Image(); img.src='/cache.svg'; document.body.append(img);
+                await img.decode();
+                await new Promise(r=>setTimeout(r,300));
+                return true;
+                """, true);
+            await RunScript("""
+                return await new Promise(resolve => {
+                    const ws = new WebSocket('ws://' + location.host + '/payload');
+                    ws.onerror = () => resolve(true);
+                    ws.onopen = () => resolve(false);
+                });
+                """, true);
+            await tools.Autofill.EnableAsync().WaitAsync(Timeout);
+            await RunScript("""
+                document.body.innerHTML='<form><input id="home" name="home" autocomplete="address-line1"><input id="city" name="city" autocomplete="address-level2"><input name="postal" autocomplete="postal-code"></form><div id="drag" draggable="true" style="position:fixed;top:90px;left:10px;height:50px;width:100px">text</div>';
+                document.querySelector('#home').focus();
+                await new Promise(r=>setTimeout(r,500));
+                return true;
+                """, true);
+            var formRoot = (await tools.DOM.GetDocumentAsync(depth: -1).WaitAsync(Timeout)).Root;
+            var inputId = await tools.DOM.QuerySelectorAsync(formRoot.NodeId, "#home").WaitAsync(Timeout);
+            var fieldId = (await tools.DOM.DescribeNodeAsync(nodeId: inputId.NodeId).WaitAsync(Timeout)).Node.BackendNodeId;
+            var addressData = new CefSharp.DevTools.Autofill.Address
+            {
+                Fields = new List<CefSharp.DevTools.Autofill.AddressField>
+                {
+                    new() {Name = "ADDRESS_HOME_LINE1", Value = "1 Fixture Road"},
+                    new() {Name = "ADDRESS_HOME_CITY", Value = "Fixture City"},
+                    new() {Name = "ADDRESS_HOME_ZIP", Value = "12345"},
+                    new() {Name = "ADDRESS_HOME_COUNTRY", Value = "US"}
+                }
+            };
+            var fill = await tools.Autofill.TriggerAsync(fieldId, targetFrame, address: addressData).WaitAsync(Timeout);
+            if (!fill.Success || await filled.WaitAsync(Timeout) != fieldId.ToString())
+                throw new InvalidDataException("Autofill backend field");
+            await RunScript("return document.querySelector('#home').value + '/' + document.querySelector('#city').value;",
+                "1 Fixture Road/Fixture City");
+            await tools.Input.SetInterceptDragsAsync(true).WaitAsync(Timeout);
+            await tools.Input.DispatchMouseEventAsync(CefSharp.DevTools.Input.DispatchMouseEventType.MousePressed, 25, 110,
+                button: CefSharp.DevTools.Input.MouseButton.Left, buttons: 1, clickCount: 1).WaitAsync(Timeout);
+            await tools.Input.DispatchMouseEventAsync(CefSharp.DevTools.Input.DispatchMouseEventType.MouseMoved, 70, 110,
+                button: CefSharp.DevTools.Input.MouseButton.Left, buttons: 1).WaitAsync(Timeout);
+            await tools.Input.DispatchMouseEventAsync(CefSharp.DevTools.Input.DispatchMouseEventType.MouseReleased, 70, 110,
+                button: CefSharp.DevTools.Input.MouseButton.Left, clickCount: 1).WaitAsync(Timeout);
+            await tools.Input.CancelDraggingAsync().WaitAsync(Timeout);
+            string restore = view.Address;
+            await ObserveHttps(view, tools.Network, Task.CompletedTask, earlyHints);
+            await ObserveHttps(view, tools.Network, Task.WhenAll(endpoint, reportAdded, reportUpdated));
+            if (!(await view.LoadUrlAsync(restore).WaitAsync(Timeout)).Success) throw new InvalidDataException("Return from report");
+            await tools.Emulation.SetVirtualTimePolicyAsync(CefSharp.DevTools.Emulation.VirtualTimePolicy.Advance, 100d).WaitAsync(Timeout);
             records.AddRange(await Task.WhenAll(watches.Skip(pageStart).Take(pageEnd - pageStart).Select(w => w.Observe())));
             records.AddRange(await Task.WhenAll(watches.Skip(firstLoopbackWatch).Select(w => w.Observe())));
+            // Exercise renderer recovery only in this probe's disposable OffScreen instance.
+            int recoveryStart = watches.Count;
+            var stopped = Watch<EventArgs>(tools.Inspector, "Inspector", "TargetCrashed",
+                _ => "delivered", (raw, _) => !raw.EnumerateObject().Any());
+            var restarted = Watch<EventArgs>(tools.Inspector, "Inspector", "TargetReloadedAfterCrash",
+                _ => "delivered", (raw, _) => !raw.EnumerateObject().Any());
+            _ = Watch<CefSharp.DevTools.Target.TargetCrashedEventArgs>(tools.Target, "Target", "TargetCrashed",
+                e => e.TargetId, (raw, value) => Read(raw, "targetId") == value);
+            await tools.Emulation.SetVirtualTimePolicyAsync(CefSharp.DevTools.Emulation.VirtualTimePolicy.Advance).WaitAsync(Timeout);
+            await tools.Inspector.EnableAsync().WaitAsync(Timeout);
+            using var audit = new LiveProtocolProbe();
+            using var capture = await Cef.UIThreadTaskFactory.StartNew(() => browser.GetHost().AddDevToolsMessageObserver(audit));
+            var crashRequest = tools.Page.CrashAsync();
+            await stopped.WaitAsync(Timeout);
+            browser.Reload(true);
+            await restarted.WaitAsync(Timeout);
+            using var restored = new CancellationTokenSource(Timeout);
+            while (!view.CanExecuteJavascriptInMainFrame || view.IsLoading) await Task.Delay(20, restored.Token);
+            var recovered = await tools.Runtime.EvaluateAsync("document.title", returnByValue: true).WaitAsync(Timeout);
+            if (!Equals(recovered.Result.Value?.ToString(), "Storage"))
+                throw new InvalidDataException("Renderer recovery: " + recovered.Result.Value);
+            var raw = await audit.NextReplyAsync();
+            try
+            {
+                await crashRequest.WaitAsync(Timeout);
+                throw new InvalidDataException("Expected renderer termination response");
+            }
+            catch (CefSharp.DevTools.DevToolsClientException error) when (error.Response.Code == -32000 &&
+                error.Response.MessageId == raw.Id && !raw.Success && raw.Browser == browser.Identifier)
+            {
+                var owner = tools.Page.GetType();
+                var method = owner.GetMethod(nameof(tools.Page.CrashAsync))!;
+                recoveryCommand = new
+                {
+                    type = owner.FullName, method.Name, token = $"0x{method.MetadataToken:x8}",
+                    query = "Page.Crash", raw.Browser, raw.Id, raw.Success, raw.Json,
+                    decoding = (string?)null, model = (string?)null
+                };
+            }
+            records.AddRange(await Task.WhenAll(watches.Skip(recoveryStart).Select(w => w.Observe())));
             return records;
         }
         finally

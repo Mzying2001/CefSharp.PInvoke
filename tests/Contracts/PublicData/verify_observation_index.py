@@ -111,10 +111,10 @@ def validate_declarations(candidate, local, read):
             "Supplemental identity")
     reproduced = verify_observations(local / "observations", report_path, local / "windows-controls")
     require(observations == reproduced, "Windows observation index or input digest")
-    for evidence, paths in ((protocol, command_paths), (live_events, event_paths)):
+    for evidence, paths in ((protocol, command_paths + event_paths), (live_events, event_paths)):
         digests = {path.name: sha256(path.read_bytes()).hexdigest() for path in [report_path, *paths]}
         require(evidence["inputs"] == digests, "Live protocol input digests")
-    require(protocol["links"] == compare_commands(*command_pairs, report["declarations"]), "Live command index")
+    require(protocol["links"] == compare_commands(*command_pairs, *event_pairs, report["declarations"]), "Live command index")
     require(live_events["commit"] == commit and live_events["links"] == compare_events(*event_pairs, report["declarations"]),
             "Live event index")
     linked = {(r["asset"], r["token"]): r for r in observations["links"]}
