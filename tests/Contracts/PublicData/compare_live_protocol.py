@@ -60,6 +60,8 @@ SOCKET_EVENTS = (
 )
 
 LIVE_EVENTS = {
+    "Page.screencastFrame", "Page.screencastVisibilityChanged", "Tracing.bufferUsage",
+    "Tracing.dataCollected", "Tracing.tracingComplete",
     *SOCKET_EVENTS,
     "BackgroundService.recordingStateChanged", "BackgroundService.backgroundServiceEventReceived",
     "DOM.attributeRemoved", "DOM.childNodeInserted", "DOM.childNodeRemoved", "DOM.documentUpdated", "DOM.characterDataModified",
@@ -87,6 +89,8 @@ LIVE_EVENTS = {
 }
 EVENT_PAGE = "data:text/html,<title>Next</title><main>next-fixture</main>"
 STORAGE_UPDATES = {
+    "Page.StartScreencast", "Page.ScreencastFrameAck", "Page.StopScreencast",
+    "Tracing.Start", "Tracing.RecordClockSyncMarker", "Tracing.End",
     "ServiceWorker.StartWorker", "ServiceWorker.StopWorker", "ServiceWorker.DeliverPushMessage",
     "ServiceWorker.DispatchSyncEvent", "ServiceWorker.DispatchPeriodicSyncEvent", "ServiceWorker.SetForceUpdateOnPageLoad",
     "ServiceWorker.UpdateRegistration", "ServiceWorker.SkipWaiting", "ServiceWorker.Unregister",
@@ -95,6 +99,7 @@ STORAGE_UPDATES = {
     "Storage.SetStorageBucketTracking", "Storage.DeleteStorageBucket", "CacheStorage.DeleteEntry",
 }
 STORAGE_CALLS = STORAGE_UPDATES | {
+    "Tracing.RequestMemoryDump",
     "Memory.PrepareForLeakDetection",
     "CacheStorage.RequestCachedResponse",
     "Network.GetRequestPostData", "Network.GetResponseBody", "Network.SearchInResponseBody", "Network.SetCookie",
@@ -125,6 +130,29 @@ DOCUMENT_CALLS = {
     "DOMDebugger.SetDOMBreakpoint", "DOMDebugger.RemoveDOMBreakpoint",
     "DOMDebugger.SetEventListenerBreakpoint", "DOMDebugger.RemoveEventListenerBreakpoint",
 }
+
+
+def timeline_event_values(bodies):
+    frame = bodies["Page.screencastFrame"]
+    image = b64decode(frame["data"], validate=True)
+    metadata = frame["metadata"]
+    usage = bodies["Tracing.bufferUsage"]
+    events = bodies["Tracing.dataCollected"]["value"]
+    if (bodies["Page.screencastVisibilityChanged"] != {"visible": True} or frame["sessionId"] <= 0 or
+            not image.startswith(b"\x89PNG\r\n\x1a\n") or image[12:16] != b"IHDR" or
+            not 0 < int.from_bytes(image[16:20], "big") <= 160 or not 0 < int.from_bytes(image[20:24], "big") <= 120 or
+            min(metadata["deviceWidth"], metadata["deviceHeight"], metadata["pageScaleFactor"]) <= 0 or
+            not 0 <= usage["percentFull"] <= 1 or usage["percentFull"] != usage["value"] or
+            not any(item["name"] == "fixture-trace" and item["cat"] == "blink.user_timing" and item["ph"] == "I"
+                    for item in events) or bodies["Tracing.tracingComplete"] != {"dataLossOccurred": False}):
+        raise ValueError("Screencast or tracing payload")
+    return {
+        "Page.screencastFrame": str(frame["sessionId"]) + ":" + sha256(image).hexdigest().upper(),
+        "Page.screencastVisibilityChanged": "visible",
+        "Tracing.bufferUsage": str(usage["percentFull"]).upper().removesuffix(".0"),
+        "Tracing.dataCollected": "fixture-trace",
+        "Tracing.tracingComplete": "complete",
+    }
 
 
 def socket_event_values(bodies, origin):
@@ -215,6 +243,7 @@ def loopback_event_values(bodies, frame):
         raise ValueError("Loopback storage, navigation or network event payload")
     return {
         **socket_event_values(bodies, origin),
+        **timeline_event_values(bodies),
         "BackgroundService.recordingStateChanged": "backgroundSync",
         "BackgroundService.backgroundServiceEventReceived": registration["registrationId"],
         "ServiceWorker.workerRegistrationUpdated": registration["registrationId"],
@@ -485,6 +514,9 @@ def validate_storage(records):
                 query == "Memory.PrepareForLeakDetection" and body != LEAK_ERROR):
             raise ValueError(query)
         bodies[query] = body
+    dump = bodies["Tracing.RequestMemoryDump"]
+    if dump["success"] is not True or int(dump["dumpGuid"], 16) <= 0:
+        raise ValueError("Tracing memory dump")
     if (any(bodies[q] != {} for q in STORAGE_UPDATES) or
             b64decode(bodies["CacheStorage.RequestCachedResponse"]["response"]["body"], validate=True) != b"cache fixture"):
         raise ValueError("Storage tracking or cached response")

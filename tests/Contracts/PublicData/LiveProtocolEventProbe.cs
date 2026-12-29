@@ -8,6 +8,8 @@ using CefSharp;
 using CefSharp.Callback;
 using CefSharp.OffScreen;
 using Background = CefSharp.DevTools.BackgroundService;
+using Page = CefSharp.DevTools.Page;
+using Tracing = CefSharp.DevTools.Tracing;
 using Network = CefSharp.DevTools.Network;
 using Worker = CefSharp.DevTools.ServiceWorker;
 using Storage = CefSharp.DevTools.Storage;
@@ -652,6 +654,45 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             {
                 var result = await view.EvaluateScriptAsPromiseAsync(code).WaitAsync(Timeout);
                 if (!result.Success || !Equals(result.Result, expected)) throw new InvalidDataException("Loopback script: " + result.Message);
+            }
+            await ObserveTimeline();
+            async Task ObserveTimeline()
+            {
+                var visible = Watch<Page.ScreencastVisibilityChangedEventArgs>(tools.Page, "Page", "ScreencastVisibilityChanged",
+                    e => e.Visible ? "visible" : null, (raw, _) => raw.GetProperty("visible").GetBoolean());
+                var captured = Watch<Page.ScreencastFrameEventArgs>(tools.Page, "Page", "ScreencastFrame",
+                    e => e.Metadata.DeviceHeight > 0 && e.Metadata.DeviceWidth > 0
+                        ? e.SessionId + ":" + Convert.ToHexString(SHA256.HashData(e.Data)) : null,
+                    (raw, value) => value == Read(raw, "sessionId") + ":" +
+                        Convert.ToHexString(SHA256.HashData(raw.GetProperty("data").GetBytesFromBase64())));
+                await tools.Page.StartScreencastAsync(Page.StartScreencastFormat.Png, null, 160, 120).WaitAsync(Timeout);
+                try
+                {
+                    await RunScript("document.body.style.background = 'orange'; return document.body.style.background;", "orange");
+                    var session = await captured.WaitAsync(Timeout);
+                    int sessionId = int.Parse(session.Split(':')[0], System.Globalization.CultureInfo.InvariantCulture);
+                    await tools.Page.ScreencastFrameAckAsync(sessionId).WaitAsync(Timeout);
+                    await visible.WaitAsync(Timeout);
+                }
+                finally { await tools.Page.StopScreencastAsync().WaitAsync(Timeout); }
+
+                var usage = Watch<Tracing.BufferUsageEventArgs>(tools.Tracing, "Tracing", "BufferUsage",
+                    e => e.PercentFull is >= 0 and <= 1 ? e.PercentFull.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture) : null,
+                    (raw, value) => raw.GetProperty("percentFull").GetDouble().ToString("R", System.Globalization.CultureInfo.InvariantCulture) == value);
+                var collected = Watch<Tracing.DataCollectedEventArgs>(tools.Tracing, "Tracing", "DataCollected",
+                    e => e.Value.Any(item => item is JsonElement entry && Read(entry, "name") == "fixture-trace") ? "fixture-trace" : null,
+                    (raw, value) => raw.GetProperty("value").EnumerateArray().Any(item => Read(item, "name") == value));
+                var finished = Watch<Tracing.TracingCompleteEventArgs>(tools.Tracing, "Tracing", "TracingComplete",
+                    e => !e.DataLossOccurred ? "complete" : null, (raw, _) => !raw.GetProperty("dataLossOccurred").GetBoolean());
+                await tools.Tracing.StartAsync("blink.user_timing", null, 250).WaitAsync(Timeout);
+                try
+                {
+                    await usage.WaitAsync(Timeout);
+                    await RunScript("return performance.mark('fixture-trace').name;", "fixture-trace");
+                }
+                finally { await tools.Tracing.EndAsync().WaitAsync(Timeout); }
+                await finished.WaitAsync(Timeout);
+                await collected.WaitAsync(Timeout);
             }
             await ObserveSocket();
             async Task ObserveSocket()

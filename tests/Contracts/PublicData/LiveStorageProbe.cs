@@ -229,6 +229,9 @@ internal static class LiveStorageProbe
                 model is DevToolsMethodResponse outcome && (!outcome.Success || outcome.MessageId != raw.Id))
                 throw new InvalidDataException(query + " " + raw.Json);
             using var json = JsonDocument.Parse(raw.Json);
+            if (model is CefSharp.DevTools.Tracing.RequestMemoryDumpResponse dump)
+                Require(dump.Success == json.RootElement.GetProperty("success").GetBoolean() &&
+                    dump.DumpGuid == json.RootElement.GetProperty("dumpGuid").GetString(), "Typed memory dump");
             if (record) records.Add(new
             {
                 type = owner.FullName, method.Name, token = $"0x{method.MetadataToken:x8}",
@@ -506,6 +509,44 @@ internal static class LiveStorageProbe
         }
 
         await Issue(tools.Page, "Enable", false);
+        var captured = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler<CefSharp.DevTools.Page.ScreencastFrameEventArgs> screen = (_, e) =>
+        {
+            if (e.Data.Length > 24 && e.Data[0] == 137 && e.Metadata.DeviceWidth > 0) captured.TrySetResult(e.SessionId);
+        };
+        tools.Page.ScreencastFrame += screen;
+        try
+        {
+            await Send(tools.Page, "StartScreencast", CefSharp.DevTools.Page.StartScreencastFormat.Png, null, 160, 120);
+            await ExpectScript("document.body.style.background = 'blue'; return document.body.style.background;", "blue");
+            await Send(tools.Page, "ScreencastFrameAck", await captured.Task.WaitAsync(Timeout));
+            await Send(tools.Page, "StopScreencast");
+        }
+        finally { tools.Page.ScreencastFrame -= screen; }
+
+        var traced = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler<CefSharp.DevTools.Tracing.TracingCompleteEventArgs> complete = (_, e) => traced.TrySetResult(!e.DataLossOccurred);
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler<CefSharp.DevTools.Tracing.BufferUsageEventArgs> usage = (_, _) => ready.TrySetResult();
+        tools.Tracing.BufferUsage += usage;
+        tools.Tracing.TracingComplete += complete;
+        try
+        {
+            await Send(tools.Tracing, "Start", "blink.user_timing,disabled-by-default-memory-infra", null, 250d);
+            await ready.Task.WaitAsync(Timeout);
+            await Send(tools.Tracing, "RecordClockSyncMarker", "fixture-clock");
+            await ExpectScript("return performance.mark('storage-trace-ready').name;", "storage-trace-ready");
+            var dump = await Send(tools.Tracing, "RequestMemoryDump");
+            Require(dump.GetProperty("success").GetBoolean() && !string.IsNullOrEmpty(dump.GetProperty("dumpGuid").GetString()), "Memory dump: " + dump);
+            await Send(tools.Tracing, "End");
+            Require(await traced.Task.WaitAsync(Timeout), "Trace completion");
+        }
+        finally
+        {
+            tools.Tracing.BufferUsage -= usage;
+            tools.Tracing.TracingComplete -= complete;
+        }
+
         async Task<JsonElement> Load(Func<Task<JsonElement>> action)
         {
             var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
