@@ -70,6 +70,42 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         }
     }
 
+    private static async Task ObserveWebTransport(Func<string, object, Task> runScript)
+    {
+        using var resource = new StreamReader(typeof(LiveProtocolEventProbe).Assembly.GetManifestResourceStream("webtransport.py")!);
+        var start = new System.Diagnostics.ProcessStartInfo("python")
+        {
+            ArgumentList = { "-B", "-c", resource.ReadToEnd() },
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true
+        };
+        using var server = System.Diagnostics.Process.Start(start)!;
+        try
+        {
+            string config = await server.StandardOutput.ReadLineAsync().WaitAsync(Timeout)
+                ?? throw new InvalidDataException("HTTP/3 endpoint failed to start. Check Python and aioquic.");
+            using var document = JsonDocument.Parse(config);
+            var port = document.RootElement.GetProperty("port").GetInt32();
+            var hash = document.RootElement.GetProperty("hash").Deserialize<int[]>();
+            await runScript($$"""
+                const transport = new WebTransport('https://127.0.0.1:{{port}}/transport', {
+                    serverCertificateHashes: [{algorithm:'sha-256', value:new Uint8Array({{JsonSerializer.Serialize(hash)}})}]
+                });
+                await transport.ready;
+                transport.close({closeCode: 7, reason: 'fixture'});
+                return (await transport.closed).closeCode === 7;
+                """, true);
+        }
+        finally
+        {
+            server.StandardInput.Close();
+            try { await server.WaitForExitAsync().WaitAsync(Timeout); }
+            finally { if (!server.HasExited) server.Kill(); }
+        }
+    }
+
     // Minimal HTTP/2 responder for a single navigation and its hinted resource.
     private static async Task ServeHints(SslStream stream, CancellationToken token)
     {
@@ -720,6 +756,8 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                 e => "delivered", (raw, value) => !raw.EnumerateObject().Any());
             _ = Watch<CefSharp.DevTools.Network.WebTransportCreatedEventArgs>(tools.Network, "Network", "WebTransportCreated",
                 e => e.TransportId.ToString(), (raw, value) => raw.GetProperty("transportId").ToString() == value);
+            _ = Watch<Network.WebTransportConnectionEstablishedEventArgs>(tools.Network, "Network", "WebTransportConnectionEstablished",
+                e => e.TransportId, (raw, value) => Read(raw, "transportId") == value);
             _ = Watch<CefSharp.DevTools.Network.WebTransportClosedEventArgs>(tools.Network, "Network", "WebTransportClosed",
                 e => e.TransportId.ToString(), (raw, value) => raw.GetProperty("transportId").ToString() == value);
             var filled = Watch<CefSharp.DevTools.Autofill.AddressFormFilledEventArgs>(tools.Autofill, "Autofill", "AddressFormFilled",
@@ -746,6 +784,11 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                     raw.GetProperty("report").GetProperty("completedAttempts").GetInt32() > 0);
             var earlyHints = Watch<Network.ResponseReceivedEarlyHintsEventArgs>(tools.Network, "Network",
                 "ResponseReceivedEarlyHints", e => e.RequestId, (raw, value) => Read(raw, "requestId") == value);
+            var locked = Watch<CefSharp.DevTools.Emulation.ScreenOrientationLockChangedEventArgs>(tools.Emulation, "Emulation",
+                "ScreenOrientationLockChanged", e => e.Locked ? e.Orientation.Angle.ToString() : null,
+                (raw, value) => raw.GetProperty("locked").GetBoolean() && Read(raw.GetProperty("orientation"), "angle") == value);
+            var tokenOperation = Watch<Network.TrustTokenOperationDoneEventArgs>(tools.Network, "Network",
+                "TrustTokenOperationDone", e => e.RequestId, (raw, value) => Read(raw, "requestId") == value);
             int pageEnd = watches.Count;
             await tools.Cast.EnableAsync().WaitAsync(Timeout);
             await tools.Network.SetCacheDisabledAsync(false).WaitAsync(Timeout);
@@ -1384,14 +1427,28 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             await tools.Input.DispatchKeyEventAsync(CefSharp.DevTools.Input.DispatchKeyEventType.KeyUp,
                 key:"Escape", code:"Escape", windowsVirtualKeyCode:27).WaitAsync(Timeout);
             await tools.Overlay.SetInspectModeAsync(CefSharp.DevTools.Overlay.InspectMode.None, highlight).WaitAsync(Timeout);
+            await ObserveWebTransport(RunScript);
+            await tools.Emulation.SetDeviceMetricsOverrideAsync(340, 512, 1, true,
+                screenOrientation: new CefSharp.DevTools.Emulation.ScreenOrientation
+                {
+                    Type = CefSharp.DevTools.Emulation.ScreenOrientationType.PortraitPrimary, Angle = 0
+                }, screenOrientationLockEmulation: true).WaitAsync(Timeout);
+            if (!(await view.LoadUrlAsync(view.Address + "?lock").WaitAsync(Timeout)).Success)
+                throw new InvalidDataException("Orientation fixture");
+            await tools.Runtime.EvaluateAsync("document.readyState").WaitAsync(Timeout);
+            for (int i = 0; i < 100 && !view.CanExecuteJavascriptInMainFrame; ++i) await Task.Delay(20);
             await RunScript("""
-                const transport=new WebTransport('https://localhost:'+location.port+'/transport');
-                transport.ready.catch(()=>{}); transport.closed.catch(()=>{});
-                await new Promise(r=>setTimeout(r,100));
-                transport.close();
-                await new Promise(r=>setTimeout(r,200));
+                await screen.orientation.lock('landscape');
+                screen.orientation.unlock();
                 return true;
                 """, true);
+            await locked.WaitAsync(Timeout);
+            await tools.Emulation.ClearDeviceMetricsOverrideAsync().WaitAsync(Timeout);
+            await RunScript("""
+                return await fetch('/issue', {privateToken:{version:1, operation:'token-request'}})
+                    .then(() => false, error => error.name === 'InvalidStateError');
+                """, true);
+            await tokenOperation.WaitAsync(Timeout);
             await RunScript("""
                 const link = document.createElement('link');
                 link.rel='preload';link.as='image';link.href='/cache.svg';

@@ -11,6 +11,7 @@
     <DefineConstants>$(DefineConstants);LIVE_PROTOCOL</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(ProtocolInputs)' != ''">
+    <EmbeddedResource Include="webtransport.py" LogicalName="webtransport.py" />
     <Reference Include="CefSharp" HintPath="$(ProtocolInputs)/CefSharp.dll" Private="false" />
     <Reference Include="CefSharp.Core" HintPath="$(ProtocolInputs)/CefSharp.Core.dll" Private="false" />
     <Reference Include="CefSharp.Core.Runtime" HintPath="$(ProtocolInputs)/CefSharp.Core.Runtime.dll" Private="false" />

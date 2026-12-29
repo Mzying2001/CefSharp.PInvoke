@@ -114,6 +114,8 @@ SOCKET_EVENTS = (
 )
 
 PAGE_FIELDS = {
+    "Emulation.screenOrientationLockChanged": "orientation.angle",
+    "Network.trustTokenOperationDone": "requestId",
     "Network.responseReceivedEarlyHints": "requestId",
     "Network.reportingApiReportUpdated": "report.id",
     "Network.reportingApiEndpointsChangedForOrigin": "origin",
@@ -129,6 +131,7 @@ PAGE_FIELDS = {
     "Overlay.screenshotRequested": "viewport.width",
     "Overlay.inspectModeCanceled": "",
     "Network.webTransportCreated": "transportId",
+    "Network.webTransportConnectionEstablished": "transportId",
     "Network.webTransportClosed": "transportId",
     "Browser.downloadWillBegin": "guid",
     "Browser.downloadProgress": "guid",
@@ -536,11 +539,22 @@ def page_event_values(bodies):
     if (crash["status"] != "crashed" or not crash["errorCode"] or
             crash["targetId"] != bodies["Browser.downloadWillBegin"]["frameId"]):
         raise ValueError("Renderer target identity")
+    orientation = bodies["Emulation.screenOrientationLockChanged"]
+    if orientation["locked"] is not True or orientation["orientation"] != {"type": "landscapePrimary", "angle": 90}:
+        raise ValueError("Landscape orientation lock")
+    issuance = bodies["Network.trustTokenOperationDone"]
+    issuer = bodies["Browser.downloadWillBegin"]["url"].removesuffix("/payload")
+    if (issuance["status"] != "MissingIssuerKeys" or issuance["type"] != "Issuance" or
+            issuance["topLevelOrigin"] != issuer or issuance["issuerOrigin"] != issuer or
+            issuance["issuedTokenCount"] != 0 or not issuance["requestId"]):
+        raise ValueError("Token issuance without keys")
     transport = bodies["Network.webTransportCreated"]
     endpoint = urlsplit(transport["url"])
+    opened = bodies["Network.webTransportConnectionEstablished"]
     ended = bodies["Network.webTransportClosed"]
-    if (endpoint.scheme != "https" or endpoint.hostname != "localhost" or endpoint.path != "/transport" or
-            transport["transportId"] != ended["transportId"] or not 0 < transport["timestamp"] <= ended["timestamp"] or
+    if (endpoint.scheme != "https" or endpoint.hostname != "127.0.0.1" or not endpoint.port or endpoint.path != "/transport" or
+            not transport["transportId"] == opened["transportId"] == ended["transportId"] or
+            not 0 < transport["timestamp"] <= opened["timestamp"] <= ended["timestamp"] or
             bodies["Overlay.screenshotRequested"]["viewport"] != {"x": 10, "y": 10, "width": 130, "height": 90, "scale": 1}):
         raise ValueError("WebTransport lifecycle or screenshot region")
     download = bodies["Browser.downloadWillBegin"]
