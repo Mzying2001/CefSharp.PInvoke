@@ -209,6 +209,17 @@ namespace SharedOffScreen
             using var tools = browser.GetDevToolsClient();
             IDevToolsClient client = tools;
             await tools.Runtime.EnableAsync().WaitAsync(Timeout);
+            var receiver = await tools.Runtime.EvaluateAsync("({})").WaitAsync(Timeout);
+            var bytes = await client.ExecuteDevToolsMethodAsync<CallFunctionOnResponse>("Runtime.callFunctionOn",
+                new Dictionary<string, object>
+                {
+                    ["objectId"] = receiver.Result.ObjectId,
+                    ["functionDeclaration"] = "function (data) { return data.join(','); }",
+                    ["arguments"] = new[] { new Dictionary<string, object> { ["value"] = new byte[] { 0, 127, 128, 255 } } }
+                }).WaitAsync(Timeout);
+            await tools.Runtime.ReleaseObjectAsync(receiver.Result.ObjectId).WaitAsync(Timeout);
+            if (bytes.Result.Value?.ToString() != "0,127,128,255")
+                throw new InvalidOperationException("DevTools nested byte values");
             var delivered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             int typed = 0, raw = 0, errors = 0;
             void Typed(object sender, ConsoleAPICalledEventArgs e)
