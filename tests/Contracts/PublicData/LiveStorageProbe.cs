@@ -85,6 +85,18 @@ internal static class LiveStorageProbe
             string type;
             switch (path)
             {
+                case "/worker.js":
+                    type = "application/javascript";
+                    content = """
+                        async function notify(value) {
+                            for (const client of await clients.matchAll({ includeUncontrolled: true })) client.postMessage(value);
+                        }
+                        self.onpush = e => e.waitUntil(notify('push:' + e.data.text()));
+                        self.addEventListener('sync', e => e.waitUntil(notify('sync:' + e.tag + ':' + e.lastChance)));
+                        self.addEventListener('periodicsync', e => e.waitUntil(notify('periodic:' + e.tag)));
+                        self.onmessage = () => { throw new Error('fixture-worker-error'); };
+                        """;
+                    break;
                 case "/navigation-fixture":
                     type = "text/html";
                     content = "<!doctype html><title>Navigation fixture</title><link rel=stylesheet href=/fixture.css><main>navigation fixture</main>";
@@ -127,6 +139,21 @@ internal static class LiveStorageProbe
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
         }
     }
+
+    internal const string RegisterWorker = """
+        window.workerMessages = [];
+        navigator.serviceWorker.onmessage = e => workerMessages.push(e.data);
+        const reg = await navigator.serviceWorker.register('/worker.js', { scope: '/worker/' });
+        const worker = reg.installing || reg.waiting || reg.active;
+        if (worker.state !== 'activated') await new Promise((resolve, reject) => {
+            worker.onstatechange = () => {
+                if (worker.state === 'activated') resolve();
+                if (worker.state === 'redundant') reject(new Error('Worker redundant'));
+            };
+        });
+        window.fixtureRegistration = reg;
+        return reg.scope;
+        """;
 
     private static async Task<List<object>> Browse(string origin)
     {
@@ -388,6 +415,60 @@ internal static class LiveStorageProbe
         {
             tools.Fetch.RequestPaused -= capture;
             tools.Fetch.AuthRequired -= authRequired;
+        }
+
+        await ObserveWorker();
+        async Task ObserveWorker()
+        {
+            string scope = origin + "/worker/";
+            var active = new TaskCompletionSource<CefSharp.DevTools.ServiceWorker.ServiceWorkerVersion>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stopped = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var restarted = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            EventHandler<CefSharp.DevTools.ServiceWorker.WorkerVersionUpdatedEventArgs> versions = (_, args) =>
+            {
+                foreach (var version in args.Versions.Where(v => v.ScriptURL == origin + "/worker.js" &&
+                    v.Status == CefSharp.DevTools.ServiceWorker.ServiceWorkerVersionStatus.Activated))
+                {
+                    if (version.RunningStatus == CefSharp.DevTools.ServiceWorker.ServiceWorkerVersionRunningStatus.Stopped)
+                        stopped.TrySetResult(version.VersionId);
+                    if (version.RunningStatus != CefSharp.DevTools.ServiceWorker.ServiceWorkerVersionRunningStatus.Running) continue;
+                    if (stopped.Task.IsCompleted) restarted.TrySetResult(version.VersionId);
+                    else active.TrySetResult(version);
+                }
+            };
+            tools.ServiceWorker.WorkerVersionUpdated += versions;
+            try
+            {
+                await Issue(tools.ServiceWorker, "Enable", false);
+                await ExpectScript(RegisterWorker, scope);
+                var worker = await active.Task.WaitAsync(Timeout);
+                await Send(tools.ServiceWorker, "StopWorker", worker.VersionId);
+                Require(await stopped.Task.WaitAsync(Timeout) == worker.VersionId, "Stopped worker version");
+                await Send(tools.ServiceWorker, "StartWorker", scope);
+                Require(await restarted.Task.WaitAsync(Timeout) == worker.VersionId, "Restarted worker version");
+                await Send(tools.ServiceWorker, "DeliverPushMessage", origin, worker.RegistrationId, "fixture");
+                await Send(tools.ServiceWorker, "DispatchSyncEvent", origin, worker.RegistrationId, "once", true);
+                await Send(tools.ServiceWorker, "DispatchPeriodicSyncEvent", origin, worker.RegistrationId, "repeat");
+                await ExpectScript("""
+                    for (let i = 0; i < 100 && workerMessages.length < 3; ++i)
+                        await new Promise(resolve => setTimeout(resolve, 20));
+                    return workerMessages.sort().join(',');
+                    """, "periodic:repeat,push:fixture,sync:once:true");
+                await Send(tools.ServiceWorker, "SetForceUpdateOnPageLoad", true);
+                await Send(tools.ServiceWorker, "UpdateRegistration", scope);
+                await Send(tools.ServiceWorker, "SkipWaiting", scope);
+                await Issue(tools.ServiceWorker, "SetForceUpdateOnPageLoad", false, false);
+                await Send(tools.ServiceWorker, "Unregister", scope);
+                await ExpectScript("""
+                    for (let i = 0; i < 100; ++i) {
+                        if (!await navigator.serviceWorker.getRegistration('/worker/')) return true;
+                        await new Promise(resolve => setTimeout(resolve, 20));
+                    }
+                    return false;
+                    """, true);
+                await Issue(tools.ServiceWorker, "Disable", false);
+            }
+            finally { tools.ServiceWorker.WorkerVersionUpdated -= versions; }
         }
 
         await Issue(tools.Page, "Enable", false);

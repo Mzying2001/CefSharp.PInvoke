@@ -43,6 +43,7 @@ LIVE_EVENTS = {
     "DOMStorage.domStorageItemsCleared", "Page.navigatedWithinDocument", "Page.frameStartedNavigating",
     "Network.eventSourceMessageReceived", "Network.requestWillBeSentExtraInfo", "Network.responseReceivedExtraInfo",
     "Fetch.requestPaused", "Fetch.authRequired",
+    "ServiceWorker.workerRegistrationUpdated", "ServiceWorker.workerVersionUpdated", "ServiceWorker.workerErrorReported",
     "Storage.indexedDBListUpdated", "Storage.indexedDBContentUpdated",
     "Storage.cacheStorageListUpdated", "Storage.cacheStorageContentUpdated",
     "Storage.storageBucketCreatedOrUpdated", "Storage.storageBucketDeleted",
@@ -52,6 +53,9 @@ LIVE_EVENTS = {
 }
 EVENT_PAGE = "data:text/html,<title>Next</title><main>next-fixture</main>"
 STORAGE_UPDATES = {
+    "ServiceWorker.StartWorker", "ServiceWorker.StopWorker", "ServiceWorker.DeliverPushMessage",
+    "ServiceWorker.DispatchSyncEvent", "ServiceWorker.DispatchPeriodicSyncEvent", "ServiceWorker.SetForceUpdateOnPageLoad",
+    "ServiceWorker.UpdateRegistration", "ServiceWorker.SkipWaiting", "ServiceWorker.Unregister",
     "Storage.TrackIndexedDBForStorageKey", "Storage.UntrackIndexedDBForStorageKey",
     "Storage.TrackCacheStorageForStorageKey", "Storage.UntrackCacheStorageForStorageKey",
     "Storage.SetStorageBucketTracking", "Storage.DeleteStorageBucket", "CacheStorage.DeleteEntry",
@@ -96,6 +100,16 @@ def loopback_event_values(bodies, frame):
     origin = added["storageId"]["securityOrigin"]
     address = urlsplit(origin)
     storage = {"securityOrigin": origin, "storageKey": origin + "/", "isLocalStorage": True}
+    registration, = bodies["ServiceWorker.workerRegistrationUpdated"]["registrations"]
+    version, = bodies["ServiceWorker.workerVersionUpdated"]["versions"]
+    error = bodies["ServiceWorker.workerErrorReported"]["errorMessage"]
+    if (not registration["registrationId"] or registration["scopeURL"] != origin + "/worker/" or registration["isDeleted"] or
+            not version["versionId"] or version["scriptURL"] != origin + "/worker.js" or
+            version["registrationId"] != registration["registrationId"] or version["status"] != "activated" or
+            version["runningStatus"] != "running" or error["registrationId"] != registration["registrationId"] or
+            error["versionId"] != version["versionId"] or error["sourceURL"] != version["scriptURL"] or
+            "fixture-worker-error" not in error["errorMessage"] or error["lineNumber"] <= 0):
+        raise ValueError("Service worker registration, version or script error")
     changes = ("Storage.indexedDBListUpdated", "Storage.indexedDBContentUpdated",
                "Storage.cacheStorageListUpdated", "Storage.cacheStorageContentUpdated")
     default_id = bodies[changes[0]]["bucketId"]
@@ -139,6 +153,9 @@ def loopback_event_values(bodies, frame):
             response["statusCode"] != 200):
         raise ValueError("Loopback storage, navigation or network event payload")
     return {
+        "ServiceWorker.workerRegistrationUpdated": registration["registrationId"],
+        "ServiceWorker.workerVersionUpdated": version["versionId"],
+        "ServiceWorker.workerErrorReported": version["versionId"],
         **{q: default_id for q in changes},
         "Storage.storageBucketCreatedOrUpdated": info["id"],
         "Storage.storageBucketDeleted": info["id"],

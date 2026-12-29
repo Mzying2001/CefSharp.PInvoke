@@ -7,6 +7,7 @@ using System.Text.Json;
 using CefSharp;
 using CefSharp.Callback;
 using CefSharp.OffScreen;
+using Worker = CefSharp.DevTools.ServiceWorker;
 using Storage = CefSharp.DevTools.Storage;
 using Fetch = CefSharp.DevTools.Fetch;
 using WebAudio = CefSharp.DevTools.WebAudio;
@@ -652,6 +653,38 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             }
             await ObserveFetch();
             await ObserveStorage();
+            await ObserveWorker();
+
+            async Task ObserveWorker()
+            {
+                string scope = origin + "/worker/";
+                string script = origin + "/worker.js";
+                var registered = Watch<Worker.WorkerRegistrationUpdatedEventArgs>(tools.ServiceWorker, "ServiceWorker", "WorkerRegistrationUpdated",
+                    e => e.Registrations.SingleOrDefault(r => r.ScopeURL == scope && !r.IsDeleted)?.RegistrationId,
+                    (raw, id) => raw.GetProperty("registrations").EnumerateArray().Any(r => Read(r, "registrationId") == id &&
+                        Read(r, "scopeURL") == scope && !r.GetProperty("isDeleted").GetBoolean()));
+                var activated = Watch<Worker.WorkerVersionUpdatedEventArgs>(tools.ServiceWorker, "ServiceWorker", "WorkerVersionUpdated",
+                    e => e.Versions.SingleOrDefault(v => v.ScriptURL == script && v.Status == Worker.ServiceWorkerVersionStatus.Activated &&
+                        v.RunningStatus == Worker.ServiceWorkerVersionRunningStatus.Running)?.VersionId,
+                    (raw, id) => raw.GetProperty("versions").EnumerateArray().Any(v => Read(v, "versionId") == id &&
+                        Read(v, "status") == "activated" && Read(v, "runningStatus") == "running"));
+                var error = Watch<Worker.WorkerErrorReportedEventArgs>(tools.ServiceWorker, "ServiceWorker", "WorkerErrorReported",
+                    e => e.ErrorMessage.SourceURL == script && e.ErrorMessage.ErrorMessage.Contains("fixture-worker-error")
+                        ? e.ErrorMessage.VersionId : null,
+                    (raw, id) => Read(raw.GetProperty("errorMessage"), "versionId") == id);
+                await tools.ServiceWorker.EnableAsync().WaitAsync(Timeout);
+                try
+                {
+                    await RunScript(LiveStorageProbe.RegisterWorker, scope);
+                    await registered.WaitAsync(Timeout);
+                    string version = await activated.WaitAsync(Timeout);
+                    await RunScript("fixtureRegistration.active.postMessage('error'); return true;", true);
+                    if (await error.WaitAsync(Timeout) != version) throw new InvalidDataException("Worker error version");
+                    await RunScript("return await fixtureRegistration.unregister();", true);
+                }
+                finally { await tools.ServiceWorker.DisableAsync().WaitAsync(Timeout); }
+            }
+
 
             async Task ObserveStorage()
             {
