@@ -13,11 +13,17 @@ SMART_CARD_UNAVAILABLE = {
     "ReportListReadersResult", "ReportGetStatusChangeResult", "ReportBeginTransactionResult",
     "ReportPlainResult", "ReportConnectResult", "ReportDataResult", "ReportStatusResult", "ReportError",
 }
+BLUETOOTH_UNAVAILABLE = {
+    "Enable", "SetSimulatedCentralState", "Disable", "SimulatePreconnectedPeripheral", "SimulateAdvertisement",
+    "SimulateGATTOperationResponse", "SimulateCharacteristicOperationResponse", "SimulateDescriptorOperationResponse",
+    "SimulateGATTDisconnection", "AddService", "AddCharacteristic", "AddDescriptor",
+    "RemoveDescriptor", "RemoveCharacteristic", "RemoveService",
+}
 REJECTED = {
     **{f"SmartCardEmulation.{operation}": -32601 for operation in SMART_CARD_UNAVAILABLE},
     "IndexedDB.RequestDatabaseNames": -32602, "CacheStorage.RequestCacheNames": -32602,
     "Storage.GetStorageKey": -32602, "DOM.HighlightNode": -32602,
-    "BluetoothEmulation.Disable": -32601,
+    **{f"BluetoothEmulation.{operation}": -32601 for operation in BLUETOOTH_UNAVAILABLE},
     "Network.GetResponseBody": -32000, "Storage.SetPrivateVerificationTokensTracking": -32000,
     **dict.fromkeys(("HeapProfiler.GetSamplingProfile", "Target.GetBrowserContexts", "SystemInfo.GetInfo",
                      "SystemInfo.GetProcessInfo", "Browser.GetWindowForTarget", "Browser.GetGlobalPrivacyControl",
@@ -375,7 +381,7 @@ def validate(sample):
     records = sample["records"]
     if node <= 0 or node != sample["modified"] or node != sample["removed"]:
         raise ValueError("DOM event node mismatch")
-    if (len(records) != 326 + len(RENDERING_CALLS) or not RENDERING_CALLS <= {r["query"] for r in records} or len({r["Id"] for r in records}) != len(records) or
+    if (len(records) != 325 + len(RENDERING_CALLS) + len(BLUETOOTH_UNAVAILABLE) or not RENDERING_CALLS <= {r["query"] for r in records} or len({r["Id"] for r in records}) != len(records) or
             len({r["Browser"] for r in records}) != 1 or len({r["query"] for r in records}) != len(records)):
         raise ValueError("Missing or duplicate protocol calls")
     for r in records:
@@ -387,9 +393,9 @@ def validate(sample):
             if r["Success"] or body.get("code") != REJECTED[query] or not body.get("message") or r["model"] or r["decoding"]:
                 raise ValueError(query)
             domain, operation = query.split(".")
-            if operation in SMART_CARD_UNAVAILABLE and domain == "SmartCardEmulation":
+            if domain in ("SmartCardEmulation", "BluetoothEmulation"):
                 name = operation[0].lower() + operation[1:]
-                if body["message"] != f"'SmartCardEmulation.{name}' wasn't found":
+                if body["message"] != f"'{domain}.{name}' wasn't found":
                     raise ValueError(query)
         elif query == "DOM.GetContentQuads":
             if not r["Success"] or r["decoding"] != "$.quads[0]" or r["model"] or len(body["quads"][0]) != 8:

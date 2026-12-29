@@ -9,6 +9,7 @@ using System.Threading.Channels;
 using Protocol = CefSharp.DevTools;
 using Emulation = CefSharp.DevTools.Emulation;
 using Overlay = CefSharp.DevTools.Overlay;
+using Bluetooth = CefSharp.DevTools.BluetoothEmulation;
 using SmartCard = CefSharp.DevTools.SmartCardEmulation;
 
 internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
@@ -126,7 +127,7 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             "Emulation.SetCPUPerformanceOverride", "DOM.Focus", "DOM.HighlightNode", "DOM.ClearTextMarkers",
             "CrashReportContext.GetEntries", "Cast.Enable", "Cast.Disable", "CSS.TrackComputedStyleUpdatesForNode",
             "Browser.ResetPermissions", "Browser.GetBrowserCommandLine", "Browser.GetHistograms",
-            "BluetoothEmulation.Disable", "Ads.GetAdMetrics", "Ads.GetAdScripts",
+            "Ads.GetAdMetrics", "Ads.GetAdScripts",
             "Runtime.SetAsyncCallStackDepth", "Runtime.SetMaxCallStackSizeToCapture", "Runtime.AddBinding", "Runtime.RemoveBinding",
             "Debugger.SetAsyncCallStackDepth", "Debugger.SetSkipAllPauses",
             "Page.SetAdBlockingEnabled", "Page.SetBypassCSP", "Page.SetInterceptFileChooserDialog", "Page.SetPrerenderingAllowed",
@@ -179,6 +180,48 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             "Emulation.SetPressureSourceOverrideEnabled", "Emulation.SetPressureStateOverride", "Emulation.SetScriptExecutionDisabled",
             "Memory.SetPressureNotificationsSuppressed", "Memory.SimulatePressureNotification"
         ];
+        string[] bluetooth =
+        [
+            "BluetoothEmulation.Enable", "BluetoothEmulation.SetSimulatedCentralState",
+            "BluetoothEmulation.SimulatePreconnectedPeripheral", "BluetoothEmulation.SimulateAdvertisement",
+            "BluetoothEmulation.AddService", "BluetoothEmulation.AddCharacteristic", "BluetoothEmulation.AddDescriptor",
+            "BluetoothEmulation.SimulateGATTOperationResponse", "BluetoothEmulation.SimulateCharacteristicOperationResponse",
+            "BluetoothEmulation.SimulateDescriptorOperationResponse", "BluetoothEmulation.SimulateGATTDisconnection",
+            "BluetoothEmulation.RemoveDescriptor", "BluetoothEmulation.RemoveCharacteristic",
+            "BluetoothEmulation.RemoveService", "BluetoothEmulation.Disable"
+        ];
+        static object BluetoothArgument(ParameterInfo parameter)
+        {
+            const string address = "02:00:00:00:00:01";
+            const string service = "0000180f-0000-1000-8000-00805f9b34fb";
+            return parameter.Name switch
+            {
+                "state" => Bluetooth.CentralState.PoweredOn,
+                "leSupported" => true,
+                "address" => address,
+                "name" => "Fixture battery",
+                "knownServiceUuids" => new[] { service },
+                "manufacturerData" => Array.Empty<Bluetooth.ManufacturerData>(),
+                "entry" => new Bluetooth.ScanEntry
+                {
+                    DeviceAddress = address, Rssi = -45,
+                    ScanRecord = new Bluetooth.ScanRecord { Name = "Fixture battery", Uuids = new[] { service } }
+                },
+                "type" when parameter.ParameterType == typeof(Bluetooth.GATTOperationType) => Bluetooth.GATTOperationType.Connection,
+                "type" when parameter.ParameterType == typeof(Bluetooth.CharacteristicOperationType) => Bluetooth.CharacteristicOperationType.Read,
+                "type" => Bluetooth.DescriptorOperationType.Read,
+                "code" => 0,
+                "data" => new byte[] { 75 },
+                "serviceUuid" => service,
+                "characteristicUuid" => "00002a19-0000-1000-8000-00805f9b34fb",
+                "descriptorUuid" => "00002901-0000-1000-8000-00805f9b34fb",
+                "properties" => new Bluetooth.CharacteristicProperties { Read = true },
+                "serviceId" => "fixture-service",
+                "characteristicId" => "fixture-characteristic",
+                "descriptorId" => "fixture-descriptor",
+                _ => throw new InvalidDataException(parameter.Name)
+            };
+        }
         string[] smartCard =
         [
             "SmartCardEmulation.ReportEstablishContextResult", "SmartCardEmulation.ReportReleaseContextResult",
@@ -261,7 +304,7 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             _ when parameter.IsOptional => parameter.DefaultValue,
             _ => throw new InvalidDataException(query + "." + parameter.Name)
         };
-        foreach (var query in domains.Select(d => d + ".Enable").Concat(queries).Concat(isolated).Concat(rendering).Concat(scenario).Concat(smartCard)
+        foreach (var query in domains.Select(d => d + ".Enable").Concat(queries).Concat(isolated).Concat(rendering).Concat(scenario).Concat(bluetooth).Concat(smartCard)
                      .Concat(domains.Reverse().Select(d => d + ".Disable")))
         {
             var parts = query.Split('.');
@@ -340,6 +383,7 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
                 _ => throw new InvalidDataException(query)
             };
             Func<ParameterInfo, object?> argument = smartCard.Contains(query) ? CardArgument :
+                bluetooth.Contains(query) ? BluetoothArgument :
                 rendering.Contains(query) ? p => RenderArgument(p, query) : Argument;
             var args = method.GetParameters().Select(argument).ToArray();
             var task = (Task)method.Invoke(domain, args)!;
