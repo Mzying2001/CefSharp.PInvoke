@@ -180,6 +180,77 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             "Emulation.SetPressureSourceOverrideEnabled", "Emulation.SetPressureStateOverride", "Emulation.SetScriptExecutionDisabled",
             "Memory.SetPressureNotificationsSuppressed", "Memory.SimulatePressureNotification"
         ];
+        // Use only this isolated page, absent identifiers and reserved origins for capability checks.
+        string[] capabilities =
+        [
+            "Storage.ClearTrustTokens", "Storage.ClearPrivateVerificationTokens",
+            "Storage.DeletePrivateVerificationToken", "Storage.RunBounceTrackingMitigations",
+            "Page.GetAdScriptAncestry", "Page.HandleJavaScriptDialog", "Page.StartScreenRecording",
+            "Page.StopScreenRecording", "Page.AddCompilationCache", "Network.ReplayXHR",
+            "Network.StreamResourceContent", "Network.DeleteDeviceBoundSession", "Audits.GetEncodedResponse",
+            "WebAudio.GetRealtimeData", "WebMCP.InvokeTool", "WebMCP.CancelInvocation", "Tethering.Bind",
+            "Tethering.Unbind", "Target.ActivateTarget", "Target.AttachToTarget", "Target.AttachToBrowserTarget",
+            "Target.CloseTarget", "Target.ExposeDevToolsProtocol", "Target.CreateBrowserContext",
+            "Target.DetachFromTarget", "Target.DisposeBrowserContext", "Target.SetAutoAttach",
+            "Target.AutoAttachRelated", "Target.SetRemoteLocations", "Target.GetDevToolsTarget",
+            "Target.OpenDevTools", "SystemInfo.GetFeatureState", "PWA.GetOsAppState", "PWA.Install",
+            "PWA.Uninstall", "PWA.Launch", "PWA.LaunchFilesInApp", "PWA.OpenCurrentPageInApp",
+            "PWA.ChangeAppUserSettings", "HeadlessExperimental.BeginFrame", "FedCm.SelectAccount",
+            "FedCm.ClickDialogButton", "FedCm.OpenUrl", "FedCm.DismissDialog", "Extensions.TriggerAction",
+            "Extensions.LoadUnpacked", "Extensions.Uninstall", "Extensions.GetStorageItems",
+            "Extensions.RemoveStorageItems", "Extensions.ClearStorageItems", "Extensions.SetStorageItems",
+            "DigitalCredentials.SetVirtualWalletBehavior", "DeviceAccess.SelectPrompt", "DeviceAccess.CancelPrompt",
+            "Cast.SetSinkToUse", "Cast.StartDesktopMirroring", "Cast.StartTabMirroring", "Cast.StopCasting",
+            "Browser.SetPermission", "Browser.SetDownloadBehavior", "Browser.CancelDownload",
+            "Browser.AddMockCamera", "Browser.GetHistogram", "Browser.GetWindowBounds", "Browser.SetWindowBounds",
+            "Browser.SetContentsSize", "Browser.SetDockTile",
+            "Browser.AddPrivacySandboxEnrollmentOverride", "Browser.SetGlobalPrivacyControl", "Autofill.Trigger",
+            "Autofill.SetAddresses", "Emulation.AddScreen", "Emulation.UpdateScreen", "Emulation.RemoveScreen",
+            "Emulation.SetPrimaryScreen", "LayerTree.CompositingReasons", "LayerTree.LoadSnapshot",
+            "LayerTree.MakeSnapshot", "LayerTree.ProfileSnapshot", "LayerTree.ReleaseSnapshot",
+            "LayerTree.ReplaySnapshot", "LayerTree.SnapshotCommandLog", "Debugger.ContinueToLocation",
+            "Debugger.DisassembleWasmModule", "Debugger.NextWasmDisassemblyChunk", "Debugger.GetStackTrace",
+            "Debugger.RestartFrame", "Debugger.SetBlackboxedRanges", "Debugger.SetBreakpointOnFunctionCall",
+            "Debugger.SetReturnValue", "Debugger.SetVariableValue", "Debugger.StepInto", "Debugger.StepOut",
+            "Debugger.StepOver"
+        ];
+        static object? CapabilityArgument(ParameterInfo p, string query) => p.Name switch
+        {
+            "sessionId" when query == "Target.DetachFromTarget" => "fixture-session",
+            "width" when query == "Browser.SetContentsSize" => 320,
+            _ when p.IsOptional => p.DefaultValue,
+            "url" or "manifestId" or "issuerOrigin" => "https://example.invalid/",
+            "id" when query.StartsWith("Extensions.") => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "targetId" or "browserContextId" or "frameId" or "invocationId" or "contextId" or "screenId" or
+            "tokenId" or "requestId" or "toolName" or "layerId" or "snapshotId" or "dialogId" or "deviceId" or
+            "id" or "sinkName" or "streamId" or "objectId" or "variableName" or "callFrameId" => "missing-fixture",
+            "scriptId" => "999999",
+            "port" => 0,
+            "featureState" => "FixtureFeature",
+            "path" => Path.Combine(AppContext.BaseDirectory, "missing-fixture-extension"),
+            "guid" => "00000000-0000-4000-8000-000000000001",
+            "name" => "CefSharp.Fixture.MissingHistogram",
+            "permission" => new Protocol.Browser.PermissionDescriptor { Name = "geolocation" },
+            "setting" => Protocol.Browser.PermissionSetting.Denied,
+            "behavior" => Protocol.Browser.SetDownloadBehaviorBehavior.Deny,
+            "bounds" => new Protocol.Browser.Bounds { Width = 320, Height = 200 },
+            "windowId" or "fieldId" => -1,
+            "width" => 800,
+            "height" => 600,
+            "left" or "top" or "accountIndex" or "scopeNumber" => 0,
+            "gpc" or "autoAttach" or "waitForDebuggerOnStart" or "accept" => false,
+            "key" => new Protocol.Network.DeviceBoundSessionKey { Site = "https://example.invalid", Id = "missing" },
+            "action" => Protocol.DigitalCredentials.VirtualWalletAction.Clear,
+            "input" or "values" => new Dictionary<string, object> { ["fixture"] = true },
+            "files" or "keys" => new[] { "fixture.txt" },
+            "data" => new byte[] { 0, 127, 255 },
+            "location" => new Protocol.Debugger.Location { ScriptId = "999999", LineNumber = 0 },
+            "stackTraceId" => new Protocol.Runtime.StackTraceId { Id = "999999" },
+            "newValue" => new Protocol.Runtime.CallArgument { Value = 1 },
+            "locations" or "addresses" or "positions" or "tiles" => Array.CreateInstance(p.ParameterType.GenericTypeArguments.Single(), 0),
+            _ when p.ParameterType.IsEnum => Enum.GetValues(p.ParameterType).GetValue(0),
+            _ => throw new InvalidDataException(query + " " + p.Name)
+        };
         string[] bluetooth =
         [
             "BluetoothEmulation.Enable", "BluetoothEmulation.SetSimulatedCentralState",
@@ -304,7 +375,7 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             _ when parameter.IsOptional => parameter.DefaultValue,
             _ => throw new InvalidDataException(query + "." + parameter.Name)
         };
-        foreach (var query in domains.Select(d => d + ".Enable").Concat(queries).Concat(isolated).Concat(rendering).Concat(scenario).Concat(bluetooth).Concat(smartCard)
+        foreach (var query in domains.Select(d => d + ".Enable").Concat(queries).Concat(isolated).Concat(rendering).Concat(scenario).Concat(bluetooth).Concat(smartCard).Concat(capabilities)
                      .Concat(domains.Reverse().Select(d => d + ".Disable"))
                      .Concat(new[] { "Memory.ForciblyPurgeJavaScriptMemory", "Memory.GetDOMCountersForLeakDetection" }))
         {
@@ -393,6 +464,7 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
                 _ => throw new InvalidDataException(query)
             };
             Func<ParameterInfo, object?> argument = smartCard.Contains(query) ? CardArgument :
+                capabilities.Contains(query) ? p => CapabilityArgument(p, query) :
                 bluetooth.Contains(query) ? BluetoothArgument :
                 rendering.Contains(query) ? p => RenderArgument(p, query) : Argument;
             var args = method.GetParameters().Select(argument).ToArray();

@@ -13,6 +13,7 @@ using CefSharp.DevTools.Fetch;
 using CefSharp.DevTools.IndexedDB;
 using CefSharp.DevTools.Network;
 using CefSharp.OffScreen;
+using Auth = CefSharp.DevTools.WebAuthn;
 using Fetch = CefSharp.DevTools.Fetch;
 
 internal static class LiveStorageProbe
@@ -160,6 +161,40 @@ internal static class LiveStorageProbe
         }
     }
 
+    internal static Auth.VirtualAuthenticatorOptions VirtualAuthenticator() => new()
+    {
+        Protocol = Auth.AuthenticatorProtocol.Ctap2,
+        Transport = Auth.AuthenticatorTransport.Internal,
+        HasResidentKey = true,
+        HasUserVerification = true,
+        IsUserVerified = true,
+        AutomaticPresenceSimulation = true
+    };
+
+    internal static Auth.Credential FixtureCredential()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        return new Auth.Credential
+        {
+            CredentialId = Encoding.ASCII.GetBytes("fixture-credential"),
+            UserHandle = Encoding.ASCII.GetBytes("fixture-user"),
+            RpId = "localhost", IsResidentCredential = true,
+            PrivateKey = key.ExportPkcs8PrivateKey(), SignCount = 1
+        };
+    }
+
+    internal const string CreateCredential = """
+        const result = await navigator.credentials.create({publicKey: {
+            challenge: crypto.getRandomValues(new Uint8Array(32)),
+            rp: {name: 'Fixture'},
+            user: {id: new TextEncoder().encode('fixture-user'), name: 'fixture', displayName: 'Fixture'},
+            pubKeyCredParams: [{type: 'public-key', alg: -7}],
+            authenticatorSelection: {residentKey: 'required', userVerification: 'required'}, timeout: 5000
+        }});
+        window.fixtureId = result.rawId;
+        return result.type;
+        """;
+
     internal const string RegisterWorker = """
         window.workerMessages = [];
         navigator.serviceWorker.onmessage = e => workerMessages.push(e.data);
@@ -206,19 +241,27 @@ internal static class LiveStorageProbe
                 await dispatched.WaitAsync(Timeout);
                 model = dispatched.GetType().GetProperty("Result")!.GetValue(dispatched);
             }
-            catch (DevToolsClientException ex) when (query == "Memory.PrepareForLeakDetection" && ex.Response.Code == -32000)
+            catch (DevToolsClientException ex) when (query is "Memory.PrepareForLeakDetection" or "WebAuthn.AddCredential")
             {
                 var rejected = await probe.NextReplyAsync();
                 using var error = JsonDocument.Parse(rejected.Json);
                 Require(!rejected.Success && rejected.Browser == browser.Identifier && rejected.Id == ex.Response.MessageId &&
                     identifiers.Add(rejected.Id) && error.RootElement.GetProperty("code").GetInt32() == ex.Response.Code &&
-                    error.RootElement.GetProperty("message").GetString() == "Failed to run leak detection", "Leak detection rejection");
+                    (query == "Memory.PrepareForLeakDetection"
+                        ? ex.Response.Code == -32000 && error.RootElement.GetProperty("message").GetString() == "Failed to run leak detection"
+                        : ex.Response.Code == -32602 && error.RootElement.GetProperty("data").GetString()!.Contains("params.credential.credentialId")),
+                    query + " rejection");
                 records.Add(new
                 {
                     type = owner.FullName, method.Name, token = $"0x{method.MetadataToken:x8}",
                     query, rejected.Browser, rejected.Id, rejected.Success, decoding, model = (string?)null, rejected.Json
                 });
                 return error.RootElement.Clone();
+            }
+            catch (DevToolsClientException ex)
+            {
+                var rejected = await probe.NextReplyAsync();
+                throw new InvalidDataException(query + " " + rejected.Json, ex);
             }
             catch (JsonException ex) when (query == "DOMStorage.GetDOMStorageItems" && ex.Path == "$.entries[0]")
             {
@@ -454,6 +497,36 @@ internal static class LiveStorageProbe
             tools.Fetch.AuthRequired -= authRequired;
         }
 
+        async Task ObserveAuthenticator()
+        {
+            await Issue(tools.WebAuthn, "Enable", false, false);
+            var created = await Send(tools.WebAuthn, "AddVirtualAuthenticator", VirtualAuthenticator());
+            string id = created.GetProperty("authenticatorId").GetString()!;
+            await Send(tools.WebAuthn, "SetUserVerified", id, true);
+            await Send(tools.WebAuthn, "SetAutomaticPresenceSimulation", id, true);
+            await Send(tools.WebAuthn, "SetResponseOverrideBits", id, false, false, false);
+            await Send(tools.WebAuthn, "AddCredential", id, FixtureCredential());
+            await Empty();
+            await ExpectScript(CreateCredential, "public-key");
+            var all = await Send(tools.WebAuthn, "GetCredentials", id);
+            var only = all.GetProperty("credentials").EnumerateArray().Single();
+            byte[] credentialId = only.GetProperty("credentialId").GetBytesFromBase64();
+            await ExpectScript("return btoa(String.fromCharCode(...new Uint8Array(fixtureId)));", Convert.ToBase64String(credentialId));
+            await Send(tools.WebAuthn, "SetCredentialProperties", id, credentialId, true, true, null, null, 4d);
+            var updated = (await Send(tools.WebAuthn, "GetCredential", id, credentialId)).GetProperty("credential");
+            Require(updated.GetProperty("signCount").GetDouble() == 4 && updated.GetProperty("backupState").GetBoolean(),
+                "Credential properties");
+            await Send(tools.WebAuthn, "RemoveCredential", id, credentialId);
+            await Empty();
+            await ExpectScript(CreateCredential, "public-key");
+            await Send(tools.WebAuthn, "ClearCredentials", id);
+            await Empty();
+            await Send(tools.WebAuthn, "RemoveVirtualAuthenticator", id);
+            await Issue(tools.WebAuthn, "Disable", false);
+
+            async Task Empty() => Require((await Issue(tools.WebAuthn, "GetCredentials", false, id))
+                .GetProperty("credentials").GetArrayLength() == 0, "Credential removal");
+        }
         await ObserveWorker();
         async Task ObserveWorker()
         {
@@ -602,6 +675,9 @@ internal static class LiveStorageProbe
         await Send(tools.Page, "SetDocumentContent", frame, "<!doctype html><title>Replacement fixture</title><main>replaced</main>");
         await WaitForTitle("Replacement fixture");
         await ExpectScript("return document.title + ':' + document.querySelector('main').textContent;", "Replacement fixture:replaced");
+        Require((await view.LoadUrlAsync(origin.Replace("127.0.0.1", "localhost") + "/").WaitAsync(Timeout)).Success,
+            "Authenticator origin");
+        await ObserveAuthenticator();
         await Send(tools.Memory, "PrepareForLeakDetection");
         return records;
     }

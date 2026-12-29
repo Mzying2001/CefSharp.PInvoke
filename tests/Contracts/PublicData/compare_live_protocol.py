@@ -20,7 +20,59 @@ BLUETOOTH_UNAVAILABLE = {
     "RemoveDescriptor", "RemoveCharacteristic", "RemoveService",
 }
 LEAK_ERROR = {"code": -32000, "message": "Failed to run leak detection"}
+CAPABILITY_ERRORS = {
+    **dict.fromkeys((
+        "Storage.ClearPrivateVerificationTokens", "Storage.DeletePrivateVerificationToken",
+        "Page.AddCompilationCache", "Network.ReplayXHR", "Audits.GetEncodedResponse", "WebAudio.GetRealtimeData",
+        "Target.AttachToBrowserTarget", "Target.CreateBrowserContext", "Target.DisposeBrowserContext",
+        "Target.AutoAttachRelated", "Target.GetDevToolsTarget", "Target.OpenDevTools", "Extensions.TriggerAction",
+        "Extensions.LoadUnpacked", "Extensions.Uninstall", "Cast.StartTabMirroring", "Cast.StopCasting",
+        "Browser.AddMockCamera", "Browser.GetWindowBounds", "Browser.SetWindowBounds", "Browser.SetContentsSize",
+        "Browser.SetGlobalPrivacyControl", "Emulation.AddScreen", "Emulation.UpdateScreen",
+        "Emulation.RemoveScreen", "Emulation.SetPrimaryScreen", "LayerTree.CompositingReasons",
+        "LayerTree.LoadSnapshot", "LayerTree.MakeSnapshot", "LayerTree.ProfileSnapshot",
+        "LayerTree.ReleaseSnapshot", "LayerTree.ReplaySnapshot", "LayerTree.SnapshotCommandLog",
+        "Debugger.ContinueToLocation", "Debugger.GetStackTrace", "Debugger.RestartFrame",
+        "Debugger.SetBlackboxedRanges", "Debugger.SetBreakpointOnFunctionCall", "Debugger.SetReturnValue",
+        "Debugger.SetVariableValue", "Debugger.StepInto", "Debugger.StepOut", "Debugger.StepOver",
+    ), -32000),
+    **dict.fromkeys((
+        "Page.HandleJavaScriptDialog", "Network.StreamResourceContent", "WebMCP.InvokeTool",
+        "WebMCP.CancelInvocation", "Target.ActivateTarget", "Target.AttachToTarget", "Target.CloseTarget",
+        "Target.ExposeDevToolsProtocol", "Target.DetachFromTarget", "SystemInfo.GetFeatureState",
+        "FedCm.SelectAccount", "FedCm.ClickDialogButton", "FedCm.OpenUrl", "FedCm.DismissDialog",
+        "DigitalCredentials.SetVirtualWalletBehavior", "DeviceAccess.SelectPrompt", "DeviceAccess.CancelPrompt",
+        "Cast.StartDesktopMirroring", "Browser.CancelDownload", "Browser.GetHistogram",
+        "Debugger.DisassembleWasmModule", "Debugger.NextWasmDisassemblyChunk",
+    ), -32602),
+    **dict.fromkeys((
+        "Tethering.Bind", "Tethering.Unbind", "PWA.GetOsAppState", "PWA.Install", "PWA.Uninstall", "PWA.Launch",
+        "PWA.LaunchFilesInApp", "PWA.OpenCurrentPageInApp", "PWA.ChangeAppUserSettings",
+        "HeadlessExperimental.BeginFrame",
+    ), -32601),
+    **dict.fromkeys((
+        "Extensions.GetStorageItems", "Extensions.RemoveStorageItems", "Extensions.ClearStorageItems",
+        "Extensions.SetStorageItems", "Autofill.Trigger",
+    ), -32600),
+}
+CAPABILITY_RESULTS = {
+    "Storage.ClearTrustTokens": {"didDeleteTokens": False},
+    "Storage.RunBounceTrackingMitigations": {"deletedSites": []},
+    "Page.GetAdScriptAncestry": {},
+    "Network.DeleteDeviceBoundSession": {},
+    "Target.SetAutoAttach": {},
+    "Target.SetRemoteLocations": {},
+    "Cast.SetSinkToUse": {},
+    "Browser.SetPermission": {},
+    "Browser.SetDownloadBehavior": {},
+    "Browser.SetDockTile": {},
+    "Browser.AddPrivacySandboxEnrollmentOverride": {},
+    "Autofill.SetAddresses": {},
+}
+RECORDING_CALLS = {"Page.StartScreenRecording", "Page.StopScreenRecording"}
+CAPABILITY_CALLS = CAPABILITY_ERRORS.keys() | CAPABILITY_RESULTS.keys() | RECORDING_CALLS
 REJECTED = {
+    **CAPABILITY_ERRORS,
     "Memory.GetDOMCountersForLeakDetection": -32000,
     **{f"SmartCardEmulation.{operation}": -32601 for operation in SMART_CARD_UNAVAILABLE},
     "IndexedDB.RequestDatabaseNames": -32602, "CacheStorage.RequestCacheNames": -32602,
@@ -59,7 +111,41 @@ SOCKET_EVENTS = (
     "Network.webSocketFrameSent", "Network.webSocketFrameReceived", "Network.webSocketClosed",
 )
 
+PAGE_FIELDS = {
+    "CSS.mediaQueryResultChanged": "",
+    "DOM.topLayerElementsUpdated": "",
+    "HeapProfiler.resetProfiles": "",
+    "Runtime.executionContextsCleared": "",
+    "Network.policyUpdated": "",
+    "Runtime.exceptionRevoked": "exceptionId",
+    "Runtime.inspectRequested": "object.objectId",
+    "DOM.adoptedStyleSheetsModified": "nodeId",
+    "DOM.childNodeCountUpdated": "nodeId",
+    "DOM.pseudoElementAdded": "pseudoElement.nodeId",
+    "DOM.pseudoElementRemoved": "pseudoElementId",
+    "DOM.scrollableFlagUpdated": "nodeId",
+    "DOM.setChildNodes": "parentId",
+    "Page.frameRequestedNavigation": "frameId",
+    "Page.frameSubtreeWillBeDetached": "frameId",
+    "Preload.ruleSetUpdated": "ruleSet.id",
+    "Preload.ruleSetRemoved": "id",
+    "Preload.prefetchStatusUpdated": "pipelineId",
+    "Preload.preloadingAttemptSourcesUpdated": "loaderId",
+    "Preload.preloadEnabledStateUpdated": "disabledByPreference",
+    "PerformanceTimeline.timelineEventAdded": "event.frameId",
+    "Performance.metrics": "title",
+    "LayerTree.layerTreeDidChange": "layers.0.layerId",
+    "Security.visibleSecurityStateChanged": "visibleSecurityState.securityStateIssueIds.0",
+    "Accessibility.loadComplete": "root.nodeId",
+    "Accessibility.nodesUpdated": "nodes.0.nodeId",
+    "Audits.issueAdded": "issue.code",
+    "HeapProfiler.reportHeapSnapshotProgress": "total",
+    "Log.entryAdded": "entry.text",
+    "Media.playerCreated": "player.playerId"
+}
 LIVE_EVENTS = {
+    *PAGE_FIELDS,
+    "WebAuthn.credentialAdded", "WebAuthn.credentialAsserted", "WebAuthn.credentialUpdated", "WebAuthn.credentialDeleted",
     "Page.screencastFrame", "Page.screencastVisibilityChanged", "Tracing.bufferUsage",
     "Tracing.dataCollected", "Tracing.tracingComplete",
     *SOCKET_EVENTS,
@@ -83,12 +169,16 @@ LIVE_EVENTS = {
     "Storage.indexedDBListUpdated", "Storage.indexedDBContentUpdated",
     "Storage.cacheStorageListUpdated", "Storage.cacheStorageContentUpdated",
     "Storage.storageBucketCreatedOrUpdated", "Storage.storageBucketDeleted",
+    "WebAudio.contextWillBeDestroyed", "WebAudio.audioListenerWillBeDestroyed",
+    "WebAudio.audioNodeWillBeDestroyed", "WebAudio.audioParamWillBeDestroyed",
     "WebAudio.contextCreated", "WebAudio.contextChanged", "WebAudio.audioListenerCreated", "WebAudio.audioNodeCreated",
     "WebAudio.audioParamCreated", "WebAudio.nodesConnected", "WebAudio.nodesDisconnected",
     "WebAudio.nodeParamConnected", "WebAudio.nodeParamDisconnected",
 }
 EVENT_PAGE = "data:text/html,<title>Next</title><main>next-fixture</main>"
 STORAGE_UPDATES = {
+    "WebAuthn.SetUserVerified", "WebAuthn.SetAutomaticPresenceSimulation", "WebAuthn.SetResponseOverrideBits",
+    "WebAuthn.SetCredentialProperties", "WebAuthn.RemoveCredential", "WebAuthn.ClearCredentials", "WebAuthn.RemoveVirtualAuthenticator",
     "Page.StartScreencast", "Page.ScreencastFrameAck", "Page.StopScreencast",
     "Tracing.Start", "Tracing.RecordClockSyncMarker", "Tracing.End",
     "ServiceWorker.StartWorker", "ServiceWorker.StopWorker", "ServiceWorker.DeliverPushMessage",
@@ -99,6 +189,7 @@ STORAGE_UPDATES = {
     "Storage.SetStorageBucketTracking", "Storage.DeleteStorageBucket", "CacheStorage.DeleteEntry",
 }
 STORAGE_CALLS = STORAGE_UPDATES | {
+    "WebAuthn.AddVirtualAuthenticator", "WebAuthn.AddCredential", "WebAuthn.GetCredentials", "WebAuthn.GetCredential",
     "Tracing.RequestMemoryDump",
     "Memory.PrepareForLeakDetection",
     "CacheStorage.RequestCachedResponse",
@@ -113,7 +204,16 @@ STORAGE_CALLS = STORAGE_UPDATES | {
     "Storage.ClearDataForStorageKey", "Storage.OverrideQuotaForOrigin", "Page.Navigate", "Page.NavigateToHistoryEntry",
     "Page.GetResourceContent", "Page.SearchInResource", "Page.Reload", "Page.SetDocumentContent",
 }
+RULE_EDITS = {
+    "CSS.SetMediaText": ("media", "print"),
+    "CSS.SetKeyframeKey": ("keyText", "20%"),
+    "CSS.SetPropertyRulePropertyName": ("propertyName", "--new"),
+    "CSS.SetContainerQueryConditionText": ("containerQuery", "(width > 3px)"),
+    "CSS.SetSupportsText": ("supports", "(display: flex)"),
+    "CSS.SetScopeText": ("scope", "(body)"),
+}
 DOCUMENT_CALLS = {
+    *RULE_EDITS,
     "DOM.SetNodeName", "DOM.SetNodeValue", "DOM.PushNodesByBackendIdsToFrontend", "DOM.RequestNode",
     "DOM.GetFrameOwner", "DOM.ForceShowPopover", "DOM.SetFileInputFiles", "DOM.GetFileInfo",
     "CSS.AddRule", "CSS.SetStyleTexts", "CSS.GetLocationForSelector", "CSS.SetRuleSelector",
@@ -130,6 +230,26 @@ DOCUMENT_CALLS = {
     "DOMDebugger.SetDOMBreakpoint", "DOMDebugger.RemoveDOMBreakpoint",
     "DOMDebugger.SetEventListenerBreakpoint", "DOMDebugger.RemoveEventListenerBreakpoint",
 }
+
+
+def validate_credential(credential, count, name="fixture"):
+    if (credential["rpId"] != "localhost" or credential["isResidentCredential"] is not True or
+            credential["userName"] != name or credential["userDisplayName"] != name.capitalize() or
+            credential["signCount"] != count or b64decode(credential["userHandle"], validate=True) != b"fixture-user" or
+            not b64decode(credential["credentialId"], validate=True)):
+        raise ValueError("Virtual credential fields")
+    return credential["credentialId"]
+
+
+def authenticator_event_values(bodies):
+    names = ("WebAuthn.credentialAdded", "WebAuthn.credentialAsserted", "WebAuthn.credentialUpdated", "WebAuthn.credentialDeleted")
+    added, asserted, updated, removed = (bodies[q] for q in names)
+    key = validate_credential(added["credential"], 1)
+    if (not added["authenticatorId"] or any(bodies[q]["authenticatorId"] != added["authenticatorId"] for q in names) or
+            validate_credential(asserted["credential"], 2) != key or validate_credential(updated["credential"], 2, "renamed") != key or
+            removed["credentialId"] != key):
+        raise ValueError("Virtual authenticator events")
+    return dict.fromkeys(names, key)
 
 
 def timeline_event_values(bodies):
@@ -244,6 +364,7 @@ def loopback_event_values(bodies, frame):
     return {
         **socket_event_values(bodies, origin),
         **timeline_event_values(bodies),
+        **authenticator_event_values(bodies),
         "BackgroundService.recordingStateChanged": "backgroundSync",
         "BackgroundService.backgroundServiceEventReceived": registration["registrationId"],
         "ServiceWorker.workerRegistrationUpdated": registration["registrationId"],
@@ -285,6 +406,12 @@ def audio_event_values(bodies):
             node["nodeType"] != "Gain" or (node["numberOfInputs"], node["numberOfOutputs"]) != (1, 1) or
             parameter["nodeId"] != gain or parameter["paramType"] != "gain" or parameter["defaultValue"] != 1):
         raise ValueError("WebAudio context and node payload")
+    destroyed = bodies["WebAudio.audioNodeWillBeDestroyed"]
+    released = bodies["WebAudio.audioParamWillBeDestroyed"]
+    if (bodies["WebAudio.contextWillBeDestroyed"] != {"contextId": context} or
+            bodies["WebAudio.audioListenerWillBeDestroyed"] != {"contextId": context, "listenerId": listener_id} or
+            destroyed["contextId"] != context or released["contextId"] != context or released["nodeId"] != listener_id):
+        raise ValueError("WebAudio graph teardown")
     base_edge = {"contextId": context, "sourceId": source, "sourceOutputIndex": 0}
     node_edge = {**base_edge, "destinationId": gain, "destinationInputIndex": 0}
     parameter_edge = {**base_edge, "destinationId": param_id}
@@ -292,11 +419,55 @@ def audio_event_values(bodies):
             any(bodies["WebAudio." + event] != parameter_edge for event in ("nodeParamConnected", "nodeParamDisconnected"))):
         raise ValueError("WebAudio graph connection payload")
     return {
+        "WebAudio.contextWillBeDestroyed": context, "WebAudio.audioListenerWillBeDestroyed": listener_id,
+        "WebAudio.audioNodeWillBeDestroyed": destroyed["nodeId"], "WebAudio.audioParamWillBeDestroyed": released["paramId"],
         "WebAudio.contextCreated": context, "WebAudio.contextChanged": context,
         "WebAudio.audioListenerCreated": listener_id, "WebAudio.audioNodeCreated": gain,
         "WebAudio.audioParamCreated": param_id, "WebAudio.nodesConnected": source,
         "WebAudio.nodesDisconnected": source, "WebAudio.nodeParamConnected": source, "WebAudio.nodeParamDisconnected": source,
     }
+
+
+def page_event_values(bodies):
+    values = {}
+    for name, path in PAGE_FIELDS.items():
+        value = bodies[name]
+        if not path:
+            if value != {}:
+                raise ValueError(name)
+            values[name] = "delivered"
+            continue
+        for field in path.split("."):
+            value = value[int(field) if field.isdigit() else field]
+        if value is None or isinstance(value, (list, dict)) or (type(value) is int and value <= 0):
+            raise ValueError(name)
+        values[name] = str(value)
+
+    rule = bodies["Preload.ruleSetUpdated"]["ruleSet"]
+    sources = bodies["Preload.preloadingAttemptSourcesUpdated"]
+    attempt, = sources["preloadingAttemptSources"]
+    prefetch = bodies["Preload.prefetchStatusUpdated"]
+    if (rule["id"] != bodies["Preload.ruleSetRemoved"]["id"] or attempt["ruleSetIds"] != [rule["id"]] or
+            sources["loaderId"] != rule["loaderId"] or attempt["key"] != prefetch["key"] or
+            attempt["key"]["loaderId"] != rule["loaderId"] or attempt["key"]["action"] != "Prefetch" or
+            not prefetch["prefetchUrl"].endswith("/prefetch-target") or prefetch["prefetchUrl"] != attempt["key"]["url"]):
+        raise ValueError("Preload rule or prefetch identity")
+    heap = bodies["HeapProfiler.reportHeapSnapshotProgress"]
+    added = bodies["DOM.pseudoElementAdded"]
+    removed = bodies["DOM.pseudoElementRemoved"]
+    requested = bodies["Page.frameRequestedNavigation"]
+    timeline = bodies["PerformanceTimeline.timelineEventAdded"]["event"]
+    metrics = bodies["Performance.metrics"]
+    if (heap["finished"] is not True or heap["done"] != heap["total"] or
+            added["parentId"] != removed["parentId"] or added["pseudoElement"]["nodeId"] != removed["pseudoElementId"] or
+            requested["frameId"] != bodies["Page.frameSubtreeWillBeDetached"]["frameId"] or
+            requested["url"] != "data:text/html,<title>Child</title>" or
+            bodies["Runtime.inspectRequested"]["object"]["className"] != "HTMLBodyElement" or
+            bodies["Runtime.exceptionRevoked"]["reason"] != "Handler added to rejected promise" or
+            timeline["type"] != "largest-contentful-paint" or timeline["time"] <= 0 or metrics["title"] != "fixture" or
+            not any(m["name"] == "Timestamp" and m["value"] > 0 for m in metrics["metrics"])):
+        raise ValueError("Page event payload")
+    return values
 
 
 def validate_events(records):
@@ -407,6 +578,7 @@ def validate_events(records):
         "Page.fileChooserOpened": str(chooser["backendNodeId"]),
         **loopback_event_values(bodies, frame["id"]),
         **audio_event_values(bodies),
+        **page_event_values(bodies),
     }
     if any(r["typed"] != values[r["query"]] or not r["typed"] for r in records):
         raise ValueError("Typed and raw live event values differ")
@@ -439,9 +611,14 @@ def validate(sample):
     records = sample["records"]
     if node <= 0 or node != sample["modified"] or node != sample["removed"]:
         raise ValueError("DOM event node mismatch")
-    if (len(records) != 327 + len(RENDERING_CALLS) + len(BLUETOOTH_UNAVAILABLE) or not RENDERING_CALLS <= {r["query"] for r in records} or len({r["Id"] for r in records}) != len(records) or
+    if (len(records) != 327 + len(RENDERING_CALLS) + len(BLUETOOTH_UNAVAILABLE) + len(CAPABILITY_CALLS) or
+            not (RENDERING_CALLS | CAPABILITY_CALLS) <= {r["query"] for r in records} or
+            len({r["Id"] for r in records}) != len(records) or
             len({r["Browser"] for r in records}) != 1 or len({r["query"] for r in records}) != len(records)):
         raise ValueError("Missing or duplicate protocol calls")
+    streams = [json.loads(r["Json"])["stream"] for r in records if r["query"] in RECORDING_CALLS]
+    if not isinstance(streams[0], str) or not streams[0] or streams[0] != streams[1]:
+        raise ValueError("Screen recording stream identity")
     for r in records:
         query = r["query"]
         body = json.loads(r["Json"])
@@ -462,6 +639,7 @@ def validate(sample):
             raise ValueError(query)
         expected = {
             **dict.fromkeys(RENDERING_CALLS, {}),
+            **CAPABILITY_RESULTS,
             "Memory.GetDOMCountersForLeakDetection": LEAK_ERROR,
             "Memory.ForciblyPurgeJavaScriptMemory": {},
             "Network.EmulateNetworkConditionsByRule": {"ruleIds": []},
@@ -508,12 +686,22 @@ def validate_storage(records):
         expected = {
             "DOMStorage.GetDOMStorageItems": (True, "$.entries[0]", False),
             "Memory.PrepareForLeakDetection": (False, None, False),
+            "WebAuthn.AddCredential": (False, None, False),
         }.get(query, (True, None, True))
         if (record["Id"] <= 0 or record["Browser"] <= 0 or not isinstance(body, dict) or
                 (record["Success"], record["decoding"], bool(record["model"])) != expected or
                 query == "Memory.PrepareForLeakDetection" and body != LEAK_ERROR):
             raise ValueError(query)
         bodies[query] = body
+    original, = bodies["WebAuthn.GetCredentials"]["credentials"]
+    changed = bodies["WebAuthn.GetCredential"]["credential"]
+    rejection = bodies["WebAuthn.AddCredential"]
+    if (not bodies["WebAuthn.AddVirtualAuthenticator"]["authenticatorId"] or rejection["code"] != -32602 or
+            rejection["message"] != "Invalid parameters" or
+            not rejection["data"].startswith("Failed to deserialize params.credential.credentialId - BINDINGS: binary value expected") or
+            validate_credential(original, 1) != validate_credential(changed, 4) or
+            original["backupEligibility"] or original["backupState"] or not changed["backupEligibility"] or not changed["backupState"]):
+        raise ValueError("Virtual authenticator commands")
     dump = bodies["Tracing.RequestMemoryDump"]
     if dump["success"] is not True or int(dump["dumpGuid"], 16) <= 0:
         raise ValueError("Tracing memory dump")
@@ -566,6 +754,9 @@ def validate_document(records):
                 (record["decoding"], bool(record["model"])) != model):
             raise ValueError(query)
         bodies[query] = body
+    for query, (field, text) in RULE_EDITS.items():
+        if bodies[query][field]["text"] != text:
+            raise ValueError(query)
     node = bodies["DOM.SetNodeName"]["nodeId"]
     snapshot = bodies["DOMSnapshot.CaptureSnapshot"]
     attributes = snapshot["documents"][0]["nodes"]["attributes"]

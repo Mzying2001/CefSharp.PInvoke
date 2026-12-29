@@ -7,6 +7,7 @@ using System.Text.Json;
 using CefSharp;
 using CefSharp.Callback;
 using CefSharp.OffScreen;
+using Auth = CefSharp.DevTools.WebAuthn;
 using Background = CefSharp.DevTools.BackgroundService;
 using Page = CefSharp.DevTools.Page;
 using Tracing = CefSharp.DevTools.Tracing;
@@ -199,6 +200,14 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             var param = Watch<WebAudio.AudioParamCreatedEventArgs>(tools.WebAudio, "WebAudio", "AudioParamCreated",
                 e => e.Param.ContextId == context && e.Param.ParamType == "gain" && e.Param.DefaultValue == 1 ? e.Param.ParamId : null,
                 (raw, value) => Read(raw.GetProperty("param"), "contextId") == context && Read(raw.GetProperty("param"), "paramId") == value);
+            _ = Watch<WebAudio.ContextWillBeDestroyedEventArgs>(tools.WebAudio, "WebAudio", "ContextWillBeDestroyed",
+                e => e.ContextId == context ? context : null, (raw, value) => Read(raw, "contextId") == value);
+            _ = Watch<WebAudio.AudioListenerWillBeDestroyedEventArgs>(tools.WebAudio, "WebAudio", "AudioListenerWillBeDestroyed",
+                e => e.ContextId == context ? e.ListenerId : null, (raw, value) => Read(raw, "listenerId") == value);
+            _ = Watch<WebAudio.AudioNodeWillBeDestroyedEventArgs>(tools.WebAudio, "WebAudio", "AudioNodeWillBeDestroyed",
+                e => e.ContextId == context ? e.NodeId : null, (raw, value) => Read(raw, "nodeId") == value);
+            _ = Watch<WebAudio.AudioParamWillBeDestroyedEventArgs>(tools.WebAudio, "WebAudio", "AudioParamWillBeDestroyed",
+                e => e.ContextId == context && listener.IsCompletedSuccessfully && e.NodeId == listener.Result ? e.ParamId : null, (raw, value) => Read(raw, "paramId") == value);
             var changed = Watch<WebAudio.ContextChangedEventArgs>(tools.WebAudio, "WebAudio", "ContextChanged",
                 e => e.Context.ContextId == context && e.Context.ContextState.ToString() == "Closed" ? e.Context.ContextId : null,
                 (raw, value) => Read(raw.GetProperty("context"), "contextId") == value && Read(raw.GetProperty("context"), "contextState") == "closed");
@@ -226,7 +235,11 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             await tools.WebAudio.EnableAsync().WaitAsync(Timeout);
             try
             {
-                await Script("window.fixtureAudio = new OfflineAudioContext(1, 4800, 48000); return fixtureAudio.sampleRate;", 48000);
+                await Script("""
+                    window.audioFrame = document.body.appendChild(document.createElement('iframe'));
+                    window.fixtureAudio = new audioFrame.contentWindow.OfflineAudioContext(1, 4800, 48000);
+                    return fixtureAudio.sampleRate;
+                    """, 48000);
                 context = await created.WaitAsync(Timeout);
                 await listener.WaitAsync(Timeout);
                 await Script("window.fixtureGain = fixtureAudio.createGain(); return fixtureGain.gain.value;", 1);
@@ -245,6 +258,8 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                     throw new InvalidDataException("Audio graph disconnection IDs");
                 await Script("return (await fixtureAudio.startRendering()).length;", 4800);
                 await changed.WaitAsync(Timeout);
+                await Script("audioFrame.remove(); window.audioFrame = window.fixtureSource = window.fixtureGain = window.fixtureAudio = null; return true;", true);
+                await tools.HeapProfiler.CollectGarbageAsync().WaitAsync(Timeout);
                 var contextWatch = watches.Single(watch => watch.Event.Name == "ContextCreated");
                 contextWatch.Event.RemoveEventHandler(contextWatch.Target, contextWatch.Handler);
                 var second = await tools.Runtime.EvaluateAsync(
@@ -438,6 +453,77 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         tools.CSS.StyleSheetAdded += addedSheet;
         try
         {
+            int pageStart = watches.Count;
+            _ = Watch<EventArgs>(tools.CSS, "CSS", "MediaQueryResultChanged",
+                e => "delivered", (raw, value) => !raw.EnumerateObject().Any());
+            _ = Watch<EventArgs>(tools.DOM, "DOM", "TopLayerElementsUpdated",
+                e => "delivered", (raw, value) => !raw.EnumerateObject().Any());
+            _ = Watch<EventArgs>(tools.HeapProfiler, "HeapProfiler", "ResetProfiles",
+                e => "delivered", (raw, value) => !raw.EnumerateObject().Any());
+            _ = Watch<EventArgs>(tools.Runtime, "Runtime", "ExecutionContextsCleared",
+                e => "delivered", (raw, value) => !raw.EnumerateObject().Any());
+            _ = Watch<EventArgs>(tools.Network, "Network", "PolicyUpdated",
+                e => "delivered", (raw, value) => !raw.EnumerateObject().Any());
+            _ = Watch<CefSharp.DevTools.Runtime.ExceptionRevokedEventArgs>(tools.Runtime, "Runtime", "ExceptionRevoked",
+                e => e.ExceptionId.ToString(), (raw, value) => raw.GetProperty("exceptionId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Runtime.InspectRequestedEventArgs>(tools.Runtime, "Runtime", "InspectRequested",
+                e => e.Object.ObjectId.ToString(), (raw, value) => raw.GetProperty("object").GetProperty("objectId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.DOM.AdoptedStyleSheetsModifiedEventArgs>(tools.DOM, "DOM", "AdoptedStyleSheetsModified",
+                e => e.NodeId.ToString(), (raw, value) => raw.GetProperty("nodeId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.DOM.ChildNodeCountUpdatedEventArgs>(tools.DOM, "DOM", "ChildNodeCountUpdated",
+                e => e.NodeId.ToString(), (raw, value) => raw.GetProperty("nodeId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.DOM.PseudoElementAddedEventArgs>(tools.DOM, "DOM", "PseudoElementAdded",
+                e => e.PseudoElement.NodeId.ToString(), (raw, value) => raw.GetProperty("pseudoElement").GetProperty("nodeId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.DOM.PseudoElementRemovedEventArgs>(tools.DOM, "DOM", "PseudoElementRemoved",
+                e => e.PseudoElementId.ToString(), (raw, value) => raw.GetProperty("pseudoElementId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.DOM.ScrollableFlagUpdatedEventArgs>(tools.DOM, "DOM", "ScrollableFlagUpdated",
+                e => e.NodeId.ToString(), (raw, value) => raw.GetProperty("nodeId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.DOM.SetChildNodesEventArgs>(tools.DOM, "DOM", "SetChildNodes",
+                e => e.ParentId.ToString(), (raw, value) => raw.GetProperty("parentId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Page.FrameRequestedNavigationEventArgs>(tools.Page, "Page", "FrameRequestedNavigation",
+                e => e.FrameId.ToString(), (raw, value) => raw.GetProperty("frameId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Page.FrameSubtreeWillBeDetachedEventArgs>(tools.Page, "Page", "FrameSubtreeWillBeDetached",
+                e => e.FrameId.ToString(), (raw, value) => raw.GetProperty("frameId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Preload.RuleSetUpdatedEventArgs>(tools.Preload, "Preload", "RuleSetUpdated",
+                e => e.RuleSet.Id.ToString(), (raw, value) => raw.GetProperty("ruleSet").GetProperty("id").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Preload.RuleSetRemovedEventArgs>(tools.Preload, "Preload", "RuleSetRemoved",
+                e => e.Id.ToString(), (raw, value) => raw.GetProperty("id").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Preload.PrefetchStatusUpdatedEventArgs>(tools.Preload, "Preload", "PrefetchStatusUpdated",
+                e => e.PipelineId.ToString(), (raw, value) => raw.GetProperty("pipelineId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Preload.PreloadingAttemptSourcesUpdatedEventArgs>(tools.Preload, "Preload", "PreloadingAttemptSourcesUpdated",
+                e => e.LoaderId.ToString(), (raw, value) => raw.GetProperty("loaderId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Preload.PreloadEnabledStateUpdatedEventArgs>(tools.Preload, "Preload", "PreloadEnabledStateUpdated",
+                e => e.DisabledByPreference.ToString(), (raw, value) => raw.GetProperty("disabledByPreference").ToString() == value);
+            _ = Watch<CefSharp.DevTools.PerformanceTimeline.TimelineEventAddedEventArgs>(tools.PerformanceTimeline, "PerformanceTimeline", "TimelineEventAdded",
+                e => e.Event.FrameId.ToString(), (raw, value) => raw.GetProperty("event").GetProperty("frameId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Performance.MetricsEventArgs>(tools.Performance, "Performance", "Metrics",
+                e => e.Title.ToString(), (raw, value) => raw.GetProperty("title").ToString() == value);
+            _ = Watch<CefSharp.DevTools.LayerTree.LayerTreeDidChangeEventArgs>(tools.LayerTree, "LayerTree", "LayerTreeDidChange",
+                e => e.Layers[0].LayerId.ToString(), (raw, value) => raw.GetProperty("layers")[0].GetProperty("layerId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Security.VisibleSecurityStateChangedEventArgs>(tools.Security, "Security", "VisibleSecurityStateChanged",
+                e => e.VisibleSecurityState.SecurityStateIssueIds[0].ToString(), (raw, value) => raw.GetProperty("visibleSecurityState").GetProperty("securityStateIssueIds")[0].ToString() == value);
+            _ = Watch<CefSharp.DevTools.Accessibility.LoadCompleteEventArgs>(tools.Accessibility, "Accessibility", "LoadComplete",
+                e => e.Root.NodeId.ToString(), (raw, value) => raw.GetProperty("root").GetProperty("nodeId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Accessibility.NodesUpdatedEventArgs>(tools.Accessibility, "Accessibility", "NodesUpdated",
+                e => e.Nodes[0].NodeId.ToString(), (raw, value) => raw.GetProperty("nodes")[0].GetProperty("nodeId").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Audits.IssueAddedEventArgs>(tools.Audits, "Audits", "IssueAdded",
+                e => e.Issue.Code.ToString(), (raw, value) => raw.GetProperty("issue").GetProperty("code").ToString() == value);
+            _ = Watch<CefSharp.DevTools.HeapProfiler.ReportHeapSnapshotProgressEventArgs>(tools.HeapProfiler, "HeapProfiler", "ReportHeapSnapshotProgress",
+                e => e.Finished == true ? e.Total.ToString() : null, (raw, value) => Read(raw, "finished") == "True" && Read(raw, "total") == value);
+            _ = Watch<CefSharp.DevTools.Log.EntryAddedEventArgs>(tools.Log, "Log", "EntryAdded",
+                e => e.Entry.Text.ToString(), (raw, value) => raw.GetProperty("entry").GetProperty("text").ToString() == value);
+            _ = Watch<CefSharp.DevTools.Media.PlayerCreatedEventArgs>(tools.Media, "Media", "PlayerCreated",
+                e => e.Player.PlayerId.ToString(), (raw, value) => raw.GetProperty("player").GetProperty("playerId").ToString() == value);
+            int pageEnd = watches.Count;
+            await tools.LayerTree.EnableAsync().WaitAsync(Timeout);
+            await tools.Audits.EnableAsync().WaitAsync(Timeout);
+            await tools.Media.EnableAsync().WaitAsync(Timeout);
+            await tools.Performance.EnableAsync().WaitAsync(Timeout);
+            await tools.Preload.EnableAsync().WaitAsync(Timeout);
+            await tools.Security.EnableAsync().WaitAsync(Timeout);
+            await tools.Log.EnableAsync().WaitAsync(Timeout);
+            await tools.Accessibility.EnableAsync().WaitAsync(Timeout);
+            await tools.PerformanceTimeline.EnableAsync(["largest-contentful-paint"]).WaitAsync(Timeout);
             await tools.DOM.EnableAsync().WaitAsync(Timeout);
             await tools.CSS.EnableAsync().WaitAsync(Timeout);
             await tools.Page.EnableAsync().WaitAsync(Timeout);
@@ -445,7 +531,6 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             await tools.Runtime.EnableAsync().WaitAsync(Timeout);
             await tools.Debugger.EnableAsync().WaitAsync(Timeout);
             await tools.Network.EnableAsync().WaitAsync(Timeout);
-            await ObserveAudio();
             await tools.Profiler.EnableAsync().WaitAsync(Timeout);
             var profiled = await view.EvaluateScriptAsync($$"""
                 console.profile('{{profile}}');
@@ -477,7 +562,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             if (!allocated.Success || allocated.Result is not true) throw new InvalidDataException("Heap fixture allocation");
             await heapStats.WaitAsync(Timeout);
             await latestHeapId.WaitAsync(Timeout);
-            await tools.HeapProfiler.StopTrackingHeapObjectsAsync().WaitAsync(Timeout);
+            await tools.HeapProfiler.StopTrackingHeapObjectsAsync(reportProgress: true).WaitAsync(Timeout);
             await heapChunk.WaitAsync(Timeout);
             await tools.Network.SetBlockedURLsAsync(urls: [blockedUrl]).WaitAsync(Timeout);
             var refused = await view.EvaluateScriptAsPromiseAsync($"return await fetch('{blockedUrl}').then(() => false, () => true);").WaitAsync(Timeout);
@@ -603,7 +688,8 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             Volatile.Write(ref navigating, 1);
             view.LoadUrl(nextPage);
             if (await navigation.WaitAsync(Timeout) != frame) throw new InvalidDataException("Main frame navigation");
-            var records = (await Task.WhenAll(watches.Select(w => w.Observe()))).ToList();
+            await ObserveAudio();
+            var records = (await Task.WhenAll(watches.Take(pageStart).Concat(watches.Skip(pageEnd)).Select(w => w.Observe()))).ToList();
             int firstLoopbackWatch = watches.Count;
             string address = origin + "/";
             if (!(await view.LoadUrlAsync(address).WaitAsync(Timeout)).Success) throw new InvalidDataException("Loopback navigation");
@@ -868,6 +954,90 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             var currentFrame = (await tools.Page.GetFrameTreeAsync().WaitAsync(Timeout)).FrameTree.Frame;
             if (await navigated.WaitAsync(Timeout) != currentFrame.LoaderId)
                 throw new InvalidDataException("Loopback navigation loader");
+            if (!(await view.LoadUrlAsync(origin.Replace("127.0.0.1", "localhost") + "/").WaitAsync(Timeout)).Success)
+                throw new InvalidDataException("Virtual authenticator origin");
+            await ObserveAuthenticator();
+
+            async Task ObserveAuthenticator()
+            {
+                await tools.WebAuthn.EnableAsync(false).WaitAsync(Timeout);
+                var device = await tools.WebAuthn.AddVirtualAuthenticatorAsync(LiveStorageProbe.VirtualAuthenticator()).WaitAsync(Timeout);
+                string id = device.AuthenticatorId;
+                string? Credential(string authenticator, Auth.Credential credential) =>
+                    authenticator == id && credential.RpId == "localhost" && credential.IsResidentCredential
+                        ? Convert.ToBase64String(credential.CredentialId) : null;
+                bool Match(JsonElement raw, string value) => Read(raw, "authenticatorId") == id &&
+                    Read(raw.GetProperty("credential"), "credentialId") == value;
+                var added = Watch<Auth.CredentialAddedEventArgs>(tools.WebAuthn, "WebAuthn", "CredentialAdded",
+                    e => Credential(e.AuthenticatorId, e.Credential), Match);
+                var asserted = Watch<Auth.CredentialAssertedEventArgs>(tools.WebAuthn, "WebAuthn", "CredentialAsserted",
+                    e => Credential(e.AuthenticatorId, e.Credential), Match);
+                var updatedCredential = Watch<Auth.CredentialUpdatedEventArgs>(tools.WebAuthn, "WebAuthn", "CredentialUpdated",
+                    e => Credential(e.AuthenticatorId, e.Credential), Match);
+                var deletedCredential = Watch<Auth.CredentialDeletedEventArgs>(tools.WebAuthn, "WebAuthn", "CredentialDeleted",
+                    e => e.AuthenticatorId == id ? Convert.ToBase64String(e.CredentialId) : null,
+                    (raw, value) => Read(raw, "authenticatorId") == id && Read(raw, "credentialId") == value);
+                try
+                {
+                    await RunScript(LiveStorageProbe.CreateCredential, "public-key");
+                    string value = await added.WaitAsync(Timeout);
+                    await RunScript("""
+                        const credential = await navigator.credentials.get({publicKey: {
+                            challenge: crypto.getRandomValues(new Uint8Array(32)),
+                            allowCredentials: [{type: 'public-key', id: fixtureId}], userVerification: 'required', timeout: 5000
+                        }});
+                        return btoa(String.fromCharCode(...new Uint8Array(credential.rawId)));
+                        """, value);
+                    if (await asserted.WaitAsync(Timeout) != value) throw new InvalidDataException("Credential assertion");
+                    await RunScript("""
+                        await PublicKeyCredential.signalCurrentUserDetails({
+                            rpId: 'localhost', userId: btoa('fixture-user'), name: 'renamed', displayName: 'Renamed'
+                        });
+                        return true;
+                        """, true);
+                    if (await updatedCredential.WaitAsync(Timeout) != value) throw new InvalidDataException("Credential update");
+                    await RunScript("""
+                        const id = btoa(String.fromCharCode(...new Uint8Array(fixtureId)))
+                            .replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+                        await PublicKeyCredential.signalUnknownCredential({rpId: 'localhost', credentialId: id});
+                        return true;
+                        """, true);
+                    if (await deletedCredential.WaitAsync(Timeout) != value) throw new InvalidDataException("Credential removal");
+                }
+                finally
+                {
+                    await tools.WebAuthn.RemoveVirtualAuthenticatorAsync(id).WaitAsync(Timeout);
+                    await tools.WebAuthn.DisableAsync().WaitAsync(Timeout);
+                }
+            }
+
+            await tools.DOM.GetDocumentAsync(depth: -1, pierce: true).WaitAsync(Timeout);
+            await tools.Accessibility.GetFullAXTreeAsync().WaitAsync(Timeout);
+            await tools.Runtime.EvaluateAsync("inspect(document.body)", includeCommandLineAPI: true).WaitAsync(Timeout);
+            await tools.Runtime.CompileScriptAsync("let =", "failed-fixture.js", false).WaitAsync(Timeout);
+            await RunScript("""
+                const wait = ms=>new Promise(r=>setTimeout(r,ms));
+                console.timeStamp("fixture");
+                const rejected = Promise.reject(new Error("fixture-revoked"));
+                await wait(100);
+                rejected.catch(()=>{});
+                const sheet = new CSSStyleSheet();
+                sheet.replaceSync('body::after {content:"fixture"}');
+                document.adoptedStyleSheets=[sheet];
+                const dialog=document.body.appendChild(document.createElement('dialog'));
+                dialog.textContent='fixture dialog';dialog.showModal();
+                const media=document.body.appendChild(document.createElement('video'));
+                media.src='/bad-video';
+                const rule=document.createElement('script');
+                rule.type='speculationrules';
+                rule.textContent=JSON.stringify({prefetch:[{source:'list',urls:['/prefetch-target']}]});
+                document.head.append(rule);
+                await wait(300);
+                rule.remove(); dialog.close(); document.adoptedStyleSheets=[];
+                await wait(200);
+                return true;
+                """, true);
+            records.AddRange(await Task.WhenAll(watches.Skip(pageStart).Take(pageEnd - pageStart).Select(w => w.Observe())));
             records.AddRange(await Task.WhenAll(watches.Skip(firstLoopbackWatch).Select(w => w.Observe())));
             return records;
         }

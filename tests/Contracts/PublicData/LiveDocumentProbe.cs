@@ -135,6 +135,22 @@ internal static class LiveDocumentProbe
         finally { File.Delete(file); }
 
         string sheet = (await tools.CSS.CreateStyleSheetAsync(tree.Frame.Id).WaitAsync(Timeout)).StyleSheetId;
+        async Task EditRule(string operation, string source, string before, string after)
+        {
+            await tools.CSS.SetStyleSheetTextAsync(sheet, source).WaitAsync(Timeout);
+            int column = source.IndexOf(before, StringComparison.Ordinal);
+            var range = new SourceRange { StartLine = 0, EndLine = 0, StartColumn = column, EndColumn = column + before.Length };
+            await Send(tools.CSS, operation, sheet, range, after);
+            var updated = await tools.CSS.GetStyleSheetTextAsync(sheet).WaitAsync(Timeout);
+            Require(updated.Text == source.Replace(before, after, StringComparison.Ordinal), operation);
+        }
+        await EditRule("SetMediaText", "@media screen { main { color: red; } }", "screen", "print");
+        await EditRule("SetKeyframeKey", "@keyframes fixture { 10% { opacity: 0; } }", "10%", "20%");
+        await EditRule("SetPropertyRulePropertyName", "@property --old { syntax: '*'; inherits: false; }", "--old", "--new");
+        await EditRule("SetContainerQueryConditionText", "@container (width > 2px) { main { color: red; } }", "(width > 2px)", "(width > 3px)");
+        await EditRule("SetSupportsText", "@supports (display: grid) { main { color: red; } }", "(display: grid)", "(display: flex)");
+        await EditRule("SetScopeText", "@scope (main) { div { color: red; } }", "(main)", "(body)");
+        await tools.CSS.SetStyleSheetTextAsync(sheet, "").WaitAsync(Timeout);
         var rule = await Send(tools.CSS, "AddRule", sheet, "#button { background-color: rgb(12, 34, 56); }",
             new SourceRange { StartLine = 0, StartColumn = 0, EndLine = 0, EndColumn = 0 });
         Require(rule.GetProperty("rule").GetProperty("selectorList").GetProperty("text").GetString() == "#button", "CSS rule");
