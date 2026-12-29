@@ -1057,6 +1057,14 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             await tools.Network.EnableDeviceBoundSessionsAsync(false).WaitAsync(Timeout);
             if (sessionMessages.Count != 2 || Volatile.Read(ref snapshots) != 1)
                 throw new InvalidDataException("Session snapshot unsubscription");
+            // A truncated exchange exercises the browser's error notification without a signing certificate.
+            string exchangeUrl = origin + "/truncated.sxg";
+            var exchange = Watch<Network.SignedExchangeReceivedEventArgs>(tools.Network, "Network", "SignedExchangeReceived",
+                e => e.Info.OuterResponse.Url == exchangeUrl && e.Info.Errors?.Count == 1
+                    ? e.RequestId + ":" + e.Info.Errors[0].Message : null,
+                (raw, value) => Read(raw, "requestId") + ":" + Read(raw.GetProperty("info").GetProperty("errors")[0], "message") == value);
+            if ((await view.LoadUrlAsync(exchangeUrl).WaitAsync(Timeout)).Success) throw new InvalidDataException("Truncated exchange accepted");
+            await exchange.WaitAsync(Timeout);
             string address = origin + "/";
             if (!(await view.LoadUrlAsync(address).WaitAsync(Timeout)).Success) throw new InvalidDataException("Loopback navigation");
             frame = (await tools.Page.GetFrameTreeAsync().WaitAsync(Timeout)).FrameTree.Frame.Id;

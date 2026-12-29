@@ -197,7 +197,7 @@ PAGE_FIELDS = {
     "Media.playerCreated": "player.playerId"
 }
 LIVE_EVENTS = {
-    "FedCm.dialogShown", "FedCm.dialogClosed", "Network.deviceBoundSessionsAdded",
+    "FedCm.dialogShown", "FedCm.dialogClosed", "Network.deviceBoundSessionsAdded", "Network.signedExchangeReceived",
     *PAGE_FIELDS, "Cast.sinksUpdated",
     "WebAuthn.credentialAdded", "WebAuthn.credentialAsserted", "WebAuthn.credentialUpdated", "WebAuthn.credentialDeleted",
     "Page.screencastFrame", "Page.screencastVisibilityChanged", "Tracing.bufferUsage",
@@ -363,6 +363,13 @@ def loopback_event_values(bodies, frame):
     cleared = bodies["DOMStorage.domStorageItemsCleared"]
     origin = added["storageId"]["securityOrigin"]
     address = urlsplit(origin)
+    exchange = bodies["Network.signedExchangeReceived"]
+    outer = exchange["info"]["outerResponse"]
+    exchange_error = "Stream ended while reading signed exchange header."
+    if (not exchange["requestId"] or outer["url"] != origin + "/truncated.sxg" or outer["status"] != 200 or
+            outer["headers"]["Content-Type"] != "application/signed-exchange;v=b3" or
+            outer["headers"]["Content-Length"] != "8" or exchange["info"]["errors"] != [{"message": exchange_error}]):
+        raise ValueError("Truncated signed exchange")
     storage = {"securityOrigin": origin, "storageKey": origin + "/", "isLocalStorage": True}
     if bodies["BackgroundService.recordingStateChanged"] != {"isRecording": True, "service": "backgroundSync"}:
         raise ValueError("Background sync recording")
@@ -437,6 +444,7 @@ def loopback_event_values(bodies, frame):
         "Storage.storageBucketDeleted": info["id"],
         "Fetch.requestPaused": paused["requestId"],
         "Fetch.authRequired": auth["requestId"],
+        "Network.signedExchangeReceived": exchange["requestId"] + ":" + exchange_error,
         "DOMStorage.domStorageItemAdded": key,
         "DOMStorage.domStorageItemUpdated": key,
         "DOMStorage.domStorageItemRemoved": key,

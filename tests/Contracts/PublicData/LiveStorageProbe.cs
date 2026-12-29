@@ -147,6 +147,10 @@ internal static class LiveStorageProbe
                     type = "image/svg+xml";
                     content = "<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/>";
                     break;
+                case "/truncated.sxg":
+                    type = "application/signed-exchange;v=b3";
+                    content = "sxg1-b3\0";
+                    break;
                 case "/event-stream-fixture":
                     type = "text/event-stream";
                     content = "id: 7\nevent: fixture\ndata: loopback event\n\n";
@@ -158,6 +162,7 @@ internal static class LiveStorageProbe
             }
             string status = challenge ? "401 Unauthorized" : "200 OK";
             string auth = challenge ? $"WWW-Authenticate: Basic realm=\"{AuthRealm}\"\r\n" : "";
+            if (path == "/truncated.sxg") auth += "X-Content-Type-Options: nosniff\r\n";
             if (path == "/cache.svg") auth += "Cache-Control: public, max-age=3600\r\n";
             string reply = $"HTTP/1.1 {status}\r\n{auth}X-Fixture-Path: {path}\r\nContent-Type: {type}\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n{content}";
             await stream.WriteAsync(Encoding.ASCII.GetBytes(reply), cancel);
