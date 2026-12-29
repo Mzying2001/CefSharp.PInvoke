@@ -108,6 +108,10 @@ def link(report, probes, managed):
             if source.startswith("globals-"):
                 _, layer, mode = source.split("-")
                 expected = "CefSharp.Core.Cef" if layer == "runtime" else "CefSharp.Cef"
+                if (source == "globals-facade-external" and
+                        owner == "CefSharp.Wpf.HwndHost.Handler.IntegratedMessageLoopBrowserProcessHandler" and
+                        record["name"] in (".ctor", "OnScheduleMessagePumpWork", "Dispose")):
+                    expected = owner
                 if owner != expected or record["mode"] != mode:
                     raise ValueError(source)
             location = f"{source}/{i}"
@@ -259,15 +263,15 @@ def verify(folder, report_path, controls):
     counts["managed-contracts"] = 45
     counts["folder-download"] = 6
     counts["desktop-control-state"] = 128
-    counts["wpf-keyboard"] = 31
-    counts["desktop-popup"] = 40
-    counts["winforms-window"] = 22
+    counts["wpf-keyboard"] = 59
+    counts["desktop-popup"] = 41
+    counts["winforms-window"] = 29
     counts["handler-lifetime"] = 16
     counts["managed-utilities"] = 73
     counts["host-control"] = 66
     counts["render-handlers"] = 73
     counts["accessibility"] = 79
-    counts["url-requests"] = 33
+    counts["url-requests"] = 34
     counts["native-windows"] = 27
     counts["objects"] = 113
     counts["domain-data"] = 71
@@ -276,7 +280,7 @@ def verify(folder, report_path, controls):
     counts.update({"views-OffScreen": 37, "views-WinForms": 45, "views-Wpf": 86, "views-Wpf.HwndHost": 80})
     for layer in ("runtime", "facade"):
         counts[f"globals-{layer}-loop"] = 10 if layer == "runtime" else 14
-        counts[f"globals-{layer}-external"] = 9 if layer == "runtime" else 13
+        counts[f"globals-{layer}-external"] = 9 if layer == "runtime" else 16
         for mode in ("default", "handler", "app", "checked", "async"):
             if layer == "runtime" and mode == "async":
                 continue
@@ -318,8 +322,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 3006:
-        raise ValueError(f"Expected 3006 linked declarations, got {len(links)}")
+    if len(links) != 3051:
+        raise ValueError(f"Expected 3051 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

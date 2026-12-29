@@ -113,9 +113,37 @@ internal static class UrlRequestProbe
         {
             await seedClient.Completed.Task.WaitAsync(Timeout);
             await CheckRequests();
+            var released = await DropCompleted(true);
+            var abandoned = await DropCompleted(false);
+            await Cef.UIThreadTaskFactory.StartNew(() => { }).WaitAsync(Timeout);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            if (released.Short.IsAlive || released.Long.IsAlive || abandoned.Short.IsAlive || !abandoned.Long.IsAlive)
+                throw new InvalidDataException($"URL request finalization: {released.Short.IsAlive}/{released.Long.IsAlive}, {abandoned.Short.IsAlive}/{abandoned.Long.IsAlive}");
+            GC.Collect();
+            if (abandoned.Long.IsAlive) throw new InvalidDataException("Completed URL request retained");
+            Record(runtime.GetMethod("Finalize", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)!);
         }
         finally { await Cef.UIThreadTaskFactory.StartNew(seed.Dispose).WaitAsync(Timeout); }
         return records;
+
+        async Task<(WeakReference Short, WeakReference Long)> DropCompleted(bool dispose)
+        {
+            using var request = new Request { Url = url, Method = "GET", Flags = UrlRequestFlags.DisableCache };
+            var handler = new Client();
+            using var data = handler.Data;
+            var target = await Cef.UIThreadTaskFactory.StartNew(() =>
+                (IUrlRequest)Activator.CreateInstance(runtime, request, handler)!).WaitAsync(Timeout);
+            await handler.Completed.Task.WaitAsync(Timeout);
+            await Cef.UIThreadTaskFactory.StartNew(() =>
+            {
+                if (target.RequestStatus != UrlRequestStatus.Success || target.Response?.StatusCode != 200 ||
+                    Encoding.ASCII.GetString(data.ToArray()) != Body)
+                    throw new InvalidDataException("URL request prior to collection");
+                if (dispose) target.Dispose();
+            }).WaitAsync(Timeout);
+            return (new WeakReference(target), new WeakReference(target, true));
+        }
 
         async Task CheckRequests()
         {

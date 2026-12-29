@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
@@ -10,12 +11,38 @@ using System.Windows.Threading;
 using CefSharp;
 using CefSharp.Internals;
 using CefSharp.OffScreen;
+using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 
 internal static class WpfKeyboardProbe
 {
     private const BindingFlags Declared = BindingFlags.Instance | BindingFlags.Static |
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
+    [DllImport("imm32.dll")]
+    private static extern IntPtr ImmCreateContext();
+
+    [DllImport("imm32.dll")]
+    private static extern bool ImmDestroyContext(IntPtr context);
+
+    [DllImport("imm32.dll")]
+    private static extern bool ImmGetCandidateWindow(IntPtr context, int index, out CandidateForm form);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CandidateForm
+    {
+        internal int Index, Style, X, Y, Left, Top, Right, Bottom;
+    }
+
+    public class MouseTransform : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name != "TransformMousePoint") throw new InvalidDataException(targetMethod?.Name);
+            args![0] = new System.Windows.Point(34, 46);
+            return null;
+        }
+    }
 
     internal static void Run(string output)
     {
@@ -33,13 +60,20 @@ internal static class WpfKeyboardProbe
 
     private static void RunSta(string output)
     {
-        CefSharpSettings.ShutdownOnExit = false;
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        CefSharpSettings.ShutdownOnExit = true;
         Cef.EnableWaitForBrowsersToClose();
         using var settings = new CefSettings { RootCachePath = Path.Combine(AppContext.BaseDirectory, "profile-" + Guid.NewGuid().ToString("N")) };
         WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
         if (!Cef.Initialize(settings)) throw new InvalidOperationException("CEF initialization");
         var records = new List<object>();
-        try { Observe(records); }
+        try
+        {
+            Observe(records);
+            dispatcher.InvokeShutdown();
+            if (!dispatcher.HasShutdownFinished || Cef.IsInitialized != true || Cef.IsShutdown)
+                throw new InvalidDataException("Dispatcher shutdown still owns CEF");
+        }
         finally
         {
             try { Cef.WaitForBrowsersToClose(10000); }
@@ -173,8 +207,129 @@ internal static class WpfKeyboardProbe
                 (int)(4 * scale), (int)(5 * scale));
             Until(() => transformed.GetValue(ime) is IList<CefSharp.Structs.Rect> { Count: 1 } bounds &&
                 bounds[0].Equals(expected), "IME composition bounds");
+            handler.SetValue(browser, ime);
+            Call(browser, "OnImeCompositionRangeChanged", [typeof(CefSharp.Structs.Range), typeof(CefSharp.Structs.Rect[])],
+                new CefSharp.Structs.Range(0, 1), new[] { new CefSharp.Structs.Rect(10, 11, 12, 13) });
+            Until(() => transformed.GetValue(ime) is IList<CefSharp.Structs.Rect> { Count: 1 } next &&
+                next[0].X == (int)((position.X + 10) * scale) && next[0].Width == (int)(12 * scale), "Forwarded IME range");
             Call(ime, "Dispose", []);
             Require(installed.GetValue(ime) is false, "IME hook detached");
+
+            var popup = (FrameworkElement)owner.GetField("popupImage", Declared)!.GetValue(browser)!;
+            Call(browser, "OnPopupSize", [typeof(CefSharp.Structs.Rect)], new CefSharp.Structs.Rect(10, 15, 70, 45));
+            Call(browser, "OnPopupShow", [typeof(bool)], true);
+            Until(() => popup.Visibility == Visibility.Visible && popup.Width == 70 && popup.Height == 45 &&
+                System.Windows.Controls.Canvas.GetLeft(popup) == 10 && System.Windows.Controls.Canvas.GetTop(popup) == 15,
+                "Popup bounds and visibility");
+            Call(browser, "OnPopupShow", [typeof(bool)], false);
+            Until(() => popup.Visibility == Visibility.Hidden, "Hide popup");
+
+            var nativeHost = browser.GetBrowser().GetHost();
+            Script("document.body.style.cssText='margin:0; height:180px; cursor:crosshair'; editor.style.display='none'; true");
+            var previousCursor = visual.Cursor;
+            nativeHost.SendMouseMoveEvent(new MouseEvent(30, 40, CefEventFlags.None), false);
+            Until(() => visual.Cursor != null && visual.Cursor != previousCursor, "WPF page cursor");
+            Record(owner.GetMethod("OnCursorChange", Declared)!);
+
+            var menuType = Wpf("Handler.ContextMenuHandler");
+            browser.MenuHandler = (IContextMenuHandler)Call(menuType, ".ctor", [typeof(bool)], true)!;
+            Script("document.body.innerHTML = '<a href=https://fixture.invalid/menu style=display:block;height:140px>Menu</a>'; true");
+            System.Windows.Controls.ContextMenu? capturedMenu = null;
+            var menuProperty = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(FrameworkElement.ContextMenuProperty, owner)!;
+            EventHandler changed = (_, _) => capturedMenu ??= visual.ContextMenu;
+            menuProperty.AddValueChanged(visual, changed);
+            var click = Cef.UIThreadTaskFactory.StartNew(() =>
+            {
+                var point = new MouseEvent(30, 40, CefEventFlags.None);
+                nativeHost.SendMouseClickEvent(point, MouseButtonType.Right, false, 1);
+                nativeHost.SendMouseClickEvent(point, MouseButtonType.Right, true, 1);
+            });
+            Until(() => click.IsCompleted, "Context click");
+            click.GetAwaiter().GetResult();
+            try { Until(() => capturedMenu != null, "WPF context menu opened"); }
+            finally { menuProperty.RemoveValueChanged(visual, changed); }
+            var menu = capturedMenu!;
+            var items = menu.Items.OfType<System.Windows.Controls.MenuItem>().ToList();
+            Require(items.Any(i => Equals(i.Header, "Show DevTools (Inspect)")) &&
+                items.Any(i => Equals(i.Header, "Close DevTools")), "DevTools menu items");
+            Record(menuType.GetMethod("OnBeforeContextMenu", Declared)!);
+            Record(menuType.GetMethod("RunContextMenu", Declared)!);
+            menu.IsOpen = false;
+            Until(() => visual.ContextMenu == null, "WPF context menu dismissed");
+            Record(menuType.GetMethod("OnContextMenuDismissed", Declared)!);
+            Require(Equals(Script("getSelection().removeAllRanges(); getSelection().toString()"), ""), "Empty page selection");
+            var model = Wpf("Handler.ContextMenuExecuteModel");
+            var select = Activator.CreateInstance(model, CefMenuCommand.SelectAll, new List<string>(), 30, 40, "", "")!;
+            Call(browser.MenuHandler, "ExecuteCommand", [typeof(IBrowser), model], browser.GetBrowser(), select);
+            Until(() => Equals(Script("getSelection().toString().trim()"), "Menu"), "Context command selected page text");
+
+            Script("""
+                document.body.textContent = 'mouse';
+                window.inputs = [];
+                for (const name of ['mousemove', 'wheel', 'mousedown', 'mouseup', 'mouseout'])
+                    document.addEventListener(name, e => inputs.push([name,e.clientX,e.clientY,e.deltaY]), true);
+                true
+                """);
+            var transform = owner.GetProperty("MousePositionTransform", Declared)!;
+            var originalTransform = transform.GetValue(browser);
+            transform.SetValue(browser, DispatchProxy.Create(transform.PropertyType, typeof(MouseTransform)));
+            try
+            {
+                var device = Mouse.PrimaryDevice;
+                Call(browser, "OnMouseMove", [typeof(MouseEventArgs)], new MouseEventArgs(device, 1) { RoutedEvent = Mouse.MouseMoveEvent, Source = visual });
+                Until(() => Equals(Script("inputs.some(([n,x,y])=>n==='mousemove' && x===34 && y===46)"), true), "Mouse move");
+                var wheel = new MouseWheelEventArgs(device, 2, -120) { RoutedEvent = Mouse.MouseWheelEvent, Source = visual };
+                Call(browser, "OnMouseWheel", [typeof(MouseWheelEventArgs)], wheel);
+                Require(wheel.Handled, "Wheel consumed");
+                Until(() => Equals(Script("inputs.some(([n,x,y,d])=>n==='wheel' && x===34 && y===46 && d>0)"), true), "Wheel delivery");
+
+                // WPF reads the physical button state. Check managed focus and inject the press through CEF.
+                Keyboard.ClearFocus();
+                var mouseDown = new MouseButtonEventArgs(device, 3, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent, Source = visual };
+                Call(browser, "OnMouseDown", [typeof(MouseButtonEventArgs)], mouseDown);
+                Require(mouseDown.Handled && visual.IsKeyboardFocused, "Mouse focus");
+                Require(visual.CaptureMouse(), "Capture mouse");
+                Script("inputs.length=0; true");
+                nativeHost.SendMouseClickEvent(new MouseEvent(34, 46, CefEventFlags.LeftMouseButton), MouseButtonType.Left, false, 1);
+                Until(() => Equals(Script("inputs.some(([n])=>n==='mousedown')"), true), "CEF press");
+                bool lost = false;
+                visual.LostMouseCapture += (_, _) => lost = true;
+                var mouseUp = new MouseButtonEventArgs(device, 4, MouseButton.Left) { RoutedEvent = Mouse.MouseUpEvent, Source = visual };
+                Call(browser, "OnMouseUp", [typeof(MouseButtonEventArgs)], mouseUp);
+                Require(mouseUp.Handled && lost && !visual.IsMouseCaptured, "Release capture");
+                Record(owner.GetMethod("OnLostMouseCapture", Declared)!);
+                Until(() => Equals(Script("inputs.some(([n,x,y])=>n==='mouseup' && x===34 && y===46)"), true), "Mouse release");
+                var tooltip = owner.GetProperty("TooltipText", Declared)!;
+                ((IWebBrowserInternal)browser).SetTooltipText("fixture");
+                Until(() => Equals(tooltip.GetValue(browser), "fixture"), "Tooltip set");
+                Call(browser, "OnMouseLeave", [typeof(MouseEventArgs)], new MouseEventArgs(device, 5) { RoutedEvent = Mouse.MouseLeaveEvent, Source = visual });
+                Until(() => string.IsNullOrEmpty((string?)tooltip.GetValue(browser)), "Mouse leave clears tooltip");
+            }
+            finally
+            {
+                visual.ReleaseMouseCapture();
+                transform.SetValue(browser, originalTransform);
+            }
+
+            var nativeApi = Wpf("Internals.ImeNative");
+            var formType = nativeApi.GetNestedType("CANDIDATEFORM")!;
+            var form = Activator.CreateInstance(formType)!;
+            formType.GetField("dwStyle")!.SetValue(form, 0x40); // CFS_CANDIDATEPOS
+            var positionField = formType.GetField("ptCurrentPos")!;
+            var point = positionField.GetValue(form)!;
+            var coordinates = positionField.FieldType.GetFields();
+            coordinates[0].SetValue(point, 34);
+            coordinates[1].SetValue(point, 46);
+            positionField.SetValue(form, point);
+            var context = ImmCreateContext();
+            Require(context != IntPtr.Zero, "Private IME context");
+            try
+            {
+                Require(Equals(Call(nativeApi, "ImmSetCandidateWindow", [typeof(IntPtr), formType.MakeByRefType()], context, form), 1) &&
+                    ImmGetCandidateWindow(context, 0, out var actual) && actual.Style == 0x40 && actual.X == 34 && actual.Y == 46,
+                    "IME candidate position");
+            }
+            finally { Require(ImmDestroyContext(context), "Release private IME context"); }
 
             var imeNative = Wpf("Internals.ImeHandler");
             var byRef = typeof(string).MakeByRefType();
@@ -193,6 +348,77 @@ internal static class WpfKeyboardProbe
             }
         }
         finally { window.Close(); }
+
+        Call(owner, "UnregisterShutdownHandler", Type.EmptyTypes);
+        CefSharpSettings.ShutdownOnExit = false;
+        var hwndType = Wpf("HwndHost.ChromiumWebBrowser");
+        var hosted = (IWebBrowser)Activator.CreateInstance(hwndType, ["data:text/html,<title>host focus</title><input>"])!;
+        using var hostedLifetime = (IDisposable)hosted;
+        var host = (HwndHost)hosted;
+        var sibling = new System.Windows.Controls.TextBox();
+        var panel = new System.Windows.Controls.StackPanel();
+        host.Height = 110;
+        panel.Children.Add(host);
+        panel.Children.Add(sibling);
+        var parent = new Window { Left = -5000, Top = -5000, Width = 420, Height = 220, ShowInTaskbar = false, Content = panel };
+        try
+        {
+            parent.Show();
+            parent.Activate();
+            Until(() => hosted.IsBrowserInitialized && hosted.CanExecuteJavascriptInMainFrame, "HwndHost browser initialization");
+            var main = hosted.GetBrowser();
+            var focus = hosted.FocusHandler;
+            var life = hosted.LifeSpanHandler;
+            Require(focus.GetType() == Wpf("HwndHost.FocusHandler") &&
+                life.GetType() == Wpf("HwndHost.Internals.NoCloseLifespanHandler"), "HwndHost default handlers");
+            Require(life.DoClose(hosted, main) && !main.IsDisposed, "Keep the primary browser open");
+            Record(life.GetType().GetConstructor(Type.EmptyTypes)!);
+            Record(life.GetType().GetMethod("DoClose", Declared)!);
+            Require(focus.OnSetFocus(hosted, main, CefFocusSource.FocusSourceNavigation) &&
+                !focus.OnSetFocus(hosted, main, CefFocusSource.FocusSourceSystem), "HwndHost focus source");
+
+            void PageFocus(bool expected)
+            {
+                Until(() =>
+                {
+                    var check = hosted.EvaluateScriptAsync("document.hasFocus()");
+                    Until(() => check.IsCompleted, "HwndHost page script");
+                    return check.Result.Success && Equals(check.Result.Result, expected);
+                }, "HwndHost page focus " + expected);
+            }
+
+            sibling.Focus();
+            Until(() => sibling.IsKeyboardFocused, "HwndHost sibling initial focus");
+            PageFocus(false);
+            var request = new TraversalRequest(FocusNavigationDirection.First);
+            Require(((IKeyboardInputSink)host).TabInto(request), "HwndHost TabInto");
+            PageFocus(true);
+            Record(hwndType.GetMethod("TabIntoCore", Declared)!);
+            Keyboard.Focus(host);
+            focus.OnGotFocus(hosted, main);
+            PageFocus(true);
+            focus.OnTakeFocus(hosted, main, true);
+            Until(() => sibling.IsKeyboardFocused, "HwndHost next keyboard control");
+            PageFocus(false);
+            var changes = new List<bool>();
+            host.GotKeyboardFocus += (_, _) => changes.Add(true);
+            host.LostKeyboardFocus += (_, _) => changes.Add(false);
+            Keyboard.Focus(host);
+            PageFocus(true);
+            Keyboard.Focus(sibling);
+            PageFocus(false);
+            Require(changes.SequenceEqual(new[] { true, false }), "HwndHost keyboard focus sequence");
+            Record(hwndType.GetMethod("OnGotKeyboardFocus", Declared)!);
+            Record(hwndType.GetMethod("OnLostKeyboardFocus", Declared)!);
+            object?[] message = [host.Handle, 0x0007, IntPtr.Zero, IntPtr.Zero, false];
+            Require(Equals(Call(host, "WndProc", [typeof(IntPtr), typeof(int), typeof(IntPtr), typeof(IntPtr),
+                typeof(bool).MakeByRefType()], message), IntPtr.Zero) && message[4] is true, "HwndHost WM_SETFOCUS");
+            PageFocus(true);
+            Record(focus.GetType().GetConstructor(Type.EmptyTypes)!);
+            foreach (string name in new[] { "OnGotFocus", "OnSetFocus", "OnTakeFocus" })
+                Record(focus.GetType().GetMethod(name, Declared)!);
+        }
+        finally { parent.Close(); }
     }
 }
 #endif

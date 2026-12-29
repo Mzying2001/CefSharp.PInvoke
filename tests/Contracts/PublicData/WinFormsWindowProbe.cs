@@ -59,7 +59,7 @@ internal static class WinFormsWindowProbe
 
     private static void RunSta(string output)
     {
-        CefSharpSettings.ShutdownOnExit = false;
+        CefSharpSettings.ShutdownOnExit = true;
         using var settings = new CefSettings { RootCachePath = Path.Combine(AppContext.BaseDirectory, "profile-" + Guid.NewGuid().ToString("N")) };
         WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
         Cef.EnableWaitForBrowsersToClose();
@@ -240,6 +240,23 @@ internal static class WinFormsWindowProbe
         Record(viewType.GetMethod("OnHandleDestroyed", Declared)!);
         Record(viewType.GetMethod("Dispose", Declared, null, [typeof(bool)], null)!);
         Record(destroy);
+
+        var unregister = viewType.GetMethod("UnregisterShutdownHandler", Declared)!;
+        unregister.Invoke(null, null);
+        form.Close();
+        int exits = 0;
+        EventHandler exited = (_, _) => exits++;
+        EventHandler idle = (_, _) => Application.ExitThread();
+        Application.ApplicationExit += exited;
+        Application.Idle += idle;
+        try { Application.Run(); }
+        finally
+        {
+            Application.Idle -= idle;
+            Application.ApplicationExit -= exited;
+        }
+        Require(exits == 1 && Cef.IsInitialized == true && !Cef.IsShutdown, "Explicit shutdown after WinForms exit");
+        Record(unregister);
     }
 
     private static void VerifyParentWindowMessages(Form form, Control view, Type owner, Action<MemberInfo> record)
@@ -262,6 +279,18 @@ internal static class WinFormsWindowProbe
         };
         try
         {
+            var onException = owner.GetMethod("OnThreadException", Declared)!;
+            var error = new InvalidOperationException("interceptor fixture");
+            int forwarded = 0;
+            ThreadExceptionEventHandler receive = (_, args) =>
+            {
+                if (ReferenceEquals(args.Exception, error)) forwarded++;
+            };
+            Application.ThreadException += receive;
+            try { onException.Invoke(interceptor, [error]); }
+            finally { Application.ThreadException -= receive; }
+            Require(forwarded == 0 && window.Handle == form.Handle, "Interceptor survives a thread exception without redispatch");
+            record(onException);
             moving.AddEventHandler(interceptor, listener);
             SendMessageW(form.Handle, Move, IntPtr.Zero, location);
             Require(deliveries == 1, "parent movement callback");
@@ -301,9 +330,32 @@ internal static class WinFormsWindowProbe
             Wait(() => view.Focused && Equals(Await(browser.EvaluateScriptAsync("document.hasFocus() && fixtureFocus.includes('focus')"),
                 "page focus").Result, true), "WinForms browser focus");
             Require(gotFocus == 1, "managed focus callback");
-            other.Focus();
+            var focus = browser.FocusHandler;
+            var handler = focus.GetType();
+            var main = browser.GetBrowser();
+            Require(handler.FullName == "CefSharp.WinForms.Internals.DefaultFocusHandler" &&
+                focus.OnSetFocus(browser, main, CefFocusSource.FocusSourceNavigation) &&
+                !focus.OnSetFocus(browser, main, CefFocusSource.FocusSourceSystem), "WinForms focus source");
+            focus.OnGotFocus(browser, main);
+            Require(view.Focused && form.ActiveControl == view, "WinForms focus activation");
+            var initialFocus = view.GetType().GetMethod("OnSetBrowserInitialFocus", Declared)!;
+            void ApplyInitialFocus()
+            {
+                Await(Cef.UIThreadTaskFactory.StartNew(() => initialFocus.Invoke(view, null)), "Request initial browser focus");
+                Application.DoEvents();
+            }
+            ApplyInitialFocus();
+            Require(view.Focused && gotFocus == 1, "Retain initial view focus");
+            focus.OnTakeFocus(browser, main, true);
             Wait(() => other.Focused && !view.Focused && Equals(Await(browser.EvaluateScriptAsync("!document.hasFocus() && fixtureFocus.join(',') === 'focus,blur'"),
                 "page blur").Result, true), "WinForms browser blur");
+            ApplyInitialFocus();
+            Require(other.Focused && Equals(Await(browser.EvaluateScriptAsync("document.hasFocus()"), "sibling focus").Result, false),
+                "Initial browser focus does not steal sibling focus");
+            record(initialFocus);
+            record(handler.GetConstructor(Type.EmptyTypes)!);
+            foreach (string name in new[] { "OnGotFocus", "OnSetFocus", "OnTakeFocus" })
+                record(handler.GetMethod(name, Declared)!);
         }
         finally { view.GotFocus -= raised; }
         var owner = view.GetType();

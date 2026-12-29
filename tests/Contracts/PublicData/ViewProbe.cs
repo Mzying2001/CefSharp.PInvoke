@@ -162,6 +162,8 @@ internal static class ViewProbe
             Await((Task)Call("LoadUrlAsync", second)!);
             Wait(() => seen.ContainsKey("ConsoleMessage") && seen.ContainsKey("JavascriptMessageReceived"), "Message");
             Check("CanExecuteJavascriptInMainFrame", true);
+            // The desktop address notification can be queued behind the script messages.
+            Wait(() => type.GetProperty("Address")!.GetValue(view) is string url && url.Contains("second"), "Second address");
             if (!((string)Get("Address")!).Contains("second")) throw new InvalidDataException("Address");
             Await((Task)Call("GetContentSizeAsync")!);
             var navigation = (Task)Call("WaitForNavigationAsync")!;

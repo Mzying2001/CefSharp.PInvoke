@@ -131,6 +131,7 @@ internal static class DesktopPopupProbe
         var loading = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var frameStarted = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var status = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var console = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         var failed = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         string missing = new Uri(Path.Combine(AppContext.BaseDirectory, "missing-popup-" + Guid.NewGuid().ToString("N") + ".html")).AbsoluteUri;
@@ -204,6 +205,11 @@ internal static class DesktopPopupProbe
                         var value = (ConsoleMessageEventArgs)args;
                         if (value.Message == ConsoleMessage) console.TrySetResult(value.Browser.Identifier);
                     });
+                    Attach("StatusMessage", args =>
+                    {
+                        var value = (StatusMessageEventArgs)args;
+                        if (value.Value == "https://fixture.invalid/status") status.TrySetResult(value.Browser.Identifier);
+                    });
                     Attach("LoadError", args =>
                     {
                         var value = (LoadErrorEventArgs)args;
@@ -273,14 +279,32 @@ internal static class DesktopPopupProbe
                 throw new InvalidDataException("Popup navigation");
             using (var frame = browser.MainFrame)
             {
-                var text = Await(frame.EvaluateScriptAsync("document.querySelector('#popup-fixture').textContent"), "child script");
-                if (!text.Success || !Equals(text.Result, "popup")) throw new InvalidDataException(text.Message);
+                // Load completion can precede renderer context availability for a new popup.
+                Wait(() =>
+                {
+                    var text = Await(frame.EvaluateScriptAsync("document.querySelector('#popup-fixture').textContent"), "child script");
+                    if (!text.Success && text.Message == "Unable to Enter Context") return false;
+                    if (!text.Success || !Equals(text.Result, "popup")) throw new InvalidDataException(text.Message);
+                    return true;
+                }, "popup script context");
                 if (!wpf)
                 {
                     var log = Await(frame.EvaluateScriptAsync($"console.info('{ConsoleMessage}'); true;"), "popup console script");
                     if (!log.Success || Await(frameStarted.Task, "popup frame started") != id ||
                         Await(console.Task, "popup console message") != id)
                         throw new InvalidDataException("Popup callback browser identity");
+                    // The pinned explicit interface implementation does not call the protected override.
+                    var statusHandler = Get(parent.DisplayHandler.GetType(), "OnStatusMessage");
+                    var delivery = Cef.UIThreadTaskFactory.StartNew(() =>
+                    {
+                        var args = new StatusMessageEventArgs(browser, "https://fixture.invalid/status");
+                        parent.DisplayHandler.OnStatusMessage(parent, args);
+                        if (status.Task.IsCompleted) throw new InvalidDataException("Unexpected interface forwarding");
+                        statusHandler.Invoke(parent.DisplayHandler, [parent, args]);
+                    });
+                    Wait(() => delivery.IsCompleted, "popup status dispatch");
+                    delivery.GetAwaiter().GetResult();
+                    if (Await(status.Task, "popup status routing") != id) throw new InvalidDataException("Popup status identity");
                     frame.LoadUrl(missing);
                     if (Await(failed.Task, "popup navigation error") != id || parent.Address != Origin + "/parent")
                         throw new InvalidDataException("Popup load error");
@@ -305,6 +329,7 @@ internal static class DesktopPopupProbe
                 Record(Get(load, "OnFrameLoadEnd"));
                 Record(Get(load, "OnLoadingStateChange"));
                 Record(Get(display, "OnConsoleMessage"));
+                Record(Get(display, "OnStatusMessage"));
                 Record(Get(load, "OnFrameLoadStart"));
                 Record(Get(load, "OnLoadError"));
             }

@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using System.Windows.Threading;
 
 internal static class GlobalProbe
 {
@@ -128,6 +129,50 @@ internal static class GlobalProbe
                 };
                 Check("PostDelayedAction", true, thread, dispatch, 800);
                 if (mode == "loop") Call("RunMessageLoop");
+                else if (!runtime)
+                {
+                    var dispatcher = Dispatcher.CurrentDispatcher;
+                    var type = Load("CefSharp.Wpf", "CefSharp.Wpf.HwndHost.Handler.IntegratedMessageLoopBrowserProcessHandler");
+                    var ctor = type.GetConstructor([typeof(Dispatcher), typeof(DispatcherPriority), typeof(int)])!;
+                    const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+                    var schedule = type.GetMethod("OnScheduleMessagePumpWork", flags)!;
+                    var dispose = type.GetMethod("Dispose", flags)!;
+                    var handler = (IDisposable)ctor.Invoke([dispatcher, DispatcherPriority.Render, 16]);
+                    var timer = (DispatcherTimer)type.GetField("dispatcherTimer", flags)!.GetValue(handler)!;
+                    try
+                    {
+                        if (!timer.IsEnabled || timer.Interval != TimeSpan.FromMilliseconds(16))
+                            throw new InvalidDataException("Dispatcher timer setup");
+                        Call("DoMessageLoopWork");
+                        int posts = 0;
+                        void Posted(object? sender, DispatcherHookEventArgs e)
+                        {
+                            if (e.Operation.Priority == DispatcherPriority.Render) posts++;
+                        }
+                        dispatcher.Hooks.OperationPosted += Posted;
+                        try
+                        {
+                            schedule.Invoke(handler, [200L]);
+                            if (posts != 0) throw new InvalidDataException("Delayed message pump");
+                            schedule.Invoke(handler, [0L]);
+                            if (posts != 1) throw new InvalidDataException("Immediate message pump");
+                        }
+                        finally { dispatcher.Hooks.OperationPosted -= Posted; }
+                        var watch = System.Diagnostics.Stopwatch.StartNew();
+                        while (!dispatched && watch.Elapsed < TimeSpan.FromSeconds(10))
+                        {
+                            dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+                            Thread.Sleep(1);
+                        }
+                    }
+                    finally { handler.Dispose(); }
+                    schedule.Invoke(handler, [0L]);
+                    if (timer.IsEnabled || type.GetField("dispatcher", flags)!.GetValue(handler) != null)
+                        throw new InvalidDataException("Message pump disposal");
+                    foreach (MethodBase member in new MethodBase[] { ctor, schedule, dispose })
+                        rows.Add(new { type = type.FullName, name = member.Name, mode,
+                            parameters = member.GetParameters().Select(p => p.ParameterType.Name) });
+                }
                 else
                 {
                     var work = cef.GetMethod("DoMessageLoopWork")!;
