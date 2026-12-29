@@ -186,6 +186,20 @@ internal static class LiveStorageProbe
                 await dispatched.WaitAsync(Timeout);
                 model = dispatched.GetType().GetProperty("Result")!.GetValue(dispatched);
             }
+            catch (DevToolsClientException ex) when (query == "Memory.PrepareForLeakDetection" && ex.Response.Code == -32000)
+            {
+                var rejected = await probe.NextReplyAsync();
+                using var error = JsonDocument.Parse(rejected.Json);
+                Require(!rejected.Success && rejected.Browser == browser.Identifier && rejected.Id == ex.Response.MessageId &&
+                    identifiers.Add(rejected.Id) && error.RootElement.GetProperty("code").GetInt32() == ex.Response.Code &&
+                    error.RootElement.GetProperty("message").GetString() == "Failed to run leak detection", "Leak detection rejection");
+                records.Add(new
+                {
+                    type = owner.FullName, method.Name, token = $"0x{method.MetadataToken:x8}",
+                    query, rejected.Browser, rejected.Id, rejected.Success, decoding, model = (string?)null, rejected.Json
+                });
+                return error.RootElement.Clone();
+            }
             catch (JsonException ex) when (query == "DOMStorage.GetDOMStorageItems" && ex.Path == "$.entries[0]")
             {
                 decoding = ex.Path;
@@ -527,6 +541,7 @@ internal static class LiveStorageProbe
         await Send(tools.Page, "SetDocumentContent", frame, "<!doctype html><title>Replacement fixture</title><main>replaced</main>");
         await WaitForTitle("Replacement fixture");
         await ExpectScript("return document.title + ':' + document.querySelector('main').textContent;", "Replacement fixture:replaced");
+        await Send(tools.Memory, "PrepareForLeakDetection");
         return records;
     }
 }

@@ -19,7 +19,9 @@ BLUETOOTH_UNAVAILABLE = {
     "SimulateGATTDisconnection", "AddService", "AddCharacteristic", "AddDescriptor",
     "RemoveDescriptor", "RemoveCharacteristic", "RemoveService",
 }
+LEAK_ERROR = {"code": -32000, "message": "Failed to run leak detection"}
 REJECTED = {
+    "Memory.GetDOMCountersForLeakDetection": -32000,
     **{f"SmartCardEmulation.{operation}": -32601 for operation in SMART_CARD_UNAVAILABLE},
     "IndexedDB.RequestDatabaseNames": -32602, "CacheStorage.RequestCacheNames": -32602,
     "Storage.GetStorageKey": -32602, "DOM.HighlightNode": -32602,
@@ -87,6 +89,7 @@ STORAGE_UPDATES = {
     "Storage.SetStorageBucketTracking", "Storage.DeleteStorageBucket", "CacheStorage.DeleteEntry",
 }
 STORAGE_CALLS = STORAGE_UPDATES | {
+    "Memory.PrepareForLeakDetection",
     "CacheStorage.RequestCachedResponse",
     "Network.GetRequestPostData", "Network.GetResponseBody", "Network.SearchInResponseBody", "Network.SetCookie",
     "Network.SetCookies", "Storage.SetCookies", "Network.DeleteCookies", "DOMStorage.SetDOMStorageItem",
@@ -381,7 +384,7 @@ def validate(sample):
     records = sample["records"]
     if node <= 0 or node != sample["modified"] or node != sample["removed"]:
         raise ValueError("DOM event node mismatch")
-    if (len(records) != 325 + len(RENDERING_CALLS) + len(BLUETOOTH_UNAVAILABLE) or not RENDERING_CALLS <= {r["query"] for r in records} or len({r["Id"] for r in records}) != len(records) or
+    if (len(records) != 327 + len(RENDERING_CALLS) + len(BLUETOOTH_UNAVAILABLE) or not RENDERING_CALLS <= {r["query"] for r in records} or len({r["Id"] for r in records}) != len(records) or
             len({r["Browser"] for r in records}) != 1 or len({r["query"] for r in records}) != len(records)):
         raise ValueError("Missing or duplicate protocol calls")
     for r in records:
@@ -404,6 +407,8 @@ def validate(sample):
             raise ValueError(query)
         expected = {
             **dict.fromkeys(RENDERING_CALLS, {}),
+            "Memory.GetDOMCountersForLeakDetection": LEAK_ERROR,
+            "Memory.ForciblyPurgeJavaScriptMemory": {},
             "Network.EmulateNetworkConditionsByRule": {"ruleIds": []},
             "Overlay.GetGridHighlightObjectsForTest": {"highlights": {}},
             "Emulation.GetOverriddenSensorInformation": {"requestedSamplingFrequency": 0},
@@ -445,8 +450,13 @@ def validate_storage(records):
     for record in records:
         query = record["query"]
         body = json.loads(record["Json"])
-        if (record["Id"] <= 0 or record["Browser"] <= 0 or not record["Success"] or not isinstance(body, dict) or
-                (record["decoding"], bool(record["model"])) != (("$.entries[0]", False) if query == "DOMStorage.GetDOMStorageItems" else (None, True))):
+        expected = {
+            "DOMStorage.GetDOMStorageItems": (True, "$.entries[0]", False),
+            "Memory.PrepareForLeakDetection": (False, None, False),
+        }.get(query, (True, None, True))
+        if (record["Id"] <= 0 or record["Browser"] <= 0 or not isinstance(body, dict) or
+                (record["Success"], record["decoding"], bool(record["model"])) != expected or
+                query == "Memory.PrepareForLeakDetection" and body != LEAK_ERROR):
             raise ValueError(query)
         bodies[query] = body
     if (any(bodies[q] != {} for q in STORAGE_UPDATES) or

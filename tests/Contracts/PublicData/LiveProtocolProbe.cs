@@ -305,8 +305,18 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             _ => throw new InvalidDataException(query + "." + parameter.Name)
         };
         foreach (var query in domains.Select(d => d + ".Enable").Concat(queries).Concat(isolated).Concat(rendering).Concat(scenario).Concat(bluetooth).Concat(smartCard)
-                     .Concat(domains.Reverse().Select(d => d + ".Disable")))
+                     .Concat(domains.Reverse().Select(d => d + ".Disable"))
+                     .Concat(new[] { "Memory.ForciblyPurgeJavaScriptMemory", "Memory.GetDOMCountersForLeakDetection" }))
         {
+            // Leak detection can tear down the script context. Finish page assertions before memory cleanup.
+            if (query == "Memory.ForciblyPurgeJavaScriptMemory")
+            {
+                if (node <= 0 || await modified.Task.WaitAsync(Timeout) != node || await removed.Task.WaitAsync(Timeout) != node)
+                    throw new InvalidDataException("DOM attribute events");
+                var updated = await view.EvaluateScriptAsync("document.querySelector('main').textContent").WaitAsync(Timeout);
+                if (!updated.Success || !Equals(updated.Result, "updated fixture"))
+                    throw new InvalidDataException("DOM replacement: " + updated.Message);
+            }
             var parts = query.Split('.');
             var domain = tools.GetType().GetProperty(parts[0])!.GetValue(tools)!;
             var method = domain.GetType().GetMethod(parts[1] + "Async") ?? throw new InvalidDataException(query);
@@ -438,11 +448,6 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             records.Add(new { type = domain.GetType().FullName, method.Name, token = $"0x{method.MetadataToken:x8}",
                 query, raw.Browser, raw.Id, raw.Success, decoding, model = model?.GetType().FullName, raw.Json });
         }
-        if (node <= 0 || await modified.Task.WaitAsync(Timeout) != node || await removed.Task.WaitAsync(Timeout) != node)
-            throw new InvalidDataException("DOM attribute events");
-        var updated = await view.EvaluateScriptAsync("document.querySelector('main').textContent").WaitAsync(Timeout);
-        if (!updated.Success || !Equals(updated.Result, "updated fixture"))
-            throw new InvalidDataException("DOM replacement: " + updated.Message);
         return new { records, node, modified = modified.Task.Result, removed = removed.Task.Result };
     }
 }
