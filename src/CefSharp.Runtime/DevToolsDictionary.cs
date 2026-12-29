@@ -98,6 +98,7 @@ namespace CefSharp.Core
             {
                 case null: return native->set_null_fn(self);
                 case bool flag: return native->set_bool_fn(self, flag ? 1 : 0);
+                case byte octet: return native->set_int_fn(self, octet);
                 case int integer: return native->set_int_fn(self, integer);
                 case double number: return native->set_double_fn(self, number);
                 case float number: return native->set_double_fn(self, number);
