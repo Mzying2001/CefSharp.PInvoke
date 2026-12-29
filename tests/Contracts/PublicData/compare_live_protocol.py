@@ -27,7 +27,27 @@ REJECTED = {
                      "DOM.Focus", "Browser.GetBrowserCommandLine"), -32000)
 }
 
+RENDERING_CALLS = {
+    "FindInPage.FindFirst", "DeviceOrientation.SetDeviceOrientationOverride", "EventBreakpoints.SetInstrumentationBreakpoint",
+    "EventBreakpoints.RemoveInstrumentationBreakpoint", "DOMDebugger.SetXHRBreakpoint", "DOMDebugger.RemoveXHRBreakpoint",
+    "DOMDebugger.SetBreakOnCSPViolation", "Debugger.SetBlackboxExecutionContexts", "PerformanceTimeline.Enable",
+    "Log.StartViolationsReport", "Security.SetIgnoreCertificateErrors", "Page.SetFontFamilies",
+    "Page.SetFontSizes", "Page.SetWebLifecycleState", "Page.SetSPCTransactionMode",
+    "Page.SetRPHRegistrationMode", "Page.ProduceCompilationCache", "Overlay.HighlightNode",
+    "Overlay.HighlightQuad", "Overlay.HighlightRect", "Overlay.HighlightSourceOrder",
+    "Overlay.SetInspectMode", "Overlay.SetShowGridOverlays", "Overlay.SetShowFlexOverlays",
+    "Overlay.SetShowScrollSnapOverlays", "Overlay.SetShowContainerQueryOverlays", "Overlay.SetShowInspectedElementAnchor",
+    "Overlay.SetShowIsolatedElements", "Overlay.GetGridHighlightObjectsForTest", "Network.EmulateNetworkConditionsByRule",
+    "CSS.TrackComputedStyleUpdates", "DOM.ForceShowInterest", "BackgroundService.StartObserving",
+    "BackgroundService.SetRecording", "BackgroundService.ClearEvents", "BackgroundService.StopObserving",
+    "Emulation.SetDevicePostureOverride", "Emulation.SetDisplayFeaturesOverride", "Emulation.SetSensorOverrideEnabled",
+    "Emulation.SetSensorOverrideReadings", "Emulation.GetOverriddenSensorInformation", "Emulation.SetPressureSourceOverrideEnabled",
+    "Emulation.SetPressureStateOverride", "Emulation.SetScriptExecutionDisabled", "Memory.SetPressureNotificationsSuppressed",
+    "Memory.SimulatePressureNotification",
+}
+
 LIVE_EVENTS = {
+    "BackgroundService.recordingStateChanged", "BackgroundService.backgroundServiceEventReceived",
     "DOM.attributeRemoved", "DOM.childNodeInserted", "DOM.childNodeRemoved", "DOM.documentUpdated", "DOM.characterDataModified",
     "CSS.styleSheetAdded", "CSS.styleSheetRemoved", "Runtime.executionContextCreated", "Runtime.executionContextDestroyed",
     "Runtime.bindingCalled", "Runtime.consoleAPICalled",
@@ -100,7 +120,14 @@ def loopback_event_values(bodies, frame):
     origin = added["storageId"]["securityOrigin"]
     address = urlsplit(origin)
     storage = {"securityOrigin": origin, "storageKey": origin + "/", "isLocalStorage": True}
+    if bodies["BackgroundService.recordingStateChanged"] != {"isRecording": True, "service": "backgroundSync"}:
+        raise ValueError("Background sync recording")
     registration, = bodies["ServiceWorker.workerRegistrationUpdated"]["registrations"]
+    sync = bodies["BackgroundService.backgroundServiceEventReceived"]["backgroundServiceEvent"]
+    if (sync["origin"] != origin + "/" or sync["storageKey"] != origin + "/" or sync["timestamp"] <= 0 or
+            sync["serviceWorkerRegistrationId"] != registration["registrationId"] or sync["service"] != "backgroundSync" or
+            sync["eventName"] != "Registered sync" or sync["instanceId"] != "fixture-sync"):
+        raise ValueError("Background sync registration")
     version, = bodies["ServiceWorker.workerVersionUpdated"]["versions"]
     error = bodies["ServiceWorker.workerErrorReported"]["errorMessage"]
     if (not registration["registrationId"] or registration["scopeURL"] != origin + "/worker/" or registration["isDeleted"] or
@@ -153,6 +180,8 @@ def loopback_event_values(bodies, frame):
             response["statusCode"] != 200):
         raise ValueError("Loopback storage, navigation or network event payload")
     return {
+        "BackgroundService.recordingStateChanged": "backgroundSync",
+        "BackgroundService.backgroundServiceEventReceived": registration["registrationId"],
         "ServiceWorker.workerRegistrationUpdated": registration["registrationId"],
         "ServiceWorker.workerVersionUpdated": version["versionId"],
         "ServiceWorker.workerErrorReported": version["versionId"],
@@ -346,7 +375,7 @@ def validate(sample):
     records = sample["records"]
     if node <= 0 or node != sample["modified"] or node != sample["removed"]:
         raise ValueError("DOM event node mismatch")
-    if (len(records) != 326 or len({r["Id"] for r in records}) != len(records) or
+    if (len(records) != 326 + len(RENDERING_CALLS) or not RENDERING_CALLS <= {r["query"] for r in records} or len({r["Id"] for r in records}) != len(records) or
             len({r["Browser"] for r in records}) != 1 or len({r["query"] for r in records}) != len(records)):
         raise ValueError("Missing or duplicate protocol calls")
     for r in records:
@@ -368,6 +397,10 @@ def validate(sample):
         elif not r["Success"] or r["decoding"] or not r["model"]:
             raise ValueError(query)
         expected = {
+            **dict.fromkeys(RENDERING_CALLS, {}),
+            "Network.EmulateNetworkConditionsByRule": {"ruleIds": []},
+            "Overlay.GetGridHighlightObjectsForTest": {"highlights": {}},
+            "Emulation.GetOverriddenSensorInformation": {"requestedSamplingFrequency": 0},
             "DOM.QuerySelector": {"nodeId": node}, "DOM.QuerySelectorAll": {"nodeIds": [node]},
             "DOM.GetAttributes": {"attributes": ["data-probe", "verified"]},
             "DOM.GetOuterHTML": {"outerHTML": "<main>test</main>"},

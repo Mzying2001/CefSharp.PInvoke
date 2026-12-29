@@ -6,6 +6,9 @@ using CefSharp.OffScreen;
 using System.Reflection;
 using System.Text.Json;
 using System.Threading.Channels;
+using Protocol = CefSharp.DevTools;
+using Emulation = CefSharp.DevTools.Emulation;
+using Overlay = CefSharp.DevTools.Overlay;
 using SmartCard = CefSharp.DevTools.SmartCardEmulation;
 
 internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
@@ -157,6 +160,25 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
             "DOM.PerformSearch", "DOM.GetSearchResults", "DOM.DiscardSearchResults",
             "DOM.CopyTo", "DOM.MoveTo", "DOM.RemoveNode", "DOM.SetAttributesAsText", "DOM.SetOuterHTML"
         ];
+        string[] rendering =
+        [
+            "FindInPage.FindFirst", "DeviceOrientation.SetDeviceOrientationOverride",
+            "EventBreakpoints.SetInstrumentationBreakpoint", "EventBreakpoints.RemoveInstrumentationBreakpoint",
+            "DOMDebugger.SetXHRBreakpoint", "DOMDebugger.RemoveXHRBreakpoint", "DOMDebugger.SetBreakOnCSPViolation",
+            "Debugger.SetBlackboxExecutionContexts", "PerformanceTimeline.Enable", "Log.StartViolationsReport",
+            "Security.SetIgnoreCertificateErrors", "Page.SetFontFamilies", "Page.SetFontSizes", "Page.SetWebLifecycleState",
+            "Page.SetSPCTransactionMode", "Page.SetRPHRegistrationMode", "Page.ProduceCompilationCache",
+            "Overlay.HighlightNode", "Overlay.HighlightQuad", "Overlay.HighlightRect", "Overlay.HighlightSourceOrder",
+            "Overlay.SetInspectMode", "Overlay.SetShowGridOverlays", "Overlay.SetShowFlexOverlays",
+            "Overlay.SetShowScrollSnapOverlays", "Overlay.SetShowContainerQueryOverlays",
+            "Overlay.SetShowInspectedElementAnchor", "Overlay.SetShowIsolatedElements", "Overlay.GetGridHighlightObjectsForTest",
+            "Network.EmulateNetworkConditionsByRule", "CSS.TrackComputedStyleUpdates", "DOM.ForceShowInterest",
+            "BackgroundService.StartObserving", "BackgroundService.SetRecording", "BackgroundService.ClearEvents",
+            "BackgroundService.StopObserving", "Emulation.SetDevicePostureOverride", "Emulation.SetDisplayFeaturesOverride",
+            "Emulation.SetSensorOverrideEnabled", "Emulation.SetSensorOverrideReadings", "Emulation.GetOverriddenSensorInformation",
+            "Emulation.SetPressureSourceOverrideEnabled", "Emulation.SetPressureStateOverride", "Emulation.SetScriptExecutionDisabled",
+            "Memory.SetPressureNotificationsSuppressed", "Memory.SimulatePressureNotification"
+        ];
         string[] smartCard =
         [
             "SmartCardEmulation.ReportEstablishContextResult", "SmartCardEmulation.ReportReleaseContextResult",
@@ -192,7 +214,54 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
         {
             if (args.Name == "data-probe") removed.TrySetResult(args.NodeId);
         };
-        foreach (var query in domains.Select(d => d + ".Enable").Concat(queries).Concat(isolated).Concat(scenario).Concat(smartCard)
+        object? RenderArgument(ParameterInfo parameter, string query) => parameter.Name switch
+        {
+            "query" => "test",
+            "eventName" => "scriptFirstStatement",
+            "url" => "/fixture-xhr",
+            "alpha" => 30d,
+            "beta" => 15d,
+            "gamma" => 5d,
+            "uniqueIds" => Array.Empty<string>(),
+            "violationTypes" => Array.Empty<Protocol.DOMDebugger.CSPViolationType>(),
+            "eventTypes" => new[] { "layout-shift" },
+            "config" => new[] { new Protocol.Log.ViolationSetting { Name = Protocol.Log.ViolationSettingName.LongTask, Threshold = 100 } },
+            "fontFamilies" => new Protocol.Page.FontFamilies { Standard = "Arial" },
+            "fontSizes" => new Protocol.Page.FontSizes { Standard = 16 },
+            "state" when query == "Page.SetWebLifecycleState" => Protocol.Page.SetWebLifecycleStateState.Active,
+            "mode" when query == "Page.SetSPCTransactionMode" => Protocol.Page.SetSPCTransactionModeMode.None,
+            "mode" when query == "Page.SetRPHRegistrationMode" => Protocol.Page.SetRPHRegistrationModeMode.None,
+            "scripts" => new[] { new Protocol.Page.CompilationCacheParams { Url = "https://example.invalid/fixture.js" } },
+            "nodeId" => node,
+            "nodeIds" => new[] { node },
+            "highlightConfig" => new Overlay.HighlightConfig { ShowInfo = true },
+            "quad" => new double[] { 0, 0, 32, 0, 32, 16, 0, 16 },
+            "x" or "y" => 1,
+            "width" or "height" => 16,
+            "sourceOrderConfig" => new Overlay.SourceOrderConfig
+            {
+                ParentOutlineColor = new Protocol.DOM.RGBA { R = 255 }, ChildOutlineColor = new Protocol.DOM.RGBA { B = 255 }
+            },
+            "mode" => Overlay.InspectMode.None,
+            "inspectedElementAnchorConfig" => new Overlay.InspectedElementAnchorConfig { NodeId = node },
+            "gridNodeHighlightConfigs" or "flexNodeHighlightConfigs" or "scrollSnapHighlightConfigs" or
+                "containerQueryHighlightConfigs" or "isolatedElementHighlightConfigs" or "matchedNetworkConditions" =>
+                Array.CreateInstance(parameter.ParameterType.GenericTypeArguments.Single(), 0),
+            "propertiesToTrack" => new[] { new Protocol.CSS.CSSComputedStyleProperty { Name = "display", Value = "block" } },
+            "service" => Protocol.BackgroundService.ServiceName.BackgroundSync,
+            "posture" => new Emulation.DevicePosture { Type = Emulation.DevicePostureType.Folded },
+            "features" => new[] { new Emulation.DisplayFeature { Orientation = Emulation.DisplayFeatureOrientation.Vertical, Offset = 10, MaskLength = 2 } },
+            "type" => Emulation.SensorType.Accelerometer,
+            "reading" => new Emulation.SensorReading { Xyz = new Emulation.SensorReadingXYZ { X = 1, Y = 2, Z = 3 } },
+            "source" => Emulation.PressureSource.Cpu,
+            "state" => Emulation.PressureState.Fair,
+            "enabled" => true,
+            "ignore" or "value" or "enable" or "shouldRecord" or "suppressed" => false,
+            "level" => Protocol.Memory.PressureLevel.Moderate,
+            _ when parameter.IsOptional => parameter.DefaultValue,
+            _ => throw new InvalidDataException(query + "." + parameter.Name)
+        };
+        foreach (var query in domains.Select(d => d + ".Enable").Concat(queries).Concat(isolated).Concat(rendering).Concat(scenario).Concat(smartCard)
                      .Concat(domains.Reverse().Select(d => d + ".Disable")))
         {
             var parts = query.Split('.');
@@ -270,7 +339,8 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
                 _ when p.IsOptional => p.DefaultValue,
                 _ => throw new InvalidDataException(query)
             };
-            Func<ParameterInfo, object?> argument = smartCard.Contains(query) ? CardArgument : Argument;
+            Func<ParameterInfo, object?> argument = smartCard.Contains(query) ? CardArgument :
+                rendering.Contains(query) ? p => RenderArgument(p, query) : Argument;
             var args = method.GetParameters().Select(argument).ToArray();
             var task = (Task)method.Invoke(domain, args)!;
             object? model = null;
@@ -281,6 +351,7 @@ internal sealed class LiveProtocolProbe : IDevToolsMessageObserver
                 await task.WaitAsync(Timeout);
                 model = task.GetType().GetProperty("Result")!.GetValue(task);
             }
+            catch (TimeoutException ex) { throw new TimeoutException(query, ex); }
             catch (DevToolsClientException ex) { failure = ex; }
             catch (JsonException ex) when (query == "DOM.GetContentQuads" && ex.Path == "$.quads[0]") { decoding = ex.Path; }
             var raw = await probe.NextReplyAsync();

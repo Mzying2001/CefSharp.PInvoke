@@ -7,6 +7,7 @@ using System.Text.Json;
 using CefSharp;
 using CefSharp.Callback;
 using CefSharp.OffScreen;
+using Background = CefSharp.DevTools.BackgroundService;
 using Worker = CefSharp.DevTools.ServiceWorker;
 using Storage = CefSharp.DevTools.Storage;
 using Fetch = CefSharp.DevTools.Fetch;
@@ -653,7 +654,27 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             }
             await ObserveFetch();
             await ObserveStorage();
-            await ObserveWorker();
+            const Background.ServiceName sync = Background.ServiceName.BackgroundSync;
+            var recording = Watch<Background.RecordingStateChangedEventArgs>(tools.BackgroundService, "BackgroundService", "RecordingStateChanged",
+                e => e.IsRecording && e.Service == sync ? "backgroundSync" : null,
+                (raw, service) => Read(raw, "service") == service && raw.GetProperty("isRecording").GetBoolean());
+            var backgroundEvent = Watch<Background.BackgroundServiceEventReceivedEventArgs>(tools.BackgroundService, "BackgroundService",
+                "BackgroundServiceEventReceived", e => e.BackgroundServiceEvent.Service == sync &&
+                    e.BackgroundServiceEvent.InstanceId == "fixture-sync" && e.BackgroundServiceEvent.EventName == "Registered sync"
+                    ? e.BackgroundServiceEvent.ServiceWorkerRegistrationId : null,
+                (raw, id) => Read(raw.GetProperty("backgroundServiceEvent"), "serviceWorkerRegistrationId") == id);
+            await tools.BackgroundService.StartObservingAsync(sync).WaitAsync(Timeout);
+            try
+            {
+                await tools.BackgroundService.SetRecordingAsync(true, sync).WaitAsync(Timeout);
+                await recording.WaitAsync(Timeout);
+                await ObserveWorker();
+            }
+            finally
+            {
+                await tools.BackgroundService.SetRecordingAsync(false, sync).WaitAsync(Timeout);
+                await tools.BackgroundService.StopObservingAsync(sync).WaitAsync(Timeout);
+            }
 
             async Task ObserveWorker()
             {
@@ -676,7 +697,10 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                 try
                 {
                     await RunScript(LiveStorageProbe.RegisterWorker, scope);
-                    await registered.WaitAsync(Timeout);
+                    var registrationId = await registered.WaitAsync(Timeout);
+                    await RunScript("await fixtureRegistration.sync.register('fixture-sync'); return true;", true);
+                    if (await backgroundEvent.WaitAsync(Timeout) != registrationId)
+                        throw new InvalidDataException("Background sync registration");
                     string version = await activated.WaitAsync(Timeout);
                     await RunScript("fixtureRegistration.active.postMessage('error'); return true;", true);
                     if (await error.WaitAsync(Timeout) != version) throw new InvalidDataException("Worker error version");
