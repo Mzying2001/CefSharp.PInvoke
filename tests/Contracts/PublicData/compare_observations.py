@@ -257,13 +257,13 @@ def verify(folder, report_path, controls):
     counts["extensions"] = 62
     counts["extension-dispatch"] = 78
     counts["request-context"] = 19
-    counts["offscreen-lifecycle"] = 34
+    counts["offscreen-lifecycle"] = 35
     counts["desktop-input-data"] = 47
-    counts["runtime-cleanup"] = 39
+    counts["runtime-cleanup"] = 41
     counts["managed-contracts"] = 45
     counts["folder-download"] = 6
     counts["desktop-control-state"] = 128
-    counts["wpf-keyboard"] = 59
+    counts["wpf-keyboard"] = 62
     counts["desktop-popup"] = 41
     counts["winforms-window"] = 29
     counts["handler-lifetime"] = 16
@@ -322,8 +322,8 @@ def verify(folder, report_path, controls):
                 raise ValueError(name)
         streams[name] = dict(asset=row["asset"], token=row["token"], record=i, source=row["behavior"])
     links = link(report, probes, official)
-    if len(links) != 3051:
-        raise ValueError(f"Expected 3051 linked declarations, got {len(links)}")
+    if len(links) != 3057:
+        raise ValueError(f"Expected 3057 linked declarations, got {len(links)}")
     return dict(commit=report["commit"], references=report["references"], inputs=digests, links=links, injectedEvents=streams)
 
 

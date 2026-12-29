@@ -145,6 +145,25 @@ internal static class RuntimeCleanupProbe
             foreach (string name in new[] { "CefSettingsBase", "RequestContextSettings", "WindowInfo", "RequestContext" })
                 Record(VerifyFinalizer(Runtime(name), () => Activator.CreateInstance(Runtime(name))!));
             Record(VerifyFinalizer(Runtime("BrowserSettings"), () => Activator.CreateInstance(Runtime("BrowserSettings"), [false])!));
+            var adapterType = Runtime("ManagedCefBrowserAdapter");
+            Record(VerifyFinalizer(adapterType, () =>
+            {
+                // The native client holds a GC root to the adapter. Release the client
+                // via the protected hook without suppressing the CLR finalizer.
+                var candidate = Activator.CreateInstance(adapterType, [idleView, true])!;
+                Get(adapterType, "Dispose", [typeof(bool)]).Invoke(candidate, [true]);
+                Expect(adapterType.GetProperty("IsDisposed")!.GetValue(candidate), true);
+                return candidate;
+            }));
+            Record(VerifyFinalizer(typeof(ChromiumWebBrowser), () =>
+            {
+                var idle = new ChromiumWebBrowser("about:blank", automaticallyCreateBrowser: false);
+                // The native client roots its control until the adapter is released.
+                var field = typeof(ChromiumWebBrowser).GetField("managedCefBrowserAdapter", Declared)!;
+                ((IDisposable)field.GetValue(idle)!).Dispose();
+                Cef.RemoveDisposable(idle);
+                return idle;
+            }));
             VerifyFacadeHelpers(records);
             var monitor = VerifyParentProcessMonitor();
             Record(monitor);
@@ -290,7 +309,7 @@ internal static class RuntimeCleanupProbe
         Mark(decorator);
     }
 
-    private static MethodInfo VerifyFinalizer(Type owner, Func<object> create)
+    internal static MethodInfo VerifyFinalizer(Type owner, Func<object> create)
     {
         var finalizer = owner.GetMethod("Finalize", Declared, null, Type.EmptyTypes, null)
             ?? throw new MissingMethodException(owner.FullName, "Finalize");
@@ -302,7 +321,7 @@ internal static class RuntimeCleanupProbe
         // while the object is queued for finalization and until the next collection.
         if (explicitRelease.Short.IsAlive || explicitRelease.Long.IsAlive ||
             implicitRelease.Short.IsAlive || !implicitRelease.Long.IsAlive)
-            throw new InvalidDataException($"Unexpected finalization state for {owner.FullName}");
+            throw new InvalidDataException($"Unexpected finalization state for {owner.FullName}: disposed={explicitRelease.Short.IsAlive}/{explicitRelease.Long.IsAlive}, implicit={implicitRelease.Short.IsAlive}/{implicitRelease.Long.IsAlive}");
         GC.Collect();
         if (implicitRelease.Long.IsAlive)
             throw new InvalidDataException($"Finalized object is still reachable: {owner.FullName}");

@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using CefSharp;
+using CefSharp.Enums;
 using CefSharp.Internals;
 using CefSharp.OffScreen;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
@@ -32,6 +33,19 @@ internal static class WpfKeyboardProbe
     private struct CandidateForm
     {
         internal int Index, Style, X, Y, Left, Top, Right, Bottom;
+    }
+
+    public class PaintReceiver : DispatchProxy
+    {
+        internal object?[]? Received;
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name != "OnAcceleratedPaint" || Received != null)
+                throw new InvalidDataException(targetMethod?.Name);
+            Received = args;
+            return null;
+        }
     }
 
     public class MouseTransform : DispatchProxy
@@ -349,6 +363,45 @@ internal static class WpfKeyboardProbe
         }
         finally { window.Close(); }
 
+        // Exercise managed forwarding separately from the shared texture and desktop drag fixtures.
+        using (var idle = (IDisposable)Activator.CreateInstance(owner)!)
+        {
+            var render = owner.GetProperty("RenderHandler", Declared)!;
+            var previous = render.GetValue(idle);
+            var receiver = (PaintReceiver)DispatchProxy.Create(render.PropertyType, typeof(PaintReceiver));
+            render.SetValue(idle, receiver);
+            try
+            {
+                var info = new AcceleratedPaintInfo(IntPtr.Zero, CefSharp.Enums.ColorType.Bgra8888);
+                var dirty = new CefSharp.Structs.Rect(3, 4, 15, 16);
+                Call(idle, "OnAcceleratedPaint", [typeof(bool), dirty.GetType(), typeof(AcceleratedPaintInfo)], true, dirty, info);
+                Require(receiver.Received is [true, CefSharp.Structs.Rect rect, AcceleratedPaintInfo delivered] &&
+                    rect.Equals(dirty) && ReferenceEquals(delivered, info), "Accelerated paint forwarding");
+            }
+            finally { render.SetValue(idle, previous); }
+
+            // An unhosted control clones the supplied data without starting an OS drag.
+            using var payload = CefSharp.DragData.Create();
+            payload.FragmentText = "drag fixture";
+            payload.FragmentHtml = "<b>drag fixture</b>";
+            Require(Call(idle, "StartDragging", [typeof(IDragData), typeof(DragOperationsMask), typeof(int), typeof(int)],
+                payload, DragOperationsMask.Copy, 12, 34) is true, "Managed drag accepted");
+            var current = owner.GetField("currentDragData", Declared)!;
+            using var copy = (IDragData)current.GetValue(idle)!;
+            payload.FragmentText = "changed";
+            Require(!ReferenceEquals(payload, copy) && copy.FragmentText == "drag fixture" &&
+                copy.FragmentHtml == "<b>drag fixture</b>", "Independent drag snapshot");
+            current.SetValue(idle, null);
+        }
+        Record(RuntimeCleanupProbe.VerifyFinalizer(owner, () =>
+        {
+            var idle = (IDisposable)Activator.CreateInstance(owner)!;
+            var field = owner.GetField("managedCefBrowserAdapter", Declared)!;
+            (field.GetValue(idle) as IDisposable)?.Dispose();
+            Cef.RemoveDisposable(idle);
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            return idle;
+        }));
         Call(owner, "UnregisterShutdownHandler", Type.EmptyTypes);
         CefSharpSettings.ShutdownOnExit = false;
         var hwndType = Wpf("HwndHost.ChromiumWebBrowser");

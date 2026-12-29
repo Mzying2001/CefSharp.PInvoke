@@ -116,6 +116,16 @@ internal static class OffScreenLifecycleProbe
                 Expect(Call(features, "get_Height", []), 320);
                 Expect(Call(features, "get_X", []), 40);
                 Expect(Call(features, "get_Y", []), 50);
+                // The callback owns the original. The official wrapper only borrows the
+                // feature pointer, so inspect and collect both copies before returning.
+                var clone = typeof(object).GetMethod("MemberwiseClone", BindingFlags.NonPublic | BindingFlags.Instance)!;
+                Record(RuntimeCleanupProbe.VerifyFinalizer(features.GetType(), () =>
+                {
+                    var copy = (IPopupFeatures)clone.Invoke(features, null)!;
+                    Expect(copy.IsPopup, true);
+                    Expect(copy.Width, 420);
+                    return copy;
+                }));
                 Call(features, "Dispose", [typeof(bool)], true);
                 Call(features, "Dispose", []);
                 return true;
