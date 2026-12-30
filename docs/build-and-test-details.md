@@ -126,13 +126,15 @@ foreach ($side in 'official', 'replacement') {
     foreach ($file in 'PublicData.exe', 'PublicData.dll', 'PublicData.runtimeconfig.json') {
         Copy-Item "$project/bin/Release/net8.0-windows/$file" $app
     }
-    foreach ($probe in 'self-host', 'stylus', 'live-protocol', 'live-events', 'socket-target', 'live-storage', 'live-document', 'extensions', 'url-requests', 'accessibility', 'host-control', 'desktop-popup', 'winforms-window', 'extension-dispatch', 'request-context', 'offscreen-lifecycle', 'desktop-input-data', 'runtime-cleanup', 'handler-lifetime', 'folder-download', 'desktop-control-state', 'wpf-keyboard') {
+    foreach ($probe in 'self-host', 'stylus', 'live-protocol', 'live-events', 'socket-target', 'bluetooth-target', 'live-storage', 'live-document', 'extensions', 'url-requests', 'accessibility', 'host-control', 'desktop-popup', 'winforms-window', 'extension-dispatch', 'request-context', 'offscreen-lifecycle', 'desktop-input-data', 'runtime-cleanup', 'handler-lifetime', 'folder-download', 'desktop-control-state', 'wpf-keyboard') {
         $name = if ($probe -eq 'live-protocol') { 'live' } else { $probe }
         $target = Join-Path (Resolve-Path $out) "$name-$side.json"
         $process = Start-Process "$app/PublicData.exe" -WorkingDirectory $app -ArgumentList "--$probe `"$target`"" -WindowStyle Hidden -PassThru -Wait
         if ($process.ExitCode) { throw "$probe failed for $side" }
     }
 }
+python -B "$project/compare_bluetooth_target.py" $out
+if ($LASTEXITCODE) { throw 'Bluetooth target comparison failed' }
 python -B "$project/compare_socket_target.py" $out
 if ($LASTEXITCODE) { throw 'Socket target comparison failed' }
 python -B "$project/compare_live_protocol.py" $out $declarations
@@ -140,6 +142,8 @@ if ($LASTEXITCODE) { throw 'Live comparison failed' }
 python -B "$project/compare_observations.py" $out $declarations $controls
 if ($LASTEXITCODE) { throw 'Observation comparison failed' }
 ```
+
+The `--bluetooth-target` probe connects to a simulated battery service. The Chrome page selects the device and reads its level and description. The browser endpoint supplies the GATT connection, discovery, characteristic and descriptor operations. The probe forwards them to a separate typed client and checks the page receives both expected bytes. This adds three supplemental event types outside the direct observer counts.
 
 The separate `--socket-target` probe loads a temporary Chrome app with loopback-only socket permissions. Its app target has a separate debugging connection. The probe forwards live WebSocket parameters to a CefSharp client and checks TCP and UDP echo data, identifiers, closure, a refused TCP connection and a denied UDP bind. These 12 event types stay outside the native observer counts. The probe does not test multicast membership.
 
