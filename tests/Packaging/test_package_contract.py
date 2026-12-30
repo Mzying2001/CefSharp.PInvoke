@@ -1,6 +1,7 @@
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -9,6 +10,17 @@ import package_contract as contract
 
 
 class PackageTests(unittest.TestCase):
+    def test_package_icon(self):
+        icon = contract.PACKAGE_ICON
+        metadata = ET.fromstring(f"<metadata><icon>{icon.name}</icon></metadata>")
+        with tempfile.TemporaryDirectory() as tmp, ZipFile(Path(tmp) / "test.nupkg", "w") as archive:
+            with self.assertRaisesRegex(ValueError, "icon"):
+                contract.check_icon(archive, metadata)
+            archive.writestr(icon.name, icon.read_bytes())
+            contract.check_icon(archive, metadata)
+            with self.assertRaisesRegex(ValueError, "icon"):
+                contract.check_icon(archive, ET.fromstring("<metadata/>"))
+
     def test_missing_member(self):
         with self.assertRaisesRegex(ValueError, "Initialize"):
             contract.check_surface(["Cef::Initialize()"], ["Cef::Initialize(Int32)"], "Runtime")
