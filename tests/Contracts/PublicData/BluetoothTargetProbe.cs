@@ -14,9 +14,8 @@ internal static class BluetoothTargetProbe
     private const string Device = "02:00:00:00:00:01";
     private const string Battery = "0000180f-0000-1000-8000-00805f9b34fb";
 
-    internal static void Run(string output)
+    internal static void Run(string output, string profile)
     {
-        string profile = Directory.CreateTempSubdirectory("cefsharp-bluetooth-").FullName;
         CefSharpSettings.ShutdownOnExit = false;
         Cef.EnableWaitForBrowsersToClose();
         using var settings = new CefSettings { RootCachePath = profile, CachePath = Path.Combine(profile, "Default") };

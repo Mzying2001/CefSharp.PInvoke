@@ -14,15 +14,16 @@ using CefSharp.OffScreen;
 // from the native IBrowserHost observer records in live-events.
 internal static class SocketTargetProbe
 {
-    internal static void Run(string output)
+    internal static void Run(string output, string profile)
     {
-        string profile = Directory.CreateTempSubdirectory("cefsharp-sockets-").FullName;
+        string title = TemporaryBrowserProfile.AppTitle(profile);
         string app = Directory.CreateDirectory(Path.Combine(profile, "fixture")).FullName;
-        File.WriteAllText(Path.Combine(app, "manifest.json"), """
-            {"name":"Loopback fixture","version":"1.0","manifest_version":2,
-             "app":{"background":{"scripts":["start.js"]}},
-             "sockets":{"tcp":{"connect":"127.0.0.1:*"},"udp":{"send":"127.0.0.1:*"}}}
-            """);
+        File.WriteAllText(Path.Combine(app, "manifest.json"), JsonSerializer.Serialize(new
+        {
+            name = title, version = "1.0", manifest_version = 2,
+            app = new { background = new { scripts = new[] { "start.js" } } },
+            sockets = new { tcp = new { connect = "127.0.0.1:*" }, udp = new { send = "127.0.0.1:*" } }
+        }));
         File.WriteAllText(Path.Combine(app, "start.js"),
             "chrome.app.runtime.onLaunched.addListener(()=>{}); chrome.app.window.create('app.html');");
         File.WriteAllText(Path.Combine(app, "app.html"), "<title>Socket fixture</title><script src=close.js></script>");
@@ -34,7 +35,7 @@ internal static class SocketTargetProbe
         settings.CefCommandLineArgs["load-extension"] = app;
         settings.CefCommandLineArgs["remote-debugging-port"] = "0";
         if (!Cef.Initialize(settings)) throw new InvalidOperationException("CEF initialization");
-        try { File.WriteAllText(output, JsonSerializer.Serialize(Observe(profile).GetAwaiter().GetResult())); }
+        try { File.WriteAllText(output, JsonSerializer.Serialize(Observe(profile, title).GetAwaiter().GetResult())); }
         finally
         {
             try { Cef.WaitForBrowsersToClose(10000); }
@@ -42,7 +43,7 @@ internal static class SocketTargetProbe
         }
     }
 
-    private static async Task<object> Observe(string profile)
+    private static async Task<object> Observe(string profile, string title)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
         var token = deadline.Token;
@@ -77,7 +78,7 @@ internal static class SocketTargetProbe
             using var list = JsonDocument.Parse(await http.GetStringAsync($"http://127.0.0.1:{port}/json/list", token));
             foreach (var item in list.RootElement.EnumerateArray())
             {
-                if (item.GetProperty("type").GetString() == "app" && item.GetProperty("title").GetString() == "Loopback fixture" &&
+                if (item.GetProperty("type").GetString() == "app" && item.GetProperty("title").GetString() == title &&
                     new Uri(item.GetProperty("url").GetString()!) is { Scheme: "chrome-extension", AbsolutePath: "/app.html" })
                     targetId = item.GetProperty("id").GetString();
             }

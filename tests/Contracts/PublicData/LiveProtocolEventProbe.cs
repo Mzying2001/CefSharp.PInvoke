@@ -59,11 +59,10 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             [(byte)(rule.Length + 2), 10, (byte)rule.Length, .. rule]);
     }
 
-    internal static void Run(string output)
+    internal static void Run(string output, string profile)
     {
         CefSharpSettings.ShutdownOnExit = false;
         Cef.EnableWaitForBrowsersToClose();
-        string profile = Directory.CreateTempSubdirectory("cefsharp-events-").FullName;
         InstallImageRule(profile);
         using var settings = new CefSettings { RootCachePath = profile, CachePath = Path.Combine(profile, "Default") };
         // DBSC headers are ignored on certificate errors, even if navigation was allowed.

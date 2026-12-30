@@ -142,17 +142,6 @@ if (args is ["--live-document", var liveDocumentOutput])
     return;
 }
 
-if (args is ["--live-storage", var liveStorageOutput])
-{
-    try { LiveStorageProbe.Run(liveStorageOutput); }
-    catch (Exception ex)
-    {
-        File.WriteAllText(liveStorageOutput + ".error", ex.ToString());
-        Environment.ExitCode = 1;
-    }
-    return;
-}
-
 if (args is ["--desktop-control-state", var desktopControlStateOutput])
 {
     try { DesktopControlStateProbe.Run(desktopControlStateOutput); }
@@ -230,17 +219,33 @@ if (args is ["--desktop-input-data", var desktopInputOutput])
     return;
 }
 
-if (args is ["--live-events" or "--socket-target" or "--bluetooth-target", var liveEventOutput])
+if (args is ["--live-events" or "--live-storage" or "--socket-target" or "--bluetooth-target", var profileProbeOutput])
+{
+    try { Environment.ExitCode = TemporaryBrowserProfile.Run(args[0], profileProbeOutput); }
+    catch (Exception ex)
+    {
+        File.WriteAllText(profileProbeOutput + ".error", ex.ToString());
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
+if (args is ["--profile-probe", var probe, var reportPath, var profilePath])
 {
     try
     {
-        if (args[0] == "--socket-target") SocketTargetProbe.Run(liveEventOutput);
-        else if (args[0] == "--bluetooth-target") BluetoothTargetProbe.Run(liveEventOutput);
-        else LiveProtocolEventProbe.Run(liveEventOutput);
+        switch (probe)
+        {
+            case "--socket-target": SocketTargetProbe.Run(reportPath, profilePath); break;
+            case "--bluetooth-target": BluetoothTargetProbe.Run(reportPath, profilePath); break;
+            case "--live-events": LiveProtocolEventProbe.Run(reportPath, profilePath); break;
+            case "--live-storage": LiveStorageProbe.Run(reportPath, profilePath); break;
+            default: throw new ArgumentException(probe);
+        }
     }
     catch (Exception ex)
     {
-        File.WriteAllText(liveEventOutput + ".error", ex.ToString());
+        File.WriteAllText(reportPath + ".error", ex.ToString());
         Environment.ExitCode = 1;
     }
     return;

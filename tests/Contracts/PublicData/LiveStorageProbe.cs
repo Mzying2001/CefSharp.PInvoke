@@ -23,12 +23,11 @@ internal static class LiveStorageProbe
     internal const string AuthPassword = "fixture-password";
     internal const string AuthRealm = "fixture-auth";
 
-    internal static void Run(string output)
+    internal static void Run(string output, string profile)
     {
         CefSharpSettings.ShutdownOnExit = false;
         Cef.EnableWaitForBrowsersToClose();
         // Chromium creates additional subdirectories for persistent storage on Windows.
-        string profile = Directory.CreateTempSubdirectory("cefsharp-storage-").FullName;
         using var settings = new CefSettings { RootCachePath = profile, CachePath = Path.Combine(profile, "Default") };
         WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
         if (!Cef.Initialize(settings)) throw new InvalidOperationException("CEF initialization");

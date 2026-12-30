@@ -147,6 +147,8 @@ The `--bluetooth-target` probe connects to a simulated battery service. The Chro
 
 The separate `--socket-target` probe loads a temporary Chrome app with loopback-only socket permissions. Its app target has a separate debugging connection. The probe forwards live WebSocket parameters to a CefSharp client and checks TCP and UDP echo data, identifiers, closure, a refused TCP connection and a denied UDP bind. These 12 event types stay outside the native observer counts. The probe does not test multicast membership.
 
+The socket, Bluetooth, live event and storage probes run CEF in a child process so the parent can remove the temporary profile after Chromium releases its files. The socket probe gives the app a unique name and removes its own Windows Start menu shortcut on success or failure. It removes the Chromium Apps folder only if the folder was absent before the run and is empty afterward.
+
 The desktop popup probe opens and cancels real WinForms and WPF popups. It checks that each popup reports its address and loading state to the handler and that the parent retains its address. WinForms also checks popup frame start, console message delivery and a load error for a missing local file. Managed status checks distinguish the empty explicit interface implementation from the protected handler that routes the popup message.
 
 The WinForms host probe checks window sizing, message hook cleanup and navigation through a real browser. A fixture forwards real OffScreen events to the host control.
