@@ -4,6 +4,8 @@
 
 [Prepare the demo packages](../../docs/build-and-test.md#run-the-browser-demos). Start each project in Debug under the Visual Studio debugger and confirm that it reaches the local home page. Each demo has its own profile. For both Debug and Release, follow the [interactive checklist](#interactive-review).
 
+Run `pwsh ./tests/Gui/verify-demo-relaunch.ps1 -Executable <path-to-demo.exe> -Iterations 3` for each Windows demo in Debug and Release. The script uses a fresh `CEF_PINVOKE_DEMO_PROFILE_ROOT` per iteration, checks that a second launch exits while the original window remains open and closes the first instance immediately. Both processes must exit with code zero. The script removes its temporary profile after each iteration. Normal interactive runs use the existing per-demo profile.
+
 ## Automated checks
 
 Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host with the [integration prerequisites](../../docs/build-and-test.md#prerequisites). The [CI workflow](../../.github/workflows/ci.yml) calls [GUI Tests](../../.github/workflows/gui.yml) on all three platforms and collects `gui-<rid>` artifacts. Manual and scheduled CI runs also require the automated macOS drag and [Stability Tests](../../.github/workflows/stability.yml). Scheduling applies on the default branch. Interactive checks run separately on a logged-in desktop.
