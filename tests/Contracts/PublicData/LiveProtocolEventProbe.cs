@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Security.Cryptography.X509Certificates;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -49,6 +50,8 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         using var detach = new EventWaitHandle(false, EventResetMode.ManualReset, signalName);
         Environment.SetEnvironmentVariable(SelfHostProbe.Trace, profile);
         Environment.SetEnvironmentVariable(SelfHostProbe.DetachSignal, signalName);
+        // Chromium writes its ephemeral browser endpoint into this run's private profile.
+        settings.CefCommandLineArgs["remote-debugging-port"] = "0";
         settings.BrowserSubprocessPath = Environment.ProcessPath!;
         WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
         // The localhost WebMCP fixture needs the experimental page registration API.
@@ -56,7 +59,11 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         settings.CefCommandLineArgs["enable-features"] = "DeviceBoundSessions,DeviceBoundSessionsDevTools";
         settings.CefCommandLineArgs["short-reporting-delay"] = "1";
         if (!Cef.Initialize(settings)) throw new InvalidOperationException("CEF initialization");
-        try { File.WriteAllText(output, JsonSerializer.Serialize(LiveStorageProbe.WithLoopback(origin => Observe(origin, detach)).GetAwaiter().GetResult())); }
+        try
+        {
+            var records = LiveStorageProbe.WithLoopback(origin => Observe(origin, detach, profile)).GetAwaiter().GetResult();
+            File.WriteAllText(output, JsonSerializer.Serialize(records));
+        }
         finally
         {
             try { Cef.WaitForBrowsersToClose(10000); }
@@ -226,7 +233,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         }
     }
 
-    private static async Task<List<object>> Observe(string origin, EventWaitHandle detach)
+    private static async Task<List<object>> Observe(string origin, EventWaitHandle detach, string profilePath)
     {
         using var view = new ChromiumWebBrowser("data:text/html,<title>Events</title><main></main>");
         if (!(await view.WaitForInitialLoadAsync().WaitAsync(Timeout)).Success)
@@ -329,6 +336,47 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             }
         }
 
+        async Task ObserveDevicePrompt(CefSharp.DevTools.DevToolsClient client)
+        {
+            // Bluetooth emulation is browser-scoped. Observe DeviceAccess through the page client.
+            var endpoint = File.ReadAllLines(Path.Combine(profilePath, "DevToolsActivePort"));
+            if (endpoint.Length != 2 || !endpoint[1].StartsWith("/devtools/browser/", StringComparison.Ordinal))
+                throw new InvalidDataException("Browser endpoint");
+            using var socket = new ClientWebSocket();
+            socket.Options.Proxy = null;
+            using var deadline = new CancellationTokenSource(Timeout);
+            var token = deadline.Token;
+            await socket.ConnectAsync(new Uri($"ws://127.0.0.1:{ushort.Parse(endpoint[0])}{endpoint[1]}"), token);
+            var request = """{"id":1,"method":"BluetoothEmulation.enable","params":{"state":"powered-on","leSupported":true}}""";
+            await socket.SendAsync(Encoding.UTF8.GetBytes(request).AsMemory(), WebSocketMessageType.Text, true, token);
+            var buffer = new byte[4096];
+            var reply = await socket.ReceiveAsync(buffer.AsMemory(), token);
+            if (!reply.EndOfMessage || reply.MessageType != WebSocketMessageType.Text)
+                throw new InvalidDataException("Bluetooth setup response");
+            using var json = JsonDocument.Parse(buffer.AsMemory(0, reply.Count));
+            if (json.RootElement.GetProperty("id").GetInt32() != 1 || !json.RootElement.TryGetProperty("result", out _))
+                throw new InvalidDataException("Bluetooth setup failed");
+            var prompted = Watch<CefSharp.DevTools.DeviceAccess.DeviceRequestPromptedEventArgs>(
+                client.DeviceAccess, "DeviceAccess", "DeviceRequestPrompted",
+                e => e.Devices.Count == 0 ? e.Id : null,
+                (raw, id) => Read(raw, "id") == id && raw.GetProperty("devices").GetArrayLength() == 0);
+            await client.DeviceAccess.EnableAsync().WaitAsync(token);
+            try
+            {
+                var requestDevice = await client.Runtime.EvaluateAsync("""
+                    window.fixtureDevice = navigator.bluetooth.requestDevice({acceptAllDevices:true})
+                        .then(() => 'unexpected', error => error.name); true
+                    """, userGesture: true).WaitAsync(token);
+                if (requestDevice.ExceptionDetails != null) throw new InvalidDataException("Device request");
+                await client.DeviceAccess.CancelPromptAsync(await prompted.WaitAsync(token)).WaitAsync(token);
+                var canceled = await client.Runtime.EvaluateAsync("fixtureDevice", awaitPromise: true).WaitAsync(token);
+                if (canceled.Result.Value?.ToString() != "NotFoundError")
+                    throw new InvalidDataException("Device cancellation: " + canceled.Result.Value);
+            }
+            finally { await client.DeviceAccess.DisableAsync().WaitAsync(Timeout); }
+            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, token);
+        }
+
         async Task ObserveChrome(List<object> records)
         {
             using var chrome = new ChromiumWebBrowser("about:blank", automaticallyCreateBrowser: false);
@@ -391,6 +439,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                 if (await closed.WaitAsync(Timeout) != dialog) throw new InvalidDataException("FedCM dialog identity");
                 var dismissed = await client.Runtime.EvaluateAsync("fixtureLogin", awaitPromise: true).WaitAsync(Timeout);
                 if (dismissed.Result.Value?.ToString() != "NetworkError") throw new InvalidDataException("FedCM dismissal: " + dismissed.Result.Value);
+                await ObserveDevicePrompt(client);
                 records.AddRange(await Task.WhenAll(watches.Skip(start).Select(w => w.Observe())));
             }
             finally

@@ -197,6 +197,7 @@ PAGE_FIELDS = {
     "Media.playerCreated": "player.playerId"
 }
 LIVE_EVENTS = {
+    "DeviceAccess.deviceRequestPrompted",
     "Inspector.detached", "Page.compilationCacheProduced",
     "FedCm.dialogShown", "FedCm.dialogClosed", "Network.deviceBoundSessionsAdded", "Network.signedExchangeReceived",
     *PAGE_FIELDS, "Cast.sinksUpdated",
@@ -646,6 +647,9 @@ def validate_events(records):
     if len(records) != len(LIVE_EVENTS) or {r["query"] for r in records} != LIVE_EVENTS:
         raise ValueError("Missing or duplicate live events")
     bodies = {r["query"]: json.loads(r["raw"]) for r in records}
+    prompt = bodies["DeviceAccess.deviceRequestPrompted"]
+    if not isinstance(prompt["id"], str) or not prompt["id"] or prompt["devices"] != []:
+        raise ValueError("Unexpected Bluetooth device prompt")
     if bodies["Inspector.detached"] != {"reason": "Render process gone."}:
         raise ValueError("Unexpected inspector detach reason")
     cache = bodies["Page.compilationCacheProduced"]
@@ -767,6 +771,7 @@ def validate_events(records):
         "HeapProfiler.lastSeenObjectId": str(heap_object["lastSeenObjectId"]),
         "Network.deviceBoundSessionsAdded": "0",
         "Inspector.detached": bodies["Inspector.detached"]["reason"],
+        "DeviceAccess.deviceRequestPrompted": prompt["id"],
         "Page.compilationCacheProduced": sha256(cache_data).hexdigest().upper(),
         "FedCm.dialogShown": dialog["dialogId"], "FedCm.dialogClosed": dialog["dialogId"],
         "DOM.shadowRootPushed": str(shadow["root"]["nodeId"]),
