@@ -1,4 +1,8 @@
-# CefSharp.PInvoke
+<h1 align="center">
+  <img src="assets/icons/icon-256.png" width="128" height="128" alt="">
+  <br>
+  CefSharp.PInvoke
+</h1>
 
 CefSharp.PInvoke is a standalone backend that calls the Chromium Embedded Framework (CEF) from .NET via P/Invoke. It includes a compatibility layer for existing CefSharp applications.
 
