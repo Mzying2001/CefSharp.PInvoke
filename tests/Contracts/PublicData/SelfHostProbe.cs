@@ -8,11 +8,23 @@ internal static class SelfHostProbe
 {
     internal const string Trace = "CEF_TEST_SELF_HOST_TRACE";
 
+    internal const string DetachSignal = "CEF_TEST_RENDERER_EXIT_EVENT";
+
     internal static int Child(string[] args, string trace)
     {
         string role = args.Single(a => a.StartsWith("--type=", StringComparison.Ordinal))[7..];
         string entry = Path.Combine(trace, Environment.ProcessId.ToString());
         File.WriteAllText(entry + ".role", role);
+        if (role == "renderer" && Environment.GetEnvironmentVariable(DetachSignal) is string name)
+        {
+            // Only the live event fixture signals its own renderers after all other observations.
+            var signal = EventWaitHandle.OpenExisting(name);
+            new Thread(() =>
+            {
+                signal.WaitOne();
+                Environment.Exit(0);
+            }) { IsBackground = true }.Start();
+        }
         int result = SelfHost.Main(args);
         File.WriteAllText(entry + ".exit", result.ToString());
         return result;

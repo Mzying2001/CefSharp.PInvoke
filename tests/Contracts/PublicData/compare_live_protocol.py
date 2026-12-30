@@ -197,7 +197,7 @@ PAGE_FIELDS = {
     "Media.playerCreated": "player.playerId"
 }
 LIVE_EVENTS = {
-    "Page.compilationCacheProduced",
+    "Inspector.detached", "Page.compilationCacheProduced",
     "FedCm.dialogShown", "FedCm.dialogClosed", "Network.deviceBoundSessionsAdded", "Network.signedExchangeReceived",
     *PAGE_FIELDS, "Cast.sinksUpdated",
     "WebAuthn.credentialAdded", "WebAuthn.credentialAsserted", "WebAuthn.credentialUpdated", "WebAuthn.credentialDeleted",
@@ -646,6 +646,8 @@ def validate_events(records):
     if len(records) != len(LIVE_EVENTS) or {r["query"] for r in records} != LIVE_EVENTS:
         raise ValueError("Missing or duplicate live events")
     bodies = {r["query"]: json.loads(r["raw"]) for r in records}
+    if bodies["Inspector.detached"] != {"reason": "Render process gone."}:
+        raise ValueError("Unexpected inspector detach reason")
     cache = bodies["Page.compilationCacheProduced"]
     script = urlsplit(cache["url"])
     cache_data = b64decode(cache["data"], validate=True)
@@ -764,6 +766,7 @@ def validate_events(records):
         "HeapProfiler.heapStatsUpdate": ",".join(map(str, heap_stats)),
         "HeapProfiler.lastSeenObjectId": str(heap_object["lastSeenObjectId"]),
         "Network.deviceBoundSessionsAdded": "0",
+        "Inspector.detached": bodies["Inspector.detached"]["reason"],
         "Page.compilationCacheProduced": sha256(cache_data).hexdigest().upper(),
         "FedCm.dialogShown": dialog["dialogId"], "FedCm.dialogClosed": dialog["dialogId"],
         "DOM.shadowRootPushed": str(shadow["root"]["nodeId"]),

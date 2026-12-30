@@ -45,13 +45,18 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         Cef.EnableWaitForBrowsersToClose();
         string profile = Directory.CreateTempSubdirectory("cefsharp-events-").FullName;
         using var settings = new CefSettings { RootCachePath = profile, CachePath = Path.Combine(profile, "Default") };
+        string signalName = "cefsharp-detach-" + Guid.NewGuid().ToString("N");
+        using var detach = new EventWaitHandle(false, EventResetMode.ManualReset, signalName);
+        Environment.SetEnvironmentVariable(SelfHostProbe.Trace, profile);
+        Environment.SetEnvironmentVariable(SelfHostProbe.DetachSignal, signalName);
+        settings.BrowserSubprocessPath = Environment.ProcessPath!;
         WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
         // The localhost WebMCP fixture needs the experimental page registration API.
         settings.CefCommandLineArgs["enable-experimental-web-platform-features"] = "1";
         settings.CefCommandLineArgs["enable-features"] = "DeviceBoundSessions,DeviceBoundSessionsDevTools";
         settings.CefCommandLineArgs["short-reporting-delay"] = "1";
         if (!Cef.Initialize(settings)) throw new InvalidOperationException("CEF initialization");
-        try { File.WriteAllText(output, JsonSerializer.Serialize(Observe().GetAwaiter().GetResult())); }
+        try { File.WriteAllText(output, JsonSerializer.Serialize(LiveStorageProbe.WithLoopback(origin => Observe(origin, detach)).GetAwaiter().GetResult())); }
         finally
         {
             try { Cef.WaitForBrowsersToClose(10000); }
@@ -221,9 +226,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         }
     }
 
-    private static Task<List<object>> Observe() => LiveStorageProbe.WithLoopback(Observe);
-
-    private static async Task<List<object>> Observe(string origin)
+    private static async Task<List<object>> Observe(string origin, EventWaitHandle detach)
     {
         using var view = new ChromiumWebBrowser("data:text/html,<title>Events</title><main></main>");
         if (!(await view.WaitForInitialLoadAsync().WaitAsync(Timeout)).Success)
@@ -1691,6 +1694,14 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             records.AddRange(await Task.WhenAll(watches.Skip(recoveryStart).Select(w => w.Observe())));
             await ObserveCompilationCache(records);
             await ObserveChrome(records);
+
+            // A clean renderer exit reports detachment, unlike Page.crash above.
+            _ = Watch<CefSharp.DevTools.Inspector.DetachedEventArgs>(tools.Inspector, "Inspector", "Detached",
+                e => e.Reason == "Render process gone." ? e.Reason : null,
+                (raw, reason) => Read(raw, "reason") == reason);
+            await tools.Inspector.EnableAsync().WaitAsync(Timeout);
+            detach.Set();
+            records.Add(await watches[^1].Observe());
             return records;
         }
         finally
