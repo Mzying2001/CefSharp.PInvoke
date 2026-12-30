@@ -199,6 +199,7 @@ PAGE_FIELDS = {
     "Media.playerCreated": "player.playerId"
 }
 LIVE_EVENTS = {
+    "Profiler.preciseCoverageDeltaUpdate",
     "Network.deviceBoundSessionEventOccurred",
     "DeviceAccess.deviceRequestPrompted",
     "Inspector.detached", "Page.compilationCacheProduced",
@@ -664,6 +665,12 @@ def validate_events(records):
     if (script.scheme != "http" or script.hostname != "127.0.0.1" or not script.port or
             script.path != "/compile.js" or script.query or script.fragment or not cache_data):
         raise ValueError("Unexpected compilation cache")
+    delta = bodies["Profiler.preciseCoverageDeltaUpdate"]
+    coverage, = (entry for entry in delta["result"] if entry["url"] == f"http://127.0.0.1:{script.port}/coverage.html")
+    function, = (fn for fn in coverage["functions"] if fn["functionName"] == "covered")
+    if (delta["occasion"] != "DomContentLoaded" or not coverage["scriptId"] or
+            function["ranges"] != [{"startOffset": 0, "endOffset": len("function covered(){return 11}"), "count": 1}]):
+        raise ValueError("Unexpected precise coverage delta")
     if bodies["Network.deviceBoundSessionsAdded"] != {"sessions": []}:
         raise ValueError("Unexpected initial session snapshot")
     creation = bodies["Network.deviceBoundSessionEventOccurred"]
@@ -782,6 +789,7 @@ def validate_events(records):
         "HeapProfiler.lastSeenObjectId": str(heap_object["lastSeenObjectId"]),
         "Network.deviceBoundSessionsAdded": "0",
         "Network.deviceBoundSessionEventOccurred": creation["eventId"],
+        "Profiler.preciseCoverageDeltaUpdate": coverage["scriptId"],
         "Inspector.detached": bodies["Inspector.detached"]["reason"],
         "DeviceAccess.deviceRequestPrompted": prompt["id"],
         "Page.compilationCacheProduced": sha256(cache_data).hexdigest().upper(),

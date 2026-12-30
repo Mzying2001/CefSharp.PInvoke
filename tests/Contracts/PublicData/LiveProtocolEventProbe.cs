@@ -413,6 +413,34 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                 watch.Event.RemoveEventHandler(watch.Target, watch.Handler);
                 watches.RemoveAt(watches.Count - 1);
             }
+
+            // Paint notifications may be empty. Only the new main document's script is evidence.
+            string coverageUrl = origin + "/coverage.html";
+            await client.Profiler.EnableAsync().WaitAsync(Timeout);
+            _ = Watch<CefSharp.DevTools.Profiler.PreciseCoverageDeltaUpdateEventArgs>(
+                client.Profiler, "Profiler", "PreciseCoverageDeltaUpdate",
+                e => e.Occasion == "DomContentLoaded" ? e.Result.SingleOrDefault(script =>
+                    script.Url == coverageUrl && script.Functions.Any(fn => fn.FunctionName == "covered" &&
+                        fn.Ranges.Count == 1 && fn.Ranges[0].Count == 1))?.ScriptId : null,
+                (raw, id) => Read(raw, "occasion") == "DomContentLoaded" &&
+                    raw.GetProperty("result").EnumerateArray().Any(script =>
+                        Read(script, "scriptId") == id && Read(script, "url") == coverageUrl));
+            var delta = watches[^1];
+            try
+            {
+                await client.Profiler.StartPreciseCoverageAsync(callCount: true, detailed: true, allowTriggeredUpdates: true)
+                    .WaitAsync(Timeout);
+                if (!(await page.LoadUrlAsync(coverageUrl).WaitAsync(Timeout)).Success)
+                    throw new InvalidDataException("Coverage navigation");
+                records.Add(await delta.Observe());
+                await client.Profiler.StopPreciseCoverageAsync().WaitAsync(Timeout);
+            }
+            finally
+            {
+                delta.Event.RemoveEventHandler(delta.Target, delta.Handler);
+                watches.RemoveAt(watches.Count - 1);
+                await client.Profiler.DisableAsync().WaitAsync(Timeout);
+            }
         }
 
         async Task ObserveDevicePrompt(CefSharp.DevTools.DevToolsClient client)
