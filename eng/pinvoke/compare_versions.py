@@ -6,6 +6,8 @@ from pathlib import Path
 import subprocess
 import xml.etree.ElementTree as ET
 
+from product_version import product_version
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -19,6 +21,12 @@ def snapshot(ref=None):
         return ET.fromstring(read(path)).findtext(".//" + name)
 
     lock = json.loads(read("eng/pinvoke/versions.lock.json"))
+    if "pinvokeRevision" in lock:
+        backend = package = product_version(lock)
+    else:
+        # Historical commits predate the shared product version.
+        backend = prop("src/Backend.Cef/Backend.Cef.csproj", "Version")
+        package = prop("packaging/Windows/PackageVersion.props", "CefSharpPInvokePackageVersion")
     cef = lock["cef"]
     profile = "contracts/" + lock["contractProfile"]
     packages = lock["packages"] + lock["fixturePackages"]
@@ -54,8 +62,7 @@ def snapshot(ref=None):
                     officialAssetSha256={a["path"]: a["sha256"] for a in assets},
                     nativePackage=next(p for p in packages if p["id"] == "chromiumembeddedframework.runtime.win-x64"),
                     contractProfile=lock["contractProfile"], helperProtocolVersion=lock["helperProtocolVersion"],
-                    backendVersion=prop("src/Backend.Cef/Backend.Cef.csproj", "Version"),
-                    packageVersion=prop("packaging/Windows/PackageVersion.props", "CefSharpPInvokePackageVersion"),
+                    backendVersion=backend, packageVersion=package,
                     cefVersion=cef["version"], apiVersion=cef["apiVersion"],
                     distributions=cef["distributions"], bindings=json.loads(read("tools/InteropGen/bindings.sha256.json")),
                     behavior=json.loads(read(profile + "/behavior.json")),

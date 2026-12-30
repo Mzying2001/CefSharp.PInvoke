@@ -2,13 +2,41 @@
 
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "eng/pinvoke"))
+from product_version import product_version, version_base
 import candidate
+
+
+class VersionTests(unittest.TestCase):
+    def test_package_and_assembly_versions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            props = shutil.copy(candidate.LOCK.with_name("Version.props"), root)
+            for revision, label, suffix in ((0, "", ""), (0, "preview.1", "-preview.1"),
+                                            (2, "rc.1", ".2-rc.1"), (2, "", ".2")):
+                with self.subTest(revision=revision, label=label):
+                    lock = dict(officialVersion="158.0.70", pinvokeRevision=revision, pinvokePrerelease=label)
+                    (root / "versions.lock.json").write_text(json.dumps(lock))
+                    self.assertEqual(product_version(lock), "158.0.70" + suffix)
+                    result = subprocess.check_output(["dotnet", "msbuild", props, "-nologo",
+                                                      "-target:ValidateProductVersion",
+                                                      "-getProperty:Version,PackageVersion,AssemblyVersion,FileVersion"])
+                    self.assertEqual(json.loads(result)["Properties"], dict(
+                        Version=product_version(lock), PackageVersion=product_version(lock),
+                        AssemblyVersion="158.0.70.0", FileVersion=f"158.0.70.{revision}"))
+
+    def test_invalid_version(self):
+        for change in (dict(officialVersion="1.2.3.4"), dict(pinvokeRevision=-1),
+                       dict(pinvokeRevision=65536), dict(pinvokePrerelease="rc.0")):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                product_version(candidate.VERSIONS | change)
 
 
 class CandidateTests(unittest.TestCase):
@@ -16,7 +44,7 @@ class CandidateTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.version = candidate.VERSIONS["officialVersion"] + "-candidate.test"
+        self.version = version_base(candidate.VERSIONS) + "-candidate.test"
         self.identity = candidate.identity(self.version, "Release")
         for rid in candidate.RIDS:
             self.create(rid, rid)
@@ -40,6 +68,16 @@ class CandidateTests(unittest.TestCase):
         (self.root / "duplicate/manifest.json").unlink()
         (self.root / "win-x64/manifest.json").unlink()
         with self.assertRaisesRegex(ValueError, "Missing"):
+            self.read()
+
+    def test_product_and_candidate_revisions(self):
+        self.version = product_version(candidate.VERSIONS)
+        self.identity = candidate.identity(self.version, "Release")
+        for rid in candidate.RIDS:
+            self.create(rid, rid)
+        self.assertEqual(set(self.read()), set(candidate.RIDS))
+        self.version = version_base(candidate.VERSIONS) + ".99-candidate.test"
+        with self.assertRaisesRegex(ValueError, "locked product version"):
             self.read()
 
     def test_mixed_inputs(self):

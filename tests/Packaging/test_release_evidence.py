@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "eng/pinvoke"))
+from product_version import version_base
 from release_evidence import LOCK, RIDS, verify_feed, macos_processes, packaged_controls, windows_deployment
 
 
@@ -31,7 +32,7 @@ class MacDeploymentTests(unittest.TestCase):
 
 class FeedTests(unittest.TestCase):
     def test_reject_mixed_or_missing_packages(self):
-        version = LOCK["officialVersion"] + "-candidate.123.1"
+        version = version_base(LOCK) + "-candidate.123.1"
         names = ["Common", "Runtime", "OffScreen", "WinForms", "Wpf"] + ["Native." + rid for rid in RIDS]
         packages = {f"CefSharp.PInvoke.{name}.{version}.nupkg": "a" * 64 for name in names}
         contract = dict(commit="sha", configuration="Release", packageVersion=version, packages=packages)

@@ -7,6 +7,8 @@ import platform
 import re
 import sys
 
+from product_version import version_base
+
 
 def read(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
@@ -145,7 +147,7 @@ def verify_feed(contract, sha, run, packages):
     version = contract["packageVersion"]
     names = {"Common", "Runtime", "Wpf", "WinForms", "OffScreen"} | {"Native." + rid for rid in RIDS}
     require(contract["commit"] == sha and contract["configuration"] == "Release"
-            and re.fullmatch(re.escape(LOCK["officialVersion"] + "-candidate." + run) + r"\.[1-9]\d*", version)
+            and re.fullmatch(re.escape(version_base(LOCK) + "-candidate." + run) + r"\.[1-9]\d*", version)
             and contract["packages"] == packages
             and set(packages) == {f"CefSharp.PInvoke.{name}.{version}.nupkg" for name in names}
             and all(re.fullmatch("[0-9a-f]{64}", value) for value in packages.values()), "Mixed or incomplete feed")
