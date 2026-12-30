@@ -198,11 +198,13 @@ The event probe checks the autofilled fields, intercepted drag data, resource ca
 Set `$candidateAttempt` to the Actions attempt directory with the replayed declaration report and `$supplementalAttempt` to the directory containing the same-commit paired observations, original candidate feed and demo results. Copy the two WindowsControls reports to `$supplementalAttempt/windows-controls/official-results/managed.json` and `$supplementalAttempt/windows-controls/results/managed.json`. In each supplemental CSV, use the semicolon-delimited `记录索引` values from the corresponding `observations.json` link.
 
 ```powershell
-python -B tests/Contracts/PublicData/verify_observation_index.py $candidateAttempt $supplementalAttempt "$out/verification-summary.json"
-if ($LASTEXITCODE) { throw 'Evidence reconciliation failed' }
+python -B tests/Contracts/PublicData/verify_observation_index.py $candidateAttempt $supplementalAttempt "$out/verification-summary.json" --require-compatible
+if ($LASTEXITCODE) { throw 'Evidence reconciliation or compatibility review failed' }
 ```
 
-The summary checks the candidate manifest, binding results, the six host matrices and the declaration keys. Use `--declarations-only` to verify the declaration links, raw observation hashes and offsets while candidate jobs are pending. Both modes count unresolved declarations, proxy methods and injected events. Inspect `declarationsReviewed` before signing off on the full declaration surface.
+The summary checks the candidate manifest, binding results, the six host matrices and the declaration keys. Use `--declarations-only` to verify the declaration links, raw observation hashes and offsets while candidate jobs are pending. Both modes retain every declaration. `declarationsReviewed` requires linked evidence or a reviewed delivery limitation. Each limitation matches the reference assembly digest, exact member and evidence kind. Review new gaps against official CefSharp under the same conditions. Shared framework restrictions, missing fixture prerequisites and events neither side reproduced can be recorded without claiming successful delivery. `nativeCoverageComplete` tracks direct coverage separately.
+
+For sign-off run the full check with `--require-compatible`. It writes the summary and exits unsuccessfully if `compatibilityAccepted` is false. Inspect `behaviorDifferences` and `unreviewedDelivery`. Omitting the flag allows diagnostic reports while differences remain open. Invalid evidence and failed paired comparisons still fail verification in either mode. A confirmed replacement defect or behavior difference blocks sign-off even when a delivery limitation applies.
 
 ### Managed and browser behavior
 
