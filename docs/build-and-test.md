@@ -77,6 +77,8 @@ To change the package version, follow [Update the PInvoke Version](../.agents/sk
 
 ### Local packages
 
+The Core, Windows preview and cross-platform NuGet packages embed the [128 × 128 project icon](../assets/icons/icon-128.png).
+
 ```powershell
 # Independent core on any supported host
 pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release -Core

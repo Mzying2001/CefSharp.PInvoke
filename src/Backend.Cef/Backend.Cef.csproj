@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../packaging/PackageIcon.props" />
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <DefineConstants Condition="'$(CefRid)' == 'win-x64'">$(DefineConstants);CEF_WINDOWS</DefineConstants>

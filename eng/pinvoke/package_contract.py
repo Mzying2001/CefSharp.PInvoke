@@ -10,6 +10,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 PREFIX = "CefSharp.PInvoke."
+PACKAGE_ICON = ROOT / "assets/icons/icon-128.png"
 VERSIONS = json.loads((ROOT / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))
 PROFILE = ROOT / "contracts" / VERSIONS["contractProfile"]
 HASHES = {path: digest for pkg in VERSIONS["packages"] for path, digest in pkg.get("winX64Assets", {}).items()}
@@ -19,6 +20,12 @@ def check_surface(expected, actual, name):
     missing = set(expected) - set(actual)
     if missing:
         raise ValueError(f"{name} no longer supplies {sorted(missing)}")
+
+
+def check_icon(contents, metadata):
+    if (metadata.findtext("{*}icon") != PACKAGE_ICON.name or PACKAGE_ICON.name not in contents.namelist()
+            or contents.read(PACKAGE_ICON.name) != PACKAGE_ICON.read_bytes()):
+        raise ValueError(f"Invalid package icon in {contents.filename}")
 
 
 def inspect_package(archive, component, version, rid, directory):
@@ -92,6 +99,7 @@ def inspect_package(archive, component, version, rid, directory):
                 raise ValueError(f"Compile/runtime mismatch for {path}")
             dest.write_bytes(data)
         root = archive.parent.parent
+        check_icon(contents, metadata)
         files = set(assets + xml_assets)
         sources = {}
         if component == "Runtime":
@@ -113,6 +121,7 @@ def inspect_package(archive, component, version, rid, directory):
                 for p in (root / group).rglob("*"):
                     if p.is_file() and p.suffix not in (".pdb", ".obj", ".h", ".lib", ".exp"):
                         sources["tools/win-x64/" + p.relative_to(root).as_posix()] = p
+        files.add(PACKAGE_ICON.name)
         payload = [p for p in contents.namelist() if not p.startswith(("_rels/", "package/services/metadata/"))
                    and p not in ("[Content_Types].xml", PREFIX + component + ".nuspec")]
         if len(payload) != len(set(payload)) or set(payload) != files | sources.keys():

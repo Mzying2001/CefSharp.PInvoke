@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../packaging/PackageIcon.props" />
   <Import Project="Runtime.Identity.props" />
   <Import Project="../WindowsRuntimeSigning.props" />
   <PropertyGroup>
