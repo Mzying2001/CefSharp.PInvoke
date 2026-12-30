@@ -4,7 +4,7 @@ The official desktop baseline covers CefSharp 158.0.70 .NETCore on .NET 8 for Wi
 
 ## Runtime build
 
-The [input lock](../eng/pinvoke/versions.lock.json) fixes upstream source, signing key and package hashes. The official Runtime reference supplies the identity `CefSharp.Core.Runtime, Version=158.0.70.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138`. Independent PInvoke revisions change the file and product versions while preserving this binding identity and `Cef.CefSharpVersion`. See [product version](build-and-test.md#product-version). Verify the implementation by file hash because the replacement shares that identity. Keep the official mixed Runtime, Ijwhost and BrowserSubprocess in the Windows comparison deployment.
+The [input lock](../eng/pinvoke/versions.lock.json) fixes upstream source, signing key and package hashes. The official Runtime reference supplies the identity `CefSharp.Core.Runtime, Version=158.0.70.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138`. Independent PInvoke revisions change the file and product versions while preserving this binding identity and `Cef.CefSharpVersion`. See [version rules](../.agents/skills/update-pinvoke-version/SKILL.md). Verify the implementation by file hash because the replacement shares that identity. Keep the official mixed Runtime, Ijwhost and BrowserSubprocess in the Windows comparison deployment.
 
 ## Facade binding
 

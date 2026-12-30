@@ -46,18 +46,7 @@ Select WinFormsDemo or WpfDemo and press F5 in Debug. See [demo checks](../tests
 
 ## Pack
 
-### Product version
-
-Set the version in [versions.lock.json](../eng/pinvoke/versions.lock.json). Keep `officialVersion` identical to upstream CefSharp. Reset `pinvokeRevision` to 0 when changing upstream versions. Increment it for each independent PInvoke release on the same upstream version. Set `pinvokePrerelease` to `preview.N` or `rc.N` with N starting at 1, then clear it to `""` for a stable release. Tag releases with `v` followed by the package version.
-
-| Official | Revision | Prerelease | Package | Assembly | File |
-| --- | --- | --- | --- | --- | --- |
-| 158.0.70 | 0 | preview.1 | 158.0.70-preview.1 | 158.0.70.0 | 158.0.70.0 |
-| 158.0.70 | 0 | | 158.0.70 | 158.0.70.0 | 158.0.70.0 |
-| 158.0.70 | 2 | rc.1 | 158.0.70.2-rc.1 | 158.0.70.0 | 158.0.70.2 |
-| 158.0.70 | 2 | | 158.0.70.2 | 158.0.70.0 | 158.0.70.2 |
-
-[Shared build properties](../eng/pinvoke/Version.props) apply to the backend, Runtime, Hosting, OffScreen and packaging projects. The SDK appends the Git commit to the informational version in a Git checkout. Upstream binaries retain their original metadata. The independent Core package uses the same product version. Windows desktop previews and CI candidates replace the prerelease label with a unique validation suffix. Keep all eight compatibility packages at one version.
+To change the package version, follow [Update the PInvoke Version](../.agents/skills/update-pinvoke-version/SKILL.md).
 
 ### Local packages
 
