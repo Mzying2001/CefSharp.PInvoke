@@ -1,9 +1,57 @@
+import sys
 import unittest
+from collections import Counter
+from pathlib import Path
 
 from devtools_coverage import compare_domains
 
 from behavior_coverage import renderer_evidence, direct_tokens, ASSERTIONS, PROFILE, TOKENS, classify, declarations, interface_results, outstanding, read, verify_inventory
 from runtime_findings import check
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "PublicData"))
+from compare_observations import compare_released_status
+from verify_observation_index import DELIVERY_LIMITATIONS, review
+sys.path.pop(0)
+
+
+class DeclarationReviewTests(unittest.TestCase):
+    def test_reviewed_limits_preserve_delivery_counts(self):
+        gaps = {key: "proxyOnly" if value == "processTermination" else "eventInjected"
+                for key, value in DELIVERY_LIMITATIONS.items()}
+        totals = Counter(eventInjected=40, proxyOnly=1)
+        result = review(totals, gaps, [])
+        self.assertTrue(result["compatibilityAccepted"])
+        self.assertFalse(result["nativeCoverageComplete"])
+        self.assertEqual(result["deliveryLimitations"], DELIVERY_LIMITATIONS)
+        self.assertEqual(Counter(gaps.values()), totals)
+
+    def test_unknown_or_weaker_evidence_requires_review(self):
+        for name in ("CefSharp.DevTools.Network.NetworkClient::NewEvent",
+                     "CefSharp.DevTools.Inspector.InspectorClient::WorkerScriptLoaded"):
+            result = review(Counter(proxyOnly=1), {name: "proxyOnly"}, [])
+            self.assertEqual(result["unreviewedDelivery"], [name])
+            self.assertFalse(result["compatibilityAccepted"])
+        self.assertFalse(review(Counter(pending=1), {}, [])["compatibilityAccepted"])
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            review(Counter(eventInjected=1), {}, [])
+
+    def test_disposal_difference_blocks_compatibility_independently_of_delivery(self):
+        def records(error):
+            return [dict(type="CefSharp.Core.UrlRequest", name="Dispose", parameters=["Boolean"],
+                         statusAfterRelease=error)]
+
+        for error, accepted in (("NullReferenceException", True), ("ObjectDisposedException", False)):
+            differences = []
+            compare_released_status(records("NullReferenceException"), records(error), differences)
+            result = review(Counter(proxyOnly=1), {"CefSharp.DevTools.Browser.BrowserClient::CrashAsync": "proxyOnly"},
+                            differences)
+            self.assertTrue(result["declarationsReviewed"])
+            self.assertEqual(result["compatibilityAccepted"], accepted)
+            if not accepted:
+                self.assertEqual(result["behaviorDifferences"][0]["replacement"], error)
+        with self.assertRaisesRegex(ValueError, "status error"):
+            compare_released_status(records("NullReferenceException"), records(None), [])
 
 
 def data_shapes(assembly):

@@ -253,7 +253,23 @@ def link(report, probes, managed):
             for r in declarations if (r["asset"], r["token"]) in hits]
 
 
-def verify(folder, report_path, controls):
+def compare_released_status(left, right, differences):
+    errors = []
+    for records in (left, right):
+        release, = (row for row in records if row["type"] == "CefSharp.Core.UrlRequest" and
+                    row["name"] == "Dispose" and row["parameters"] == ["Boolean"])
+        error = release.pop("statusAfterRelease", None)
+        if error not in ("NullReferenceException", "ObjectDisposedException"):
+            raise ValueError("Unexpected URL request status error after release")
+        errors.append(error)
+    if errors[0] != errors[1]:
+        differences.append(dict(member="CefSharp.Core.UrlRequest::RequestStatus", operation="read after Dispose(true)",
+                                official=errors[0], replacement=errors[1]))
+
+
+def verify(folder, report_path, controls, differences=None):
+    if differences is None:
+        differences = []
     digests = {}
 
     def read(path):
@@ -310,11 +326,7 @@ def verify(folder, report_path, controls):
             compare(left, right, report["declarations"])
         else:
             if mode == "url-requests":
-                for records, expected in ((left, "NullReferenceException"), (right, "ObjectDisposedException")):
-                    release, = (row for row in records if row["type"] == "CefSharp.Core.UrlRequest" and
-                                row["name"] == "Dispose" and row["parameters"] == ["Boolean"])
-                    if release.pop("statusAfterRelease", None) != expected:
-                        raise ValueError("Unexpected URL request status error after release")
+                compare_released_status(left, right, differences)
             if left != right:
                 raise ValueError(f"Different {mode} records")
         probes[mode] = right
@@ -345,6 +357,9 @@ def verify(folder, report_path, controls):
 
 if __name__ == "__main__":
     folder, report_path, controls = map(Path, sys.argv[1:])
-    result = verify(folder, report_path, controls)
+    differences = []
+    result = verify(folder, report_path, controls, differences)
+    if differences:
+        print("Behavior differences:", json.dumps(differences))
     (folder / "observations.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(len(result["links"]), "pending declarations with supplemental observations")

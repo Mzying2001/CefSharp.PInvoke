@@ -109,7 +109,8 @@ def validate_declarations(candidate, local, read):
     event_pairs = [read(path, load_json) for path in event_paths]
     require(observations["commit"] == protocol["commit"] == commit and observations["references"] == report["references"],
             "Supplemental identity")
-    reproduced = verify_observations(local / "observations", report_path, local / "windows-controls")
+    differences = []
+    reproduced = verify_observations(local / "observations", report_path, local / "windows-controls", differences)
     require(observations == reproduced, "Windows observation index or input digest")
     for evidence, paths in ((protocol, command_paths + event_paths), (live_events, event_paths)):
         digests = {path.name: sha256(path.read_bytes()).hexdigest() for path in [report_path, *paths]}
@@ -129,6 +130,7 @@ def validate_declarations(candidate, local, read):
         wire_indexes[record["type"]].append(position)
     stream_rows = read(local / "observations/event-stream-official.json", load_json)
     seen = set()
+    gaps = {}
     groups = defaultdict(Counter)
     for row in declaration_rows:
         key = row["资产"], row["Token"]
@@ -185,9 +187,11 @@ def validate_declarations(candidate, local, read):
                 require(position == item["record"] and event["type"] + "::" + event["name"] == row["名称"],
                         f"Incorrect event offset {key}")
                 counts["eventInjected"] += 1
+                gaps[row["名称"]] = "eventInjected" if row["SHA256"] == REVIEWED_CORE else "unreviewed"
             else:
                 require(not proof, f"Unknown proxy evidence {key}")
                 counts["proxyOnly"] += 1
+                gaps[row["名称"]] = "proxyOnly" if row["SHA256"] == REVIEWED_CORE else "unreviewed"
         elif state == "serialization sample only":
             require(proof.startswith("wire-official.json#/"), f"Missing wire boundary {key}")
             first, last = map(int, proof.split("#/", 1)[1].split(".."))
@@ -198,8 +202,69 @@ def validate_declarations(candidate, local, read):
     require(not (linked or commands or delivered or streams or wire_indexes or any(supplemental_tables.values())),
             "Unused records")
     totals = sum(groups.values(), Counter())
-    return dict(commit=commit, declarations=totals, groups=groups,
-                declarationsReviewed=not any(totals[k] for k in ("pending", "proxyOnly", "eventInjected")))
+    return dict(commit=commit, declarations=totals, groups=groups, **review(totals, gaps, differences))
+
+
+# Reviewed delivery gaps for the pinned reference. A new missing callback requires review.
+REVIEWED_CORE = "7dbf193021497015d9e61e58d97f39850ebe922e38bb493d76e67b5341ba69b5"
+DELIVERY_LIMITATIONS = {
+    "CefSharp.DevTools.BluetoothEmulation.BluetoothEmulationClient::CharacteristicOperationReceived": "browserTarget",
+    "CefSharp.DevTools.BluetoothEmulation.BluetoothEmulationClient::DescriptorOperationReceived": "browserTarget",
+    "CefSharp.DevTools.BluetoothEmulation.BluetoothEmulationClient::GattOperationReceived": "browserTarget",
+    "CefSharp.DevTools.Browser.BrowserClient::CrashAsync": "processTermination",
+    "CefSharp.DevTools.Cast.CastClient::IssueUpdated": "deviceUnavailable",
+    "CefSharp.DevTools.DOM.DOMClient::ShadowRootPopped": "notReproduced",
+    "CefSharp.DevTools.Inspector.InspectorClient::WorkerScriptLoaded": "sessionDispatch",
+    "CefSharp.DevTools.LayerTree.LayerTreeClient::LayerPainted": "notReproduced",
+    "CefSharp.DevTools.Network.NetworkClient::DirectTCPSocketAborted": "applicationTarget",
+    "CefSharp.DevTools.Network.NetworkClient::DirectTCPSocketChunkReceived": "applicationTarget",
+    "CefSharp.DevTools.Network.NetworkClient::DirectTCPSocketChunkSent": "applicationTarget",
+    "CefSharp.DevTools.Network.NetworkClient::DirectTCPSocketClosed": "applicationTarget",
+    "CefSharp.DevTools.Network.NetworkClient::DirectTCPSocketCreated": "applicationTarget",
+    "CefSharp.DevTools.Network.NetworkClient::DirectTCPSocketOpened": "applicationTarget",
+    "CefSharp.DevTools.Network.NetworkClient::DirectUDPSocketAborted": "applicationTarget",
+    "CefSharp.DevTools.Network.NetworkClient::DirectUDPSocketChunkReceived": "applicationTarget",
+    "CefSharp.DevTools.Network.NetworkClient::DirectUDPSocketChunkSent": "applicationTarget",
+    "CefSharp.DevTools.Network.NetworkClient::DirectUDPSocketClosed": "applicationTarget",
+    "CefSharp.DevTools.Network.NetworkClient::DirectUDPSocketCreated": "applicationTarget",
+    "CefSharp.DevTools.Network.NetworkClient::DirectUDPSocketJoinedMulticastGroup": "isolatedApplication",
+    "CefSharp.DevTools.Network.NetworkClient::DirectUDPSocketLeftMulticastGroup": "isolatedApplication",
+    "CefSharp.DevTools.Network.NetworkClient::DirectUDPSocketOpened": "applicationTarget",
+    "CefSharp.DevTools.Overlay.OverlayClient::InspectPanelShowRequested": "notReproduced",
+    "CefSharp.DevTools.Overlay.OverlayClient::InspectedElementWindowRestored": "notReproduced",
+    "CefSharp.DevTools.Page.PageClient::InterstitialHidden": "notReproduced",
+    "CefSharp.DevTools.Page.PageClient::InterstitialShown": "notReproduced",
+    "CefSharp.DevTools.SmartCardEmulation.SmartCardEmulationClient::BeginTransactionRequested": "platform",
+    "CefSharp.DevTools.SmartCardEmulation.SmartCardEmulationClient::CancelRequested": "platform",
+    "CefSharp.DevTools.SmartCardEmulation.SmartCardEmulationClient::ConnectRequested": "platform",
+    "CefSharp.DevTools.SmartCardEmulation.SmartCardEmulationClient::ControlRequested": "platform",
+    "CefSharp.DevTools.SmartCardEmulation.SmartCardEmulationClient::DisconnectRequested": "platform",
+    "CefSharp.DevTools.SmartCardEmulation.SmartCardEmulationClient::EndTransactionRequested": "platform",
+    "CefSharp.DevTools.SmartCardEmulation.SmartCardEmulationClient::EstablishContextRequested": "platform",
+    "CefSharp.DevTools.SmartCardEmulation.SmartCardEmulationClient::GetAttribRequested": "platform",
+    "CefSharp.DevTools.SmartCardEmulation.SmartCardEmulationClient::GetStatusChangeRequested": "platform",
+    "CefSharp.DevTools.SmartCardEmulation.SmartCardEmulationClient::ListReadersRequested": "platform",
+    "CefSharp.DevTools.SmartCardEmulation.SmartCardEmulationClient::ReleaseContextRequested": "platform",
+    "CefSharp.DevTools.SmartCardEmulation.SmartCardEmulationClient::SetAttribRequested": "platform",
+    "CefSharp.DevTools.SmartCardEmulation.SmartCardEmulationClient::StatusRequested": "platform",
+    "CefSharp.DevTools.SmartCardEmulation.SmartCardEmulationClient::TransmitRequested": "platform",
+    "CefSharp.DevTools.Tethering.TetheringClient::Accepted": "portForwarding",
+}
+
+
+def review(totals, gaps, differences):
+    require(len(gaps) == totals["eventInjected"] + totals["proxyOnly"], "Incomplete delivery inventory")
+    limitations = {}
+    for name, evidence in gaps.items():
+        reason = DELIVERY_LIMITATIONS.get(name)
+        expected = "proxyOnly" if reason == "processTermination" else "eventInjected"
+        if reason and evidence == expected:
+            limitations[name] = reason
+    unknown = sorted(gaps.keys() - limitations.keys())
+    complete = not totals["pending"] and not unknown
+    return dict(declarationsReviewed=complete, nativeCoverageComplete=not gaps and not totals["pending"],
+                deliveryLimitations=limitations, unreviewedDelivery=unknown, behaviorDifferences=differences,
+                compatibilityAccepted=complete and not differences)
 
 
 if __name__ == "__main__":
@@ -209,6 +274,8 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--declarations-only", action="store_true",
                         help="Reconcile declaration evidence while candidate jobs are pending")
+    parser.add_argument("--require-compatible", action="store_true",
+                        help="Write the report and fail if compatibility review did not pass")
     args = parser.parse_args()
     candidate, local = args.candidate.resolve(), args.local.resolve()
     if args.declarations_only:
@@ -218,5 +285,8 @@ if __name__ == "__main__":
     else:
         result = validate(candidate, local)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    summary_keys = ("members", "interfaces", "declarations", "declarationsReviewed")
+    summary_keys = ("members", "interfaces", "declarations", "declarationsReviewed", "nativeCoverageComplete",
+                    "behaviorDifferences", "compatibilityAccepted")
     print(json.dumps({key: result[key] for key in summary_keys if key in result}))
+    if args.require_compatible and not result["compatibilityAccepted"]:
+        raise SystemExit("Compatibility review failed")
