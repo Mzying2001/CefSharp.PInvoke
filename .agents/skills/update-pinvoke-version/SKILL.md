@@ -1,14 +1,14 @@
 ---
 name: update-pinvoke-version
-description: Bump the CefSharp.PInvoke product and NuGet package version for a preview, release candidate, stable release, or independent fix on the same upstream CefSharp version.
+description: Bump the CefSharp.PInvoke product and NuGet package version for a preview, release candidate, stable release, or independent fix on the same CefSharp version. Also use after updating officialVersion.
 ---
 
 # Update the PInvoke Version
 
-Read `AGENTS.md` and run commands from the repository root. For an upstream upgrade, use [update-cefsharp](../update-cefsharp/SKILL.md) and reset `pinvokeRevision` to 0 when `officialVersion` changes.
+Read `AGENTS.md` and run commands from the repository root. If upstream dependencies still need upgrading, start with [update-cefsharp](../update-cefsharp/SKILL.md).
 
 1. Run `python -B eng/pinvoke/product_version.py` to check the current version.
-2. For an independent release, edit only [versions.lock.json](../../../eng/pinvoke/versions.lock.json). Keep `officialVersion` aligned with upstream CefSharp. Increment `pinvokeRevision` once when starting a new release after a stable one. Keep it fixed through previews, release candidates and the stable release.
+2. In [versions.lock.json](../../../eng/pinvoke/versions.lock.json), reset `pinvokeRevision` to 0 if `officialVersion` just changed. For an independent release, keep `officialVersion` unchanged and increment `pinvokeRevision` once after the previous stable release. Keep it fixed through previews, release candidates and the stable release.
 3. Set `pinvokePrerelease` to `"preview.N"` or `"rc.N"` starting at 1, or `""` for stable.
 4. Rerun the version command, confirm the requested version and run `python -B tests/Packaging/test_candidate.py`.
 
