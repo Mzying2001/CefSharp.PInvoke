@@ -230,11 +230,12 @@ if (args is ["--desktop-input-data", var desktopInputOutput])
     return;
 }
 
-if (args is ["--live-events" or "--socket-target", var liveEventOutput])
+if (args is ["--live-events" or "--socket-target" or "--bluetooth-target", var liveEventOutput])
 {
     try
     {
         if (args[0] == "--socket-target") SocketTargetProbe.Run(liveEventOutput);
+        else if (args[0] == "--bluetooth-target") BluetoothTargetProbe.Run(liveEventOutput);
         else LiveProtocolEventProbe.Run(liveEventOutput);
     }
     catch (Exception ex)
