@@ -123,6 +123,12 @@ internal static class LiveStorageProbe
                     type = "application/json";
                     content = "{}";
                     break;
+                case "/compile.js":
+                    type = "application/javascript";
+                    // Blink only produces a cache for external scripts of at least 1024 characters.
+                    content = string.Concat(Enumerable.Range(0, 64).Select(i => $"function fixture{i}() {{ return {i}; }}\n"))
+                        + "window.compiledFixture = fixture42();";
+                    break;
                 case "/worker.js":
                     type = "application/javascript";
                     content = """

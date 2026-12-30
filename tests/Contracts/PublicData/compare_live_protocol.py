@@ -197,6 +197,7 @@ PAGE_FIELDS = {
     "Media.playerCreated": "player.playerId"
 }
 LIVE_EVENTS = {
+    "Page.compilationCacheProduced",
     "FedCm.dialogShown", "FedCm.dialogClosed", "Network.deviceBoundSessionsAdded", "Network.signedExchangeReceived",
     *PAGE_FIELDS, "Cast.sinksUpdated",
     "WebAuthn.credentialAdded", "WebAuthn.credentialAsserted", "WebAuthn.credentialUpdated", "WebAuthn.credentialDeleted",
@@ -645,6 +646,12 @@ def validate_events(records):
     if len(records) != len(LIVE_EVENTS) or {r["query"] for r in records} != LIVE_EVENTS:
         raise ValueError("Missing or duplicate live events")
     bodies = {r["query"]: json.loads(r["raw"]) for r in records}
+    cache = bodies["Page.compilationCacheProduced"]
+    script = urlsplit(cache["url"])
+    cache_data = b64decode(cache["data"], validate=True)
+    if (script.scheme != "http" or script.hostname != "127.0.0.1" or not script.port or
+            script.path != "/compile.js" or script.query or script.fragment or not cache_data):
+        raise ValueError("Unexpected compilation cache")
     if bodies["Network.deviceBoundSessionsAdded"] != {"sessions": []}:
         raise ValueError("Unexpected initial session snapshot")
     dialog = bodies["FedCm.dialogShown"]
@@ -757,6 +764,7 @@ def validate_events(records):
         "HeapProfiler.heapStatsUpdate": ",".join(map(str, heap_stats)),
         "HeapProfiler.lastSeenObjectId": str(heap_object["lastSeenObjectId"]),
         "Network.deviceBoundSessionsAdded": "0",
+        "Page.compilationCacheProduced": sha256(cache_data).hexdigest().upper(),
         "FedCm.dialogShown": dialog["dialogId"], "FedCm.dialogClosed": dialog["dialogId"],
         "DOM.shadowRootPushed": str(shadow["root"]["nodeId"]),
         "Page.fileChooserOpened": str(chooser["backendNodeId"]),

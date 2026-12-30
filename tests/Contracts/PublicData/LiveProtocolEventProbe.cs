@@ -280,6 +280,52 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         static string? Read(JsonElement element, string property) =>
             element.TryGetProperty(property, out var value) && value.ValueKind != JsonValueKind.Null ? value.ToString() : null;
 
+        async Task ObserveCompilationCache(List<object> records)
+        {
+            using var page = new ChromiumWebBrowser(origin + "/");
+            if (!(await page.WaitForInitialLoadAsync().WaitAsync(Timeout)).Success)
+                throw new InvalidDataException("Compilation cache navigation");
+            var target = page.GetBrowser();
+            using var client = target.GetDevToolsClient();
+            using var messages = await Cef.UIThreadTaskFactory.StartNew(() => target.GetHost().AddDevToolsMessageObserver(probe));
+            await client.Page.EnableAsync().WaitAsync(Timeout);
+            string url = origin + "/compile.js";
+            int deliveries = 0;
+            _ = Watch<Page.CompilationCacheProducedEventArgs>(client.Page, "Page", "CompilationCacheProduced",
+                e =>
+                {
+                    Interlocked.Increment(ref deliveries);
+                    return e.Url == url && e.Data.Length > 0 ? Convert.ToHexString(SHA256.HashData(e.Data)) : null;
+                },
+                (raw, digest) => Read(raw, "url") == url &&
+                    Convert.ToHexString(SHA256.HashData(raw.GetProperty("data").GetBytesFromBase64())) == digest);
+            var watch = watches[^1];
+            try
+            {
+                var requested = await client.Page.ProduceCompilationCacheAsync(
+                    new[] { new Page.CompilationCacheParams { Url = url, Eager = true } }).WaitAsync(Timeout);
+                if (!requested.Success) throw new InvalidDataException("Compilation cache request");
+                var executed = await page.EvaluateScriptAsPromiseAsync("""
+                    return await new Promise((resolve, reject) => {
+                        const script = document.createElement('script');
+                        script.src = '/compile.js';
+                        script.onload = () => resolve(window.compiledFixture === 42);
+                        script.onerror = reject;
+                        document.body.append(script);
+                    });
+                    """).WaitAsync(Timeout);
+                if (!executed.Success || executed.Result is not true)
+                    throw new InvalidDataException("Compilation cache script");
+                records.Add(await watch.Observe());
+                if (Volatile.Read(ref deliveries) != 1) throw new InvalidDataException("Duplicate cache event");
+            }
+            finally
+            {
+                watch.Event.RemoveEventHandler(watch.Target, watch.Handler);
+                watches.RemoveAt(watches.Count - 1);
+            }
+        }
+
         async Task ObserveChrome(List<object> records)
         {
             using var chrome = new ChromiumWebBrowser("about:blank", automaticallyCreateBrowser: false);
@@ -1643,6 +1689,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                 };
             }
             records.AddRange(await Task.WhenAll(watches.Skip(recoveryStart).Select(w => w.Observe())));
+            await ObserveCompilationCache(records);
             await ObserveChrome(records);
             return records;
         }
