@@ -71,7 +71,11 @@ namespace CefSharp.Core
         public virtual bool ResponseWasCached => native.Use(p => ((cef_urlrequest_t*)p)->response_was_cached_fn(p) != 0);
 
         /// <summary>Gets the current status of the URL request.</summary>
-        public virtual UrlRequestStatus RequestStatus => native.Use(p => (UrlRequestStatus)((cef_urlrequest_t*)p)->get_request_status_fn(p));
+        /// <exception cref="NullReferenceException">The request has been released.</exception>
+        public virtual UrlRequestStatus RequestStatus =>
+            native.TryUse(p => (UrlRequestStatus)((cef_urlrequest_t*)p)->get_request_status_fn(p), out var status)
+                ? status
+                : throw new NullReferenceException(); // Match the C++/CLI wrapper after disposal.
 
         /// <summary>Gets the response when available. Disposing the URL request also disposes its current response wrapper.</summary>
         public virtual IResponse? Response => native.Use(p =>
