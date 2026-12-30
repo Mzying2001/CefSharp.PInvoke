@@ -56,7 +56,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
         // The localhost WebMCP fixture needs the experimental page registration API.
         settings.CefCommandLineArgs["enable-experimental-web-platform-features"] = "1";
-        settings.CefCommandLineArgs["enable-features"] = "DeviceBoundSessions,DeviceBoundSessionsDevTools";
+        settings.CefCommandLineArgs["enable-features"] = "DeviceBoundSessions,DeviceBoundSessionsDevTools,EnablePrivateVerificationTokens";
         settings.CefCommandLineArgs["short-reporting-delay"] = "1";
         if (!Cef.Initialize(settings)) throw new InvalidOperationException("CEF initialization");
         try
@@ -1140,6 +1140,17 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             await ObserveAudio();
             var records = (await Task.WhenAll(watches.Take(pageStart).Concat(watches.Skip(pageEnd)).Select(w => w.Observe()))).ToList();
             int firstLoopbackWatch = watches.Count;
+            var tokensUpdated = Watch<EventArgs>(tools.Storage, "Storage", "PrivateVerificationTokensUpdated",
+                _ => "delivered", (raw, _) => !raw.EnumerateObject().Any());
+            await tools.Storage.SetPrivateVerificationTokensTrackingAsync(true).WaitAsync(Timeout);
+            try
+            {
+                var tokensCleared = await tools.Storage.ClearPrivateVerificationTokensAsync(origin).WaitAsync(Timeout);
+                if (!tokensCleared.Success) throw new InvalidDataException("Clear loopback verification tokens");
+                await tokensUpdated.WaitAsync(Timeout);
+            }
+            finally { await tools.Storage.SetPrivateVerificationTokensTrackingAsync(false).WaitAsync(Timeout); }
+
             int snapshots = 0;
             var sessions = Watch<Network.DeviceBoundSessionsAddedEventArgs>(tools.Network, "Network", "DeviceBoundSessionsAdded",
                 e => Interlocked.Increment(ref snapshots) == 1 ? e.Sessions.Count.ToString() : null,

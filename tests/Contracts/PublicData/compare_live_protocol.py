@@ -114,6 +114,7 @@ SOCKET_EVENTS = (
 )
 
 PAGE_FIELDS = {
+    "Storage.privateVerificationTokensUpdated": None,
     "Emulation.screenOrientationLockChanged": "orientation.angle",
     "Network.trustTokenOperationDone": "requestId",
     "Network.responseReceivedEarlyHints": "requestId",
