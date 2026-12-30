@@ -46,6 +46,11 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         Cef.EnableWaitForBrowsersToClose();
         string profile = Directory.CreateTempSubdirectory("cefsharp-events-").FullName;
         using var settings = new CefSettings { RootCachePath = profile, CachePath = Path.Combine(profile, "Default") };
+        // DBSC headers are ignored on certificate errors, even if navigation was allowed.
+        // Scope the exception to the ephemeral fixture key in this disposable process.
+        using var fixtureKey = RSA.Create(2048);
+        settings.CefCommandLineArgs["ignore-certificate-errors-spki-list"] =
+            Convert.ToBase64String(SHA256.HashData(fixtureKey.ExportSubjectPublicKeyInfo()));
         string signalName = "cefsharp-detach-" + Guid.NewGuid().ToString("N");
         using var detach = new EventWaitHandle(false, EventResetMode.ManualReset, signalName);
         Environment.SetEnvironmentVariable(SelfHostProbe.Trace, profile);
@@ -61,7 +66,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         if (!Cef.Initialize(settings)) throw new InvalidOperationException("CEF initialization");
         try
         {
-            var records = LiveStorageProbe.WithLoopback(origin => Observe(origin, detach, profile)).GetAwaiter().GetResult();
+            var records = LiveStorageProbe.WithLoopback(origin => Observe(origin, detach, profile, fixtureKey)).GetAwaiter().GetResult();
             File.WriteAllText(output, JsonSerializer.Serialize(records));
         }
         finally
@@ -156,9 +161,8 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         }
     }
 
-    private static async Task ObserveHttps(ChromiumWebBrowser view, Network.NetworkClient network, Task reported, Task<string>? hints = null)
+    private static async Task ObserveHttps(ChromiumWebBrowser view, Network.NetworkClient network, RSA key, Task reported, Task<string>? hints = null)
     {
-        using var key = RSA.Create(2048);
         var request = new CertificateRequest("CN=127.0.0.1", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         var names = new SubjectAlternativeNameBuilder();
         names.AddIpAddress(IPAddress.Loopback);
@@ -170,6 +174,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         string origin = $"https://{listener.LocalEndpoint}";
         using var stop = new CancellationTokenSource();
         var token = stop.Token;
+        var registration = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         async Task Serve()
         {
             while (!token.IsCancellationRequested)
@@ -192,8 +197,23 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                     string? line = await reader.ReadLineAsync(token);
                     if (line == null) continue;
                     while (!string.IsNullOrEmpty(await reader.ReadLineAsync(token))) { }
+                    if (line.StartsWith("POST /receive ", StringComparison.Ordinal))
+                    {
+                        // Successful uploads remove reports. A failed attempt updates the existing report ID.
+                        await stream.WriteAsync("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), token);
+                        continue;
+                    }
+                    if (line.StartsWith("POST /register ", StringComparison.Ordinal))
+                    {
+                        // Deliberately malformed session configuration gives a deterministic creation failure.
+                        await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1\r\nConnection: close\r\n\r\n{"u8.ToArray(), token);
+                        registration.TrySetResult();
+                        continue;
+                    }
+                    string session = line.StartsWith("GET /report ", StringComparison.Ordinal)
+                        ? "Secure-Session-Registration: (ES256 RS256);path=\"/register\";challenge=\"fixture\"\r\n" : "";
                     const string content = "<!doctype html><title>Storage</title><script>window.flag=true;</script>";
-                    string reply = $"HTTP/1.1 200 OK\r\nReporting-Endpoints: fixture=\"{origin}/receive\"\r\n" +
+                    string reply = $"HTTP/1.1 200 OK\r\n{session}Reporting-Endpoints: fixture=\"{origin}/receive\"\r\n" +
                         $"Content-Security-Policy-Report-Only: script-src 'none'; report-to fixture\r\nContent-Type: text/html\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n{content}";
                     await stream.WriteAsync(Encoding.ASCII.GetBytes(reply), token);
                 }
@@ -220,6 +240,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                     throw new InvalidDataException("Early hints navigation");
                 return;
             }
+            await registration.Task.WaitAsync(Timeout);
             // Delivery attempts run on the network service scheduler after navigation.
             await reported.WaitAsync(TimeSpan.FromSeconds(35));
         }
@@ -233,7 +254,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         }
     }
 
-    private static async Task<List<object>> Observe(string origin, EventWaitHandle detach, string profilePath)
+    private static async Task<List<object>> Observe(string origin, EventWaitHandle detach, string profilePath, RSA fixtureKey)
     {
         using var view = new ChromiumWebBrowser("data:text/html,<title>Events</title><main></main>");
         if (!(await view.WaitForInitialLoadAsync().WaitAsync(Timeout)).Success)
@@ -1706,8 +1727,21 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                 button: CefSharp.DevTools.Input.MouseButton.Left, clickCount: 1).WaitAsync(Timeout);
             await tools.Input.CancelDraggingAsync().WaitAsync(Timeout);
             string restore = view.Address;
-            await ObserveHttps(view, tools.Network, Task.CompletedTask, earlyHints);
-            await ObserveHttps(view, tools.Network, Task.WhenAll(endpoint, reportAdded, reportUpdated));
+            await ObserveHttps(view, tools.Network, fixtureKey, Task.CompletedTask, earlyHints);
+            var creation = Watch<Network.DeviceBoundSessionEventOccurredEventArgs>(
+                tools.Network, "Network", "DeviceBoundSessionEventOccurred",
+                e => !e.Succeeded && e.Site == "https://127.0.0.1" &&
+                    e.CreationEventDetails?.FetchResult == Network.DeviceBoundSessionFetchResult.InvalidConfigJson
+                    ? e.EventId : null,
+                (raw, id) => Read(raw, "eventId") == id && !raw.GetProperty("succeeded").GetBoolean() &&
+                    Read(raw.GetProperty("creationEventDetails"), "fetchResult") == "InvalidConfigJson");
+            await tools.Network.EnableDeviceBoundSessionsAsync(true).WaitAsync(Timeout);
+            try
+            {
+                await ObserveHttps(view, tools.Network, fixtureKey, Task.WhenAll(endpoint, reportAdded, reportUpdated));
+                await creation.WaitAsync(Timeout);
+            }
+            finally { await tools.Network.EnableDeviceBoundSessionsAsync(false).WaitAsync(Timeout); }
             if (!(await view.LoadUrlAsync(restore).WaitAsync(Timeout)).Success) throw new InvalidDataException("Return from report");
             await tools.Emulation.SetVirtualTimePolicyAsync(CefSharp.DevTools.Emulation.VirtualTimePolicy.Advance, 100d).WaitAsync(Timeout);
             records.AddRange(await Task.WhenAll(watches.Skip(pageStart).Take(pageEnd - pageStart).Select(w => w.Observe())));

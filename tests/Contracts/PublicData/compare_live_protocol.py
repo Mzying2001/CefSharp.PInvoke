@@ -198,6 +198,7 @@ PAGE_FIELDS = {
     "Media.playerCreated": "player.playerId"
 }
 LIVE_EVENTS = {
+    "Network.deviceBoundSessionEventOccurred",
     "DeviceAccess.deviceRequestPrompted",
     "Inspector.detached", "Page.compilationCacheProduced",
     "FedCm.dialogShown", "FedCm.dialogClosed", "Network.deviceBoundSessionsAdded", "Network.signedExchangeReceived",
@@ -661,6 +662,11 @@ def validate_events(records):
         raise ValueError("Unexpected compilation cache")
     if bodies["Network.deviceBoundSessionsAdded"] != {"sessions": []}:
         raise ValueError("Unexpected initial session snapshot")
+    creation = bodies["Network.deviceBoundSessionEventOccurred"]
+    if (not isinstance(creation["eventId"], str) or not creation["eventId"] or
+            creation["site"] != "https://127.0.0.1" or creation["succeeded"] is not False or
+            creation["creationEventDetails"] != {"fetchResult": "InvalidConfigJson"}):
+        raise ValueError("Unexpected device-bound session creation result")
     dialog = bodies["FedCm.dialogShown"]
     account, = dialog["accounts"]
     provider = urlsplit(account["idpConfigUrl"])
@@ -771,6 +777,7 @@ def validate_events(records):
         "HeapProfiler.heapStatsUpdate": ",".join(map(str, heap_stats)),
         "HeapProfiler.lastSeenObjectId": str(heap_object["lastSeenObjectId"]),
         "Network.deviceBoundSessionsAdded": "0",
+        "Network.deviceBoundSessionEventOccurred": creation["eventId"],
         "Inspector.detached": bodies["Inspector.detached"]["reason"],
         "DeviceAccess.deviceRequestPrompted": prompt["id"],
         "Page.compilationCacheProduced": sha256(cache_data).hexdigest().upper(),
