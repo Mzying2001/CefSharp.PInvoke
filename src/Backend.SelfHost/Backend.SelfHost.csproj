@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$(MSBuildThisFileDirectory)../../artifacts/runtime/netcore</CefSharpRuntimeInputs>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>CefSharp.BrowserSubprocess.Core</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" Private="false" />
+  </ItemGroup>
+</Project>

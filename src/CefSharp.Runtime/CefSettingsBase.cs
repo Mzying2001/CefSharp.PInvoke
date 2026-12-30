@@ -1,11 +1,60 @@
 using CefSharp.Internals;
+using System.Collections.Generic;
 using System.IO;
 
 namespace CefSharp.Core
 {
     /// <summary>Contains the process-wide settings applied when CEF starts.</summary>
-    public sealed class CefSettingsBase
+    public sealed class CefSettingsBase : System.IDisposable
     {
+        /// <summary>Runs the disposal hook when explicit disposal was skipped.</summary>
+        ~CefSettingsBase() => Dispose(false);
+
+        /// <summary>Releases this managed settings snapshot.</summary>
+        public void Dispose()
+        {
+            Dispose(true);
+            System.GC.SuppressFinalize(this);
+        }
+
+#pragma warning disable CS0628 // The sealed official type exposes a protected disposal hook.
+        /// <summary>Settings contain no unmanaged storage.</summary>
+        protected void Dispose(bool disposing) { }
+#pragma warning restore CS0628
+
+        private readonly List<CefCustomScheme> schemes = new();
+
+        /// <summary>Gets schemes and factories in registration order.</summary>
+        public IEnumerable<CefCustomScheme> CefCustomSchemes => schemes;
+
+        /// <summary>Adds a scheme definition for initialization.</summary>
+        public void RegisterScheme(CefCustomScheme cefCustomScheme)
+        {
+            cefCustomScheme.SchemeName = cefCustomScheme.SchemeName.ToLowerInvariant();
+            schemes.Add(cefCustomScheme);
+        }
+
+        /// <summary>Gets or sets whether only explicitly listed schemes may use cookies.</summary>
+        public bool CookieableSchemesExcludeDefaults { get; set; }
+
+        /// <summary>Gets or sets the V8 command-line flags.</summary>
+        public string JavascriptFlags { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the product token for the default user agent.</summary>
+        public string UserAgentProduct { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the complete user agent override.</summary>
+        public string UserAgent { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the ordered list of accepted languages.</summary>
+        public string AcceptLanguageList { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the comma-separated schemes that support cookies.</summary>
+        public string CookieableSchemesList { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the Chrome enterprise policy identifier.</summary>
+        public string ChromePolicyId { get; set; } = string.Empty;
+
         /// <summary>Gets the custom command-line switches passed to CEF.</summary>
         public CommandLineArgDictionary CefCommandLineArgs { get; } = new();
 

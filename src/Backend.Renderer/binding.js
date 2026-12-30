@@ -68,6 +68,10 @@
     }
     function installApi(target, camel) {
         const member = name => camel ? name : name[0].toUpperCase() + name.slice(1);
+        target[member('postMessage')] = value => {
+            dispatch('post', value);
+            return null;
+        };
         target[member('bindObjectAsync')] = bind;
         target[member('deleteBoundObject')] = deleteBoundObject;
         target[member('removeObjectFromCache')] = name => dispatch('remove', name);

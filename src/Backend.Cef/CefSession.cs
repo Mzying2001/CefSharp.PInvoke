@@ -18,7 +18,7 @@ namespace Backend.Cef
             shutdown = new CefShutdown(host.DispatchToOwner, ContextReferences.Dispose, host.HelperPids, afterShutdown);
         }
 
-        private CefReference CreateClient(CefBrowserCallbacks callbacks, CefMessageHandler? message) =>
+        internal CefReference CreateClient(CefBrowserCallbacks callbacks, CefMessageHandler? message) =>
             CefClient.Create(browser =>
             {
                 shutdown.BrowserOpened(browser);
@@ -32,7 +32,7 @@ namespace Backend.Cef
             }, callbacks.Width, callbacks.Height, callbacks.Paint, callbacks.ScaleFactor, callbacks.Navigation, message,
                 callbacks.Popup, callbacks.Viewport, callbacks.ScreenPoint, callbacks.Closing,
                 callbacks.FrameConnection, callbacks.RendererTerminated, callbacks.ResourceRequestHandler, callbacks.BeforeBrowse, callbacks.Download,
-                callbacks.LoadingStateChanged, callbacks.ImeRangeChanged, callbacks.CursorChange, callbacks.BorrowedPaint, callbacks.AddressChanged);
+                callbacks.LoadingStateChanged, callbacks.ImeRangeChanged, callbacks.CursorChange, callbacks.BorrowedPaint, callbacks.AddressChanged, callbacks.Accessibility, callbacks.FrameEvent, callbacks.Page);
 
         internal static CefSession? TryInitialize(string installationRoot, ref cef_main_args_t args, ref cef_settings_t settings,
             CefHostCallbacks host, CefReference? app, nint sandbox = 0, Action? afterShutdown = null)
@@ -122,6 +122,8 @@ namespace Backend.Cef
 
         internal Task CloseBrowserAsync(int id) => shutdown.CloseBrowserAsync(id);
 
+        internal void StopAfterLoop() => shutdown.StopAfterLoop();
+
         internal Task StopAsync(TimeSpan timeout) => shutdown.StopAsync(timeout);
     }
 
@@ -129,8 +131,14 @@ namespace Backend.Cef
         bool navigation, bool download, string initiator, ref bool disableDefault);
     internal delegate bool CefBeforeBrowse(nint browser, nint frame, nint request, bool gesture, bool redirect);
 
+    internal enum FrameEventKind { Created, Attached, Detached, MainChanged }
+
+    internal delegate void CefFrameEvent(nint browser, FrameEventKind kind, nint frame, nint next, bool reattached);
+
     internal sealed class CefBrowserCallbacks(int width, int height)
     {
+        internal CefPageCallbacks? Page { get; set; }
+        internal CefFrameEvent? FrameEvent { get; set; }
         internal int Width { get; } = width;
         internal int Height { get; } = height;
         internal float? ScaleFactor { get; set; }
@@ -143,6 +151,7 @@ namespace Backend.Cef
         internal Action<CefNavigation>? Navigation { get; set; }
         internal Action<CefPopupChange>? Popup { get; set; }
         internal Func<CefViewport>? Viewport { get; set; }
+        internal Action<bool, nint>? Accessibility { get; set; }
         internal Action<nint, string>? AddressChanged { get; set; }
         internal CefCursorChange? CursorChange { get; set; }
         internal CefScreenPoint? ScreenPoint { get; set; }

@@ -1,5 +1,6 @@
 """Record the same OffScreen scenario after the host has verified process shutdown."""
 
+import base64
 import hashlib
 import json
 from pathlib import Path
@@ -36,7 +37,10 @@ def hashes(directory):
 
 
 def check_png(path, width, height, points):
-    image = path.read_bytes()
+    return check_png_bytes(path.read_bytes(), width, height, points)
+
+
+def check_png_bytes(image, width, height, points):
     if image[:8] != b"\x89PNG\r\n\x1a\n" or image[12:16] != b"IHDR":
         raise ValueError("DevTools did not return a PNG")
     actual_width, actual_height, depth, color_type, compression, filter_method, interlace = struct.unpack_from(">IIBBBBB", image, 16)
@@ -88,7 +92,9 @@ def text_hash(path):
 
 
 def source_hashes():
-    return {path.name: text_hash(path) for path in sorted(PROJECT.glob("*.cs"))}
+    linked = [PROJECT.parent / "OffScreenHost" / name for name in ("CookieFixture.cs", "DownloadFixture.cs", "RequestFixture.cs", "ResourceFixture.cs")]
+    linked.append(PROJECT.parent / "BrowserLifecycle/fixture_server.py")
+    return {path.name: text_hash(path) for path in sorted([*PROJECT.glob("*.cs"), *linked])}
 
 
 def check_capture(directory):
@@ -103,7 +109,206 @@ def check_capture(directory):
     return observations, full, clip, left, right
 
 
-def record_shared(directory, rid, backend, expected):
+EVENTS = ["CefSharp/0x060004ad:script-result", "CefSharp/0x060004aa:promise-result",
+          "CefSharp.OffScreen/0x14000008:loaded:CEF_UI", "CefSharp.OffScreen/0x0600008c:reload-result"]
+
+
+NETWORK = {"network.scheme", "network.request", "network.resolve", "network.tab", "network.protocol",
+           "network.resource", "network.close", "network.filter", "request.renderer", "request.auth", "request.certificate"}
+FRAME = {"frame.transition", "frame.post", "frame.focus", "frame.history"}
+INTERACTIONS = {"download.transfer", "dialog.selection", "dialog.navigation", "dialog.close", "print.pdf", "permission.requests", "permission.prompt"}
+MANAGED = NETWORK | FRAME | INTERACTIONS | {"devtools.detach", "drag.payload", "drag.reset", "time.roundtrip", "counter.cancel", "counter.lifecycle", "registration.unregister"}
+VALUES = {"value." + kind for kind in ("Bool", "Dictionary", "Double", "Int", "List", "String", "disposed")}
+
+
+# Property order in the locked CefSharp.dll. The coverage report also checks property and accessor tokens.
+SETTINGS = """StandardFontFamily FixedFontFamily SerifFontFamily SansSerifFontFamily CursiveFontFamily FantasyFontFamily
+DefaultFontSize DefaultFixedFontSize MinimumFontSize MinimumLogicalFontSize DefaultEncoding RemoteFonts Javascript
+JavascriptCloseWindows JavascriptAccessClipboard JavascriptDomPaste ImageLoading ImageShrinkStandaloneToFit
+TextAreaResize TabToLinks LocalStorage Databases WebGl ChromeStatusBubble ChromeZoomBubble BackgroundColor
+WindowlessFrameRate""".split()
+
+
+def setting_result(name, samples, host, rid):
+    """Validate both inputs and their independent controls before comparing host outcomes."""
+    def check(valid):
+        if not valid:
+            raise ValueError(f"Invalid {rid} {host} setting {name}: {samples}")
+
+    check(isinstance(samples, list) and len(samples) == 2)
+    if name == "DefaultFontSize":
+        check([s["requested"] for s in samples] == [0, 23])
+        for s in samples:
+            check(s["metrics"][:4] == [1, 16, 160, 310] and s["preference"] == 16 and s["changed"] == 270)
+        check(samples[0]["metrics"][4] == samples[1]["metrics"][4] > 0)
+        return "16px for both inputs, 27px with profile preference"
+
+    inputs = [s["input"] for s in samples]
+    values = [s["result"] for s in samples]
+    if name.endswith("FontFamily"):
+        check(inputs == (["DejaVu Sans", "DejaVu Sans Mono"] if rid == "linux-x64" else ["Arial", "Courier New"]))
+        for index, widths in enumerate(values):
+            check(len(widths) == 3 and min(widths) > 0 and widths[1] != widths[2] and widths[0] == widths[index + 1])
+        check(values[0][1:] == values[1][1:])
+        return "glyph widths match explicit families"
+    if name in ("DefaultFixedFontSize", "MinimumFontSize", "MinimumLogicalFontSize"):
+        check(inputs == ["0", "23"] and values[0] == values[1])
+        computed, width, control = values[0]
+        expected = {"DefaultFixedFontSize": 130, "MinimumFontSize": 50, "MinimumLogicalFontSize": 64}[name]
+        # On macOS the 40% sample reports 9px in CSSOM while its 10em layout remains 64px.
+        css = 90 if rid == "osx-arm64" and name == "MinimumLogicalFontSize" else expected
+        check((computed, width, control) == (css, expected, 310))
+        return "unchanged 10em layout, explicit 31px control"
+    if name == "DefaultEncoding":
+        check(inputs == ["windows-1252", "UTF-8"])
+        check(values == [[encoding, "caf" + suffix, "Ã©", "é"] for encoding, suffix in zip(inputs, ("Ã©", "é"))])
+        return "decoded fallback text"
+    if name == "BackgroundColor":
+        colors = [0xff275c94, 0xffa94625]
+        check(inputs == list(map(str, colors)))
+        for image, color in zip(values, colors):
+            png = base64.b64decode(image, validate=True)
+            w, h = struct.unpack_from(">II", png, 16)
+            check(0 < w == h <= 64)
+            check_png_bytes(png, w, h, [(x, y, color.to_bytes(4)[1:]) for x in range(w) for y in range(h)])
+        return "decoded background pixels"
+    if name == "WindowlessFrameRate":
+        check(inputs == ["5", "30"])
+        for rate, result in zip(inputs, values):
+            check(result["rate"] == int(rate) and result["windowless"] is (host != "WinForms"))
+            times = result["times"]
+            check(len(times) == 7 and times[0] == 0 and all(b > a for a, b in zip(times, times[1:])))
+        slow, fast = (v["times"][-1] for v in values)
+        if host == "WinForms":
+            check(slow < 1000 and fast < 1000)
+            return "HWND readback, native refresh independent of OSR limit"
+        check(slow >= 1000 and fast * 1.5 < slow)
+        return "OSR rate readback and callback intervals"
+
+    check(inputs == ["Enabled", "Disabled"])
+    if name == "ImageShrinkStandaloneToFit":
+        for natural, before, viewport, clicked in values:
+            check(natural == clicked == 1200 and 0 < before == viewport < natural)
+        return "both fit viewport, click restores intrinsic width"
+    if name == "TextAreaResize":
+        for index, sample in enumerate(values):
+            before, after = sample["before"], sample["after"]
+            check(len(before) == len(after) == 2 and min(before) > 0)
+            check(all(abs(b - a - 30) <= 2 for a, b in zip(before, after)) if index == 0 else before == after)
+        return "drag changes enabled geometry only"
+    if name in ("ChromeStatusBubble", "ChromeZoomBubble"):
+        for result in values:
+            check(result["windowless"] is (host != "WinForms") and result["handle"] is (host in ("WinForms", "WPF")))
+            check(not result["command"] and result["added"] == 0)
+            if host in ("WinForms", "WPF"):
+                check(result["windows"] > 0)
+            if name == "ChromeStatusBubble":
+                check((result["hover"] or result["status"]) and result["zoom"] == 0)
+            else:
+                check(abs(result["zoom"] - 1) < .001 and not result["hover"])
+        return "embedded host without Chrome UI, hover or zoom confirmed"
+
+    paste = [dict(script=[allowed, allowed], total=1 + int(allowed)) for allowed in (True, False)]
+    expected = {
+        "ImageLoading": ["1/1", "0/1"], "RemoteFonts": ["1/1", "0/1"],
+        "Javascript": ["enabled", "disabled"], "JavascriptCloseWindows": ["script", "host"],
+        "JavascriptAccessClipboard": paste, "JavascriptDomPaste": paste,
+        "TabToLinks": [["first", "link"], ["first", "last"]], "LocalStorage": ["stored", "blocked"],
+        "Databases": ["undefined/stored"] * 2, "WebGl": ["0,255,0,255", "unavailable"],
+    }
+    check(values == expected.get(name))
+    return "Web SQL absent, IndexedDB read/write in both groups" if name == "Databases" else "enabled/disabled controls"
+
+
+def settings_evidence(record, host, rid):
+    component = host if host == "WinForms" else "Wpf" if host == "WPF" else "OffScreen"
+    if (record.get("rid") != rid or record.get("control") != f"CefSharp.{component}.ChromiumWebBrowser"
+            or set(record.get("observations", {})) != set(SETTINGS)):
+        raise ValueError(f"Missing or mismatched {rid} {host} settings")
+    results = {}
+    for name, pair in record["observations"].items():
+        reason = setting_result(name, pair, host, rid)
+        # Compare effective sizes and glyph selection independently of device scale and installed fonts.
+        if name == "DefaultFontSize":
+            reason += f" ({pair[1]['metrics'][2]}px at 10em)"
+        elif name in ("DefaultFixedFontSize", "MinimumFontSize", "MinimumLogicalFontSize"):
+            reason += f" ({pair[1]['result'][1]}px at 10em)"
+        elif name.endswith("FontFamily"):
+            reason += " (proportional then fixed)"
+        results[name] = reason
+    return results
+
+
+def settings_by_host(row):
+    process = row["process"]
+    records = {"OffScreen": process.get("probes", {}).get("settingsEffects", {})}
+    if row["backend"] != "console":
+        for host in ("WPF", "WinForms"):
+            records[host] = process.get("desktopSettings", {}).get(host, {})
+    return {host: settings_evidence(record, host, row["rid"]) for host, record in records.items()}
+
+
+def validate_contracts(events, windowless=True, host="OffScreen"):
+    for event in events:
+        if event.startswith("control.") and event.split(".")[1] in {"WPF", "WinForms", "OffScreen"}:
+            if event.split(".")[1] != host:
+                raise ValueError(f"Foreign control assertion on {host}: {event}")
+        if event.startswith("control.event."):
+            prefix, _, phase = event.rpartition(".")
+            if phase not in {"received", "detached"} or any(
+                    prefix + "." + side not in events for side in ("received", "detached")):
+                raise ValueError(f"Incomplete event evidence: {event}")
+    required = MANAGED | VALUES if windowless else MANAGED
+    if len(events) != len(set(events)) or not required.issubset(events):
+        raise ValueError(f"Missing or duplicate object assertions: {required - set(events)}")
+
+
+CALLBACKS = ["process.context", "process.schedule", "process.relaunch"]
+
+
+def validate_callbacks(data):
+    if (data["uiThread"] <= 0 or data["uiThread"] != data["contextThread"] or data["schedules"] <= 0
+            or type(data["lastDelay"]) is not int or data["notified"] != 24 or data["shutdown"] is not True):
+        raise ValueError("Incomplete console callback evidence")
+
+
+def validate_process(row):
+    process = row["process"]
+    probes = process.get("probes", {})
+    if row["rid"] == "linux-x64" and probes.get("displayPermissions") != ["permission.requests", "permission.prompt"]:
+        raise ValueError("Missing X11 permission assertions")
+    for key in ("texture", "wpfTexture"):
+        if key not in probes:
+            continue
+        if key == "wpfTexture" and (row["backend"] == "console" or row["rid"] != "win-x64"):
+            raise ValueError("WPF texture on a foreign host")
+        mode = probes[key]
+        size = probes.get(key + "Width"), probes.get(key + "Height")
+        if mode in ("texture:Bgra8888", "texture:Rgba8888"):
+            if row["rid"] != "win-x64" or not all(type(n) is int and n > 0 for n in size):
+                raise ValueError("Texture claim without accelerated dirty bounds")
+        elif mode != ("cpu" if row["rid"] == "win-x64" else "unsupported") or size != (0, 0):
+            raise ValueError("Invalid fallback texture evidence")
+    if "callbackProbe" in process:
+        if row["backend"] != "console" or process.get("callbacks") != CALLBACKS:
+            raise ValueError("Unexpected callback host or assertions")
+        validate_callbacks(process["callbackProbe"])
+    validate_contracts(process["contracts"])
+    if "desktop" in process:
+        if (row["backend"] == "console" or "wpf.control" not in process["desktop"]["WPF"]
+                or "forms.control" not in process["desktop"]["WinForms"]):
+            raise ValueError("Wrong desktop host assertions")
+        validate_contracts(process["desktop"]["WPF"], host="WPF")
+        validate_contracts(process["desktop"]["WinForms"], False, "WinForms")
+    if (process["rid"] != row["rid"] or process["commit"] != row["commit"]
+            or process["images"] != row["images"] or process["pid"] <= 0
+            or not process["runtime"].startswith(".NET 8.")
+            or process["host"] != "CefSharp.OffScreen.ChromiumWebBrowser"
+            or process["events"] != EVENTS):
+        raise ValueError("Invalid process or assertion evidence")
+
+
+def record_shared(directory, rid, backend, expected, callbacks=None):
     observations, full, clip, left, right = check_capture(directory)
     images = json.loads((directory / "images.json").read_text(encoding="utf-8-sig"))
     if images != expected:
@@ -114,10 +319,73 @@ def record_shared(directory, rid, backend, expected):
                   apiHash=cef["distributions"][rid]["apiHash"], rid=rid, backend=backend, os=platform.platform(),
                   tfm="net8.0" if backend == "console" else "net8.0-windows", pageSha256=text_hash(PAGE),
                   images=images, expected=expected,
+                  process=json.loads((directory / "process.json").read_text(encoding="utf-8-sig")),
                   sources=source_hashes(),
                   observations=observations, pngSha256=[hashlib.sha256(path.read_bytes()).hexdigest() for path in (full, clip)],
                   pixels={"full": [320, 240, left.hex(), right.hex()], "clip": [64, 40, left.hex()]},
                   exitCode=0, forcedCleanup=False, remainingHelpers=0)
+    renderer = directory.parent / "renderer" / "renderer.json"
+    if callbacks is not None:
+        report["process"]["renderer"] = {".NET 8 OffScreen": json.loads(renderer.read_text())}
+        report["process"]["callbackProbe"] = json.loads(callbacks.read_text(encoding="utf-8"))
+        if rid != "osx-arm64":
+            report["process"]["callbackProbe"].update(json.loads((callbacks.parents[1] / "pump/pump.json").read_text()))
+        report["process"]["callbacks"] = CALLBACKS.copy()
+    if backend != "console" and (directory / "browser.json").exists():
+        desktop = json.loads((directory / "browser.json").read_text(encoding="utf-8-sig"))
+        if "wpfContracts" in desktop:
+            provider = "official" if backend == "official" else "replacement"
+            custom = directory.parent / f"renderer-{provider}" / "browser.json"
+            if custom.exists():
+                observed = json.loads(custom.read_text(encoding="utf-8-sig"))
+                if observed["exitCode"] or not observed["isShutdown"] or observed["shutdownThread"] != observed["ownerThread"]:
+                    raise ValueError("Custom renderer fixture did not shut down")
+                report["process"]["renderer"] = {h: observed[h] for h in ("WPF", "WinForms", "Desktop OffScreen")}
+            loop = directory.parent / f"loop-{provider}-external" / "loop.json"
+            if json.loads(loop.read_text()) != dict(external=True, scheduled=True, initialized=True, shutdown=True):
+                raise ValueError("Incomplete application callback evidence")
+            if desktop["relaunch"] != {"sync": 24, "async": 24}:
+                raise ValueError("Unexpected relaunch exit codes")
+            report["process"]["callbacks"] = CALLBACKS.copy()
+            texture = desktop["wpfTexture"]
+            report["process"]["probes"].update(wpfTexture=texture["Mode"], wpfTextureWidth=texture["Width"],
+                                               wpfTextureHeight=texture["Height"])
+            report["process"]["desktopSettings"] = dict(WPF=desktop["wpfSettings"], WinForms=desktop["gui"]["formsSettings"])
+            report["process"]["desktop"] = dict(WPF=desktop["wpfContracts"],
+                                                WinForms=desktop["gui"]["checks"]["formsContracts"])
+    if rid == "linux-x64":
+        display = json.loads((directory.parent / "display/permissions.json").read_text())
+        claims = report["process"]["contracts"]
+        if display != ["permission.requests", "permission.prompt"] or "permission.prompt" in claims:
+            raise ValueError("Missing or misplaced X11 permission prompt")
+        claims.insert(claims.index("permission.requests"), display[1])
+        report["process"]["probes"]["displayPermissions"] = display
+    # A system dictionary may be absent. Compare the common check and retain the actual outcome per host.
+    process = report["process"]
+    if "print.appkit" in process["contracts"]:
+        if rid != "osx-arm64" or process["contracts"].count("print.appkit") != 1:
+            raise ValueError("Invalid AppKit print evidence")
+        process["contracts"].remove("print.appkit")
+        process["probes"]["printPanel"] = "cancelled"
+    spelling = {}
+    disconnects = []
+    for host, claims in {"OffScreen": process["contracts"], **process.get("desktop", {})}.items():
+        if "audio.disconnected" in claims:
+            if claims.count("audio.disconnected") != 1 or "audio.stream" not in claims:
+                raise ValueError(f"Invalid audio recovery on {host}")
+            claims.remove("audio.disconnected")
+            disconnects.append(host)
+        outcomes = [c for c in claims if c in ("host.dictionary.corrected", "host.dictionary.unmarked")]
+        if len(outcomes) != 1:
+            raise ValueError(f"Missing or ambiguous spelling outcome on {host}")
+        spelling[host] = outcomes[0].split(".")[-1]
+        claims[claims.index(outcomes[0])] = "host.dictionary.checked"
+    process["probes"]["audioDisconnects"] = disconnects
+    process["probes"]["spelling"] = spelling
+    dictionary = directory / "profile/Default/Custom Dictionary.txt"
+    words = dictionary.read_text(encoding="utf-8").splitlines() if dictionary.exists() else []
+    report["process"]["probes"]["dictionary"] = sorted(set(words) & {"cefoffscreenword", "cefwpfword", "cefformsword"})
+    validate_process(report)
     (directory / "shared-offscreen.json").write_text(json.dumps(report, indent=2) + "\n")
     return report
 
@@ -131,7 +399,22 @@ def compare(reports, targets=TARGETS):
             or baseline["upstreamCommit"] != VERSIONS["upstreamCommit"]
             or baseline["cefVersion"] != VERSIONS["cef"]["version"] or baseline["apiVersion"] != VERSIONS["cef"]["apiVersion"]):
         raise ValueError("Shared OffScreen inputs differ from this checkout")
+    reference = settings_by_host(baseline)
     for (rid, backend), row in by_target.items():
+        for host, effects in settings_by_host(row).items():
+            if effects != reference[host]:
+                raise ValueError(f"Settings differ on {rid} {backend} {host}")
+        validate_process(row)
+        if backend == "replacement":
+            for key in ("texture", "wpfTexture"):
+                if row["process"].get("probes", {}).get(key) != baseline["process"].get("probes", {}).get(key):
+                    raise ValueError(f"Desktop {key} delivery differs from official Windows")
+        expected_contracts = baseline["process"]["contracts"]
+        if rid != "win-x64":
+            expected_contracts = [claim for claim in expected_contracts if claim != "print.windows"]
+        if (row["process"]["contracts"] != expected_contracts
+                or backend != "console" and row["process"].get("desktop") != baseline["process"].get("desktop")):
+            raise ValueError("Object assertions differ from official Windows")
         images = row.get("images", {})
         if (images != row.get("expected") or set(images) != {"control", "runtime", "business"}
                 or not all(isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) for value in images.values())

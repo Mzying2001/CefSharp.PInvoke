@@ -15,31 +15,47 @@ TARGETS = {
 }
 RECORDS = (
     "cef_base_ref_counted_t", "cef_base_scoped_t", "cef_string_utf16_t",
-    "cef_main_args_t", "cef_settings_t", "cef_app_t", "cef_task_t", "cef_task_runner_t",
+    "cef_urlparts_t", "cef_main_args_t", "cef_settings_t", "cef_app_t", "cef_task_t", "cef_task_runner_t",
     "cef_rect_t", "cef_window_info_t", "cef_browser_settings_t", "cef_browser_t",
     "cef_browser_host_t", "cef_frame_t", "cef_client_t", "cef_life_span_handler_t",
     "cef_frame_handler_t", "cef_request_handler_t",
     "cef_render_handler_t", "cef_v8_context_t", "cef_v8_value_t", "cef_v8_handler_t", "cef_v8_exception_t", "cef_basetime_t",
+    "cef_v8_stack_trace_t", "cef_v8_stack_frame_t",
     "cef_browser_process_handler_t", "cef_render_process_handler_t", "cef_load_handler_t",
     "cef_process_message_t", "cef_list_value_t", "cef_screen_info_t",
     "cef_command_line_t", "cef_dev_tools_message_observer_t", "cef_dictionary_value_t", "cef_mouse_event_t",
     "cef_scheme_registrar_t", "cef_scheme_handler_factory_t", "cef_resource_handler_t", "cef_request_t", "cef_response_t",
+    "cef_preference_observer_t", "cef_resolve_callback_t",
     "cef_preference_manager_t", "cef_request_context_t", "cef_request_context_settings_t", "cef_request_context_handler_t",
-    "cef_cookie_t", "cef_cookie_manager_t", "cef_cookie_visitor_t",
+    "cef_cookie_t", "cef_cookie_manager_t", "cef_cookie_visitor_t", "cef_string_visitor_t", "cef_domnode_t",
     "cef_completion_callback_t", "cef_set_cookie_callback_t", "cef_delete_cookies_callback_t",
     "cef_callback_t", "cef_resource_request_handler_t", "cef_cookie_access_filter_t", "cef_response_filter_t",
     "cef_resource_read_callback_t", "cef_resource_skip_callback_t",
     "cef_download_handler_t", "cef_download_item_t", "cef_before_download_callback_t", "cef_download_item_callback_t",
-    "cef_value_t",
+    "cef_value_t", "cef_accessibility_handler_t", "cef_popup_features_t",
+    "cef_find_handler_t", "cef_pdf_print_callback_t", "cef_pdf_print_settings_t",
+    "cef_context_menu_handler_t", "cef_context_menu_params_t", "cef_menu_model_t",
+    "cef_run_context_menu_callback_t", "cef_image_t",
+    "cef_dialog_handler_t", "cef_file_dialog_callback_t", "cef_run_file_dialog_callback_t",
+    "cef_jsdialog_handler_t", "cef_jsdialog_callback_t", "cef_permission_handler_t",
+    "cef_media_access_callback_t", "cef_permission_prompt_callback_t",
+    "cef_drag_data_t", "cef_drag_handler_t", "cef_draggable_region_t", "cef_write_handler_t",
+    "cef_focus_handler_t", "cef_keyboard_handler_t", "cef_touch_event_t",
+    "cef_audio_handler_t", "cef_audio_parameters_t",
+    "cef_sslinfo_t", "cef_x509_certificate_t", "cef_binary_value_t", "cef_select_client_certificate_callback_t",
 )
 FUNCTIONS = (
+    "cef_drag_data_create", "cef_stream_writer_create_for_handler",
     "cef_api_hash", "cef_api_version", "cef_version_info", "cef_execute_process",
     "cef_initialize", "cef_get_exit_code", "cef_shutdown", "cef_do_message_loop_work",
     "cef_run_message_loop", "cef_quit_message_loop", "cef_currently_on", "cef_post_task",
     "cef_post_delayed_task", "cef_task_runner_get_for_current_thread", "cef_task_runner_get_for_thread",
     "cef_browser_host_create_browser_sync", "cef_process_message_create",
     "cef_dictionary_value_create", "cef_list_value_create", "cef_value_create",
-    "cef_parse_json",
+    "cef_parse_json", "cef_parse_url", "cef_get_mime_type", "cef_get_min_log_level",
+    "cef_id_for_command_id_name", "cef_crash_reporting_enabled", "cef_set_crash_key_value",
+    "cef_add_cross_origin_whitelist_entry", "cef_remove_cross_origin_whitelist_entry",
+    "cef_clear_cross_origin_whitelist",
     "cef_v8_value_create_function", "cef_v8_value_create_object",
     "cef_v8_value_create_null", "cef_v8_value_create_bool", "cef_v8_value_create_int",
     "cef_v8_value_create_double", "cef_v8_value_create_string", "cef_v8_value_create_date",
@@ -118,11 +134,13 @@ def generate(rid, cef, distribution, output):
         if node["kind"] == "RecordDecl" and node.get("name") and node.get("completeDefinition")
     }
     record_types = RECORDS
+    if rid == "win-x64":
+        record_types += ("cef_accelerated_paint_info_common_t", "cef_accelerated_paint_info_t")
     exports = FUNCTIONS
     record_types += ("cef_post_data_t", "cef_post_data_element_t", "cef_urlrequest_t",
                      "cef_urlrequest_client_t", "cef_auth_callback_t")
     exports += ("cef_request_create", "cef_post_data_create", "cef_post_data_element_create", "cef_urlrequest_create")
-    record_types += ("cef_navigation_entry_t", "cef_key_event_t", "cef_range_t", "cef_composition_underline_t",
+    record_types += ("cef_navigation_entry_visitor_t", "cef_navigation_entry_t", "cef_key_event_t", "cef_range_t", "cef_composition_underline_t",
                      "cef_display_handler_t", "cef_point_t", "cef_size_t", "cef_cursor_info_t")
     record_names = {aliases[name].removeprefix("struct "): name for name in record_types}
     functions = {

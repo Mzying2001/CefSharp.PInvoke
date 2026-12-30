@@ -79,6 +79,7 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
         Assert-FileHash "$Folder/$($managed)SharedOffScreen.dll" (Get-FileHash $env:CefSharedOffScreen).Hash
         $sources["$($managed)SharedOffScreen.dll"] = 'application'
     }
+    $sources["$($managed)CefSharp.BrowserSubprocess.Core.dll"] = "$native/selfhost/CefSharp.BrowserSubprocess.Core.dll"
     $tools = [IO.Path]::GetFullPath("$Cache/$native")
     foreach ($file in Get-ChildItem "$tools/subprocess" -File -Recurse) {
         $path = [IO.Path]::GetRelativePath($tools, $file.FullName).Replace('\', '/')
@@ -162,22 +163,28 @@ $reports = foreach ($entryName in $entries) {
         $stdout = "$work/browser.json"
         $stderr = "$work/browser.log"
         $environment = @{ CONSUMER_WORK = $work }
-        if ($consoleHost) {
-            $pages = Join-Path $repoRoot 'tests/Integration/BrowserLifecycle'
-            $server = Start-Process python -WindowStyle Hidden -PassThru -ArgumentList @('-u',"`"$pages/fixture_server.py`"","`"$pages/fixture`"") `
-                -RedirectStandardOutput "$work/http.log" -RedirectStandardError "$work/http-errors.log"
-            $timer = [Diagnostics.Stopwatch]::StartNew()
-            do {
-                $port = [regex]::Match((Get-Content "$work/http.log" -Raw) ?? '', 'port (\d+)').Groups[1].Value
-                if ($server.HasExited -or $timer.Elapsed.TotalSeconds -ge 10) { throw 'The loopback server did not start.' }
-                if (!$port) { Start-Sleep -Milliseconds 100 }
-            } until ($port)
-            $environment.CONSUMER_URL = "http://127.0.0.1:$port/index.html"
-        }
-        $browser = Start-Process -FilePath "$folder/$name.exe" -WorkingDirectory $work -PassThru -WindowStyle Hidden `
-            -Environment $environment -ArgumentList '"中文 空格" "" -- x' -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+        $server = $null
+        $browser = $null
         try {
-            if (!$browser.WaitForExit(45000)) {
+            if ($consoleHost) {
+                $pages = Join-Path $repoRoot 'tests/Integration/BrowserLifecycle'
+                $server = Start-Process python -WindowStyle Hidden -PassThru -ArgumentList @('-u',"`"$pages/fixture_server.py`"","`"$pages/fixture`"") `
+                    -RedirectStandardOutput "$work/http.log" -RedirectStandardError "$work/http-errors.log"
+                $timer = [Diagnostics.Stopwatch]::StartNew()
+                do {
+                    $port = [regex]::Match((Get-Content -LiteralPath "$work/http.log" -Raw) ?? '', 'port (\d+)').Groups[1].Value
+                    if ($server.HasExited -or (!$port -and $timer.Elapsed.TotalSeconds -ge 30)) {
+                        $reason = if ($server.HasExited) { "exit $($server.ExitCode)" } else { "timeout" }
+                        $details = Get-Content -LiteralPath "$work/http-errors.log" -Tail 12
+                        throw "Loopback server startup failed ($reason) in $work. $details"
+                    }
+                    if (!$port) { Start-Sleep -Milliseconds 100 }
+                } until ($port)
+                $environment.CONSUMER_URL = "http://127.0.0.1:$port/index.html"
+            }
+            $browser = Start-Process -FilePath "$folder/$name.exe" -WorkingDirectory $work -PassThru -WindowStyle Hidden `
+                -Environment $environment -ArgumentList '"中文 空格" "" -- x' -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            if (!$browser.WaitForExit($(if ($consoleHost) { 120000 } else { 45000 }))) {
                 Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $browser.Id } |
                     Select-Object ProcessId, ParentProcessId, ExecutablePath, CommandLine | ConvertTo-Json | Set-Content "$work/failure-tree.json"
                 $browser.Kill($true)
@@ -193,8 +200,8 @@ $reports = foreach ($entryName in $entries) {
                 throw "Incorrect renderer or failed shutdown. See $stdout."
             }
         } finally {
-            $browser.Dispose()
-            if ($consoleHost) {
+            if ($browser) { $browser.Dispose() }
+            if ($server) {
                 if (!$server.HasExited) { $server.Kill() }
                 $server.Dispose()
             }

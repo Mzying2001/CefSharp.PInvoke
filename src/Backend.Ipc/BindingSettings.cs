@@ -8,6 +8,7 @@ namespace Backend.Ipc
     {
         private const string Key = "Backend.ScriptBinding";
         internal static BindingSettings Default { get; } = new(true, string.Empty, Array.Empty<string>(), Array.Empty<object?>());
+        internal bool FocusedNodeChanged { get; init; }
         internal bool Enabled { get; } = enabled;
         internal string Name { get; } = name;
         internal object?[] LegacyObjects { get; } = legacyObjects;
@@ -37,6 +38,12 @@ namespace Backend.Ipc
                     for (int i = 0; i < origins.Length; i++) { values.SetString(3 + i, origins[i]); }
                     return info.Use(pointer =>
                     {
+                        const string focus = "Backend.FocusedNodeChanged";
+                        fixed (char* nameBuffer = focus)
+                        {
+                            var nameKey = CefStrings.Borrow(nameBuffer, focus.Length);
+                            ((cef_dictionary_value_t*)pointer)->set_bool_fn(pointer, (nint)(&nameKey), FocusedNodeChanged ? 1 : 0);
+                        }
                         fixed (char* text = Key)
                         {
                             var key = CefStrings.Borrow(text, Key.Length);
@@ -71,7 +78,15 @@ namespace Backend.Ipc
                 var origins = new string[values.Count - 3];
                 for (int i = 0; i < origins.Length; i++) { origins[i] = values.String(3 + i); }
                 var legacy = (System.Collections.Generic.List<object?>)ScriptValue.Read(values, 2)!;
-                return new BindingSettings(values.Bool(0), values.String(1), origins, legacy.ToArray());
+                const string focus = "Backend.FocusedNodeChanged";
+                fixed (char* nameBuffer = focus)
+                {
+                    var nameKey = CefStrings.Borrow(nameBuffer, focus.Length);
+                    return new BindingSettings(values.Bool(0), values.String(1), origins, legacy.ToArray())
+                    {
+                        FocusedNodeChanged = ((cef_dictionary_value_t*)info)->get_bool_fn(info, (nint)(&nameKey)) != 0
+                    };
+                }
             }
         }
     }

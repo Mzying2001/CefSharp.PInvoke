@@ -15,8 +15,13 @@ namespace CefSharp.PInvoke.Demos
 
         internal bool Initialize(CefSettingsBase settings, string demoName)
         {
-            var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "CefSharp.PInvoke", "Demos", demoName);
+            var root = Environment.GetEnvironmentVariable("CEF_PINVOKE_DEMO_PROFILE_ROOT");
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "CefSharp.PInvoke", "Demos");
+            }
+            var profile = Path.Combine(root, demoName);
             Directory.CreateDirectory(profile);
             settings.RootCachePath = profile;
             settings.LogFile = Path.Combine(profile, "cef.log");

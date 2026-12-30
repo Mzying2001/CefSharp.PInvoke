@@ -12,11 +12,12 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
 
 ## Project Structure
 
+- **assets/** — Shared project assets.
 - **contracts/** — Versioned CefSharp API contracts, assembly metadata, and behavior baselines.
 - **demos/** — WinForms and WPF browsers that consume the Windows P/Invoke packages.
 - **docs/** — Project documentation.
 - **eng/** — Build and verification infrastructure.
-  - **pinvoke/** — Dependency locks and scripts for building, packaging, and verification.
+  - **pinvoke/** — Dependency locks, shared product version settings, and scripts for building, packaging, and verification.
 - **packaging/** — NuGet packaging.
   - **PackageGuard/** — Build and publish checks for conflicting NuGet providers.
   - **Native/** — Linux and macOS CEF payloads, deployment targets and app bundle signing.
@@ -27,6 +28,7 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
   - **Backend.Ipc/** — Message types shared by browser and renderer processes.
   - **Backend.Platform/** — Platform startup, browser sessions, and message loops.
   - **Backend.Renderer/** — Renderer callbacks, V8 execution, JavaScript bindings and sandboxed native child support.
+  - **Backend.SelfHost/** — Windows SelfHost bridge to the P/Invoke subprocess entry point.
   - **Backend.Subprocess/** — CEF helper executable.
   - **CefSharp.PInvoke.Hosting/** — Main-thread initialization, application dispatch and shutdown for OffScreen hosts.
   - **CefSharp.Runtime/** — Replacement `CefSharp.Core.Runtime.dll` that maps CefSharp APIs to the backend.
@@ -51,7 +53,7 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
 - Update related documentation and tests alongside code changes so they reflect the current implementation and requirements.
 - Keep documentation paragraphs on single source lines, preserving Markdown structure.
 - Keep documentation updates concise and readable; integrate necessary information into the relevant sections rather than appending detailed fix histories.
-- After completing a task, clean up caches and other generated files in `artifacts/`, keeping only what is still needed.
+- After completing a task, move unneeded caches and generated files in `artifacts/` to the Recycle Bin or Trash.
 
 ## Git Commit Conventions
 

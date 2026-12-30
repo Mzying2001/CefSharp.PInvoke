@@ -3,12 +3,18 @@ using Backend.Cef.Interop;
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace CefSharp.Core
 {
     /// <summary>Starts and tracks a standalone CEF URL request without a browser.</summary>
-    public unsafe class UrlRequest : IUrlRequest
+    public unsafe class UrlRequest : CefSharp.Internals.CefWrapper, IUrlRequest
     {
+        internal override bool Released => native == null || native.IsDisposed;
+
+        /// <summary>Runs the disposal hook when explicit disposal was skipped.</summary>
+        ~UrlRequest() => Dispose(false);
+
         private readonly CefReference native;
         private readonly IUrlRequestClient client;
         private RuntimeResponse? responseView;
@@ -31,6 +37,9 @@ namespace CefSharp.Core
         /// <remarks>Access the URL request on the thread that created it.</remarks>
         /// <exception cref="InvalidOperationException">CEF rejected the request.</exception>
         public UrlRequest(IRequest request, IUrlRequestClient client, IRequestContext? context)
+            : this(request, client, context, 0) { }
+
+        internal UrlRequest(IRequest request, IUrlRequestClient client, IRequestContext? context, nint frame)
         {
             this.client = client ?? throw new ArgumentNullException(nameof(client));
             var source = request.UnWrap() as Request ?? throw new ArgumentException("Expected a CEF request.", nameof(request));
@@ -48,6 +57,7 @@ namespace CefSharp.Core
                 {
                     nint input = source.Transfer();
                     CefReference.AddRef(pointer);
+                    if (frame != 0) { return ((cef_frame_t*)frame)->create_urlrequest_fn(frame, input, pointer); }
                     if (current != 0) { CefReference.AddRef(current); }
                     return NativeMethods.cef_urlrequest_create(input, pointer, current);
                 }
@@ -61,7 +71,11 @@ namespace CefSharp.Core
         public virtual bool ResponseWasCached => native.Use(p => ((cef_urlrequest_t*)p)->response_was_cached_fn(p) != 0);
 
         /// <summary>Gets the current status of the URL request.</summary>
-        public virtual UrlRequestStatus RequestStatus => native.Use(p => (UrlRequestStatus)((cef_urlrequest_t*)p)->get_request_status_fn(p));
+        /// <exception cref="NullReferenceException">The request has been released.</exception>
+        public virtual UrlRequestStatus RequestStatus =>
+            native.TryUse(p => (UrlRequestStatus)((cef_urlrequest_t*)p)->get_request_status_fn(p), out var status)
+                ? status
+                : throw new NullReferenceException(); // Match the C++/CLI wrapper after disposal.
 
         /// <summary>Gets the response when available. Disposing the URL request also disposes its current response wrapper.</summary>
         public virtual IResponse? Response => native.Use(p =>
@@ -84,7 +98,9 @@ namespace CefSharp.Core
         /// <param name="disposing">Whether disposal was explicitly requested.</param>
         protected virtual void Dispose(bool disposing)
         {
-            responseView?.Dispose();
+            _disposed = true;
+            if (native == null) { return; }
+            if (disposing) { responseView?.Dispose(); }
             native.Dispose();
         }
 
@@ -130,25 +146,28 @@ namespace CefSharp.Core
             return handled;
         };
 
-        private sealed class Authentication(CefReference callback) : IAuthCallback
+        internal sealed class Authentication(CefReference reference) : IAuthCallback
         {
-            public bool IsDisposed => callback.IsDisposed;
-            public void Dispose() => callback.Dispose();
+            private CefReference? pending = reference;
+            public bool IsDisposed => Volatile.Read(ref pending) == null;
+            public void Dispose() => Interlocked.Exchange(ref pending, null)?.Dispose();
+            private CefReference Take() => Interlocked.Exchange(ref pending, null)
+                ?? throw new ObjectDisposedException(nameof(IAuthCallback));
+
             public void Continue(string username, string password)
             {
-                using (callback)
+                using var callback = Take();
+                callback.Use(p =>
                 {
-                    callback.Use(p =>
-                    {
-                        MessageHeaders.WithString(username, user => MessageHeaders.WithString(password,
-                            secret => ((cef_auth_callback_t*)p)->cont_fn(p, user, secret)));
-                        return 0;
-                    });
-                }
+                    MessageHeaders.WithString(username, user => MessageHeaders.WithString(password,
+                        secret => ((cef_auth_callback_t*)p)->cont_fn(p, user, secret)));
+                    return 0;
+                });
             }
             public void Cancel()
             {
-                using (callback) { callback.Use(p => { ((cef_auth_callback_t*)p)->cancel_fn(p); return 0; }); }
+                using var callback = Take();
+                callback.Use(p => { ((cef_auth_callback_t*)p)->cancel_fn(p); return 0; });
             }
         }
     }

@@ -1,5 +1,6 @@
 """Run the net8 control and locked Common assemblies on the current RID."""
 
+import csv
 from functools import partial
 from http.server import ThreadingHTTPServer
 import json
@@ -21,7 +22,7 @@ from shared_offscreen import check_png, record_shared
 def deploy(rid, run, common, native, runtime, business):
     project = REPO / "tests/Integration/OffScreenHost"
     main = run / "app"
-    helper = run / "helper" if rid == "osx-arm64" else main / "subprocess"
+    helper = main / "subprocess"
     options = ["-c", "Release", f"-p:CefRid={rid}", "--artifacts-path", run / "build"]
     if rid == "osx-arm64":
         options += ["--self-contained", "true", "-p:PublishSingleFile=true", "-p:DebugType=embedded"]
@@ -31,12 +32,11 @@ def deploy(rid, run, common, native, runtime, business):
         sys.path.insert(0, str(REPO / "packaging/Native/osx-arm64"))
         from bundle import assemble_bundle
 
-        subprocess.run(["dotnet", "publish", REPO / "src/Backend.Subprocess", "-o", helper, *options,
-                        f"-p:CefBindings={REPO / 'artifacts' / rid / 'generated'}"], check=True)
         bridge = run / "libBackend.AppKit.dylib"
         subprocess.run(["xcrun", "clang++", "-std=c++20", "-fobjc-arc", "-dynamiclib", "-framework", "AppKit",
-                        "-I", native, REPO / "src/Backend.Platform/MacAppKit.mm", "-o", bridge], check=True)
-        return assemble_bundle(run, native, main, helper, project.name, True, bridge)
+                        "-I", native, REPO / "src/Backend.Platform/MacAppKit.mm",
+                        project / "PrintPanel.mm", "-o", bridge], check=True)
+        return assemble_bundle(run, native, main, main, project.name, True, bridge)
 
     shutil.copytree(runtime.parent / "subprocess", helper)
     for root in (main, helper):
@@ -72,6 +72,8 @@ def verify(rid, run, stage):
         ("CefSharp", common), ("CefSharp.Core", common), ("CefSharp.Core.Runtime", runtime),
         ("CefSharp.PInvoke.Hosting", runtime), ("CefSharp.OffScreen", runtime.parent / "offscreen"))}
     environment = os.environ.copy()
+    if rid == "osx-arm64" and environment.get("RUNNER_ENVIRONMENT") == "github-hosted":
+        environment["CEF_PINVOKE_TEST_PRINT_PANEL"] = "1"
     options = []
     if rid == "linux-x64":
         environment.pop("DISPLAY", None)
@@ -88,7 +90,8 @@ def verify(rid, run, stage):
             server.shutdown()
             worker.join()
     record_shared(run / "browser", rid, "console", dict(business=sha256(business),
-                  control=expected["CefSharp.OffScreen"], runtime=expected["CefSharp.Core.Runtime"]))
+                  control=expected["CefSharp.OffScreen"], runtime=expected["CefSharp.Core.Runtime"]),
+                  callbacks=run / "callbacks" / "callbacks.json")
     profile = REPO / "contracts" / versions["contractProfile"] / "verified-members.json"
     for group in json.loads(profile.read_text(encoding="utf-8"))["portable"]:
         evidence = run / "browser" / group["evidence"]
@@ -97,18 +100,40 @@ def verify(rid, run, stage):
     print(f"OffScreen host passed on {rid}: {run}")
 
 
+def windows_renderers(tasklist, app):
+    # Windows can reuse a renderer PID while the remaining test browsers are still running.
+    # CefSettingsBase uses the dedicated helper or the current executable for sandboxed children.
+    images = {app.name.casefold(), "backend.subprocess.exe"}
+    rows = list(csv.reader(tasklist.splitlines(), strict=True))
+    if not rows or any(len(row) < 2 or not row[1].isdecimal() for row in rows):
+        raise ValueError("Invalid Windows task list")
+    return {row[1] for row in rows if row[0].casefold() in images}
+
+
 def exercise(app, run, expected, options, environment, url):
+    if host_rid() == "linux-x64":
+        subprocess.run(["xvfb-run", "-a", app, run / "display", url, *options, "--display-permissions"],
+                       cwd=run, check=True, timeout=40, env=environment)
+    subprocess.run([app, run / "renderer", url, *options, "--renderer-probe"], cwd=run,
+                   check=True, timeout=45, env=environment)
     if host_rid() == "win-x64":
         profile = run / "implicit" / "profile"
         profile.mkdir(parents=True)
         subprocess.run([app, run / "implicit", url, "--implicit", f"--user-data-dir={profile}"],
                        cwd=run, check=True, timeout=40, env=environment)
+    if host_rid() != "osx-arm64":
+        subprocess.run([app, run / "pump", url, *options, "--callbacks", "--pump"], cwd=run, check=True, timeout=40, env=environment)
+    subprocess.run([app, run / "callbacks", url, *options, "--callbacks"], cwd=run, check=True, timeout=60, env=environment)
+    for mode in ("--cookie-write", "--cookie-read"):
+        subprocess.run([app, run / "cookie-restart", url, *options, mode], cwd=run, check=True, timeout=40, env=environment)
     for case in ("throw", "browser"):
         output = run / case
         command = [app, output, url, *options]
         if case == "throw":
             command.append("--throw")
-        subprocess.run(command, cwd=run, check=True, timeout=90, env=environment)
+        # The full fixture creates dozens of isolated browsers and waits for native dialogs.
+        # Keep the individual callback deadlines independent of the process watchdog.
+        subprocess.run(command, cwd=run, check=True, timeout=150, env=environment)
         loaded = json.loads((output / "loaded.json").read_text(encoding="utf-8"))
         if {name: item["sha256"] for name, item in loaded.items()} != expected:
             raise ValueError(f"Unexpected loaded assemblies: {loaded}")
@@ -123,7 +148,7 @@ def exercise(app, run, expected, options, environment, url):
             while renderers:
                 if os.name == "nt":
                     running = subprocess.check_output(["tasklist", "/FO", "CSV", "/NH"], text=True, errors="replace")
-                    live = set(re.findall(r'^"[^"]+","(\d+)"', running, re.MULTILINE))
+                    live = windows_renderers(running, app)
                 else:
                     live = set(subprocess.check_output(["ps", "-A", "-o", "pid="], text=True).split())
                 renderers.intersection_update(live)

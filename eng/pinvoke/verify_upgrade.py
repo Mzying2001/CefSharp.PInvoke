@@ -167,7 +167,8 @@ def verify(folder, business=None):
     require(locked == snapshot(), "Uncommitted contract changes")
     manifest = locked[0]
     version = release["packageVersion"]
-    require(version.startswith(f'{manifest["officialVersion"]}-candidate.{release["run"]}.'),
+    base = manifest["packageVersion"].split("-", 1)[0]
+    require(version.startswith(f'{base}-candidate.{release["run"]}.'),
             "Wrong candidate version")
     manifest["packageVersion"] = version
     result = evidence(folder, manifest)

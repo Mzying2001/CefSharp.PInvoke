@@ -18,9 +18,11 @@ namespace Backend.Platform
     internal static unsafe class CefApplication
     {
         private sealed class ProcessHandlers(CefReference? handler, IReadOnlyDictionary<string, string?>? switches,
-            IReadOnlyDictionary<string, cef_scheme_options_t>? schemes) : IDisposable
+            IReadOnlyDictionary<string, cef_scheme_options_t>? schemes, Action<nint>? register, Func<string, string, string>? mergeFeatures) : IDisposable
         {
             internal CefReference? Handler { get; } = handler;
+            internal Func<string, string, string>? MergeFeatures { get; } = mergeFeatures;
+            internal Action<nint>? Register { get; } = register;
             internal IReadOnlyDictionary<string, string?>? Switches { get; } = switches;
             internal IReadOnlyDictionary<string, cef_scheme_options_t>? Schemes { get; } = schemes;
             public void Dispose() => Handler?.Dispose();
@@ -37,9 +39,11 @@ namespace Backend.Platform
 
         internal static CefReference CreateForBrowser(TaskCompletionSource<ulong> ready, IReadOnlyDictionary<string, string?>? switches,
             Action<long>? schedule, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes = null,
-            Func<IReadOnlyDictionary<string, string>, string, bool>? relaunch = null)
+            Func<IReadOnlyDictionary<string, string>, string, bool>? relaunch = null,
+            Action<nint, Dictionary<string, cef_scheme_options_t>>? register = null, Func<string, string, string>? mergeFeatures = null)
         {
             var registered = CefCustomSchemes.Snapshot(schemes);
+            if (register != null) { registered ??= new(StringComparer.Ordinal); }
             nint handler = CefCallbackObject.Create<cef_browser_process_handler_t>(new BrowserCallbacks(ready, schedule, registered, relaunch));
             if (relaunch != null)
             {
@@ -66,21 +70,23 @@ namespace Backend.Platform
                     (nint)(delegate* unmanaged[Cdecl]<nint, long, void>)&OnScheduleMessagePumpWork;
 #endif
             }
-            return Create(CefReference.Take(handler), renderer: false, switches, registered);
+            return Create(CefReference.Take(handler), renderer: false, switches, registered,
+                register == null ? null : registrar => register(registrar, registered!), mergeFeatures);
         }
 
-        internal static CefReference CreateForChild(bool renderer, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes)
+        internal static CefReference CreateForChild(bool renderer, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes,
+            Action? initialized, Action<nint, nint, nint, bool>? contextChanged)
         {
             var registered = CefCustomSchemes.Snapshot(schemes);
-            return Create(renderer ? CefRenderer.CreateHandler() : null, renderer, null, registered);
+            return Create(renderer ? CefRenderer.CreateHandler(initialized, contextChanged) : null, renderer, null, registered);
         }
 
         private static CefReference Create(CefReference? handler, bool renderer,
-            IReadOnlyDictionary<string, string?>? switches, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes)
+            IReadOnlyDictionary<string, string?>? switches, IReadOnlyDictionary<string, cef_scheme_options_t>? schemes, Action<nint>? register = null, Func<string, string, string>? mergeFeatures = null)
         {
             try
             {
-                nint application = CefCallbackObject.Create<cef_app_t>(new ProcessHandlers(handler, switches, schemes));
+                nint application = CefCallbackObject.Create<cef_app_t>(new ProcessHandlers(handler, switches, schemes, register, mergeFeatures));
                 var app = (cef_app_t*)application;
                 if (schemes != null)
                 {
@@ -140,14 +146,28 @@ namespace Backend.Platform
                     {
                         string name = argument.Key;
                         string? value = argument.Value;
-                        fixed (char* nameText = name, valueText = value)
+                        fixed (char* nameText = name)
                         {
                             var key = CefStrings.Borrow(nameText, name.Length);
-                            if (value == null)
+                            // CEF supplies its own feature list before this callback. Replacing it can break Chrome windows.
+                            bool features = name is "enable-features" or "disable-features";
+                            if (features)
+                            {
+                                if (handlers.MergeFeatures != null)
+                                {
+                                    string? existing = CefStrings.TakeUserFree(command->get_switch_value_fn(commandLine, (nint)(&key)));
+                                    if (!string.IsNullOrEmpty(existing))
+                                        value = handlers.MergeFeatures(existing, value ?? string.Empty);
+                                }
+                                command->remove_switch_fn(commandLine, (nint)(&key));
+                            }
+                            else if (command->has_switch_fn(commandLine, (nint)(&key)) != 0) { continue; }
+
+                            if (string.IsNullOrEmpty(value))
                             {
                                 command->append_switch_fn(commandLine, (nint)(&key));
                             }
-                            else
+                            else fixed (char* valueText = value)
                             {
                                 var text = CefStrings.Borrow(valueText, value.Length);
                                 command->append_switch_with_value_fn(commandLine, (nint)(&key), (nint)(&text));
@@ -237,6 +257,7 @@ namespace Backend.Platform
             CefCallbackObject.Invoke<ProcessHandlers, int>(self, "on_register_custom_schemes", 0, handlers =>
             {
                 CefCustomSchemes.Register(registrar, handlers.Schemes!);
+                handlers.Register?.Invoke(registrar);
                 return 0;
             }, 0);
 
@@ -246,7 +267,10 @@ namespace Backend.Platform
             {
                 CefCallbackObject.Invoke<BrowserCallbacks, int>(self, "on_before_child_process_launch", 0, callbacks =>
                 {
-                    CefCustomSchemes.AppendToChild(command, callbacks.Schemes!);
+                    if (callbacks.Schemes is { Count: > 0 } schemes)
+                    {
+                        CefCustomSchemes.AppendToChild(command, schemes);
+                    }
                     return 0;
                 }, 0);
             }

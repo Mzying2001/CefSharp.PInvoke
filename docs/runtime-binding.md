@@ -1,10 +1,10 @@
 # Runtime binding
 
-The official desktop baseline covers CefSharp 158.0.70 .NETCore on .NET 8 for Windows x64. See [reproduction commands](build-and-test.md#official-inputs-and-contracts) and [desktop observations](../tests/Switch/evidence/win-x64/acceptance.json).
+The official desktop baseline covers CefSharp 158.0.70 .NETCore on .NET 8 for Windows x64. See [reproduction commands](build-and-test-details.md#official-baselines-and-contracts) and [desktop observations](../tests/Switch/evidence/win-x64/acceptance.json).
 
 ## Runtime build
 
-The [input lock](../eng/pinvoke/versions.lock.json) fixes upstream source, signing key and package hashes. The official Runtime reference supplies the identity `CefSharp.Core.Runtime, Version=158.0.70.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138`. Verify the implementation by file hash because the replacement shares that identity. Keep the official mixed Runtime, Ijwhost and BrowserSubprocess in the Windows comparison deployment.
+The [input lock](../eng/pinvoke/versions.lock.json) fixes upstream source, signing key and package hashes. The official Runtime reference supplies the identity `CefSharp.Core.Runtime, Version=158.0.70.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138`. Independent PInvoke revisions change the file and product versions while preserving this binding identity and `Cef.CefSharpVersion`. See [version rules](../.agents/skills/update-pinvoke-version/SKILL.md). Verify the implementation by file hash because the replacement shares that identity. Keep the official mixed Runtime, Ijwhost and BrowserSubprocess in the Windows comparison deployment.
 
 ## Facade binding
 
@@ -12,7 +12,9 @@ The [API inventory](../contracts/158.0.70/api-inventory.json) uses Common refere
 
 Run the Contracts suite on the target RID. It runs a signed test substitute, a missing-Runtime negative control and the production implementation in separate directories and processes. The substitute verifies getter and request context handler dispatch. The production probe loads the Core types, checks seven derived wrappers and their disposal hooks, and repeats the getter in a console process with only Microsoft.NETCore.App. Windows also constructs settings for all three controls and isolates the WinForms designer dependency. Keep Microsoft.DotNet.DesignTools.Server out of application output.
 
-The [Runtime surface](../contracts/158.0.70/CefSharp.Core.Runtime.txt) must match on each RID. [Unresolved references](../contracts/158.0.70/runtime-gaps.json) identify the caller, token, signature, affected RIDs and feature. The probe rejects new or stale gaps. The reports under `artifacts/runtime/<rid>/contracts/<run>/` record the assemblies actually loaded, hashes, resolutions and coverage. The separate OffScreen host probe initializes a real browser through the production Runtime on all three RIDs and verifies the evidence listed in `verified-members.json`.
+The [Runtime surface](../contracts/158.0.70/CefSharp.Core.Runtime.txt) must match on each RID. The extractor compares the official and replacement metadata for 15 visible types, including inheritance, implemented interfaces, method slots, visibility, parameter defaults, property accessors and the protected disposal field. The production probe binds a consumer compiled against the official Runtime and checks derived disposal dispatch. It also checks the byte layout and JSON properties of `Rect` and the JSON round trip of `UrlRequestFlags`.
+
+[Unresolved references](../contracts/158.0.70/runtime-gaps.json) identify the caller, token, signature, affected RIDs and feature. The probe rejects new or stale gaps. The reports under `artifacts/runtime/<rid>/contracts/<run>/` record the assemblies actually loaded, hashes, resolutions and coverage. The separate OffScreen host probe initializes a real browser through the production Runtime on all three RIDs and verifies the evidence listed in `verified-members.json`.
 
 Contracts also compares the signed .NET 8 OffScreen control with the Windows implementation. The comparison includes assembly identity, implemented interfaces, constructors, events, methods, property accessors and public fields. Only the desktop bitmap helpers and their popup blending enum are excluded. The control report in `control/api.json` records both file hashes.
 
@@ -20,13 +22,23 @@ The shared OffScreen scenario is compiled once against the .NET 8 control. CI pa
 
 The Runtime and the standalone browser fixtures share one browser session per process. Each browser has its own native client and callbacks. Closing a browser cancels its pending scripts while scripts in other browsers can still complete. Shutdown drains the CEF UI queue after the last close callback and releases the request contexts on the initialization thread.
 
-Windows and Linux use the multithreaded CEF message loop. The Linux helper path defaults to `Backend.Subprocess` beside the application. macOS uses an external message pump on the AppKit main thread and resolves the framework and role helpers inside the app bundle. Only Windows accepts child windows.
+Windows and Linux default to the multithreaded CEF message loop. With a single-threaded loop, call `RunMessageLoop` on the initialization thread and close browsers and finish pending work before `QuitMessageLoop`. Call `Shutdown` on that thread after the loop returns. Chromium cannot be pumped again once the loop exits. For external pumping, provide a browser process handler and call `DoMessageLoopWork` regularly on the initialization thread, including when no scheduling request arrives.
+
+Register custom schemes before initialization with `CefSettingsBase.RegisterScheme`. A supplied `IApp` controls native scheme registration through its temporary registrar. Accepted schemes and flags propagate to child processes. Settings factories are installed on the global request context before the context notification. Runtime factory registration selects handlers for existing schemes.
+
+The Linux helper path defaults to `Backend.Subprocess` beside the application. macOS uses an external message pump on the AppKit main thread and resolves the framework and role helpers inside the app bundle. Only Windows accepts child windows.
 
 Register JavaScript objects with `Register(name, value, options)`. Calls are asynchronous. Browser and document lifetime determine when the renderer can still invoke a callback. The Windows controls fixture compares returned values, rejected promises and navigation behavior in separate processes.
 
 ### Windowless console host
 
-Call `CefSharp.PInvoke.Hosting.OffScreenHost.Run(settings, application)` once on the process main thread. Pass a `CefSharp.OffScreen.CefSettings` instance and an asynchronous delegate. The host initializes CEF, dispatches the delegate on a worker after context initialization and coordinates shutdown on the original thread. Dispose browsers inside the delegate. Application exceptions propagate after shutdown. An early CEF exit returns its original code without invoking the delegate.
+A `net8.0` class library references `CefSharp.PInvoke.OffScreen`. A console application specifies its RID before restore and references both `CefSharp.PInvoke.OffScreen` and `CefSharp.PInvoke.Native.<rid>` at the same exact version. Linux deploys files beside the executable. macOS deploys an application bundle.
+
+The browser checks the default renderer helper and the locked ICU data before CEF initialization. A missing helper or corrupt `icudtl.dat` reports the RID and path. Restore the matching package payload if the reported SHA256 differs.
+
+Call `CefSharp.PInvoke.Hosting.OffScreenHost.Run(settings, application)` once on the process main thread. Pass a `CefSharp.OffScreen.CefSettings` instance and an asynchronous delegate. The host initializes CEF, dispatches the delegate on a worker after context initialization and coordinates shutdown on the original thread. Dispose browsers inside the delegate. Application exceptions propagate after shutdown. An early CEF exit returns its original code without invoking the delegate. To receive process callbacks, use `OffScreenHost.Run(settings, app, application)` with an `IApp` providing a browser process handler. The host uses the multi-threaded loop on Windows and Linux and drives the external message pump through AppKit on macOS. Treat schedule callbacks as notifications and leave pumping to the host.
+
+When a switch already exists on the command line, the runtime preserves it over an entry in `CefCommandLineArgs`. For `enable-features` and `disable-features`, `CefSharpSettings.MergeFeaturesCommandLineArgs` selects whether to merge CEF's feature list with the configured value or replace it. Preserve CEF's defaults when hosting Chrome child windows.
 
 ### Relaunching a Windows application
 
@@ -36,7 +48,7 @@ Pass an `IBrowserProcessHandler` to `Cef.Initialize` to handle the notification 
 
 ## Windows packages
 
-Target `net8.0-windows` and `win-x64`. Use the version in [the generated package manifest](build-and-test.md#pack). Each desktop entry brings in Common and Native.win-x64. Common supplies the original CefSharp and Core assemblies, depends on the signed Runtime and checks for competing package providers at build and publish time. Multiple controls can share one version.
+Target `net8.0-windows` and `win-x64`. Use the version in [the generated package manifest](build-and-test-details.md#package-verification). Each desktop entry brings in Common and Native.win-x64. Common supplies the original CefSharp and Core assemblies, depends on the signed Runtime and checks for competing package providers at build and publish time. Multiple controls can share one version.
 
 Debug starts the .NET 8 apphost with `subprocess/Backend.Subprocess.exe`. Release uses the original CEF launcher as `App.exe` with the native `App.dll`. The bootstrap loads `managed/App.dll` through hostfxr. Its dependency manifest, runtime configuration and managed dependencies stay in `managed/`. Application content and plugins remain relative to the executable. Keep the executable, DLLs, `App.exe.cef` and `subprocess/` together. Launch the executable after a framework-dependent multi-file publish. Single-file, self-contained, trimmed and Native AOT deployment are unsupported.
 
@@ -48,7 +60,11 @@ The Windows fixture also compares request context identity and cookie storage ag
 
 The network fixture exercises `RequestHandler` and resource callbacks on CEF IO. Its differential report includes redirect handling, delayed continuation, cancellation, failed connections and response filtering. For OffScreen, set `automaticallyCreateBrowser: false`, assign handlers before `CreateBrowser()` and use `WaitForInitialLoadAsync()` for the first load. A request handler receives the initiating control and browser. Wait for `CanExecuteJavascriptInMainFrame` before evaluating a script.
 
-Requests selected by a browser handler, request context handler or scheme factory can supply an `IResourceHandler`. The fixture verifies known and unknown lengths, legacy reads, a paused asynchronous read, read failure, cancellation on page navigation and cancellation on browser close. The runtime stages deferred writes in managed memory and transfers the completed chunk on CEF IO. The fixture checks that continuing after cancellation leaves the request closed. Request context preferences, website and content settings, and host resolution remain pending.
+Requests selected by a browser handler, request context handler or scheme factory can supply an `IResourceHandler`. The fixture verifies known and unknown lengths, legacy reads, a paused asynchronous read, read failure, cancellation on page navigation and cancellation on browser close. The runtime stages deferred writes in managed memory and transfers the completed chunk on CEF IO. The fixture checks that continuing after cancellation leaves the request closed. Range requests exercise asynchronous skips. The browser request handler takes precedence over the control factory, followed by the context handler and the scheme factory.
+
+Use the CEF UI thread for preference access and observer registration. Dispose the returned registration to stop notifications. A null value fails the type check for a string preference. Save and restore the original value when making a temporary change. Website and content settings use the requesting and top-level URLs. `ResolveHostAsync` returns CEF’s status and resolved addresses.
+
+URL request probes compare file and byte uploads, progress, response state and HTTP authentication. The TLS fixture accepts or cancels a specific temporary loopback certificate and declines client authentication. It does not install a trust root. Selection of a personal client certificate remains unverified.
 
 The WPF download comparison exercises `DownloadHandler` and `IBrowserHost.StartDownload` against the same loopback attachments. It checks approval and denial of a link click, deferred continuation, pause and resume, cancellation, file bytes and callback delivery on the CEF UI thread. The native download path can display a Save As dialog. The fixture uses an explicit destination and disables the dialog.
 

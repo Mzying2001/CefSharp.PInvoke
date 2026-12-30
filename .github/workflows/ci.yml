@@ -31,7 +31,7 @@ jobs:
         include:
           - { rid: win-x64, os: windows-2022 }
           - { rid: linux-x64, os: ubuntu-24.04 }
-          - { rid: osx-arm64, os: macos-15 }
+          - { rid: osx-arm64, os: macos-26 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -92,7 +92,7 @@ jobs:
         run: python3 -B tests/Contracts/check_common.py "$GITHUB_SHA" reports/common-*/common.json
 
   assemble:
-    needs: native
+    needs: [native, shared-business]
     if: ${{ !cancelled() && !inputs.officialOnly && (!inputs.runtimeOnly || inputs.candidate) }}
     runs-on: ubuntu-24.04
     steps:
@@ -115,8 +115,7 @@ jobs:
         run: |
           python -B tests/Packaging/test_candidate.py
           if ($LASTEXITCODE) { throw 'Candidate manifest tests failed.' }
-          $version = (Get-Content eng/pinvoke/versions.lock.json -Raw | ConvertFrom-Json).officialVersion
-          python -B eng/pinvoke/candidate.py assemble inputs candidate "$version-candidate.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT" Release
+          python -B eng/pinvoke/candidate.py assemble inputs candidate "${{ needs.shared-business.outputs.candidate-version }}" Release
       - uses: actions/upload-artifact@v4
         with:
           name: candidate-feed
@@ -134,7 +133,7 @@ jobs:
         include:
           - { rid: win-x64, os: windows-2022 }
           - { rid: linux-x64, os: ubuntu-24.04 }
-          - { rid: osx-arm64, os: macos-15 }
+          - { rid: osx-arm64, os: macos-26 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -203,6 +202,9 @@ jobs:
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/cef.log
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/obj/project.assets.json
   shared-business:
+    # Keep all RID inputs on the same version when only failed jobs are rerun.
+    outputs:
+      candidate-version: ${{ steps.business.outputs.candidate-version }}
     if: ${{ !inputs.officialOnly }}
     runs-on: ubuntu-24.04
     steps:
@@ -217,11 +219,14 @@ jobs:
         with:
           python-version: '3.12'
       - name: Compile the shared net8 business assembly once
+        id: business
         shell: pwsh
         run: |
           . ./eng/pinvoke/runtime-inputs.ps1
           Initialize-RuntimeInputs
           Invoke-Dotnet build tests/Integration/SharedOffScreen -c Release -o artifacts/shared
+          $version = (Get-PInvokeVersion).Split('-')[0]
+          "candidate-version=$version-candidate.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
           name: business
@@ -238,7 +243,7 @@ jobs:
         include:
           - { rid: win-x64, os: windows-2022 }
           - { rid: linux-x64, os: ubuntu-24.04 }
-          - { rid: osx-arm64, os: macos-15 }
+          - { rid: osx-arm64, os: macos-26 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -273,8 +278,7 @@ jobs:
         if: ${{ !inputs.runtimeOnly || inputs.candidate }}
         shell: pwsh
         run: |
-          $version = (Get-Content eng/pinvoke/versions.lock.json -Raw | ConvertFrom-Json).officialVersion
-          ./eng/pinvoke/pack.ps1 -Rid ${{ matrix.rid }} -OutputRoot artifacts/staging -CandidateVersion "$version-candidate.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT"
+          ./eng/pinvoke/pack.ps1 -Rid ${{ matrix.rid }} -OutputRoot artifacts/staging -CandidateVersion "${{ needs.shared-business.outputs.candidate-version }}"
       - uses: actions/upload-artifact@v4
         if: ${{ !inputs.runtimeOnly || inputs.candidate }}
         with:
@@ -284,6 +288,8 @@ jobs:
           compression-level: 0
           retention-days: 1
       - name: Check the net8 OffScreen host
+        env:
+          CEF_PINVOKE_TEST_AUDIO_DISCONNECT: "1"
         run: python -B eng/pinvoke/verify_offscreen_host.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -302,6 +308,7 @@ jobs:
       - name: Compare Windows controls
         if: runner.os == 'Windows'
         env:
+          CEF_PINVOKE_TEST_AUDIO_DISCONNECT: "1"
           CefControlRuntime: ${{ github.workspace }}/artifacts/runtime/win-x64/Release/runtime
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls
@@ -337,6 +344,8 @@ jobs:
           path: |
             artifacts/runtime/${{ matrix.rid }}/contracts/*/runtime-binding.json
             artifacts/runtime/${{ matrix.rid }}/contracts/*/api-coverage.json
+            artifacts/runtime/${{ matrix.rid }}/contracts/*/member-*.json
+            artifacts/runtime/${{ matrix.rid }}/contracts/*/runtime-findings.json
             artifacts/runtime/${{ matrix.rid }}/contracts/*/*/*.json
             artifacts/win-x64/controls/*/*results/*.json
             artifacts/win-x64/controls/*/*results/runtime.log
@@ -477,6 +486,17 @@ jobs:
           path: reports
       - run: python -B tests/Integration/SharedOffScreen/test_comparison.py
       - run: python -B eng/pinvoke/shared_offscreen.py compare reports
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: runtime-contracts-*
+          path: reports/contracts
+      - run: python -B tests/Contracts/test_behavior_coverage.py
+      - run: python -B tests/Contracts/behavior_coverage.py reports "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: behavior-coverage
+          path: reports/behavior-coverage.*
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: source-comparison

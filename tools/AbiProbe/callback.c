@@ -142,6 +142,36 @@ PROBE_EXPORT void probe_paint(cef_render_handler_t* handler, int invalid, unsign
   memset(buffer, 0, sizeof(pixels));
 }
 
+PROBE_EXPORT int probe_ime_range(cef_render_handler_t* handler) {
+  if (!handler->on_ime_composition_range_changed) return 0;
+  cef_range_t range = {3, 5};
+  cef_rect_t bounds[] = {{2, 3, 4, 5}, {6, 3, 8, 5}};
+  fixture_add_ref(&browser.base);
+  handler->on_ime_composition_range_changed(handler, (cef_browser_t*)&browser,
+                                            &range, 2, bounds);
+  memset(bounds, 0, sizeof(bounds));
+  return 1;
+}
+
+PROBE_EXPORT void probe_keyboard(cef_render_handler_t* handler) {
+  fixture_add_ref(&browser.base);
+  handler->on_virtual_keyboard_requested(handler, (cef_browser_t*)&browser,
+                                          CEF_TEXT_INPUT_MODE_EMAIL);
+}
+
+#if defined(OS_WIN)
+PROBE_EXPORT void probe_texture(cef_render_handler_t* handler, void* handle) {
+  cef_rect_t rect = {2, 3, 4, 5};
+  cef_accelerated_paint_info_t info = {0};
+  info.size = sizeof(info);
+  info.shared_texture_handle = handle;
+  info.format = CEF_COLOR_TYPE_BGRA_8888;
+  fixture_add_ref(&browser.base);
+  handler->on_accelerated_paint(handler, (cef_browser_t*)&browser, PET_POPUP,
+                                1, &rect, &info);
+}
+#endif
+
 PROBE_EXPORT int probe_run_task(cef_thread_id_t thread, cef_task_t* task) {
   if (thread != TID_RENDERER || task->base.size != sizeof(cef_task_t)) {
     task->base.release(&task->base);

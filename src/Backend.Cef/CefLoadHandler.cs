@@ -32,15 +32,17 @@ namespace Backend.Cef
     {
         private sealed class Callbacks
         {
+            internal CefPageCallbacks? Page;
             internal Action<CefNavigation>? Navigation;
             internal Action<int, bool, bool, bool>? Loading;
         }
 
-        internal static nint Create(Action<CefNavigation>? navigation, Action<int, bool, bool, bool>? loading)
+        internal static nint Create(Action<CefNavigation>? navigation, Action<int, bool, bool, bool>? loading, CefPageCallbacks? page = null)
         {
-            nint handler = CefCallbackObject.Create<cef_load_handler_t>(new Callbacks { Navigation = navigation, Loading = loading });
+            nint handler = CefCallbackObject.Create<cef_load_handler_t>(new Callbacks { Navigation = navigation, Loading = loading, Page = page });
             var load = (cef_load_handler_t*)handler;
-            if (navigation != null)
+            if (page != null) { load->on_load_start = Marshal.GetFunctionPointerForDelegate(Start); }
+            if (navigation != null || page != null)
             {
                 load->on_load_end = LoadEndAddress;
                 load->on_load_error = LoadErrorAddress;
@@ -68,6 +70,24 @@ namespace Backend.Cef
             finally { CefReference.Release(browser); }
         }
 
+        private delegate void StartCallback(nint self, nint browser, nint frame, cef_transition_type_t transition);
+        private static readonly StartCallback Start = (self, browser, frame, transition) =>
+        {
+            try
+            {
+                CefCallbackObject.Invoke<Callbacks, int>(self, "on_load_start", browser, state =>
+                {
+                    state.Page?.Start?.Invoke(browser, frame, (int)transition);
+                    return 0;
+                }, 0);
+            }
+            finally
+            {
+                CefReference.Release(frame);
+                CefReference.Release(browser);
+            }
+        };
+
         private static void Complete(nint self, nint browser, nint frame, int status, nint text, nint failedUrl)
         {
             try
@@ -75,7 +95,10 @@ namespace Backend.Cef
                 CefCallbackObject.Invoke<Callbacks, int>(self, "on_load_complete", browser, deliver =>
                 {
                     var nativeFrame = (cef_frame_t*)frame;
-                    if (nativeFrame->is_main_fn(frame) != 0)
+                    deliver.Page?.Complete?.Invoke(browser, frame, status,
+                        failedUrl == 0 ? null : CefStrings.Read((cef_string_utf16_t*)text),
+                        CefStrings.Read((cef_string_utf16_t*)failedUrl));
+                    if (deliver.Navigation != null && nativeFrame->is_main_fn(frame) != 0)
                     {
                         string? error = failedUrl == 0 ? null : $"{status}: {CefStrings.Read((cef_string_utf16_t*)text)}";
                         string url = failedUrl == 0 ? CefStrings.TakeUserFree(nativeFrame->get_url_fn(frame)) ?? string.Empty :

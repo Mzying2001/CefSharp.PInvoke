@@ -89,9 +89,45 @@ namespace Backend.Cef.Tests
             Require(probe_total_browser_refs() == 3, "The paint callback did not consume its browser reference.");
 
             CheckBorrowedPaint();
+#if CEF_WINDOWS
+            CheckTexture();
+#endif
             CheckShutdown(browser);
             CheckTaskDispatch();
         }
+
+#if CEF_WINDOWS
+        [DllImport(Probe, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        private static extern void probe_texture(nint renderHandler, nint texture);
+
+        private static void CheckTexture()
+        {
+            int roots = CefCallbackObject.LiveCount;
+            int delivered = 0;
+            var callbacks = new CefPageCallbacks
+            {
+                AcceleratedPaint = (id, popup, dirty, handle, format) =>
+                {
+                    if (id == 73 && popup && dirty.Length == 1 && dirty[0].x == 2 && dirty[0].height == 5 &&
+                        handle == 123 && format == 1) { delivered++; }
+                }
+            };
+            using (var client = CefClient.Create(_ => { }, _ => { }, 1, 1, scaleFactor: 1, page: callbacks))
+            {
+                nint render = client.Use(pointer => ((cef_client_t*)pointer)->get_render_handler_fn(pointer));
+                try { probe_texture(render, 123); }
+                finally { CefReference.Release(render); }
+            }
+            Require(delivered == 1 && probe_total_browser_refs() == 3 && CefCallbackObject.LiveCount == roots,
+                "Accelerated paint lost the borrowed handle or leaked the browser.");
+        }
+#endif
+
+        [DllImport(Probe, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        private static extern void probe_keyboard(nint renderHandler);
+
+        [DllImport(Probe, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        private static extern int probe_ime_range(nint renderHandler);
 
         private static void CheckBorrowedPaint()
         {
@@ -100,16 +136,29 @@ namespace Backend.Cef.Tests
             byte* storage = stackalloc byte[4];
             nint buffer = (nint)storage;
             bool matched = false;
+            bool keyboard = false;
+            cef_rect_t[]? composition = null;
+            var page = new CefPageCallbacks
+            {
+                VirtualKeyboard = (id, mode) => keyboard = id == 73 && mode == cef_text_input_mode_t.CEF_TEXT_INPUT_MODE_EMAIL
+            };
             using (var client = CefClient.Create(_ => { }, _ => { }, 1, 1, borrowedPaint: (browserId, popup, dirty, pixels, width, height) =>
             {
                 calls++;
                 matched = browserId == 73 && pixels == buffer && !popup && width == 1 && height == 1 &&
                     dirty.Length == 1 && dirty[0].width == 1 && Marshal.ReadByte(pixels) == 1;
-            }))
+            }, imeRangeChanged: (browserId, start, end, bounds) =>
+            {
+                if (browserId == 73 && start == 3 && end == 5) { composition = bounds; }
+            }, page: page))
             {
                 nint render = client.Use(pointer => ((cef_client_t*)pointer)->get_render_handler_fn(pointer));
                 try
                 {
+                    Require(probe_ime_range(render) == 1 && composition is { Length: 2 } &&
+                        composition[0].x == 2 && composition[1].width == 8, "IME range or copied bounds mismatch.");
+                    probe_keyboard(render);
+                    Require(keyboard, "Virtual keyboard browser or input mode mismatch.");
                     probe_paint(render, 1, buffer);
                     probe_paint(render, 0, buffer);
                 }

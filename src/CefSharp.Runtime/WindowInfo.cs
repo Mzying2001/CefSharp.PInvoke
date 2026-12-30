@@ -8,6 +8,9 @@ namespace CefSharp.Core
     /// <summary>Describes the Windows child window or windowless configuration used to create a CEF browser.</summary>
     public class WindowInfo : IWindowInfo
     {
+        /// <summary>Runs the disposal hook when explicit disposal was skipped.</summary>
+        ~WindowInfo() => Dispose(false);
+
         /// <summary>Gets or sets the left coordinate of the browser bounds in pixels.</summary>
         public virtual int X { get; set; }
 
@@ -38,10 +41,10 @@ namespace CefSharp.Core
         /// <summary>Gets or sets whether to request a browser without a native child window.</summary>
         public virtual bool WindowlessRenderingEnabled { get; set; }
 
-        /// <summary>Gets or sets the request for shared texture rendering. The P/Invoke Runtime rejects this option during browser creation.</summary>
+        /// <summary>Gets or sets the request for shared texture rendering on Windows.</summary>
         public virtual bool SharedTextureEnabled { get; set; }
 
-        /// <summary>Gets or sets the request for externally driven frames. The P/Invoke Runtime rejects this option during browser creation.</summary>
+        /// <summary>Gets or sets the request for externally driven frames on windowless browsers.</summary>
         public virtual bool ExternalBeginFrameEnabled { get; set; }
 
         /// <summary>Gets or sets the CEF runtime style used to create the browser.</summary>
@@ -74,8 +77,8 @@ namespace CefSharp.Core
         /// <param name="bottom">The bottom edge in parent client pixels.</param>
         public virtual void SetAsChild(IntPtr parentHandle, int left, int top, int right, int bottom)
         {
-            if (!OperatingSystem.IsWindows()) { throw new PlatformNotSupportedException(); }
-            const uint childVisibleClipped = 0x56000000;
+            // Keep CefSharp configuration portable. The browser adapter enforces native window support.
+            const uint childVisibleClipped = 0x56010000; // WS_CHILD | WS_VISIBLE | WS_CLIP* | WS_TABSTOP
             ParentWindowHandle = parentHandle;
             Style = childVisibleClipped;
             WindowlessRenderingEnabled = false;
@@ -85,12 +88,16 @@ namespace CefSharp.Core
             Height = checked(bottom - top);
         }
 
-        /// <summary>Requests a native popup window through the CefSharp compatibility interface.</summary>
+        /// <summary>Configures the CefSharp popup title, parent and default placement without creating a window.</summary>
         /// <param name="parentHandle">The requested parent window handle.</param>
         /// <param name="windowName">The requested popup title.</param>
-        /// <exception cref="NotSupportedException">The Windows P/Invoke Runtime supports child windows and windowless browsers.</exception>
-        public virtual void SetAsPopup(IntPtr parentHandle, string windowName) =>
-            throw new NotSupportedException("The Windows Runtime supports child HWNDs and windowless browsers.");
+        public virtual void SetAsPopup(IntPtr parentHandle, string windowName)
+        {
+            Style = 0x16cf0000; // Visible overlapped window with child and sibling clipping.
+            ParentWindowHandle = parentHandle;
+            WindowName = windowName;
+            X = Y = Width = Height = int.MinValue; // CW_USEDEFAULT
+        }
 
         /// <summary>Configures the browser for windowless rendering.</summary>
         /// <param name="parentHandle">The native parent window handle supplied to CEF.</param>

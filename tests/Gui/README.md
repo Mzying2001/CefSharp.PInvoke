@@ -2,7 +2,9 @@
 
 ## Demo applications
 
-[Prepare the demo packages](../../docs/build-and-test.md#run-the-browser-demos) and start each project under the Visual Studio debugger. Check that the application reaches the local home page. For Release start both executables concurrently, minimize each in turn and launch the same executable again. Require the original window to return and the second process to exit cleanly. Open About, navigate Back and Forward and verify the address after each action. Close both windows and check for surviving helpers.
+[Prepare the demo packages](../../docs/build-and-test.md#run-the-browser-demos). Start each project in Debug under the Visual Studio debugger and confirm that it reaches the local home page. Each demo has its own profile. For both Debug and Release, follow the [interactive checklist](#interactive-review).
+
+Run `pwsh ./tests/Gui/verify-demo-relaunch.ps1 -Executable <path-to-demo.exe> -Iterations 3` for each Windows demo in Debug and Release. The script uses a fresh `CEF_PINVOKE_DEMO_PROFILE_ROOT` per iteration, checks that a second launch exits while the original window remains open and closes the first instance immediately. Both processes must exit with code zero. The script removes its temporary profile after each iteration. Normal interactive runs use the existing per-demo profile.
 
 ## Automated checks
 
@@ -10,7 +12,7 @@ Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host wit
 
 | RID | Automatic checks | Evidence under `artifacts/<rid>/` |
 | --- | --- | --- |
-| win-x64 | Official and replacement WPF CPU paint at two sizes, editor hover cursor, both key overloads, composition updates and callback bounds, WinForms HWND parent, resize, PNG, key input and disposal | `controls/<run>/results/gui.json`, `contracts.json` and PNGs in both result directories |
+| win-x64 | Official and replacement WPF template properties, zoom commands, HwndHost, CPU paint at two sizes, editor hover cursor, both key overloads, composition updates and callback bounds, WinForms deferred creation, event removal, HWND recreation, resize, PNG, shortcut interception, zoom reset, key input and disposal | `controls/<run>/results/gui.json`, `contracts.json` and PNGs in both result directories |
 | linux-x64 | X11 via Xvfb, 1× and 2× OSR, scaled popup bounds and dismissal | `integration/<run>/gui.json` and per-case PNGs |
 | osx-arm64 | Signed lifecycle app, scaled OSR and popup, AppKit modal and event tracking loops | `integration/<run>/gui.json` and per-case PNGs |
 
@@ -34,13 +36,13 @@ Keep `gui.json`, `drag.verified.json` and the `automated-drag/` directory togeth
 
 ## Interactive review
 
-For the [Windows browser demos](../../docs/build-and-test.md#run-the-browser-demos), run both configurations of each demo. Follow the link on the start page, then check Back, Forward, Reload, and the address bar against the displayed page. Navigate with Enter and confirm that Stop is enabled during a slow load. Resize the window, type into a web page, and close both demos. Check that their CEF child processes exit.
+For each [Windows browser demo](#demo-applications), follow the link on the start page and open About. Check Back, Forward, Reload and the address after each action. Navigate with Enter and confirm that Stop is enabled during a slow load. Resize the window, type into a web page, and close both demos. Check that their CEF child processes exit.
 
 Open a link that launches a separate window. Resize the main window and verify that its page fills the control, the popup retains its size and clicks reach the page under the pointer. Close the popup and check that the main page still responds.
 
-Minimize each demo and launch it again from the same build and from the other configuration. Verify that the original window returns to the foreground with its page intact, the new process exits successfully and no error dialog or extra Chromium window appears. Check that both demos can run together and that each starts again after closing.
+Run both Release executables concurrently. Minimize each demo and launch it again from the same build and from the other configuration. Verify that the original window returns to the foreground with its page intact, the new process exits successfully and no error dialog or extra Chromium window appears. Check that both demos can run together and that each starts again after closing.
 
-On Windows select a Chinese IME and run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Gui -Interactive` at 100%, then start a fresh run at 150%. Each run prompts for official WPF, official WinForms, replacement WPF and replacement WinForms in order. Wait for the title to identify the backend and scale. Drag the window, hover over the editor to check for an I-beam, click once, compose `测试` with the IME, commit the candidate and press Enter. Each prompt waits up to two minutes. Check candidate placement at the caret on first focus before switching away from the window. Check geometry, clipping, repaint during movement, compositor and graphics behavior. Keep both runs on the selected display. If another display is available, review cross-monitor movement separately.
+On Windows select a Chinese IME and run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Gui -Interactive` at 100%, then start a fresh run at 150%. Each run prompts for official WPF, official WinForms, replacement WPF and replacement WinForms in order. Wait for the title to identify the backend and scale. Drag the window, hover over the editor to check for an I-beam, click once, compose `测试` with the IME, commit the candidate and press Enter. Each prompt waits up to two minutes. With Microsoft Pinyin, type `ceshi` and check that the candidate window appears by the caret from the first letter. Stay in the window until you commit. The WPF check requires preedit text before the final commit. Confirm placement visually even when that check passes. To reproduce background focus, keep another application in front while the WPF probe opens and closes its popups. Activate the probe by dragging its title bar and type directly if the editor already has focus. Check geometry, clipping, repaint during movement, compositor and graphics behavior. Keep both runs on the selected display. If another display is available, review cross-monitor movement separately.
 
 On a logged-in macOS arm64 desktop run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Gui -Interactive`. Drag the titled probe window slowly by at least 24 points for two seconds. The `desktop-drag` case requires movement with the button down, at least three renderer replies and CEF work. The automated `tracking-loop` case covers a synthetic event loop. The window is a test fixture. Linux and macOS have no shipped desktop control or IME integration.
 

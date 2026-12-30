@@ -259,7 +259,7 @@ namespace Backend.Platform
         }
 
         internal unsafe bool OnMessage(nint browser, nint frame, cef_process_id_t source, nint message,
-            Action<int, string, bool>? onMainContextChanged = null, Action<nint, nint, bool>? onContext = null)
+            Action<int, string, bool>? onMainContextChanged = null, Action<nint, nint, bool>? onContext = null, CefPageCallbacks? page = null)
         {
             if (source != cef_process_id_t.PID_RENDERER)
             {
@@ -268,8 +268,36 @@ namespace Backend.Platform
             CefThreads.Require(cef_thread_id_t.TID_UI);
             return ScriptMessage.TryRead(browser, frame, message, (kind, context, list) =>
             {
+                if (kind is ScriptMessageKind.FocusedNode or ScriptMessageKind.UncaughtException)
+                {
+                    lock (gate)
+                    {
+                        if (!browsers.TryGetValue(context.BrowserId, out var owner) ||
+                            !owner.Frames.TryGetValue(context.FrameId, out var generation) ||
+                            generation != context.Generation) { return; }
+                    }
+                }
                 switch (kind)
                 {
+                    case ScriptMessageKind.UncaughtException when list.Count > ScriptMessage.HeaderSize &&
+                        (list.Count - ScriptMessage.HeaderSize - 1) % 4 == 0:
+                        int offset = ScriptMessage.HeaderSize + 1;
+                        var stack = new (string, int, int, string)[(list.Count - offset) / 4];
+                        for (int i = 0; i < stack.Length; i++, offset += 4)
+                        {
+                            stack[i] = (list.String(offset), list.Int(offset + 1), list.Int(offset + 2), list.String(offset + 3));
+                        }
+                        page?.UncaughtException?.Invoke(browser, frame, list.String(ScriptMessage.HeaderSize), stack);
+                        break;
+                    case ScriptMessageKind.FocusedNode when list.Count > ScriptMessage.HeaderSize &&
+                        (list.Count - ScriptMessage.HeaderSize) % 2 == 1:
+                        var attributes = new Dictionary<string, string>();
+                        for (int i = ScriptMessage.HeaderSize + 1; i < list.Count; i += 2)
+                        {
+                            attributes[list.String(i)] = list.String(i + 1);
+                        }
+                        page?.FocusedNode?.Invoke(browser, frame, list.String(ScriptMessage.HeaderSize), attributes);
+                        break;
                     case ScriptMessageKind.ContextCreated when list.Count == ScriptMessage.HeaderSize:
                         if (((cef_frame_t*)frame)->is_valid_fn(frame) == 0) { break; }
                         bool isMain = ((cef_frame_t*)frame)->is_main_fn(frame) != 0;
@@ -284,6 +312,17 @@ namespace Backend.Platform
                         {
                             if (main) { onMainContextChanged?.Invoke(context.BrowserId, context.FrameId, false); }
                             onContext?.Invoke(browser, frame, false);
+                        }
+                        break;
+                    case ScriptMessageKind.JavascriptMessage when list.Count == ScriptMessage.HeaderSize + 1:
+                        var binding = CurrentBrowser(context)?.Binding;
+                        if (binding != null && page?.JavascriptMessage != null)
+                        {
+                            string url = CefStrings.TakeUserFree(((cef_frame_t*)frame)->get_url_fn(frame)) ?? string.Empty;
+                            if (binding.Settings.Allows(url))
+                            {
+                                page.JavascriptMessage(browser, frame, ReadValue(context, list, ScriptMessage.HeaderSize));
+                            }
                         }
                         break;
                     case ScriptMessageKind.Result when list.Count == ScriptMessage.HeaderSize + 3:

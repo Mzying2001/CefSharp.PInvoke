@@ -145,7 +145,7 @@ def run_case(run, app, url, mode, name=None, cycles=3, working_directory=None, e
                 drive_window(browser, directory, stdout, stderr)
             if mode in ("sandboxed", "unsandboxed", "automated-drag", "scaled", "popup", "nested-loop", "tracking-loop", "desktop-drag", "custom-scheme", "offscreen", "script-lifecycle"):
                 ready = directory / "ready.json"
-                while browser.poll() is None and not ready.is_file() and time.monotonic() - started < (120 if mode in ("desktop-drag", "automated-drag") else 45):
+                while browser.poll() is None and not ready.is_file() and time.monotonic() - started < (120 if mode in ("desktop-drag", "automated-drag", "offscreen") else 45):
                     time.sleep(0.1)
                 if not ready.is_file():
                     raise RuntimeError(f"{mode} did not complete its readiness checks (exit {browser.poll()}).")

@@ -8,6 +8,13 @@ $versions = Get-Content -LiteralPath "$PSScriptRoot/versions.lock.json" -Raw | C
 $runtimeProject = Join-Path $repoRoot 'src/CefSharp.Runtime/CefSharp.Runtime.csproj'
 $runtimeName = 'CefSharp.Core.Runtime.dll'
 
+function Get-PInvokeVersion {
+    $python = if ($IsWindows) { 'python' } else { 'python3' }
+    $product = & $python -B "$PSScriptRoot/product_version.py"
+    if ($LASTEXITCODE -or !$product) { throw 'Invalid PInvoke version lock.' }
+    return $product
+}
+
 function Invoke-Dotnet {
     & dotnet @args
     if ($LASTEXITCODE -ne 0) {

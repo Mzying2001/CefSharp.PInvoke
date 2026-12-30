@@ -7,6 +7,7 @@ using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 internal sealed class DownloadFixture(string url, string output, Func<bool>? isOnUi = null) : IDownloadHandler
@@ -52,6 +53,8 @@ internal sealed class DownloadFixture(string url, string output, Func<bool>? isO
         {
             await start(Url(mode));
             using var before = await Wait(transfer.Before.Task, "OnBeforeDownload " + mode);
+            await Task.Delay(50);
+            Check(!before.IsDisposed && !File.Exists(transfer.Path), "Download started before path selection");
             await Task.Run(() => before.Continue(transfer.Path, false));
             Check(before.IsDisposed, "Continue consumes the callback");
             using var update = await Wait(transfer.Active.Task, "OnDownloadUpdated " + mode);
@@ -86,7 +89,9 @@ internal sealed class DownloadFixture(string url, string output, Func<bool>? isO
                     final.ReceivedBytes == body.Length && final.TotalBytes == body.Length && final.PercentComplete == 100 &&
                     final.FullPath == transfer.Path && final.StartTime.HasValue && final.EndTime.HasValue, "download bytes and metadata");
             }
-            return new { final.IsComplete, final.IsCancelled, hash, paused = !cancel, checkedThread = isOnUi != null };
+            Check(Volatile.Read(ref transfer.Terminals) == 1 && transfer.BeforeCalls == 1, "Duplicate download callback");
+            return new { final.IsComplete, final.IsCancelled, hash, paused = !cancel, checkedThread = isOnUi != null,
+                terminalCount = transfer.Terminals };
         }
         finally
         {
@@ -112,7 +117,8 @@ internal sealed class DownloadFixture(string url, string output, Func<bool>? isO
         if (transfer == null) { callback.Dispose(); return true; }
         Check(downloadItem.SuggestedFileName == "fixture.txt" && downloadItem.MimeType == "text/plain",
             "download filename and MIME type");
-        transfer.Before.TrySetResult(callback);
+        Interlocked.Increment(ref transfer.BeforeCalls);
+        if (!transfer.Before.TrySetResult(callback)) { callback.Dispose(); }
         return true;
     }
 
@@ -124,9 +130,12 @@ internal sealed class DownloadFixture(string url, string output, Func<bool>? isO
             if (downloadItem.IsPaused) { transfer.Paused.TrySetResult(true); }
             if (downloadItem.IsComplete || downloadItem.IsCancelled || downloadItem.IsInterrupted)
             {
+                Interlocked.Increment(ref transfer.Terminals);
                 transfer.Final.TrySetResult(downloadItem);
             }
-            else if (downloadItem.IsInProgress && downloadItem.ReceivedBytes > 0 && transfer.Active.TrySetResult(callback))
+            else if (downloadItem.IsInProgress && downloadItem.ReceivedBytes > 0 &&
+                downloadItem.ReceivedBytes < downloadItem.TotalBytes && !string.IsNullOrEmpty(downloadItem.FullPath) &&
+                transfer.Active.TrySetResult(callback))
             {
                 return;
             }
@@ -168,6 +177,7 @@ internal sealed class DownloadFixture(string url, string output, Func<bool>? isO
 
     private sealed class Transfer(string path)
     {
+        internal int BeforeCalls, Terminals;
         internal string Path { get; } = path;
         internal TaskCompletionSource<IBeforeDownloadCallback> Before { get; } = Signal<IBeforeDownloadCallback>();
         internal TaskCompletionSource<IDownloadItemCallback> Active { get; } = Signal<IDownloadItemCallback>();

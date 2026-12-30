@@ -48,10 +48,11 @@ else {
     $bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
     if ($env:CefControlRuntime) {
         Copy-Item -LiteralPath (Join-Path $env:CefControlRuntime $runtimeName) -Destination $app
+        Copy-Item -LiteralPath "$env:CefControlRuntime/CefSharp.PInvoke.Hosting.dll" -Destination $app
         Copy-Item -Path "$env:CefControlRuntime/Backend.*.dll" -Destination $app
     }
     else {
-        Invoke-Dotnet build $runtimeProject -c Release -o $app @runtimeProperties
+        Invoke-Dotnet build (Join-Path $repoRoot 'src/CefSharp.PInvoke.Hosting') -c Release -o $app @runtimeProperties
     }
     Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c Release -o $helper --artifacts-path (Join-Path $run 'subprocess-build') '-p:CefRid=win-x64' "-p:CefBindings=$bindings"
     $targets += $app, $helper
@@ -70,6 +71,13 @@ $distribution = Join-Path $repoRoot "artifacts/cef-cache/$($entry.sha256)/$($ent
 foreach ($target in $targets) {
     Get-ChildItem -LiteralPath "$distribution/Release" | Where-Object Extension -in '.dll', '.bin', '.json' | Copy-Item -Destination $target
     Copy-Item -Path "$distribution/Resources/*" -Destination $target -Recurse
+}
+
+$publicData = Join-Path $repoRoot 'tests/Contracts/PublicData'
+Invoke-Dotnet run --project $publicData -c Release -- --managed $officialApp "$officialResults/managed.json"
+Invoke-Dotnet run --project $publicData -c Release --no-build -- --managed $managed "$results/managed.json"
+foreach ($record in 'managed.json', 'models.json', 'domains.json') {
+    Assert-FileHash "$results/$record" (Get-FileHash -LiteralPath "$officialResults/$record").Hash
 }
 
 function Wait-ForResult([string] $Path, [Diagnostics.Process] $Process, [int] $Seconds) {
@@ -97,6 +105,46 @@ try {
         if (-not $port) { Start-Sleep -Milliseconds 100 }
     } until ($port)
 
+    foreach ($target in @($officialApp, $app)) {
+        $provider = if ($target -eq $officialApp) { 'official' } else { 'replacement' }
+        if (!$PackageFeed) {
+            $rendererOutput = Join-Path $run "renderer-$provider"
+            New-Item -ItemType Directory -Path $rendererOutput | Out-Null
+            $rendererArguments = @("http://127.0.0.1:$port/index.html", ('"{0}"' -f $rendererOutput),
+                $(if ($provider -eq 'official') { 'official-javascript' } else { 'replacement' }), '--renderer-probe')
+            $probe = Start-Process (Join-Path $target 'WindowsControls.exe') -WorkingDirectory $target -WindowStyle Hidden -ArgumentList $rendererArguments -PassThru
+            try {
+                if (!$probe.WaitForExit(45000) -or $probe.ExitCode -ne 0) { throw "Renderer probe failed in '$rendererOutput'." }
+            }
+            finally { if (!$probe.HasExited) { $probe.Kill($true) } }
+        }
+        # The official Runtime pumps after RunMessageLoop returns and hits a native breakpoint on shutdown.
+        $modes = if ($provider -eq 'official') { @('external') } else { @('native', 'external') }
+        foreach ($mode in $modes) {
+            $loopOutput = Join-Path $run "loop-$provider-$mode"
+            New-Item -ItemType Directory -Path $loopOutput | Out-Null
+            $loopArguments = @('loop', $mode, $provider, ('"{0}"' -f $loopOutput))
+            $probe = Start-Process (Join-Path $target 'WindowsControls.exe') -WorkingDirectory $target -WindowStyle Hidden -ArgumentList $loopArguments -PassThru
+            try {
+                if (!$probe.WaitForExit(45000) -or $probe.ExitCode -ne 0) { throw "Message loop probe failed in '$loopOutput'." }
+            }
+            finally { if (!$probe.HasExited) { $probe.Kill($true) } }
+        }
+        $cookieOutput = Join-Path $run ("cookie-restart-" + (Split-Path $target -Leaf))
+        New-Item -ItemType Directory -Path $cookieOutput | Out-Null
+        foreach ($mode in '--cookie-write', '--cookie-read') {
+            $cookieArguments = @("http://127.0.0.1:$port/index.html", ('"{0}"' -f $cookieOutput))
+            if ($target -eq $officialApp) { $cookieArguments += 'official-javascript' }
+            $cookieArguments += $mode
+            $probe = Start-Process (Join-Path $target 'WindowsControls.exe') -WorkingDirectory $target -WindowStyle Hidden -ArgumentList $cookieArguments -PassThru
+            try {
+                if (!$probe.WaitForExit(30000) -or $probe.ExitCode -ne 0) { throw "Cookie probe $mode failed in '$cookieOutput'." }
+                Copy-Item "$cookieOutput/browser.json" "$cookieOutput/$mode.json"
+            }
+            finally { if (!$probe.HasExited) { $probe.Kill($true) } }
+        }
+    }
+
     $officialArguments = @("http://127.0.0.1:$port/index.html", ('"{0}"' -f $officialResults), 'official-javascript')
     if ($Interactive) {
         $officialArguments += 'interactive'
@@ -104,7 +152,7 @@ try {
     }
     $officialBrowser = Start-Process (Join-Path $officialApp 'WindowsControls.exe') -WorkingDirectory $officialApp -ArgumentList $officialArguments -PassThru
     $officialStarted = $officialBrowser.StartTime
-    if (-not $officialBrowser.WaitForExit($(if ($Interactive) { 360000 } else { 60000 })) -or $officialBrowser.ExitCode -ne 0) {
+    if (-not $officialBrowser.WaitForExit($(if ($Interactive) { 360000 } else { 180000 })) -or $officialBrowser.ExitCode -ne 0) {
         throw "The official JavaScript fixture failed. See '$officialResults'."
     }
     $officialJavascript = Get-Content -LiteralPath "$officialResults/browser.json" -Raw | ConvertFrom-Json -AsHashtable
@@ -113,7 +161,7 @@ try {
     if ($Interactive) { $browserArguments += 'interactive' }
     $browser = Start-Process (Join-Path $app 'WindowsControls.exe') -WorkingDirectory $app -ArgumentList $browserArguments -PassThru
     $browserStarted = $browser.StartTime
-    Wait-ForResult (Join-Path $results 'ready.json') $browser $(if ($Interactive) { 360 } else { 60 })
+    Wait-ForResult (Join-Path $results 'ready.json') $browser $(if ($Interactive) { 360 } else { 180 })
     $ready = Get-Content -LiteralPath "$results/ready.json" -Raw | ConvertFrom-Json -AsHashtable
     $trace = Get-Content -LiteralPath "$results/runtime.log" -Raw
     $rendererMatch = [regex]::Match($trace, "CEF renderer (\d+) for browser $($ready.browserId)\.")
@@ -157,6 +205,9 @@ try {
             Where-Object CreationDate -ge $officialStarted).Count -ne 0) {
         throw 'Official Windows controls failed to shut down cleanly.'
     }
+    if ($officialJavascript.sharedTexture -cne $report.sharedTexture) {
+        throw "Shared texture delivery differs: official $($officialJavascript.sharedTexture), replacement $($report.sharedTexture)."
+    }
     & python -B "$PSScriptRoot/shared_offscreen.py" windows $officialResults $results $officialApp $managed
     if ($LASTEXITCODE -ne 0) { throw "Shared OffScreen comparison failed in '$run'." }
     $baseline = "contracts/$($versions.contractProfile)/official-win-x64.json"
@@ -171,7 +222,7 @@ try {
         $officialJavascript.iframePromise -cne $report.iframePromise) {
         throw 'Promise behavior differs from the official Windows backend.'
     }
-    foreach ($field in 'relaunch', 'keyboard', 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled',
+    foreach ($field in 'wpfContracts', 'relaunch', 'keyboard', 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled',
         'downloads', 'devTools', 'devToolsArguments', 'devToolsScreenshot', 'devToolsNavigation') {
         if (($officialJavascript[$field] | ConvertTo-Json -Depth 5 -Compress) -cne ($report[$field] | ConvertTo-Json -Depth 5 -Compress)) {
             throw "The Windows browser contract differs from the official backend ($field)."

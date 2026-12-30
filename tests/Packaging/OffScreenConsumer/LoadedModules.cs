@@ -77,11 +77,16 @@ internal static class LoadedModules
         finally { Trace.Listeners.Remove(listener); }
     }
 
-    internal static CefSettings Settings(string directory) => new CefSettings
+    internal static CefSettings Settings(string directory)
     {
-        RootCachePath = Path.Combine(directory, "profile"),
-        LogFile = Path.Combine(directory, "cef.log")
-    };
+        var settings = new CefSettings
+        {
+            RootCachePath = Path.Combine(directory, "profile"),
+            LogFile = Path.Combine(directory, "cef.log")
+        };
+        WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
+        return settings;
+    }
 
     internal static void Record(string directory)
     {

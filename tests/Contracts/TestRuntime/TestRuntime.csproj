@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../eng/pinvoke/Version.props" />
   <Import Project="../../../src/CefSharp.Runtime/Runtime.Identity.props" />
   <PropertyGroup>
     <IsPackable>false</IsPackable>

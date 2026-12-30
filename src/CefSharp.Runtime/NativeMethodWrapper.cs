@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace CefSharp.Core
 {
     /// <summary>Exposes native memory and Win32 window operations used by CefSharp controls.</summary>
-    public static class NativeMethodWrapper
+    public sealed class NativeMethodWrapper
     {
         /// <summary>Copies bytes between unmanaged buffers.</summary>
         /// <param name="destination">The writable destination address.</param>
@@ -57,6 +57,36 @@ namespace CefSharp.Core
         private static extern int GetWindowLongW(IntPtr window, int index);
         [DllImport("user32.dll", ExactSpelling = true)]
         private static extern int SetWindowLongW(IntPtr window, int index, int value);
+#endif
+
+        /// <summary>Changes the native parent of a child window.</summary>
+        public static void SetWindowParent(IntPtr child, IntPtr newParent)
+        {
+#if CEF_WINDOWS
+            SetParent(child, newParent);
+#else
+            throw new PlatformNotSupportedException();
+#endif
+        }
+
+        /// <summary>Gets a shared cursor from the loaded CEF module.</summary>
+        public static IntPtr LoadCursorFromLibCef(int resourceIdentifier)
+        {
+#if CEF_WINDOWS
+            var module = GetModuleHandleW("libcef.dll");
+            return module == 0 ? 0 : LoadCursorW(module, unchecked((ushort)resourceIdentifier));
+#else
+            throw new PlatformNotSupportedException();
+#endif
+        }
+
+#if CEF_WINDOWS
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetParent(IntPtr child, IntPtr parent);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        private static extern IntPtr GetModuleHandleW(string name);
+        [DllImport("user32.dll", ExactSpelling = true)]
+        private static extern IntPtr LoadCursorW(IntPtr module, IntPtr resource);
 #endif
 
         /// <summary>Moves and resizes a window without activating it or changing its Z order.</summary>

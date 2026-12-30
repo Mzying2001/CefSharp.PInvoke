@@ -11,9 +11,14 @@ param(
 
     [string] $CandidateVersion,
 
+    [switch] $Product,
+
     [switch] $Core
 )
 
+if ($Product -and ($Core -or $CandidateVersion)) {
+    throw 'Use -Product alone to stage the locked product version.'
+}
 if ($Core) {
     $python = if ($IsWindows) { 'python' } else { 'python3' }
     $arguments = @($Rid, '--configuration', $Configuration, '--pack-core')
@@ -27,15 +32,18 @@ if ($Core) {
     return
 }
 
-if ($CandidateVersion) {
+. "$PSScriptRoot/runtime-inputs.ps1"
+$productVersion = Get-PInvokeVersion
+$versionBase = $productVersion.Split('-')[0]
+if ($Product -or $CandidateVersion) {
     if (!$OutputRoot -or $Rid -ne [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier) {
-        throw 'Candidate packaging requires an explicit output root and matching host.'
+        throw 'Package staging requires an explicit output root and matching host.'
     }
-    . "$PSScriptRoot/runtime-inputs.ps1"
     $OutputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)
     if (Test-Path $OutputRoot) { throw "Choose an unused output root: $OutputRoot" }
-    if ($CandidateVersion -notmatch ('^' + [regex]::Escape($versions.officialVersion) + '-candidate\.[a-z0-9.-]+$')) {
-        throw "Expected a unique $($versions.officialVersion)-candidate.* version."
+    if ($Product) { $CandidateVersion = $productVersion }
+    elseif ($CandidateVersion -cnotmatch ('^' + [regex]::Escape($versionBase) + '-candidate\.[a-z0-9.-]+$')) {
+        throw "Expected a unique $versionBase-candidate.* version."
     }
     if (!$IsWindows) {
         & python3 -B "$PSScriptRoot/candidate.py" stage $Rid $CandidateVersion $Configuration $OutputRoot
@@ -45,14 +53,12 @@ if ($CandidateVersion) {
 }
 
 if ($Rid -ne 'win-x64') {
-    throw 'Specify -CandidateVersion and -OutputRoot to stage native inputs.'
+    throw 'Specify -Product or -CandidateVersion with -OutputRoot to stage native inputs.'
 }
 
 if (-not $IsWindows) {
     throw "$Rid packaging requires Windows x64 with the .NET 8 SDK."
 }
-
-. "$PSScriptRoot/runtime-inputs.ps1"
 
 if (-not $OutputRoot) {
     $OutputRoot = Join-Path $runtimeArtifacts "$Rid/pack/$([guid]::NewGuid().ToString('N'))"
@@ -98,6 +104,7 @@ foreach ($name in 'CefSharp', 'CefSharp.Core', 'CefSharp.Wpf', 'CefSharp.WinForm
     if ($identity -cne $expected) { throw "Expected $expected, got $identity." }
 }
 
+Invoke-Dotnet build (Join-Path $repoRoot 'src/Backend.SelfHost') -c $Configuration -o "$OutputRoot/selfhost" --artifacts-path "$OutputRoot/selfhost-build" "-p:CefSharpRuntimeInputs=$inputRoot"
 $payload = Join-Path $OutputRoot 'subprocess'
 if (Test-Path -LiteralPath $payload) { throw "Use a fresh output root to avoid mixing helper versions: $OutputRoot" }
 $bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
@@ -140,7 +147,7 @@ $guard = Join-Path $OutputRoot 'guard'
 Invoke-Dotnet publish (Join-Path $repoRoot 'packaging/PackageGuard') -c $Configuration -o $guard --artifacts-path "$OutputRoot/guard-build" '-p:DebugType=embedded'
 $runtimeOutput = Join-Path $OutputRoot 'runtime'
 $runtimeProperties = Get-RuntimeBuildProperties (Join-Path $OutputRoot 'runtime-build')
-$version = "$($versions.officialVersion)-windows.$([guid]::NewGuid().ToString('N'))"
+$version = "$versionBase-windows.$([guid]::NewGuid().ToString('N'))"
 $reference = "$OutputRoot/runtime-build/obj/CefSharp.Runtime/$($Configuration.ToLowerInvariant())/ref"
 Invoke-Dotnet pack $runtimeProject -c $Configuration -o $feed @runtimeProperties "-p:PackageVersion=$version" "-p:CefRuntimeReference=$reference"
 $compiledRuntime = Join-Path $OutputRoot "runtime-build/bin/CefSharp.Runtime/$($Configuration.ToLowerInvariant())"

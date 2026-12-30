@@ -1,5 +1,9 @@
 # OffScreen verification
 
+See [Build and test](build-and-test.md#test) for current commands and [verified API scope](support.md) for coverage.
+
+## Recorded verification runs
+
 [GitHub Actions run 49287077137](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137) checked commit `6f01075` with CefSharp 158.0.70. All three platforms passed ABI comparison, independent core package consumption, Runtime contracts and basic browser integration. The package jobs restored the same eight packages on clean runners.
 
 | Host | Basic integration | Package deployment | Failure scenarios | Dependency checks |
@@ -12,7 +16,7 @@ Inside `OffScreenHost.Run`, create isolated or shared `RequestContext` instances
 
 The local Windows desktop run verified the original WPF and OffScreen assemblies against the signed replacement Runtime. It checked two WPF instances, the Bitmap and PNG capture paths, and native child HWND resizing and destruction. `OnBeforeClose` ran on the CEF UI thread and Shutdown returned to the initialization STA with zero callback roots. [Windows control verification](runtime-binding.md#acceptance)
 
-See the [verified Runtime scope](support.md#runtime-verification) for current application coverage. Physical desktop review is separate from automated host verification.
+Physical desktop review is separate from automated host verification.
 
 ## Lifecycle measurements
 
@@ -22,6 +26,8 @@ The repeated case records the first matching paint and HTTP navigation from brow
 
 Both cases flush each completed sample to `samples.jsonl`. Only the fixed-length case keeps the samples in `cycles.json`. The stress summary records the count and elapsed time so the measurement process does not retain a growing sample list.
 
+### Historical measurements
+
 [Native stability results at `e77f215`](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49115158926) cover 20 cold starts and 100 browser lifetimes per host. Each ten-minute stress run ended with zero callback roots, pending scripts and surviving helpers. RSS slopes exclude the first ten cycles and describe the host process.
 
 | Stress evidence | Browser cycles | JS evaluations | First paint P95 | RSS slope (bytes/cycle) |
@@ -30,7 +36,7 @@ Both cases flush each completed sample to `samples.jsonl`. Only the fixed-length
 | [Ubuntu x64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49115158926/artifacts/16676219580) | 7,947 | 127,152 | 35.9 ms | 16,267 |
 | [macOS arm64](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49115158926/artifacts/16677172983) | 3,063 | 49,008 | 285.9 ms | -3,726 |
 
-The [Windows WPF profile](../tests/Switch/evidence/win-x64/performance-profile.json) defines 20 cold starts and 100 browser cycles per backend. First paint starts at browser construction. The RSS fit uses cycles 11 through 100. The [repeatability check](build-and-test.md#performance) compares each replacement with the official run from the same pair. These historical measurements at `e77f215` show official / replacement values.
+The [Windows WPF profile](../tests/Switch/evidence/win-x64/performance-profile.json) defines 20 cold starts and 100 browser cycles per backend. First paint starts at browser construction. The RSS fit uses cycles 11 through 100. The [repeatability check](build-and-test-details.md#performance-measurements) compares each replacement with the official run from the same pair. These historical measurements at `e77f215` show official / replacement values.
 
 | Metric | Pair 1 | Pair 2 | Pair 3 |
 | --- | ---: | ---: | ---: |

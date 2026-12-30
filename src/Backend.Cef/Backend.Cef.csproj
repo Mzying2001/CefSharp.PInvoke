@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../packaging/PackageIcon.props" />
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <DefineConstants Condition="'$(CefRid)' == 'win-x64'">$(DefineConstants);CEF_WINDOWS</DefineConstants>
@@ -7,7 +8,6 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
     <PackageId>CefSharp.PInvoke.Core.$(CefRid)</PackageId>
-    <Version>0.1.0-preview.2</Version>
     <Description>Standalone CEF P/Invoke core for $(CefRid).</Description>
     <PackageReadmeFile>cef-abi.md</PackageReadmeFile>
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);IncludeInteropInPackage</TargetsForTfmSpecificBuildOutput>

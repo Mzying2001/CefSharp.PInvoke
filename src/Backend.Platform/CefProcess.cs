@@ -12,7 +12,8 @@ namespace Backend.Platform
         private static string MacFrameworkRoot(bool helper) => CefLibrary.MacFrameworkRoot(
             Environment.ProcessPath ?? throw new InvalidOperationException("The CEF apphost executable path is unavailable."), helper);
 
-        internal static unsafe int ExecuteProcess(bool helper = false)
+        internal static unsafe int ExecuteProcess(bool helper = false, string? installation = null,
+            Action? initialized = null, Action<nint, nint, nint, bool>? contextChanged = null)
         {
             bool mac = OperatingSystem.IsMacOS();
             // macOS launches child roles through their Helper.app bundles.
@@ -22,7 +23,7 @@ namespace Backend.Platform
             }
             using var startup = new CefMainArgs();
             var args = startup.Arguments;
-            string root = mac ? MacFrameworkRoot(true) : InstallationRoot;
+            string root = mac ? MacFrameworkRoot(true) : installation ?? InstallationRoot;
 #if CEF_MAC
             using var sandbox = Array.IndexOf(Environment.GetCommandLineArgs(), "--no-sandbox") < 0 &&
                 Array.Exists(Environment.GetCommandLineArgs(), value => value.StartsWith("--type=", StringComparison.Ordinal))
@@ -38,7 +39,7 @@ namespace Backend.Platform
 #endif
             bool renderer = NeedsRendererHandler(arguments);
             var schemes = CefCustomSchemes.FromChildArguments(arguments);
-            using var app = renderer || schemes != null ? CefApplication.CreateForChild(renderer, schemes) : null;
+            using var app = renderer || schemes != null ? CefApplication.CreateForChild(renderer, schemes, initialized, contextChanged) : null;
             return app == null ? NativeMethods.cef_execute_process(mainArgs, 0, info) : app.Use(pointer =>
             {
                 CefReference.AddRef(pointer);

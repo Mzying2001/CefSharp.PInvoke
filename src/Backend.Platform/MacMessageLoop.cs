@@ -169,6 +169,9 @@ namespace Backend.Platform
             }
         }
 
+        [LibraryImport(AppKit, EntryPoint = "CefSharpShowSource", StringMarshalling = StringMarshalling.Utf16)]
+        internal static partial void ShowSource(string source, int length);
+
         [LibraryImport(AppKit, EntryPoint = "CefSharpCreateRunLoopSource")]
         private static partial nint CreateSource(delegate* unmanaged[Cdecl]<nint, void> callback, nint info);
         [LibraryImport(AppKit, EntryPoint = "CefSharpWakeRunLoop")]

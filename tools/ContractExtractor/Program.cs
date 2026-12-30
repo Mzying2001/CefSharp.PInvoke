@@ -10,6 +10,12 @@ namespace CefSharp.PInvoke.ContractExtractor
     {
         public static int Main(string[] args)
         {
+            if (args is ["--links", var folder, var output])
+            {
+                MemberLinks.Write(folder, output);
+                return 0;
+            }
+
             if (args is ["--common", var rid, var root, var commit, var report])
             {
                 return new CommonProbe().Inspect(rid, root, commit, report);
@@ -20,6 +26,16 @@ namespace CefSharp.PInvoke.ContractExtractor
                 PackageSurface.Extract(official, offScreen: true);
                 PackageSurface.Extract(portable, offScreen: true);
                 return 0;
+            }
+
+            if (args is ["--runtime-contract", var reference, var replacement, var differences])
+            {
+                var expected = PackageSurface.Runtime(reference);
+                var actual = PackageSurface.Runtime(replacement);
+                var changes = expected.Except(actual).Select(x => "- " + x)
+                    .Concat(actual.Except(expected).Select(x => "+ " + x)).ToArray();
+                File.WriteAllLines(differences, changes);
+                return changes.Length == 0 ? 0 : 1;
             }
 
             if (args is ["--surface", var directory])

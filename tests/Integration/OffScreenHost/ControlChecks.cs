@@ -71,11 +71,21 @@ namespace OffScreenHost
             {
                 if (!actual.IsSame(context)) { throw new InvalidOperationException("Request context lost during creation."); }
             }
+            // LoadUrlAsync completes on LoadError, before the failed navigation's final loading event.
+            // A second LoadUrlAsync would also subscribe to that event and could consume the old result.
+            var settled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnLoading(object? sender, LoadingStateChangedEventArgs args)
+            {
+                if (!args.IsLoading && failed.Task.IsCompleted) { settled.TrySetResult(true); }
+            }
+            browser.LoadingStateChanged += OnLoading;
             var failure = await browser.LoadUrlAsync(new Uri(new Uri(url), "/request-failure").AbsoluteUri).WaitAsync(Timeout);
             if (failure.Success || failure.ErrorCode != await failed.Task.WaitAsync(Timeout))
             {
                 throw new InvalidOperationException($"Load error was not propagated: {failure.ErrorCode}.");
             }
+            await settled.Task.WaitAsync(Timeout);
+            browser.LoadingStateChanged -= OnLoading;
             var recovered = await browser.LoadUrlAsync(url).WaitAsync(Timeout);
             if (!recovered.Success) { throw new InvalidOperationException($"Recovery failed: {recovered.ErrorCode}."); }
             var reloaded = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -11,6 +11,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Integration/OffScreenHost/WindowsTestBrowserSettings.cs" Link="WindowsTestBrowserSettings.cs" />
     <Compile Include="../../Integration/OffScreenHost/JavascriptBindingFixture.cs" Link="JavascriptBindingFixture.cs" />
     <Compile Include="../../Integration/OffScreenHost/CookieFixture.cs" Link="CookieFixture.cs" />
     <Compile Include="../../Integration/OffScreenHost/RequestFixture.cs" Link="RequestFixture.cs" />

@@ -11,6 +11,7 @@
     <ApplicationManifest Condition="'$(CefRid)' == 'win-x64'">../../../src/Backend.Subprocess/Windows.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Integration/OffScreenHost/WindowsTestBrowserSettings.cs" Link="WindowsTestBrowserSettings.cs" />
     <ProjectReference Include="../../../src/Backend.Platform/Backend.Platform.csproj" />
   </ItemGroup>
   <PropertyGroup Condition="'$(CefRid)' == 'osx-arm64'">

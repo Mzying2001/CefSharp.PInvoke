@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
-    <AssemblyVersion>158.0.70.0</AssemblyVersion>
     <DefineConstants>$(DefineConstants);OFFSCREEN</DefineConstants>
     <IsPackable>false</IsPackable>
     <SignAssembly>true</SignAssembly>

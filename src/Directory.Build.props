@@ -1,4 +1,5 @@
 <Project>
+  <Import Project="../eng/pinvoke/Version.props" />
   <PropertyGroup>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>

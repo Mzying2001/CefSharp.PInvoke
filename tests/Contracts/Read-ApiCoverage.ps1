@@ -38,10 +38,33 @@
             }
         }
     }
+    $overloads = @{
+        'Cef.Initialize' = '0x06000017'
+        'WebBrowserExtensions.EvaluateScriptAsync' = '0x060004ad'
+        'WebBrowserExtensions.EvaluateScriptAsPromiseAsync' = '0x060004aa'
+        'DevToolsClient.ExecuteDevToolsMethodAsync' = '0x060000fd'
+    }
     $portable = foreach ($group in $scope.portable) {
         foreach ($member in $group.members) {
             if (!$checked.Add($member)) { throw "Duplicate portable API $member." }
-            [ordered]@{ member = $member; evidence = $group.evidence }
+            if ($member -ceq 'OffScreenHost.Run') {
+                [ordered]@{ member = $member; evidence = $group.evidence; extension = $true }
+                continue
+            }
+            $type, $method = $member.Split('.')
+            $asset = $assets.interface
+            if ($type -eq 'ChromiumWebBrowser') {
+                $asset = 'CefSharp.OffScreen.NETCore/ref/net6.0-windows7.0/CefSharp.OffScreen.dll'
+                $type = "OffScreen.$type"
+            }
+            if ($type -in 'DevToolsClient', 'Cef') { $asset = $assets.facade }
+            if ($type -eq 'DevToolsClient') { $type = "DevTools.$type" }
+            if ($type -eq 'RequestContext') { $type = 'IRequestContext' }
+            $name = "CefSharp.$($type)::$method"
+            $key = if ($overloads.ContainsKey($member)) { $overloads[$member] } else { $name }
+            $items = @($members["$asset/$key"] | Where-Object { $_.name -ceq $name })
+            if ($items.Count -ne 1) { throw "Unknown or ambiguous portable API $member." }
+            [ordered]@{ asset = $asset; token = $items[0].token; name = $name; member = $member; evidence = $group.evidence }
         }
     }
     [ordered]@{

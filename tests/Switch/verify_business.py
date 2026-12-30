@@ -103,6 +103,7 @@ def run(repository, feed, output, source):
         evidence = directory / "smoke.json"
         with (directory / "browser.log").open("w") as log:
             process = subprocess.Popen([publish / "MonkeySharpDemo.exe", "--smoke", "--smoke-case", "all",
+                                        "--disable-features=AutofillAiWalletPrivatePasses,AutofillAmbientAutofill",
                                         "--smoke-report", evidence, "--smoke-profile", directory / "profile"],
                                        cwd=publish, stdout=log, stderr=subprocess.STDOUT)
             try:

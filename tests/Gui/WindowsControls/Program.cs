@@ -24,12 +24,38 @@ namespace CefSharp.PInvoke.WindowsControls
 {
     internal static partial class Program
     {
+        private sealed class FocusProbe : IRenderProcessMessageHandler
+        {
+            internal readonly TaskCompletionSource<bool> Seen = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            internal readonly TaskCompletionSource<JavascriptException> Error = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public void OnContextCreated(IWebBrowser control, IBrowser browser, IFrame frame) { }
+            public void OnContextReleased(IWebBrowser control, IBrowser browser, IFrame frame) { }
+            public void OnUncaughtException(IWebBrowser control, IBrowser browser, IFrame frame, JavascriptException exception)
+            {
+                if (frame.IsMain && exception.Message.Contains("fixture-uncaught") && Cef.CurrentlyOnThread(CefThreadIds.TID_UI))
+                {
+                    Error.TrySetResult(exception);
+                }
+            }
+            public void OnFocusedNodeChanged(IWebBrowser control, IBrowser browser, IFrame frame, IDomNode node)
+            {
+                if (node?["id"] == "focus-probe")
+                {
+                    Seen.TrySetResult(frame.IsMain && node.TagName == "INPUT" &&
+                        node.AttributeNames.Contains("id") && node.HasAttribute("id") && !node.HasAttribute("missing"));
+                }
+            }
+        }
+
         private const int Left = 0xDB3412;
         private const int Right = 0x2468BC;
 
         [STAThread]
         private static int Main(string[] args)
         {
+            if (args.Any(arg => arg.StartsWith("--type=", StringComparison.Ordinal)))
+                return RunRenderer(args);
+            if (args[0] == "loop") { return RunLoop(args); }
             if (args[0] == "relaunch") { return RunSecondInstance(args); }
             string url = args[0];
             string output = args[1];
@@ -46,7 +72,7 @@ namespace CefSharp.PInvoke.WindowsControls
             {
                 try
                 {
-                    await VerifyAsync(window, url, output, report, args.Length > 2 && args[2] == "official-javascript", interactive, handler);
+                    await VerifyAsync(window, url, output, report, args.Length > 2 && args[2] == "official-javascript", interactive, handler, args.Last());
                     exit = 0;
                 }
                 catch (Exception error)
@@ -62,7 +88,8 @@ namespace CefSharp.PInvoke.WindowsControls
                             window.Close();
                             await app.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                             Trace.TraceInformation("Waiting for browser disposal on the initialization STA.");
-                            Cef.WaitForBrowsersToClose(10000);
+                            if (args.Last() is not ("--cookie-write" or "--cookie-read"))
+                                Cef.WaitForBrowsersToClose(10000);
                             Trace.TraceInformation("Starting CEF shutdown.");
                             Cef.Shutdown();
                             Require(handler.IsDisposed, "Release the browser process handler at shutdown");
@@ -84,8 +111,9 @@ namespace CefSharp.PInvoke.WindowsControls
         }
 
         private static async Task VerifyAsync(Window window, string url, string output, IDictionary<string, object> report,
-            bool officialJavascript, bool interactive, RelaunchHandler handler)
+            bool officialJavascript, bool interactive, RelaunchHandler handler, string mode)
         {
+            CefSharpSettings.FocusedNodeChangedEnabled = true;
             CefSharpSettings.ConcurrentTaskExecution = true;
             CefSharpSettings.ShutdownOnExit = false;
             Cef.EnableWaitForBrowsersToClose();
@@ -95,11 +123,19 @@ namespace CefSharp.PInvoke.WindowsControls
                 LogFile = Path.Combine(output, "cef.log")
             })
             {
-                if (officialJavascript)
+                if (mode == "--renderer-probe") settings.BrowserSubprocessPath = Environment.ProcessPath;
+                else if (officialJavascript)
                 {
                     settings.BrowserSubprocessPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "CefSharp.BrowserSubprocess.exe");
                 }
+                WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
+                SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
                 Require(Cef.Initialize(settings, true, handler), "Cef.Initialize");
+                if (mode == "--renderer-probe")
+                {
+                    await VerifyRendererAsync(window, url, report);
+                    return;
+                }
                 if (!officialJavascript)
                 {
                     bool duplicateRejected = false;
@@ -111,6 +147,13 @@ namespace CefSharp.PInvoke.WindowsControls
                 Require(Cef.GetExitCode() == CefSharp.Enums.ResultCode.NormalExit, "Successful initialization exit code");
             }
 
+            if (mode is "--cookie-write" or "--cookie-read")
+            {
+                await CookieFixture.VerifyRestartAsync(Path.Combine(output, "profile", "cookies"), mode == "--cookie-write");
+                return;
+            }
+
+            var childLoaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var painted = new TaskCompletionSource<uint>(TaskCreationOptions.RunContinuationsAsynchronously);
             var loaded = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
             var contextHandler = new ResourceFixture.ContextHandler();
@@ -121,9 +164,16 @@ namespace CefSharp.PInvoke.WindowsControls
             await CookieFixture.SeedAsync(url, secondContext, "second");
             await ResourceFixture.RegisterAsync(url, firstContext, contextHandler);
             var requests = new RequestFixture(() => Cef.CurrentlyOnThread(CefThreadIds.TID_IO));
+            var accessibility = new SharedOffScreen.ObjectContracts.Values();
+            var focus = new FocusProbe();
+            using var audio = new AudioProbe();
             using var browser = new InputBrowser(url)
             {
-                Width = 320, Height = 240, RequestContext = firstContext, RequestHandler = requests
+                Width = 320, Height = 240, RequestContext = firstContext, RequestHandler = requests,
+                ResourceRequestHandlerFactory = new ResourceFixture.Factory(),
+                RenderProcessMessageHandler = focus,
+                AudioHandler = audio,
+                AccessibilityHandler = accessibility
             };
             using var other = new ChromiumWebBrowser(url + "?second=1")
             {
@@ -144,6 +194,10 @@ namespace CefSharp.PInvoke.WindowsControls
             };
             browser.FrameLoadEnd += (_, frame) =>
             {
+                if (!frame.Frame.IsMain && frame.Frame.Name == "script-frame")
+                {
+                    childLoaded.TrySetResult(Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
+                }
                 if (frame.Frame.IsMain && frame.Url == url) { loaded.TrySetResult(frame.HttpStatusCode); }
             };
             var views = new StackPanel { Orientation = Orientation.Horizontal };
@@ -153,20 +207,56 @@ namespace CefSharp.PInvoke.WindowsControls
             await Within(Task.WhenAll(painted.Task, loaded.Task), "official WPF navigation and OnPaint");
             Require(await loaded.Task == 200 && browser.IsBrowserInitialized, "navigation status and browser initialization");
             report["cefUiThread"] = await painted.Task;
+            report["wpfSettings"] = await SharedOffScreen.SettingsProbe.VerifyAsync(url, async (address, context, options, inspect) =>
+            {
+                using var view = new ChromiumWebBrowser(address) { RequestContext = context, BrowserSettings = options };
+                var ready = view.WaitForInitialLoadAsync();
+                var popup = new Window { Width = 320, Height = 240, Content = view, Owner = window };
+                popup.Show();
+                try
+                {
+                    Require((await ready.WaitAsync(TimeSpan.FromSeconds(10))).Success, address);
+                    await inspect(view);
+                }
+                finally { popup.Close(); }
+            });
+            var wpfContracts = SharedOffScreen.ObjectContracts.Managed();
+            await SharedOffScreen.NetworkProbe.VerifyAsync(url, wpfContracts, async (context, handler, verify) =>
+            {
+                using var network = new ChromiumWebBrowser("about:blank") { RequestContext = context, RequestHandler = handler };
+                var ready = network.WaitForInitialLoadAsync();
+                var popup = new Window { Width = 320, Height = 240, Content = network, Owner = window };
+                popup.Show();
+                try
+                {
+                    await Within(ready, "Network WPF");
+                    await verify(network);
+                }
+                finally { popup.Close(); }
+            });
+            await SharedOffScreen.ObjectContracts.ControlAsync(browser, url, wpfContracts);
+            await SharedOffScreen.RendererProbe.VerifyAsync(browser, wpfContracts);
+            await browser.EvaluateScriptAsync("setTimeout(function fixtureThrow(){ throw new Error('fixture-uncaught'); }, 0)");
+            var uncaught = await focus.Error.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            report["uncaught"] = uncaught;
+            Require(uncaught.Message == "Uncaught Error: fixture-uncaught" &&
+                uncaught.StackTrace.Single() is { FunctionName: "fixtureThrow", LineNumber: 1, ColumnNumber: 43, SourceName: "about:blank" },
+                "uncaught JavaScript stack");
+            await SharedOffScreen.ObjectContracts.RegistrationAsync(browser, wpfContracts);
+            await SharedOffScreen.ObjectContracts.FramesAsync(browser.GetBrowser(), wpfContracts);
+            await SharedOffScreen.BindingProbe.VerifyAsync(browser, browser.GetBrowser(), wpfContracts);
+            await accessibility.VerifyAsync(browser, wpfContracts);
+            await VerifyCommandsAsync(window, url, wpfContracts);
+            await VerifyHooksAsync(window, url, wpfContracts);
+            var textureProbe = new SharedOffScreen.TextureFrame();
+            await VerifyWindowlessAsync(window, url, wpfContracts, textureProbe);
+            var textureFrame = await textureProbe.WaitAsync();
+            report["wpfTexture"] = new { textureFrame.Mode, textureFrame.Width, textureFrame.Height };
+            report["wpfContracts"] = wpfContracts;
             report["relaunch"] = await handler.VerifyAsync(output, officialJavascript, await painted.Task);
             Require((uint)report["cefUiThread"] != (uint)report["ownerThread"], "CEF UI thread must differ from the WPF STA");
             report["browserId"] = browser.GetBrowser().Identifier;
             report["url"] = url;
-            // Paint and navigation can complete before the renderer announces its main V8 context.
-            var contextWait = Stopwatch.StartNew();
-            while (!browser.CanExecuteJavascriptInMainFrame)
-            {
-                if (contextWait.Elapsed >= TimeSpan.FromSeconds(10))
-                {
-                    throw new TimeoutException("The main frame did not announce its V8 context after navigation.");
-                }
-                await Task.Delay(10);
-            }
             var script = browser.EvaluateScriptAsync("JSON.stringify(window.fixtureResult)");
             await Within(script, "official WPF script evaluation");
             var javascript = await script;
@@ -190,9 +280,49 @@ namespace CefSharp.PInvoke.WindowsControls
             Require(resolved.Success && resolved.Result is 42 && wrapped.Success && wrapped.Result is "wrapped" &&
                 !rejected.Success && rejected.Message == "Error: fixture-rejected" && timedOut.IsCanceled, "Promise evaluation, rejection and timeout");
             report["promise"] = new { direct = resolved.Result, wrapped = wrapped.Result, rejection = rejected.Message, timeoutCanceled = timedOut.IsCanceled };
+            Require(await childLoaded.Task.WaitAsync(TimeSpan.FromSeconds(5)), "child load event on UI thread");
+            await browser.EvaluateScriptAsync("const input = document.createElement('input'); input.id = 'focus-probe'; document.body.append(input); input.focus();");
+            Require(await focus.Seen.Task.WaitAsync(TimeSpan.FromSeconds(5)), "focused node attributes");
+            await browser.EvaluateScriptAsync("document.getElementById('focus-probe').remove()");
+            await VerifyFindAndPrintAsync(browser, output);
+            await VerifyInteractionsAsync(browser, output);
+            var history = await browser.GetBrowser().GetHost().GetNavigationEntriesAsync(true).WaitAsync(TimeSpan.FromSeconds(5));
+            Require(history.Count == 1 && history.Single().IsCurrent && history.Single().Url == url, "current navigation entry");
             using (var frame = browser.GetBrowser().GetFrameByName("script-frame"))
             {
                 Require(frame != null, "script iframe is available");
+                var owner = browser.GetBrowser();
+                var ids = owner.GetFrameIdentifiers();
+                var names = owner.GetFrameNames();
+                var frames = owner.GetAllFrames();
+                try
+                {
+                    using var found = owner.GetFrameByIdentifier(frame!.Identifier);
+                    Require(ids.Count == owner.GetFrameCount() && ids.Contains(frame.Identifier) &&
+                        names.Contains("script-frame") && found?.Name == frame.Name &&
+                        frames.Count == ids.Count && frames.All(item => ids.Contains(item.Identifier)) &&
+                        frames.Count(item => item.IsMain) == 1, "frame enumeration and lookup");
+                }
+                finally
+                {
+                    foreach (var item in frames) { item.Dispose(); }
+                }
+                var source = new TaskStringVisitor();
+                frame!.GetSource(source);
+                var markup = await source.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Require(markup.Contains("window.scope") && markup == await frame.GetSourceAsync().WaitAsync(TimeSpan.FromSeconds(5)),
+                    "child frame source visitor and async result");
+                frame.ExecuteJavaScriptAsync("document.body.textContent = 'child text'", "https://fixture.invalid/write.js", 1);
+                var written = await frame.EvaluateScriptAsync("document.body.textContent");
+                Require(written.Result is "child text", "script executed in child frame");
+                var text = new TaskStringVisitor();
+                frame.GetText(text);
+                // The fixture iframe is hidden, so its rendered text can be empty.
+                Require(await text.Task.WaitAsync(TimeSpan.FromSeconds(5)) ==
+                    await frame.GetTextAsync().WaitAsync(TimeSpan.FromSeconds(5)), "child frame text");
+                using var post = frame.CreateRequest(true);
+                using var empty = frame.CreateRequest(false);
+                Require(post.PostData != null && empty.PostData == null, "frame request post data initialization");
                 var child = frame!.EvaluateScriptAsync("return window.scope;", scriptUrl: "https://fixture.invalid/child.js",
                     startLine: 10, useImmediatelyInvokedFuncExpression: true);
                 await Within(child, "iframe script evaluation");
@@ -229,6 +359,7 @@ namespace CefSharp.PInvoke.WindowsControls
             report["resources"] = await requests.Resources.VerifyAsync(
                 code => browser.EvaluateScriptAsPromiseAsync(code, TimeSpan.FromSeconds(10)),
                 () => browser.LoadUrlAsync(url + "?resource-navigation=1"));
+            await VerifySharedOffScreenAsync(url, output);
             var downloads = new DownloadFixture(url, output, () => Cef.CurrentlyOnThread(CefThreadIds.TID_UI));
             browser.DownloadHandler = downloads;
             report["downloads"] = await downloads.VerifyAsync(StartDownload, ClickDownload);
@@ -295,8 +426,19 @@ namespace CefSharp.PInvoke.WindowsControls
                 });
             }
             report["keyboard"] = await VerifyInputAsync(browser);
+            wpfContracts.Add("wpf.pointer");
+            await VerifyAudioAsync(browser, audio);
+            await VerifyOffScreenAsync(url, output, report);
+            using (var shared = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "process.json"))))
+            {
+                report["sharedTexture"] = shared.RootElement.GetProperty("probes").GetProperty("texture").GetString()!;
+            }
             report["gui"] = await VerifyGuiAsync(window, browser, url, output, interactive, officialJavascript);
-            await VerifySharedOffScreenAsync(url, output);
+            await VerifyToolsWindowAsync(other);
+            await VerifyPermissionAndUnloadAsync(url);
+            wpfContracts.AddRange(new[] { "wpf.control", "popup.lifecycle", "browser.close", "host.search", "host.tools", "input.keyboard",
+                "input.touch", "audio.capture", "drag.target", "drag.source", "dialog.file", "dialog.script", "menu.custom", "permission.media" });
+            wpfContracts.Sort(StringComparer.Ordinal);
             if (officialJavascript)
             {
                 await CloseOtherAsync();
@@ -323,7 +465,7 @@ namespace CefSharp.PInvoke.WindowsControls
             await Within(reload.Task, "WPF navigation after the second browser closed");
             Require(await reload.Task, "retained WPF browser navigation");
 
-            await VerifyOffScreenAsync(url, output, report);
+            await VerifySettingsAsync(url);
             await VerifyChildWindowAsync(window, url, report);
 
             var runtime = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == "CefSharp.Core.Runtime");
@@ -491,6 +633,29 @@ namespace CefSharp.PInvoke.WindowsControls
         private static Task VerifySharedOffScreenAsync(string url, string output) =>
             SharedOffScreen.BrowserScenario.RunAsync(url, output);
 
+        private static async Task VerifySettingsAsync(string url)
+        {
+            using var settings = new BrowserSettings { BackgroundColor = 0xff275c94, Javascript = CefState.Disabled };
+            using var control = new OffScreenBrowser(new Uri(new Uri(url), "/settings-page").AbsoluteUri,
+                automaticallyCreateBrowser: false) { Size = new System.Drawing.Size(128, 96) };
+            var loaded = control.WaitForInitialLoadAsync();
+            control.CreateBrowser(browserSettings: settings);
+            settings.BackgroundColor = 0xffabcdef;
+            settings.Javascript = CefState.Enabled;
+            Require((await loaded.WaitAsync(TimeSpan.FromSeconds(10))).Success && !settings.IsDisposed, "settings snapshot");
+            using var frame = control.GetBrowser().MainFrame;
+            var text = await frame.GetTextAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Require(text.Trim() == "disabled", "disabled inline JavaScript");
+            var timeout = Stopwatch.StartNew();
+            while (timeout.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                using var image = control.ScreenshotOrNull();
+                if (image != null && image.GetPixel(image.Width - 1, image.Height - 1).ToArgb() == unchecked((int)0xff275c94)) { return; }
+                await Task.Delay(50);
+            }
+            throw new InvalidOperationException("Browser settings background color was not preserved.");
+        }
+
         private static async Task VerifyOffScreenAsync(string url, string output, IDictionary<string, object> report)
         {
             using var browser = new OffScreenBrowser(url + "?bitmap=1", automaticallyCreateBrowser: false)
@@ -536,6 +701,50 @@ namespace CefSharp.PInvoke.WindowsControls
             (bitmap.GetPixel(width / 4, height / 2).ToArgb() & 0xFFFFFF) == Left &&
             (bitmap.GetPixel(width * 3 / 4, height / 2).ToArgb() & 0xFFFFFF) == Right;
 
+        private sealed class FindResults : IFindHandler
+        {
+            internal TaskCompletionSource<int> Final { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public void OnFindResult(IWebBrowser control, IBrowser browser, int identifier, int count,
+                CefSharp.Structs.Rect selectionRect, int activeMatchOrdinal, bool finalUpdate)
+            {
+                if (finalUpdate) { Final.TrySetResult(count); }
+            }
+        }
+
+        private static async Task VerifyFindAndPrintAsync(IWebBrowser browser, string output)
+        {
+            var host = browser.GetBrowser().GetHost();
+            var previous = browser.FindHandler;
+            var results = new FindResults();
+            browser.FindHandler = results;
+            try
+            {
+                await browser.EvaluateScriptAsync(@"(() => {
+                    const text = document.createElement('div');
+                    text.id = 'find-probe';
+                    text.style = 'position:fixed;top:0;background:white;color:black';
+                    text.textContent = 'needleOne needleOne needleone';
+                    document.body.append(text);
+                })()");
+                host.Find("needleOne", true, true, false);
+                Require(await results.Final.Task.WaitAsync(TimeSpan.FromSeconds(10)) == 2, "case sensitive matches");
+                host.StopFinding(true);
+                string path = Path.Combine(output, "search.pdf");
+                Require(await browser.PrintToPdfAsync(path, new PdfPrintSettings { PageRanges = "1" })
+                    .WaitAsync(TimeSpan.FromSeconds(15)), "PDF callback");
+                string pdf = System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(path));
+                Require(pdf.StartsWith("%PDF-", StringComparison.Ordinal) &&
+                    System.Text.RegularExpressions.Regex.Matches(pdf, @"/Type\s*/Page\b").Count == 1 &&
+                    pdf.Contains("/Contents"), "single PDF page with content");
+            }
+            finally
+            {
+                browser.FindHandler = previous;
+                await browser.EvaluateScriptAsync("document.getElementById('find-probe')?.remove()");
+            }
+        }
+
         private static async Task VerifyChildWindowAsync(Window window, string url, IDictionary<string, object> report)
         {
             const int childVisible = 0x50000000;
@@ -545,6 +754,11 @@ namespace CefSharp.PInvoke.WindowsControls
                 WindowStyle = childVisible
             });
             using var settings = new WindowInfo { RuntimeStyle = CefRuntimeStyle.Alloy };
+            settings.SetAsPopup(parent.Handle, "Popup 标题");
+            Require(settings.Style == 0x16cf0000 && settings.ParentWindowHandle == parent.Handle &&
+                settings.WindowName == "Popup 标题" && settings.X == int.MinValue && settings.Y == int.MinValue &&
+                settings.Width == int.MinValue && settings.Height == int.MinValue, "popup defaults");
+            Require(NativeMethodWrapper.LoadCursorFromLibCef(9999) == IntPtr.Zero, "unknown cursor");
             settings.SetAsChild(parent.Handle);
             using var browser = new OffScreenBrowser(url + "?hwnd=1", automaticallyCreateBrowser: false);
             var close = new ChildCloseHandler();
@@ -556,6 +770,11 @@ namespace CefSharp.PInvoke.WindowsControls
             var native = browser.GetBrowser();
             IntPtr child = native.GetHost().GetWindowHandle();
             Require(child != IntPtr.Zero && IsWindow(child) && GetParent(child) == parent.Handle, "CEF attached a real child HWND");
+            IntPtr owner = new WindowInteropHelper(window).Handle;
+            NativeMethodWrapper.SetWindowParent(child, owner);
+            Require(GetParent(child) == owner, "reparent browser HWND");
+            NativeMethodWrapper.SetWindowParent(child, parent.Handle);
+            Require(GetParent(child) == parent.Handle, "restore browser HWND");
             NativeMethodWrapper.SetWindowPosition(child, 0, 0, 180, 140);
             Require(GetClientRect(child, out var bounds) && bounds.Right - bounds.Left == 180 && bounds.Bottom - bounds.Top == 140,
                 "CEF child HWND resized");

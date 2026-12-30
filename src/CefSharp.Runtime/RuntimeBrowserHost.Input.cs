@@ -9,6 +9,13 @@ namespace CefSharp.Core
     {
         public void SendKeyEvent(KeyEvent value) => Queue((host, self) =>
         {
+#if !CEF_WINDOWS
+            ushort character = value.Type == KeyEventType.Char ? unchecked((ushort)value.WindowsKeyCode) : (ushort)0;
+            if (System.OperatingSystem.IsMacOS() && value.Type != KeyEventType.Char)
+            {
+                character = MacKeyCharacter(value.WindowsKeyCode);
+            }
+#endif
             var key = new cef_key_event_t
             {
                 size = (nuint)sizeof(cef_key_event_t),
@@ -16,6 +23,10 @@ namespace CefSharp.Core
                 modifiers = (uint)value.Modifiers,
                 windows_key_code = value.WindowsKeyCode,
                 native_key_code = value.NativeKeyCode,
+#if !CEF_WINDOWS
+                character = character,
+                unmodified_character = character,
+#endif
                 is_system_key = value.IsSystemKey ? 1 : 0,
                 focus_on_editable_field = value.FocusOnEditableField ? 1 : 0
             };
@@ -24,15 +35,21 @@ namespace CefSharp.Core
 
         public void SendKeyEvent(int message, int wParam, int lParam)
         {
-#if CEF_WINDOWS
             const int keyDown = 0x100, keyUp = 0x101, sysDown = 0x104, sysUp = 0x105, sysChar = 0x106;
             var type = message switch
             {
                 keyDown or sysDown => KeyEventType.RawKeyDown,
                 keyUp or sysUp => KeyEventType.KeyUp,
+                0x102 or sysChar => KeyEventType.Char,
+#if CEF_WINDOWS
                 _ => KeyEventType.Char
+#else
+                _ => throw new System.PlatformNotSupportedException("Unsupported keyboard message.")
+#endif
             };
+#if CEF_WINDOWS
             // Sample the input queue and layout on the window thread before dispatching to CEF.
+            int native = lParam;
             var flags = KeyboardModifiers(wParam, (lParam & (1 << 24)) != 0);
             if (type == KeyEventType.Char && (flags & CefEventFlags.AltDown) != 0)
             {
@@ -42,15 +59,51 @@ namespace CefSharp.Core
                     flags = (flags & ~(CefEventFlags.ControlDown | CefEventFlags.AltDown)) | CefEventFlags.AltGrDown;
                 }
             }
+#else
+            // Only the message and its context bit are portable. The Win32 scan code
+            // and repeat count are not a native XKB or macOS virtual key code.
+            var flags = (lParam & (1 << 29)) != 0 ? CefEventFlags.AltDown : CefEventFlags.None;
+            int native = System.OperatingSystem.IsMacOS() ? MacKeyCode(wParam, type) : 0;
+#endif
             SendKeyEvent(new KeyEvent
             {
-                Type = type, WindowsKeyCode = wParam, NativeKeyCode = lParam, Modifiers = flags,
+                Type = type, WindowsKeyCode = wParam, NativeKeyCode = native, Modifiers = flags,
                 IsSystemKey = message is sysDown or sysUp or sysChar
             });
-#else
-            throw new System.PlatformNotSupportedException("Window messages require Windows.");
-#endif
         }
+
+#if !CEF_WINDOWS
+        // CEF's legacy macOS bridge treats two zero character fields as a modifier
+        // change, even for a key-up. AppKit uses private-use characters for function keys.
+        private static ushort MacKeyCharacter(int key) => (ushort)(key switch
+        {
+            >= 'A' and <= 'Z' => key + 32,
+            >= '0' and <= '9' or 8 or 9 or 13 or 27 or 32 => key,
+            >= 0x70 and <= 0x7b => 0xf704 + key - 0x70,
+            0x25 => 0xf702, 0x26 => 0xf700, 0x27 => 0xf703, 0x28 => 0xf701,
+            0x21 => 0xf72c, 0x22 => 0xf72d, 0x23 => 0xf72b, 0x24 => 0xf729, 0x2e => 0xf728,
+            _ => 0
+        });
+
+        private static int MacKeyCode(int key, KeyEventType type)
+        {
+            if (type == KeyEventType.Char && key is >= 'a' and <= 'z') key -= 32;
+            System.ReadOnlySpan<byte> letters = [0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16, 6];
+            System.ReadOnlySpan<byte> digits = [29, 18, 19, 20, 21, 23, 22, 26, 28, 25];
+            System.ReadOnlySpan<byte> functions = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111];
+            return key switch
+            {
+                >= 'A' and <= 'Z' => letters[key - 'A'],
+                >= '0' and <= '9' => digits[key - '0'],
+                >= 0x70 and <= 0x7b when type != KeyEventType.Char => functions[key - 0x70],
+                8 => 51, 9 => 48, 13 => 36, 27 => 53, 32 => 49,
+                0x25 => 123, 0x26 => 126, 0x27 => 124, 0x28 => 125,
+                0x21 => 116, 0x22 => 121, 0x23 => 119, 0x24 => 115, 0x2e => 117,
+                0x10 => 56, 0x11 => 59, 0x12 => 58, 0x5b => 55, 0x5c => 54,
+                _ => 0
+            };
+        }
+#endif
 
 #if CEF_WINDOWS
         private static CefEventFlags KeyboardModifiers(int key, bool extended)

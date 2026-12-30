@@ -11,12 +11,38 @@ using System.Linq;
 using System.Threading.Tasks;
 using Host = CefSharp.PInvoke.Hosting.OffScreenHost;
 
+if (args.Any(arg => arg.StartsWith("--type=", StringComparison.Ordinal)))
+    return CefSharp.PInvoke.Hosting.RendererProcess.Run(new SharedOffScreen.RenderProcessProbe(true));
+
+BrowserSettingsChecks.Run();
+if (args is ["--check-browser-settings"]) { return 0; }
 RenderChecks.Run();
 if (args is ["--render"]) { return 0; }
 var output = Path.GetFullPath(args[0]);
 Directory.CreateDirectory(output);
 if (args.Contains("--implicit"))
 {
+    // Preserve implicit initialization, which has no CefSettings hook.
+    if (OperatingSystem.IsWindows())
+    {
+        var configured = WindowsTestBrowserSettings.ImplicitArguments(args);
+        if (!args.SequenceEqual(configured))
+        {
+            var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+            if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+            {
+                start.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
+            }
+            foreach (var argument in configured) { start.ArgumentList.Add(argument); }
+            using var child = Process.Start(start)!;
+            if (!child.WaitForExit(30000))
+            {
+                child.Kill(entireProcessTree: true);
+                throw new TimeoutException("Implicit browser initialization timed out.");
+            }
+            return child.ExitCode;
+        }
+    }
     using (var implicitBrowser = new ChromiumWebBrowser(args[1]))
     {
         var load = implicitBrowser.WaitForInitialLoadAsync().WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
@@ -37,6 +63,24 @@ if (OperatingSystem.IsLinux() && args.Contains("--managed"))
     settings.CefCommandLineArgs.Add("no-zygote");
 }
 
+WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
+SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
+if (args.Contains("--display-permissions"))
+{
+    return Host.Run(settings, () => SharedOffScreen.BrowserScenario.VerifyDisplayPermissionsAsync(args[1], output));
+}
+if (args.Contains("--renderer-probe"))
+{
+    if (!OperatingSystem.IsMacOS()) settings.BrowserSubprocessPath = Environment.ProcessPath;
+    return Host.Run(settings, async () =>
+    {
+        using var browser = new ChromiumWebBrowser("about:blank");
+        await browser.WaitForInitialLoadAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        var evidence = await SharedOffScreen.RenderProcessProbe.VerifyAsync(browser, args[1]);
+        File.WriteAllText(Path.Combine(output, "renderer.json"), JsonSerializer.Serialize(evidence));
+    });
+}
+if (args.Contains("--callbacks")) { return ProcessCallbacks.Run(settings, output, args.Contains("--managed"), args.Contains("--pump")); }
 if (args.Contains("--relaunch"))
 {
     return Host.Run(settings, () => throw new InvalidOperationException("Relaunch entered application code."));
@@ -63,6 +107,11 @@ try
                 throw new InvalidOperationException("Expected a CEF UI task.");
             }
         }).WaitAsync(TimeSpan.FromSeconds(10));
+        if (args.Contains("--cookie-write") || args.Contains("--cookie-read"))
+        {
+            await CookieFixture.VerifyRestartAsync(Path.Combine(output, "profile", "cookies"), args.Contains("--cookie-write"));
+            return;
+        }
         if (fail) { throw new ApplicationException("fixture failure"); }
         if (OperatingSystem.IsWindows())
         {
@@ -127,7 +176,11 @@ catch (ApplicationException error) when (fail && called && error.Message == "fix
 {
     Console.WriteLine("Application exception propagated.");
 }
-if (!Cef.IsShutdown) { throw new InvalidOperationException("Missing shutdown."); }
+if (!Cef.IsShutdown || Cef.IOThreadTaskFactory != null || Cef.FileThreadTaskFactory != null ||
+    Cef.PostDelayedAction(CefThreadIds.TID_UI, () => { }, 0))
+{
+    throw new InvalidOperationException("Task dispatch survived shutdown.");
+}
 RejectRun();
 var loaded = AppDomain.CurrentDomain.GetAssemblies()
     .Where(a => a.GetName().Name?.StartsWith("CefSharp", StringComparison.Ordinal) == true)

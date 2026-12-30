@@ -7,8 +7,13 @@ namespace CefSharp.Core
 {
     /// <summary>Wraps the CEF request used for navigation, resource callbacks and standalone URL requests.</summary>
     public
-    unsafe class Request : IRequest
+    unsafe class Request : CefSharp.Internals.CefWrapper, IRequest
     {
+        internal override bool Released => native == null || native.IsDisposed;
+
+        /// <summary>Runs the disposal hook when explicit disposal was skipped.</summary>
+        ~Request() => Dispose(false);
+
         private readonly CefReference native;
         private PostData? post;
 
@@ -16,9 +21,6 @@ namespace CefSharp.Core
         public Request() => native = CefReference.Take(NativeMethods.cef_request_create());
         internal nint Transfer() => native.Use(p => { CefReference.AddRef(p); return p; });
         internal Request(nint borrowed) => native = CefReference.Retain(borrowed);
-
-        /// <summary>Gets whether this request wrapper has released its native reference.</summary>
-        public bool IsDisposed => native.IsDisposed;
 
         /// <summary>Gets whether CEF allows changes to the request.</summary>
         public virtual bool IsReadOnly => Read((value, self) => value->is_read_only_fn(self) != 0);
@@ -62,7 +64,7 @@ namespace CefSharp.Core
         /// <summary>Gets a snapshot of the request headers or replaces the header collection.</summary>
         public virtual NameValueCollection Headers
         {
-            get => Read((value, self) => MessageHeaders.Read(map => value->get_header_map_fn(self, map)));
+            get => Read((value, self) => MessageHeaders.Read(map => value->get_header_map_fn(self, map), value->is_read_only_fn(self) != 0));
             set => Write((request, self) => MessageHeaders.Write(value, map => request->set_header_map_fn(self, map)));
         }
 
@@ -87,12 +89,12 @@ namespace CefSharp.Core
             MessageHeaders.WithString(url, text => request->set_referrer_fn(self, text, (cef_referrer_policy_t)policy)));
 
         /// <summary>Gets or sets the request body.</summary>
-        /// <remarks>The request wrapper disposes its cached body wrapper when the body changes or the request is disposed.</remarks>
+        /// <remarks>The first non-null wrapper stays cached until request disposal. Assigning a body updates the native request only.</remarks>
         public virtual IPostData? PostData
         {
             get
             {
-                if (post != null && !post.IsDisposed) { return post; }
+                if (post != null) { return post; }
                 nint data = Read((value, self) => value->get_post_data_fn(self));
                 return post = data == 0 ? null : new PostData(data);
             }
@@ -101,8 +103,6 @@ namespace CefSharp.Core
                 var data = value == null ? null : value.UnWrap() as PostData ??
                     throw new ArgumentException("Expected CEF post data.", nameof(value));
                 Write((request, self) => request->set_post_data_fn(self, data?.Transfer() ?? 0));
-                post?.Dispose();
-                post = null;
             }
         }
 
@@ -128,7 +128,9 @@ namespace CefSharp.Core
         /// <param name="disposing">Whether disposal was explicitly requested.</param>
         protected virtual void Dispose(bool disposing)
         {
-            post?.Dispose();
+            _disposed = true;
+            if (native == null) { return; }
+            if (disposing) { post?.Dispose(); }
             native.Dispose();
         }
 
@@ -137,7 +139,7 @@ namespace CefSharp.Core
         private T Read<T>(RequestReader<T> read) => native.Use(self => read((cef_request_t*)self, self));
         private void Write(RequestWriter write) => Read((request, self) =>
         {
-            if (request->is_read_only_fn(self) != 0) { throw new InvalidOperationException("Request is read-only."); }
+            if (request->is_read_only_fn(self) != 0) { throw new NotSupportedException("IRequest is read-only and cannot be modified. Check IRequest.IsReadOnly to guard against this exception."); }
             write(request, self);
             return 0;
         });
@@ -175,7 +177,7 @@ namespace CefSharp.Core
         }
         public NameValueCollection Headers
         {
-            get => Read((value, self) => MessageHeaders.Read(map => value->get_header_map_fn(self, map)));
+            get => Read((value, self) => MessageHeaders.Read(map => value->get_header_map_fn(self, map), value->is_read_only_fn(self) != 0));
             set => Write((response, self) => MessageHeaders.Write(value, map => response->set_header_map_fn(self, map)));
         }
         public string? GetHeaderByName(string name) => Read((response, self) =>
@@ -190,7 +192,7 @@ namespace CefSharp.Core
         private T Read<T>(ResponseReader<T> read) => native.Use(self => read((cef_response_t*)self, self));
         private void Write(ResponseWriter write) => Read((response, self) =>
         {
-            if (response->is_read_only_fn(self) != 0) { throw new InvalidOperationException("Response is read-only."); }
+            if (response->is_read_only_fn(self) != 0) { throw new NotSupportedException("IResponse is read-only and cannot be modified. Check IResponse.IsReadOnly to guard against this exception."); }
             write(response, self);
             return 0;
         });
@@ -210,13 +212,13 @@ namespace CefSharp.Core
         internal static void WithString(string? value, Action<nint> invoke) =>
             WithString(value, text => { invoke(text); return 0; });
 
-        internal static NameValueCollection Read(Action<nint> fill)
+        internal static NameValueCollection Read(Action<nint> fill, bool readOnly)
         {
             nint map = NativeMethods.cef_string_multimap_alloc();
             try
             {
                 fill(map);
-                var headers = new NameValueCollection();
+                var headers = new Internals.HeaderNameValueCollection();
                 nuint count = NativeMethods.cef_string_multimap_size(map);
                 for (nuint i = 0; i < count; i++)
                 {
@@ -225,6 +227,7 @@ namespace CefSharp.Core
                     NativeMethods.cef_string_multimap_value(map, i, (nint)(&value));
                     headers.Add(CefStrings.TakeOutput(&key), CefStrings.TakeOutput(&value));
                 }
+                if (readOnly) { headers.SetReadOnly(); }
                 return headers;
             }
             finally { NativeMethods.cef_string_multimap_free(map); }

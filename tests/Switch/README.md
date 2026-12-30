@@ -2,9 +2,11 @@
 
 ## Package round trips
 
-Follow the [candidate feed instructions](../../docs/build-and-test.md#pack) and run `& ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch @source`. Each host restores and publishes the locked official packages, the matching PInvoke entry and then the original locked packages in three isolated directories. Only the entry references, explicit Common and associated version settings may change. The verifier compares application sources, BAML generation, plugin bytes, restore graphs, actual modules, browser behavior and process shutdown. Inspect `artifacts/win-x64/switch/<run>/switch-report.json`. Use `-Control Wpf`, `-Control WinForms` or `-Control OffScreen` to isolate a failure.
+Set up [`$source`](../../docs/build-and-test-details.md#package-verification) in the same PowerShell session and run `& ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch @source`. Each host restores and publishes the locked official packages, the matching PInvoke entry and then the original locked packages in three isolated directories. Only the entry references, explicit Common and associated version settings may change. The verifier compares application sources, BAML generation, plugin bytes, restore graphs, actual modules, browser behavior and process shutdown. Inspect `artifacts/win-x64/switch/<run>/switch-report.json`. Use `-Control Wpf`, `-Control WinForms` or `-Control OffScreen` to isolate a failure.
 
 ## Official baselines
+
+Windows test hosts disable `AutofillAiWalletPrivatePasses` and `AutofillAmbientAutofill` for both providers to avoid [Windows password probes on fresh profiles](https://issues.chromium.org/issues/541310282). Keep each profile isolated. When evaluating removal, use a dedicated Windows test account in a VM and check Security events 4625 and 4740 after each launch. Stop on the first related authentication failure.
 
 Run from the repository root on an interactive Windows x64 desktop with the [pinned SDK and desktop runtime](../../docs/build-and-test.md#prerequisites). The official runs use only CefSharp 158.0.70 .NETCore packages and their CEF 158.0.7 dependencies. The WindowsControls suite reuses each published host in an isolated replacement directory with the managed helper. It records browser and process reports and loaded file hashes under the comparison directory. Package switching and rollback require separate verification.
 
@@ -30,7 +32,7 @@ Omit `-NuGetSource` to restore from NuGet.org. Use `-Control Wpf`, `-Control Win
 
 ### Reading the report
 
-The [two recorded runs](evidence/win-x64/acceptance.json) include the dependency graph, package member hashes, loaded modules, helper and renderer observations, ordered events, JavaScript value and exception, PNG dimensions and center color, and clean shutdown. The comparison uses decoded pixels. PNG byte hashes and timings are diagnostic. Each fresh run writes `deployment.json`, `environment.json` and a `smoke` directory under the host name.
+The [two recorded runs](evidence/win-x64/acceptance.json) cover loaded modules, helper and renderer observations, ordered events, JavaScript value and exception, PNG dimensions and center color, and clean shutdown. These historical smoke results predate the Autofill switches. The deployment manifests are regenerated separately from the current locked sources and record the dependency graph and package member hashes. The comparison uses decoded pixels. PNG byte hashes and timings are diagnostic. Each fresh run writes `deployment.json`, `environment.json` and a `smoke` directory under the host name.
 
 ### WPF
 
@@ -46,4 +48,4 @@ Run `python -B tests/Switch/verify_business.py ../MonkeySharp --source-only` to 
 
 ### Combined verification
 
-The CI `officialOnly` input selects the [official contract and desktop checks](../../docs/build-and-test.md#official-inputs-and-contracts). The three Common reports must use the same commit. Production package switching and cross-platform browser behavior are outside this baseline.
+The CI `officialOnly` input selects the [official contract and desktop checks](../../docs/build-and-test-details.md#official-baselines-and-contracts). The three Common reports must use the same commit. Production package switching and cross-platform browser behavior are outside this baseline.

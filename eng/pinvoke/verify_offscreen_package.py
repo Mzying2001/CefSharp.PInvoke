@@ -55,6 +55,10 @@ def exercise(run, app, rid, single, standalone):
         url = f"http://127.0.0.1:{server.server_port}/index.html"
         try:
             if rid == "linux-x64":
+                if not single and not standalone:
+                    subprocess.run(["xvfb-run", "-a", app, url, run / "display"], cwd=working,
+                                   env={**os.environ, **env, "CEF_PINVOKE_TEST_DISPLAY_PERMISSIONS": "1"},
+                                   check=True, timeout=40)
                 result = case(run, app.parent, url, "offscreen", "offscreen", None, [], require_sandbox=True, **options)
             else:
                 from verify_macos_integration import run_case

@@ -1,5 +1,7 @@
 {
   "officialVersion": "158.0.70",
+  "pinvokeRevision": 0,
+  "pinvokePrerelease": "preview.1",
   "upstreamTag": "v158.0.70",
   "upstreamCommit": "c04e1cc6e22d0b1f3890ddef6c4e367464351174",
   "designAuditCommit": "a3c4b31bb2118865e512d51bcb8b4809a1ac6bf6",

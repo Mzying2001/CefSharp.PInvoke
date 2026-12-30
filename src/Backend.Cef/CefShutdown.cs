@@ -148,6 +148,24 @@ namespace Backend.Cef
             }
         }
 
+        // Once cef_run_message_loop returns, Chromium cannot be pumped again.
+        internal void StopAfterLoop()
+        {
+            if (CefThreads.ThreadId != ownerThread) { throw new InvalidOperationException("Wrong CEF shutdown thread."); }
+            lock (gate)
+            {
+                if (browsers.Count != 0 || requests.Values.Any(task => !task.IsCompleted))
+                {
+                    throw new InvalidOperationException("Close browsers and finish pending work before quitting the CEF loop.");
+                }
+                shutdown = Task.CompletedTask;
+            }
+            stopping.Cancel();
+            releaseRoots();
+            shutdownNative();
+            stopping.Dispose();
+        }
+
         internal async Task StopAsync(TimeSpan timeout)
         {
             Task completion;

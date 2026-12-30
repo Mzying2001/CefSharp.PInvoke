@@ -12,6 +12,8 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from native_payload import BACKEND, CONTRACT, REPO, contract_files, mac_payload, sha256, stage_linux
+from package_contract import PACKAGE_ICON, check_icon
+from product_version import product_version, version_base
 from verify import get_distribution, host_rid
 
 LOCK = REPO / "eng/pinvoke/versions.lock.json"
@@ -106,8 +108,8 @@ def stage(rid, version, configuration, run):
 def read_inputs(root, version, configuration):
     expected = identity(version, configuration)
     inputs = {}
-    if not version.startswith(VERSIONS["officialVersion"] + "-candidate."):
-        raise ValueError("A candidate prerelease version is required")
+    if version != product_version(VERSIONS) and not version.startswith(version_base(VERSIONS) + "-candidate."):
+        raise ValueError("Expected the locked product version or a matching candidate")
     for path in root.rglob("manifest.json"):
         manifest = json.loads(path.read_text(encoding="utf-8"))
         rid = manifest["rid"]
@@ -149,6 +151,8 @@ def emit(feed, work, component, version, payload, dependencies, frameworks=None)
                        "description": f"{component} for CefSharp P/Invoke on .NET 8."}.items():
         ET.SubElement(metadata, key).text = value
     ET.SubElement(metadata, "license", type="file").text = "LICENSE"
+    ET.SubElement(metadata, "icon").text = PACKAGE_ICON.name
+    payload = {**payload, PACKAGE_ICON.name: PACKAGE_ICON}
     deps = ET.SubElement(metadata, "dependencies")
     for tfm, required in dependencies.items():
         group = ET.SubElement(deps, "group", targetFramework=tfm)
@@ -204,6 +208,7 @@ def check_archive(path, component, version):
                 or metadata.findtext("{*}license") != "LICENSE" or not archive.read("LICENSE")):
             raise ValueError(f"Invalid package identity or license: {path}")
         check_dependencies(metadata, component, version)
+        check_icon(archive, metadata)
         names = archive.namelist()
         if len(names) != len(set(name.casefold() for name in names)):
             raise ValueError(f"Duplicate archive entry in {path}")

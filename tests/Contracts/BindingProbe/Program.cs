@@ -46,6 +46,8 @@ namespace CefSharp.PInvoke.BindingProbe
                         var core = Assembly.Load("CefSharp.Core");
                         report["coreTypes"] = core.GetTypes().Length;
                         report["derivedTypes"] = VerifyDerivedTypes(core);
+                        VerifyDirectRuntime();
+                        VerifyDataContracts();
                         VerifyHostDefaults();
                         if (OperatingSystem.IsWindows())
                         {
@@ -125,6 +127,76 @@ namespace CefSharp.PInvoke.BindingProbe
             try { window.SetAsChild(IntPtr.Zero); }
             catch (PlatformNotSupportedException) { return; }
             throw new InvalidOperationException("A non-Windows host accepted a child window.");
+        }
+
+        private static void VerifyDataContracts()
+        {
+            var rect = new Structs.Rect(-7, 8, 320, 240);
+            var values = new[] { -7, 8, 320, 240 };
+            var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(
+                System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan(ref rect, 1));
+            if (!bytes.SequenceEqual(System.Runtime.InteropServices.MemoryMarshal.AsBytes(values.AsSpan())))
+            {
+                throw new InvalidOperationException("Unexpected Rect layout.");
+            }
+            var json = JsonSerializer.SerializeToElement(rect);
+            var names = new[] { "X", "Y", "Width", "Height" };
+            if (json.EnumerateObject().Count() != names.Length ||
+                !names.Select(name => json.GetProperty(name).GetInt32()).SequenceEqual(values))
+            {
+                throw new InvalidOperationException("Unexpected Rect JSON.");
+            }
+            foreach (var flag in Enum.GetValues<UrlRequestFlags>())
+            {
+                if (JsonSerializer.Deserialize<UrlRequestFlags>(JsonSerializer.Serialize(flag)) != flag)
+                {
+                    throw new InvalidOperationException($"Cannot round-trip {flag}.");
+                }
+            }
+        }
+
+        private sealed class DerivedRequest : Core.Request
+        {
+            internal bool Released => _disposed;
+        }
+
+        private sealed class DerivedSettings : Core.RequestContextSettings
+        {
+            internal bool Released { get; private set; }
+
+            protected override void Dispose(bool disposing)
+            {
+                Released = disposing;
+                base.Dispose(disposing);
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void VerifyDirectRuntime()
+        {
+            var request = (DerivedRequest)RuntimeHelpers.GetUninitializedObject(typeof(DerivedRequest));
+            request.Dispose();
+            if (!request.Released || !request.IsDisposed) { throw new InvalidOperationException("Disposed state was lost."); }
+            _ = new Core.Cef();
+            _ = new Core.NativeMethodWrapper();
+            using var settings = new Core.CefSettingsBase();
+            Core.RequestContextSettings context = new DerivedSettings();
+            context.Dispose();
+            if (!((DerivedSettings)context).Released) { throw new InvalidOperationException("Dispose did not dispatch."); }
+
+            Func<ICookieManager> cookies = Core.Cef.GetGlobalCookieManager;
+            Func<IRequestContext, IRequestContextHandler, IRequestContext> share = Core.RequestContext.CreateContext;
+            foreach (var type in new[] { typeof(Core.DragData), typeof(Core.PostData), typeof(Core.PostDataElement),
+                typeof(Core.Request), typeof(Core.RequestContext), typeof(Core.UrlRequest) })
+            {
+                if (type.BaseType != typeof(Internals.CefWrapper)) { throw new TypeLoadException(type.FullName); }
+            }
+            if (!typeof(IPopupFeatures).IsAssignableFrom(typeof(Core.PopupFeatures)))
+            {
+                throw new TypeLoadException(nameof(Core.PopupFeatures));
+            }
+            GC.KeepAlive(cookies);
+            GC.KeepAlive(share);
         }
 
         private static string[] VerifyDerivedTypes(Assembly core)

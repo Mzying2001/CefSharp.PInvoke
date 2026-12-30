@@ -31,7 +31,7 @@ namespace Backend.Cef.Interop
             }
         }
 
-        private nint Handle => handle != 0 ? handle : throw new ObjectDisposedException(nameof(CefStringContainer));
+        internal nint Handle => handle != 0 ? handle : throw new ObjectDisposedException(nameof(CefStringContainer));
 
         internal int Count
         {
@@ -79,6 +79,18 @@ namespace Backend.Cef.Interop
                     {
                         throw new InvalidOperationException($"CEF could not append to the string {kind}.");
                     }
+                }
+            }
+        }
+
+        internal void ReadKeys(nint dictionary)
+        {
+            lock (gate)
+            {
+                if (kind != CefStringContainerKind.List ||
+                    ((cef_dictionary_value_t*)dictionary)->get_keys_fn(dictionary, Handle) == 0)
+                {
+                    throw new InvalidOperationException("CEF dictionary key enumeration failed.");
                 }
             }
         }

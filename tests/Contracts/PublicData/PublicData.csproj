@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(ProtocolInputs)' != ''">
+    <DefineConstants>$(DefineConstants);LIVE_PROTOCOL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ProtocolInputs)' != ''">
+    <EmbeddedResource Include="webtransport.py" LogicalName="webtransport.py" />
+    <Reference Include="CefSharp" HintPath="$(ProtocolInputs)/CefSharp.dll" Private="false" />
+    <Reference Include="CefSharp.Core" HintPath="$(ProtocolInputs)/CefSharp.Core.dll" Private="false" />
+    <Reference Include="CefSharp.Core.Runtime" HintPath="$(ProtocolInputs)/CefSharp.Core.Runtime.dll" Private="false" />
+    <Reference Include="CefSharp.OffScreen" HintPath="$(ProtocolInputs)/CefSharp.OffScreen.dll" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Compile Include="../../Integration/OffScreenHost/WindowsTestBrowserSettings.cs" Link="WindowsTestBrowserSettings.cs" />
+    <Compile Include="../../../tools/ContractExtractor/SignatureNames.cs" />
+    <Compile Include="../../../tools/ContractExtractor/MemberLinks.cs" />
+  </ItemGroup>
+</Project>

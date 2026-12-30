@@ -41,6 +41,11 @@ namespace CefSharp.PInvoke.Switch
                     Report["helperPath"] = Relative(settings.BrowserSubprocessPath);
                     Report["defaults"] = new { settings.WindowlessRenderingEnabled, settings.MultiThreadedMessageLoop,
                         settings.ExternalMessagePump, settings.RemoteDebuggingPort };
+                    // Standalone Windows fixture. https://issues.chromium.org/issues/541310282
+                    settings.CefCommandLineArgs.TryGetValue("disable-features", out var disabled);
+                    settings.CefCommandLineArgs["disable-features"] = string.Join(",",
+                        (disabled ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                            .Union(new[] { "AutofillAiWalletPrivatePasses", "AutofillAmbientAutofill" }));
                     initialized = Cef.Initialize(settings);
                     Require(initialized, "Initialize");
                 }

@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <PackageIcon>icon-128.png</PackageIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)../assets/icons/$(PackageIcon)" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

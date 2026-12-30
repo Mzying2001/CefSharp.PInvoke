@@ -9,6 +9,7 @@
   </PropertyGroup>
   <!-- Leave the SDK's managed output intact. Only the native launcher owns the root DLL. -->
   <PropertyGroup Condition="'$(_CefBootstrap)' == 'true'">
+    <_CefManagedDir>managed/</_CefManagedDir>
     <UseAppHost>false</UseAppHost>
     <OutDir>$(OutDir)managed/</OutDir>
     <TargetDir>$(_CefRoot)managed/</TargetDir>
@@ -24,6 +25,7 @@
            Text="CefSharp.PInvoke Windows requires framework-dependent multi-file deployment. Disable SelfContained, PublishSingleFile, PublishTrimmed and PublishAot." />
   </Target>
   <ItemGroup Condition="'$(_CefApplication)' == 'true'">
+    <_CefNative Include="$(_CefPayload)selfhost/CefSharp.BrowserSubprocess.Core.dll" Destination="$(_CefManagedDir)CefSharp.BrowserSubprocess.Core.dll" />
     <_CefNative Include="$(_CefPayload)subprocess/**/*">
       <Destination>subprocess/%(RecursiveDir)%(Filename)%(Extension)</Destination>
     </_CefNative>
