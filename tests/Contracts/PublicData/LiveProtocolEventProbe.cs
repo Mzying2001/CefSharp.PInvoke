@@ -40,11 +40,31 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
     public bool OnDevToolsMessage(IBrowser browser, Stream data) => false;
     public void Dispose() { }
 
+    internal const string AdImage = "ad-marker.svg";
+
+    private static void InstallImageRule(string profile)
+    {
+        // Chromium 158 indexes length-prefixed FilteringRules messages at profile startup.
+        // One UrlRule from components/url_pattern_index/proto/rules.proto, all lengths < 128.
+        string path = Directory.CreateDirectory(Path.Combine(profile, "Subresource Filter", "Unindexed Rules", "1.0.0.0")).FullName;
+        File.WriteAllText(Path.Combine(path, "manifest.json"),
+            """{"name":"Subresource Filter Rules","version":"1.0.0.0","manifest_version":2,"ruleset_format":1}""");
+        byte[] pattern = Encoding.ASCII.GetBytes(AdImage);
+        byte[] rule = [
+            8, 1, 16, 1, 24, 4, // blocklist, any source, images only
+            48, 1, 56, 1, 64, 1, 72, 0, // substring, no anchors, case insensitive
+            82, (byte)pattern.Length, .. pattern
+        ];
+        File.WriteAllBytes(Path.Combine(path, "Filtering Rules"),
+            [(byte)(rule.Length + 2), 10, (byte)rule.Length, .. rule]);
+    }
+
     internal static void Run(string output)
     {
         CefSharpSettings.ShutdownOnExit = false;
         Cef.EnableWaitForBrowsersToClose();
         string profile = Directory.CreateTempSubdirectory("cefsharp-events-").FullName;
+        InstallImageRule(profile);
         using var settings = new CefSettings { RootCachePath = profile, CachePath = Path.Combine(profile, "Default") };
         // DBSC headers are ignored on certificate errors, even if navigation was allowed.
         // Scope the exception to the ephemeral fixture key in this disposable process.
@@ -311,15 +331,53 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
         static string? Read(JsonElement element, string property) =>
             element.TryGetProperty(property, out var value) && value.ValueKind != JsonValueKind.Null ? value.ToString() : null;
 
-        async Task ObserveCompilationCache(List<object> records)
+        async Task ObserveAdImage(CefSharp.DevTools.DevToolsClient client, List<object> records)
         {
+            await client.DOM.EnableAsync().WaitAsync(Timeout);
+            var setup = await client.Runtime.EvaluateAsync("""
+                const marker = document.createElement('img');
+                marker.id = 'marker';
+                marker.width = 180;
+                marker.height = 120;
+                document.body.append(marker);
+                """).WaitAsync(Timeout);
+            if (setup.ExceptionDetails != null) throw new InvalidDataException("Ad image setup");
+            var root = (await client.DOM.GetDocumentAsync(depth: -1).WaitAsync(Timeout)).Root;
+            int node = (await client.DOM.QuerySelectorAsync(root.NodeId, "#marker").WaitAsync(Timeout)).NodeId;
+            if (node <= 0) throw new InvalidDataException("Ad image node");
+            const string rule = AdImage + "$image";
+            _ = Watch<CefSharp.DevTools.DOM.AdRelatedStateUpdatedEventArgs>(client.DOM, "DOM", "AdRelatedStateUpdated",
+                e => e.NodeId == node && e.AdProvenance?.FilterlistRule == rule ? e.NodeId.ToString() : null,
+                (raw, id) => Read(raw, "nodeId") == id && Read(raw.GetProperty("adProvenance"), "filterlistRule") == rule);
+            var watch = watches[^1];
+            try
+            {
+                var load = await client.Runtime.EvaluateAsync($"marker.src = '/{AdImage}'; marker.decode()",
+                    awaitPromise: true).WaitAsync(Timeout);
+                if (load.ExceptionDetails != null) throw new InvalidDataException("Ad image decode");
+                records.Add(await watch.Observe());
+            }
+            finally
+            {
+                watch.Event.RemoveEventHandler(watch.Target, watch.Handler);
+                watches.RemoveAt(watches.Count - 1);
+            }
+        }
+
+        async Task ObservePageFixtures(List<object> records)
+        {
+            string index = Path.Combine(profilePath, "Subresource Filter", "Indexed Rules");
+            using var indexing = new CancellationTokenSource(Timeout);
+            while (!Directory.Exists(index) || !Directory.EnumerateFiles(index, "Ruleset Data", SearchOption.AllDirectories).Any())
+                await Task.Delay(50, indexing.Token);
             using var page = new ChromiumWebBrowser(origin + "/");
             if (!(await page.WaitForInitialLoadAsync().WaitAsync(Timeout)).Success)
                 throw new InvalidDataException("Compilation cache navigation");
             var target = page.GetBrowser();
-            using var client = target.GetDevToolsClient();
             using var messages = await Cef.UIThreadTaskFactory.StartNew(() => target.GetHost().AddDevToolsMessageObserver(probe));
+            using var client = target.GetDevToolsClient();
             await client.Page.EnableAsync().WaitAsync(Timeout);
+            await ObserveAdImage(client, records);
             string url = origin + "/compile.js";
             int deliveries = 0;
             _ = Watch<Page.CompilationCacheProducedEventArgs>(client.Page, "Page", "CompilationCacheProduced",
@@ -407,8 +465,8 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
             chrome.CreateBrowser(info);
             await chrome.WaitForInitialLoadAsync().WaitAsync(Timeout);
             var target = chrome.GetBrowser();
-            using var client = target.GetDevToolsClient();
             using var messages = await Cef.UIThreadTaskFactory.StartNew(() => target.GetHost().AddDevToolsMessageObserver(probe));
+            using var client = target.GetDevToolsClient();
             string provider = origin.Replace("127.0.0.1", "localhost");
             int start = watches.Count;
             var shown = Watch<CefSharp.DevTools.FedCm.DialogShownEventArgs>(client.FedCm, "FedCm", "DialogShown",
@@ -1786,7 +1844,7 @@ internal sealed class LiveProtocolEventProbe : IDevToolsMessageObserver
                 };
             }
             records.AddRange(await Task.WhenAll(watches.Skip(recoveryStart).Select(w => w.Observe())));
-            await ObserveCompilationCache(records);
+            await ObservePageFixtures(records);
             await ObserveChrome(records);
 
             // A clean renderer exit reports detachment, unlike Page.crash above.

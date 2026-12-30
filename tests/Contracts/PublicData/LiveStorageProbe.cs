@@ -149,6 +149,7 @@ internal static class LiveStorageProbe
                     type = "text/css";
                     content = "main { color: rgb(17, 34, 51); }\n";
                     break;
+                case "/" + LiveProtocolEventProbe.AdImage:
                 case "/cache.svg":
                     type = "image/svg+xml";
                     content = "<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/>";

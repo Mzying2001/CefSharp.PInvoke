@@ -114,6 +114,7 @@ SOCKET_EVENTS = (
 )
 
 PAGE_FIELDS = {
+    "DOM.adRelatedStateUpdated": "nodeId",
     "Storage.privateVerificationTokensUpdated": None,
     "Emulation.screenOrientationLockChanged": "orientation.angle",
     "Network.trustTokenOperationDone": "requestId",
@@ -649,6 +650,9 @@ def validate_events(records):
     if len(records) != len(LIVE_EVENTS) or {r["query"] for r in records} != LIVE_EVENTS:
         raise ValueError("Missing or duplicate live events")
     bodies = {r["query"]: json.loads(r["raw"]) for r in records}
+    ad = bodies["DOM.adRelatedStateUpdated"]
+    if type(ad["nodeId"]) is not int or ad["nodeId"] <= 0 or ad["adProvenance"] != {"filterlistRule": "ad-marker.svg$image"}:
+        raise ValueError("Unexpected ad image node or filter rule")
     prompt = bodies["DeviceAccess.deviceRequestPrompted"]
     if not isinstance(prompt["id"], str) or not prompt["id"] or prompt["devices"] != []:
         raise ValueError("Unexpected Bluetooth device prompt")
