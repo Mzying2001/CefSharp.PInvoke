@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Media;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using CefSharp.WinForms;
 
@@ -8,6 +9,19 @@ namespace CefSharp.PInvoke.Demos.WinForms
 {
     internal sealed class MainForm : Form
     {
+        private sealed class BrowserLifetime : CefSharp.Handler.LifeSpanHandler
+        {
+            internal readonly TaskCompletionSource Closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            protected override void OnBeforeClose(IWebBrowser control, IBrowser browser)
+            {
+                if (!browser.IsPopup) { Closed.TrySetResult(); }
+            }
+        }
+
+        private readonly BrowserLifetime lifetime = new BrowserLifetime();
+        private bool closeRequested;
+        private bool readyToClose;
         private readonly ChromiumWebBrowser browser;
         private readonly Button back = new Button { Text = "Back", AutoSize = true, Enabled = false };
         private readonly Button forward = new Button { Text = "Forward", AutoSize = true, Enabled = false };
@@ -24,7 +38,7 @@ namespace CefSharp.PInvoke.Demos.WinForms
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.Font;
 
-            browser = new ChromiumWebBrowser(currentAddress) { Dock = DockStyle.Fill, Margin = Padding.Empty };
+            browser = new ChromiumWebBrowser(currentAddress) { Dock = DockStyle.Fill, Margin = Padding.Empty, LifeSpanHandler = lifetime };
             browser.IsBrowserInitializedChanged += OnBrowserInitializedChanged;
             browser.AddressChanged += OnAddressChanged;
             browser.LoadingStateChanged += OnLoadingStateChanged;
@@ -114,6 +128,22 @@ namespace CefSharp.PInvoke.Demos.WinForms
             catch (InvalidOperationException) when (!IsHandleCreated || IsDisposed)
             {
             }
+        }
+
+        protected override async void OnFormClosing(FormClosingEventArgs args)
+        {
+            base.OnFormClosing(args);
+            if (args.Cancel || readyToClose || !browser.IsBrowserInitialized) { return; }
+
+            // Keep the parent HWND and its message loop alive through the native close callback.
+            args.Cancel = true;
+            if (closeRequested) { return; }
+            closeRequested = true;
+            await Task.Yield();
+            browser.Dispose();
+            await Task.WhenAny(lifetime.Closed.Task, Task.Delay(TimeSpan.FromSeconds(10)));
+            readyToClose = true;
+            if (!IsDisposed) { Close(); }
         }
 
         protected override void OnFormClosed(FormClosedEventArgs args)
