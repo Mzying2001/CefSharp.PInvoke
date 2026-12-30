@@ -225,7 +225,7 @@ jobs:
           . ./eng/pinvoke/runtime-inputs.ps1
           Initialize-RuntimeInputs
           Invoke-Dotnet build tests/Integration/SharedOffScreen -c Release -o artifacts/shared
-          $version = (Get-Content eng/pinvoke/versions.lock.json -Raw | ConvertFrom-Json).officialVersion
+          $version = (Get-PInvokeVersion).Split('-')[0]
           "candidate-version=$version-candidate.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:

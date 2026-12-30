@@ -1,0 +1,21 @@
+<Project>
+  <PropertyGroup>
+    <!-- Read the three scalar fields at evaluation time, including during NuGet restore. -->
+    <_VersionLock>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)versions.lock.json'))</_VersionLock>
+    <CefSharpOfficialVersion>$([System.Text.RegularExpressions.Regex]::Match('$(_VersionLock)', '"officialVersion"\s*:\s*"(\d+\.\d+\.\d+)"').Groups[1].Value)</CefSharpOfficialVersion>
+    <PInvokeRevision>$([System.Text.RegularExpressions.Regex]::Match('$(_VersionLock)', '"pinvokeRevision"\s*:\s*(0|[1-9]\d*)\s*[,}]').Groups[1].Value)</PInvokeRevision>
+    <_HasPrerelease>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_VersionLock)', '"pinvokePrerelease"\s*:\s*"((preview|rc)\.[1-9][0-9]*)?"'))</_HasPrerelease>
+    <PInvokePrerelease>$([System.Text.RegularExpressions.Regex]::Match('$(_VersionLock)', '"pinvokePrerelease"\s*:\s*"([^"]*)"').Groups[1].Value)</PInvokePrerelease>
+    <_VersionLock />
+    <AssemblyVersion>$(CefSharpOfficialVersion).0</AssemblyVersion>
+    <FileVersion>$(CefSharpOfficialVersion).$(PInvokeRevision)</FileVersion>
+    <Version>$(CefSharpOfficialVersion)</Version>
+    <Version Condition="'$(PInvokeRevision)' != '0'">$(FileVersion)</Version>
+    <Version Condition="'$(PInvokePrerelease)' != ''">$(Version)-$(PInvokePrerelease)</Version>
+    <PackageVersion>$(Version)</PackageVersion>
+  </PropertyGroup>
+  <Target Name="ValidateProductVersion" BeforeTargets="PrepareForBuild;GenerateNuspec">
+    <Error Condition="'$(CefSharpOfficialVersion)' == '' or '$(PInvokeRevision)' == '' or '$(PInvokeRevision)' &gt; '65535' or '$(_HasPrerelease)' != 'True'"
+           Text="Invalid officialVersion, pinvokeRevision or pinvokePrerelease in versions.lock.json." />
+  </Target>
+</Project>

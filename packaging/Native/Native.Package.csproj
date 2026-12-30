@@ -2,7 +2,6 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <PackageId>CefSharp.PInvoke.Native.$(CefRid)</PackageId>
-    <Version>$(CefSharpPInvokePackageVersion)</Version>
     <Description>CEF runtime, helper and deployment targets for $(CefRid).</Description>
     <EnableDefaultItems>false</EnableDefaultItems>
     <IncludeBuildOutput>false</IncludeBuildOutput>

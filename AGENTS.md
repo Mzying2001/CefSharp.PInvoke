@@ -16,7 +16,7 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
 - **demos/** — WinForms and WPF browsers that consume the Windows P/Invoke packages.
 - **docs/** — Project documentation.
 - **eng/** — Build and verification infrastructure.
-  - **pinvoke/** — Dependency locks and scripts for building, packaging, and verification.
+  - **pinvoke/** — Dependency locks, shared product version settings, and scripts for building, packaging, and verification.
 - **packaging/** — NuGet packaging.
   - **PackageGuard/** — Build and publish checks for conflicting NuGet providers.
   - **Native/** — Linux and macOS CEF payloads, deployment targets and app bundle signing.

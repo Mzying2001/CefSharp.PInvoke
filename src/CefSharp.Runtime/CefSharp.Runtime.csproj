@@ -1,12 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="Runtime.Identity.props" />
   <Import Project="../WindowsRuntimeSigning.props" />
-  <Import Project="../../packaging/Windows/PackageVersion.props" />
   <PropertyGroup>
     <DefineConstants Condition="'$(CefRid)' == 'win-x64'">$(DefineConstants);CEF_WINDOWS</DefineConstants>
     <RootNamespace>CefSharp.Core</RootNamespace>
     <PackageId>CefSharp.PInvoke.Runtime</PackageId>
-    <Version>$(CefSharpPInvokePackageVersion)</Version>
     <Description>CefSharp Runtime backed by CEF P/Invoke for $(CefRid).</Description>
     <BuildOutputTargetFolder>runtimes/$(CefRid)/lib</BuildOutputTargetFolder>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

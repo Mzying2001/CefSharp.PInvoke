@@ -3,7 +3,6 @@
     <TargetFramework>net8.0-windows7.0</TargetFramework>
     <TargetFramework Condition="'$(CefSharpComponent)' == 'Common' or '$(CefSharpComponent)' == 'Native.win-x64'">net8.0</TargetFramework>
     <PackageId>CefSharp.PInvoke.$(CefSharpComponent)</PackageId>
-    <Version>$(CefSharpPInvokePackageVersion)</Version>
     <Description>CefSharp $(CefSharpComponent) for Windows x64.</Description>
     <EnableDefaultItems>false</EnableDefaultItems>
     <SuppressDependenciesWhenPacking Condition="'$(CefSharpComponent)' == 'Native.win-x64'">true</SuppressDependenciesWhenPacking>
@@ -18,7 +17,7 @@
   <Choose>
     <When Condition="'$(CefSharpComponent)' == 'Common'">
       <ItemGroup>
-        <PackageReference Include="CefSharp.PInvoke.Runtime" Version="[$(Version)]" />
+        <PackageReference Include="CefSharp.PInvoke.Runtime" Version="[$(PackageVersion)]" />
         <None Include="$(CefSharpRuntimeInputs)/CefSharp.dll;$(CefSharpRuntimeInputs)/CefSharp.Core.dll" Pack="true" PackagePath="ref/net8.0/" />
         <None Include="$(CefSharpRuntimeInputs)/implementations/CefSharp.dll;$(CefSharpRuntimeInputs)/implementations/CefSharp.Core.dll" Pack="true" PackagePath="runtimes/win-x64/lib/net8.0/" />
         <None Include="_._" Pack="true" PackagePath="lib/net8.0/" />
@@ -36,8 +35,8 @@
     </When>
     <Otherwise>
       <ItemGroup>
-        <PackageReference Include="CefSharp.PInvoke.Common" Version="[$(Version)]" />
-        <PackageReference Include="CefSharp.PInvoke.Native.win-x64" Version="[$(Version)]" />
+        <PackageReference Include="CefSharp.PInvoke.Common" Version="[$(PackageVersion)]" />
+        <PackageReference Include="CefSharp.PInvoke.Native.win-x64" Version="[$(PackageVersion)]" />
         <None Include="$(CefSharpRuntimeInputs)/CefSharp.$(CefSharpComponent).dll" Pack="true" PackagePath="ref/net8.0-windows7.0/" />
         <None Include="$(CefSharpRuntimeInputs)/implementations/CefSharp.$(CefSharpComponent).dll" Pack="true" PackagePath="lib/net8.0-windows7.0/" />
       </ItemGroup>

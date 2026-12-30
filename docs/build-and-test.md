@@ -46,6 +46,19 @@ Select WinFormsDemo or WpfDemo and press F5 in Debug. See [demo checks](../tests
 
 ## Pack
 
+### Product version
+
+Set the version in [versions.lock.json](../eng/pinvoke/versions.lock.json). Keep `officialVersion` identical to upstream CefSharp. Reset `pinvokeRevision` to 0 when changing upstream versions. Increment it for each independent PInvoke release on the same upstream version. Set `pinvokePrerelease` to `preview.N` or `rc.N` with N starting at 1, then clear it to `""` for a stable release. Tag releases with `v` followed by the package version.
+
+| Official | Revision | Prerelease | Package | Assembly | File |
+| --- | --- | --- | --- | --- | --- |
+| 158.0.70 | 0 | preview.1 | 158.0.70-preview.1 | 158.0.70.0 | 158.0.70.0 |
+| 158.0.70 | 0 | | 158.0.70 | 158.0.70.0 | 158.0.70.0 |
+| 158.0.70 | 2 | rc.1 | 158.0.70.2-rc.1 | 158.0.70.0 | 158.0.70.2 |
+| 158.0.70 | 2 | | 158.0.70.2 | 158.0.70.0 | 158.0.70.2 |
+
+[Shared build properties](../eng/pinvoke/Version.props) apply to the backend, Runtime, Hosting, OffScreen and packaging projects. The SDK appends the Git commit to the informational version in a Git checkout. Upstream binaries retain their original metadata. The independent Core package uses the same product version. Windows desktop previews and CI candidates replace the prerelease label with a unique validation suffix. Keep all eight compatibility packages at one version.
+
 ### Local packages
 
 ```powershell
@@ -63,10 +76,13 @@ The six-package Windows preview cannot verify the cross-platform control.
 Build Release at the same commit on all three hosts. Use one unique version across hosts (replace the example suffix) and an unused output root per host.
 
 ```powershell
-$base = (Get-Content eng/pinvoke/versions.lock.json -Raw | ConvertFrom-Json).officialVersion
+. ./eng/pinvoke/runtime-inputs.ps1
+$base = (Get-PInvokeVersion).Split('-')[0]
 $version = "$base-candidate.123.1"
 pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -CandidateVersion $version -OutputRoot artifacts/staging
 ```
+
+To stage the locked product version instead, set `$version = Get-PInvokeVersion` and replace `-CandidateVersion $version` with `-Product` on every host. Use fresh staging and feed directories. The same assembly command below builds the local feed. CI evidence still requires a unique candidate version.
 
 Collect the three `artifacts/staging/<rid>` directories under `artifacts/inputs` on one host at that commit. Assemble the [eight-package feed](build-and-test-details.md#candidate-feed) in a fresh directory and build the shared business DLL once.
 

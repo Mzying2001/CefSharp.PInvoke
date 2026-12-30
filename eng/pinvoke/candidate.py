@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from native_payload import BACKEND, CONTRACT, REPO, contract_files, mac_payload, sha256, stage_linux
+from product_version import product_version, version_base
 from verify import get_distribution, host_rid
 
 LOCK = REPO / "eng/pinvoke/versions.lock.json"
@@ -106,8 +107,8 @@ def stage(rid, version, configuration, run):
 def read_inputs(root, version, configuration):
     expected = identity(version, configuration)
     inputs = {}
-    if not version.startswith(VERSIONS["officialVersion"] + "-candidate."):
-        raise ValueError("A candidate prerelease version is required")
+    if version != product_version(VERSIONS) and not version.startswith(version_base(VERSIONS) + "-candidate."):
+        raise ValueError("Expected the locked product version or a matching candidate")
     for path in root.rglob("manifest.json"):
         manifest = json.loads(path.read_text(encoding="utf-8"))
         rid = manifest["rid"]

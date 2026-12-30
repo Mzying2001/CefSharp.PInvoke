@@ -1,0 +1,6 @@
+<Project>
+  <Import Project="../eng/pinvoke/Version.props" />
+  <PropertyGroup Condition="'$(CefSharpPInvokePackageVersion)' != ''">
+    <PackageVersion>$(CefSharpPInvokePackageVersion)</PackageVersion>
+  </PropertyGroup>
+</Project>
