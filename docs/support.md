@@ -28,7 +28,7 @@ Automated acceptance includes Windows popup geometry and hit testing with pixel 
 
 ## Member-level evidence
 
-The CI behavior report tracks 682 direct members of 102 interfaces separately from the 19,160 reference metadata entries. A member counts globally when all applicable hosts have passing assertions. The report keeps lifecycle checks for interfaces without direct members, including `IRegistration`. Existing scenario mappings remain pending until backed by individual assertions. See [API behavior evidence](build-and-test.md#api-behavior-evidence) for reproduction.
+The CI behavior report tracks 682 direct members of 102 interfaces separately from the 19,160 reference metadata entries. A member counts globally when all applicable hosts have passing assertions. The report keeps lifecycle checks for interfaces without direct members, including `IRegistration`. Existing scenario mappings remain pending until backed by individual assertions. See [API behavior evidence](build-and-test-details.md#api-behavior-evidence) for reproduction.
 
 The 158.0.70 comparison at `aada017` verified **678 of 682 members** and **98 of 102 interfaces** across applicable hosts. Each row uses its own applicable denominator. The candidate `158.0.70-candidate.52748913538.1` passed all 24 jobs, including all three Windows control upgrades and rollbacks. The verification checked 1,057 evidence digests. [Source and candidate run](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52748913538).
 

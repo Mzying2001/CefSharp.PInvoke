@@ -2,7 +2,7 @@
 
 ## Package round trips
 
-Set up [`$source`](../../docs/build-and-test.md#package-verification) in the same PowerShell session and run `& ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch @source`. Each host restores and publishes the locked official packages, the matching PInvoke entry and then the original locked packages in three isolated directories. Only the entry references, explicit Common and associated version settings may change. The verifier compares application sources, BAML generation, plugin bytes, restore graphs, actual modules, browser behavior and process shutdown. Inspect `artifacts/win-x64/switch/<run>/switch-report.json`. Use `-Control Wpf`, `-Control WinForms` or `-Control OffScreen` to isolate a failure.
+Set up [`$source`](../../docs/build-and-test-details.md#package-verification) in the same PowerShell session and run `& ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch @source`. Each host restores and publishes the locked official packages, the matching PInvoke entry and then the original locked packages in three isolated directories. Only the entry references, explicit Common and associated version settings may change. The verifier compares application sources, BAML generation, plugin bytes, restore graphs, actual modules, browser behavior and process shutdown. Inspect `artifacts/win-x64/switch/<run>/switch-report.json`. Use `-Control Wpf`, `-Control WinForms` or `-Control OffScreen` to isolate a failure.
 
 ## Official baselines
 
@@ -48,4 +48,4 @@ Run `python -B tests/Switch/verify_business.py ../MonkeySharp --source-only` to 
 
 ### Combined verification
 
-The CI `officialOnly` input selects the [official contract and desktop checks](../../docs/build-and-test.md#official-inputs-and-contracts). The three Common reports must use the same commit. Production package switching and cross-platform browser behavior are outside this baseline.
+The CI `officialOnly` input selects the [official contract and desktop checks](../../docs/build-and-test-details.md#official-baselines-and-contracts). The three Common reports must use the same commit. Production package switching and cross-platform browser behavior are outside this baseline.

@@ -1,6 +1,10 @@
 # Build and test details
 
-See [Build and test](build-and-test.md) for prerequisites and commands.
+Start with [Build and test](build-and-test.md) for local builds and tests. Use the same [PowerShell setup](build-and-test.md#prerequisites) on each host to define `$rid` and `$python`.
+
+- [Stage a candidate](#cross-platform-candidate) or [verify packages from CI](#package-verification).
+- [Choose verification options](#verification-options), [replay API coverage](#api-behavior-evidence) or [measure performance](#performance-measurements).
+- [Verify CI evidence](#candidate-verification) or [regenerate official contracts](#official-baselines-and-contracts).
 
 ## Development environment
 
@@ -16,9 +20,46 @@ Projects under `src/` generate XML documentation and treat missing comments on e
 
 ## Package contents and validation
 
+### Cross-platform candidate
+
+[Build Release](build-and-test.md#build) at the same commit on all three hosts. Use one unique version across hosts (replace the example suffix) and an unused output root per host.
+
+```powershell
+. ./eng/pinvoke/runtime-inputs.ps1
+$base = (Get-PInvokeVersion).Split('-')[0]
+$version = "$base-candidate.123.1"
+pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -CandidateVersion $version -OutputRoot artifacts/staging
+```
+
+To stage the locked product version instead, set `$version = Get-PInvokeVersion` and replace `-CandidateVersion $version` with `-Product` on every host. Use fresh staging and feed directories. The same assembly command below builds the local feed. CI evidence still requires a unique candidate version.
+
+Collect the three `artifacts/staging/<rid>` directories under `artifacts/inputs` on one host at that commit. Assemble the [eight-package feed](#candidate-feed) in a fresh directory and build the shared business DLL once.
+
+```powershell
+& $python -B eng/pinvoke/candidate.py assemble artifacts/inputs artifacts/candidate $version Release
+. ./eng/pinvoke/runtime-inputs.ps1
+Initialize-RuntimeInputs
+Invoke-Dotnet build tests/Integration/SharedOffScreen -c Release -o artifacts/shared
+```
+
+### Package verification
+
+Copy `artifacts/candidate` (including `package-contract.json`) and `artifacts/shared/SharedOffScreen.dll` to each host. Alternatively, extract `candidate-feed` and `business` from the same CI run into `artifacts/candidate` and `artifacts/shared` respectively.
+
+```powershell
+$env:CefSharedOffScreen = (Resolve-Path artifacts/shared/SharedOffScreen.dll).Path
+$source = @{ PackageFeed = 'artifacts/candidate/feed'; PackageManifest = 'artifacts/candidate/package-contract.json' }
+& ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Packaging @source
+if ($IsWindows) {
+    & ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch @source
+    & ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls @source
+    & ./eng/pinvoke/prepare-demo-packages.ps1 @source
+}
+```
+
 ### Candidate feed
 
-Each [staging run](build-and-test.md#cross-platform-candidate) produces a RID directory with the native package, managed inputs and a SHA256 manifest. Keep these inputs separate from local feeds. `candidate.py assemble` checks all three manifests and Runtime surfaces. Each runner checks the package list and SHA256 digests against `package-contract.json` before restore.
+Each staging run produces a RID directory with the native package, managed inputs and a SHA256 manifest. Keep these inputs separate from local feeds. `candidate.py assemble` checks all three manifests and Runtime surfaces. Each runner checks the package list and SHA256 digests against `package-contract.json` before restore.
 
 The Windows preview and cross-platform candidate packers inspect the finished NuGet archives before reporting success. The contract check validates the dependency versions, managed asset paths, original assembly hashes, public signatures and renderer protocol. Compare `package-contract.json` with the versioned contract when reviewing changes. The baseline covers the replacement API subset. New members can extend it after verification.
 
@@ -36,6 +77,18 @@ The full suite also runs isolated copies of the OffScreen deployment with a miss
 
 `conflict-report.json` covers direct and transitive conflicts, a corrected dependency, and a wrong RID. Windows also checks direct and transitive official Common dependencies, missing or conflicting Native packages, version mismatches, shared controls and a library without a RID. See [dependency compatibility](support.md#dependency-compatibility).
 
+## Verification options
+
+| Option | Suite | When to use it |
+| --- | --- | --- |
+| `-PackagingSmoke` | `Packaging` | Run the default deployment and provider checks used by pull requests. |
+| `-Performance` | `Stability` | Add [ten-minute stress and performance checks](#performance-measurements). |
+| `-Stability` | `Integration` | Include the stability checks in a local integration run. |
+| `-ExcludeGui` | `Integration` | Match [CI](../.github/workflows/ci.yml), which runs `Gui` separately. Use without `-Stability` or `-AutomatedDrag`. |
+| `-Interactive` | `Gui` | Perform [manual checks](../tests/Gui/README.md#interactive-review) on Windows or macOS. |
+| `-AutomatedDrag` | `Gui`, `Integration` | [Drag a real macOS title bar](../tests/Gui/README.md#automated-macos-drag) without `-Interactive`. |
+| `-Control` | `Switch` | Limit the run to `Wpf`, `WinForms` or `OffScreen`. |
+
 ## Verification reports
 
 The [console host probe](build-and-test.md#build) checks the loaded Common, Runtime, Hosting and control hashes, exception propagation, the renderer handshake, 1× and 2× rendering, PNG pixels and shutdown. Reports are under `artifacts/runtime/<rid>/offscreen-host/`. [Three-platform verification](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49195199974) covers the source-built control with both original Common assemblies. The Linux source probe uses a managed helper with the sandbox disabled. Package sandbox verification runs separately.
@@ -44,7 +97,26 @@ CI runs Packaging on fresh runners. Each entry restores from the same eight pack
 
 ## API behavior evidence
 
-See [verification and local replay](build-and-test.md#api-behavior-evidence) for commands and required CI artifacts.
+Use the CI SDK to [run the suites](build-and-test.md#test). Run `Contracts` on each RID and `WindowsControls` on Windows. Each control creates 54 browsers for settings comparisons and two more for control and input probes.
+
+- **Windows** Set `CEF_PINVOKE_TEST_PRINT_DIALOG=1` on a disposable desktop before testing native print cancellation. Full WPF clipboard, source viewer and print checks require a GitHub-hosted Windows desktop.
+- **Linux** Permission checks require `xvfb-run` and `xauth` in addition to the display-free run.
+- **macOS** The source host uses `CEF_PINVOKE_TEST_PRINT_PANEL=1` to detect and cancel a new AppKit print panel.
+
+### Replay coverage locally
+
+Check out the tested commit. From the same CI run, extract the three `runtime-contracts-*` artifacts into separate folders under `artifacts/reports/contracts` and `source-comparison` into `artifacts/reports`.
+
+```powershell
+& $python -B tests/Contracts/behavior_coverage.py artifacts/reports (git rev-parse HEAD)
+```
+
+Run the negative tests without starting CEF.
+
+```powershell
+& $python -B tests/Contracts/test_behavior_coverage.py
+& $python -B tests/Integration/SharedOffScreen/test_comparison.py
+```
 
 ### Contract inventory and public data
 
@@ -269,11 +341,21 @@ The CI `compare-controls` job checks the official Windows baseline and five host
 
 ## Performance measurements
 
-On Linux, `python3 -B eng/pinvoke/verify_linux_integration.py --stability-only --performance` runs the [performance checks](build-and-test.md#performance) directly. Omit `-Performance` from the standalone Stability suite for the additional sandbox checks.
+Use an idle host. Windows needs a signed-in desktop, about 12 GiB per run and [`@source`](#package-verification) for the WPF comparison.
+
+```powershell
+if ($IsWindows) {
+    & ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Stability -Performance @source
+} else {
+    & ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Stability -Performance
+}
+```
+
+On Linux, `python3 -B eng/pinvoke/verify_linux_integration.py --stability-only --performance` runs the performance checks directly. Omit `-Performance` from the standalone Stability suite for the additional sandbox checks.
 
 Inspect `artifacts/<rid>/integration/<run>/performance.json` and the [lifecycle journals](offscreen-verification.md#lifecycle-measurements). Each host reports cold and warm first paint, CPU, allocation and working set trends. Compare warm RSS with managed heap samples after forced collections, callback roots, CEF logs and native diagnostics before attributing a rise to a leak. The [Windows comparison](../tests/Switch/README.md#official-baselines) uses official CefSharp measured in the same WPF pair. Performance differences are informational. Real-time antivirus protection such as Microsoft Defender can delay CEF child process startup and increase cold first paint times. All hosts require complete journals, successful shutdown and clean helper exit.
 
-For the separate WPF repeatability check, set up [`@source`](build-and-test.md#package-verification) and use a fresh output directory on Windows. Run `& ./eng/pinvoke/measure-wpf.ps1 -Repeatability -OutputRoot artifacts/diagnostics/wpf-series @source`. Keep the environment and DPI consistent within each pair. The report includes all three pairs and compares the arithmetic means of their metrics. See [replaying the measurements](../tests/Switch/README.md#official-baselines).
+For the separate WPF repeatability check, set up [`@source`](#package-verification) and use a fresh output directory on Windows. Run `& ./eng/pinvoke/measure-wpf.ps1 -Repeatability -OutputRoot artifacts/diagnostics/wpf-series @source`. Keep the environment and DPI consistent within each pair. The report includes all three pairs and compares the arithmetic means of their metrics. See [replaying the measurements](../tests/Switch/README.md#official-baselines).
 
 ## CI workflows and candidate evidence
 
@@ -281,16 +363,53 @@ To reproduce the Runtime checks in [CI](../.github/workflows/ci.yml), dispatch t
 
 Full CI records runner metadata and available diagnostic paths in each `environment-*` artifact. Scheduled and full manual candidate runs check all three package matrices against the host reports and archive `release-verification.json` in `shared-comparison`. The report records the tested macOS configuration under `macOSPreview` and unverified distribution scenarios under `deferred`. This check does not publish packages.
 
-For [candidate replay](build-and-test.md#candidate-verification), preserve all paths listed in `release-verification.json`. The verifier checks the commit, working contract inputs and report hashes. Interactive reviews and the three paired WPF measurements run separately.
+### Candidate verification
 
-For candidate verification, match the commit in `source-comparison`, `package-comparison` and `shared-comparison/host-verification.json`. Check the business DLL hash across both sets of runs. Compare the package digests, frozen plugin and restored phase in each Windows `switch-report.json` with `candidate-verification.json`. Check `desktopReview` separately from the automated result.
+Run [CI](../.github/workflows/ci.yml) with `candidate` enabled and `runtimeOnly` and `officialOnly` disabled. The shared business build fixes the candidate version for all three RIDs. Rerunning failed jobs retains that version. A full rerun creates a new version.
+
+Check out the tested commit. Extract each artifact under its own name in `artifacts/evidence`. Copy the JSON files from `shared-comparison` to the evidence root. Preserve the paths in `release-verification.json` and the original file bytes.
+
+```powershell
+& $python -B eng/pinvoke/verify_upgrade.py artifacts/evidence --output artifacts/verification.json
+& $python -B tests/Switch/test_upgrade.py
+& $python -B eng/pinvoke/compare_versions.py HEAD artifacts/diff.json
+```
+
+Optionally add `--business artifacts/business/business.json` to `verify_upgrade.py` for the [business application](../tests/Switch/README.md#business-application). Review local differences before updating baselines.
+
+The verifier checks the commit, working contract inputs and report hashes. Interactive reviews and the three paired WPF measurements run separately.
+
+Match the commit in `source-comparison`, `package-comparison` and `shared-comparison/host-verification.json`. Check the business DLL hash across both sets of runs. Compare the package digests, frozen plugin and restored phase in each Windows `switch-report.json` with `candidate-verification.json`. Check `desktopReview` separately from the automated result.
 
 ## Official baselines and contracts
 
 Regenerate official metadata independently of the replacement assembly. The [lock](../eng/pinvoke/versions.lock.json) covers the four official .NETCore packages, CEF runtime and native package, source archive, signing key and platform distributions.
 
+### Verify Windows inputs
+
+On Windows x64 use an empty archive directory for a fresh download. Add `-DistributionRoot artifacts/cef-cache` to `verify-inputs.ps1` to check all three downloaded CEF archives.
+
+```powershell
+pwsh ./eng/pinvoke/verify-inputs.ps1 -ArchiveRoot artifacts/official-inputs
+pwsh ./eng/pinvoke/export-official.ps1
+pwsh ./eng/pinvoke/verify-official-contracts.ps1
+pwsh ./eng/pinvoke/run-official.ps1 -Mode Smoke -NuGetSource "$PWD/artifacts/official-inputs"
+pwsh ./eng/pinvoke/run-official.ps1 -Mode Measure -NuGetSource "$PWD/artifacts/official-inputs"
+```
+
+### Inspect Common assemblies
+
+Use the CI SDK and runtime for [Common inspection](runtime-binding.md#facade-binding) on each matching host.
+
+```powershell
+pwsh ./eng/pinvoke/export-official.ps1 -CommonOnly
+dotnet run --project tools/ContractExtractor -c Release -- --common $rid artifacts/common-assets (git rev-parse HEAD) "artifacts/common-$rid.json"
+```
+
 Extraction writes package-qualified paths to `artifacts/official-assets/assets.json`. The contract check builds the extractor, regenerates metadata and inventory twice, and verifies both against the [committed profile](../contracts/158.0.70/). See [desktop fixtures](../tests/Switch/README.md#official-baselines) for isolated repeat runs, plugin checks and performance evidence.
 
 `export-official.ps1 -CommonOnly` writes only the two managed implementations.
 
-The CI workflow accepts `officialOnly` for an independent run. It uploads `common-<rid>` and `official-win-x64` artifacts. To compare downloaded reports, extract each Common artifact into its own named folder and run `python -B tests/Contracts/check_common.py (git rev-parse HEAD) common-win-x64/common.json common-linux-x64/common.json common-osx-arm64/common.json`. Missing, duplicate or mixed-commit reports fail the comparison.
+### Compare reports
+
+Enable only `officialOnly` in CI to collect `common-<rid>` and `official-win-x64` artifacts. To compare downloaded reports, extract each Common artifact into its own named folder and run `& $python -B tests/Contracts/check_common.py (git rev-parse HEAD) common-win-x64/common.json common-linux-x64/common.json common-osx-arm64/common.json`. Missing, duplicate or mixed-commit reports fail the comparison.
