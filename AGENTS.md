@@ -22,6 +22,7 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
   - **PackageGuard/** — Build and publish checks for conflicting NuGet providers.
   - **Native/** — Linux and macOS CEF payloads, deployment targets and app bundle signing.
   - **Windows/** — Windows facade and Native package definitions, CEF bootstrap and deployment targets.
+    - **Launcher/** — Build tool for applying application version and icon resources to Windows sandbox launchers.
 - **src/** — Backend and CefSharp compatibility layer.
   - **Backend.Cef/** — CEF object lifetime, threading, and browser operations.
   - **Backend.Cef.Interop/** — CEF C ABI bindings and native library loading.

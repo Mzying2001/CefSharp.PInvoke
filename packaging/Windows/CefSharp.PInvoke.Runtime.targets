@@ -29,11 +29,33 @@
     <_CefNative Include="$(_CefPayload)subprocess/**/*">
       <Destination>subprocess/%(RecursiveDir)%(Filename)%(Extension)</Destination>
     </_CefNative>
-    <_CefNative Include="$(_CefPayload)bootstrap/$(_CefLauncher)" Destination="$(AssemblyName).exe" Condition="'$(_CefBootstrap)' == 'true'" />
     <_CefNative Include="$(_CefPayload)bootstrap/Bootstrap.dll" Destination="$(AssemblyName).dll" Condition="'$(_CefBootstrap)' == 'true'" />
     <_CefNative Include="$(_CefPayload)subprocess/chrome_elf.dll" Destination="chrome_elf.dll" Condition="'$(_CefBootstrap)' == 'true'" />
   </ItemGroup>
-  <Target Name="InstallCefBootstrap" AfterTargets="Build" Condition="'$(_CefApplication)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+  <Target Name="GetCefApplicationLauncherPath">
+    <PropertyGroup>
+      <_CefLauncherKey>$([MSBuild]::StableStringHash('$(MSBuildProjectFullPath)|$(Configuration)|$(TargetFramework)|$(RuntimeIdentifier)|$(_CefLauncher)'))</_CefLauncherKey>
+      <_CefApplicationExe>$(IntermediateOutputPath)cef/$(_CefLauncherKey)/$(AssemblyName).exe</_CefApplicationExe>
+    </PropertyGroup>
+  </Target>
+  <Target Name="CleanCefApplicationLauncher" BeforeTargets="CoreClean" DependsOnTargets="GetCefApplicationLauncherPath" Condition="'$(_CefBootstrap)' == 'true'">
+    <Delete Files="$(_CefApplicationExe)" />
+  </Target>
+  <Target Name="PrepareCefApplicationLauncher" DependsOnTargets="GetCefApplicationLauncherPath" Condition="'$(_CefApplication)' == 'true' and '$(_CefBootstrap)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <Exec Command="dotnet &quot;$(_CefPayload)launcher/Launcher.dll&quot; &quot;$(_CefPayload)bootstrap/$(_CefLauncher)&quot; &quot;$(TargetPath)&quot; &quot;$(_CefApplicationExe)&quot;"
+          EnvironmentVariables="CefLauncherTitle=$([MSBuild]::Escape('$(AssemblyTitle)'));CefLauncherProduct=$([MSBuild]::Escape('$(Product)'));CefLauncherIcon=$([MSBuild]::Escape('$(ApplicationIcon)'))" />
+    <GetFileHash Files="$(_CefApplicationExe)">
+      <Output TaskParameter="Hash" PropertyName="_CefApplicationHash" />
+    </GetFileHash>
+    <ItemGroup>
+      <FileWrites Include="$(_CefApplicationExe)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="InstallCefBootstrap" AfterTargets="Build" DependsOnTargets="PrepareCefApplicationLauncher" Condition="'$(_CefApplication)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <GetFileHash Files="$(_CefRoot)$(AssemblyName).exe" Condition="'$(_CefBootstrap)' == 'true' and Exists('$(_CefRoot)$(AssemblyName).exe')">
+      <Output TaskParameter="Hash" PropertyName="_CefInstalledHash" />
+    </GetFileHash>
+    <Copy SourceFiles="$(_CefApplicationExe)" DestinationFolder="$(_CefRoot)" Condition="'$(_CefBootstrap)' == 'true' and '$(_CefInstalledHash)' != '$(_CefApplicationHash)'" />
     <Copy SourceFiles="@(_CefNative)" DestinationFiles="@(_CefNative->'$(_CefRoot)%(Destination)')" SkipUnchangedFiles="true" />
     <WriteLinesToFile File="$(_CefRoot)$(AssemblyName).exe.cef" Lines="subprocess" Overwrite="true" WriteOnlyWhenDifferent="true" Condition="'$(_CefBootstrap)' == 'true'" />
     <ItemGroup>
@@ -42,12 +64,18 @@
     <Copy SourceFiles="@(_CefContent)" DestinationFiles="@(_CefContent->'$(_CefRoot)%(TargetPath)')"
           SkipUnchangedFiles="true" Condition="'$(_CefBootstrap)' == 'true'" />
   </Target>
-  <Target Name="PublishCefBootstrap" AfterTargets="ComputeFilesToPublish" Condition="'$(_CefApplication)' == 'true'">
+  <Target Name="PublishCefBootstrap" AfterTargets="ComputeFilesToPublish" DependsOnTargets="PrepareCefApplicationLauncher" Condition="'$(_CefApplication)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <!-- Repair stale files even if the SDK would skip a same-size, same-time copy. -->
+    <GetFileHash Files="$(PublishDir)$(AssemblyName).exe" Condition="'$(_CefBootstrap)' == 'true' and Exists('$(PublishDir)$(AssemblyName).exe')">
+      <Output TaskParameter="Hash" PropertyName="_CefPublishedHash" />
+    </GetFileHash>
+    <Copy SourceFiles="$(_CefApplicationExe)" DestinationFolder="$(PublishDir)" Condition="'$(_CefPublishedHash)' != '' and '$(_CefPublishedHash)' != '$(_CefApplicationHash)'" />
     <ItemGroup>
       <ResolvedFileToPublish Condition="'$(_CefBootstrap)' == 'true' and ('%(Extension)' == '.dll' or '%(RelativePath)' == '$(AssemblyName).deps.json' or '%(RelativePath)' == '$(AssemblyName).runtimeconfig.json' or '%(Extension)' == '.pdb') and ('%(ResolvedFileToPublish.TargetPath)' == '' or '%(Filename)' == '$(AssemblyName).resources')">
         <RelativePath>managed/%(RelativePath)</RelativePath>
       </ResolvedFileToPublish>
       <ResolvedFileToPublish Include="@(_CefNative)" RelativePath="%(_CefNative.Destination)" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="$(_CefApplicationExe)" RelativePath="$(AssemblyName).exe" CopyToPublishDirectory="PreserveNewest" Condition="'$(_CefBootstrap)' == 'true'" />
       <ResolvedFileToPublish Include="$(_CefRoot)$(AssemblyName).exe.cef" RelativePath="$(AssemblyName).exe.cef" CopyToPublishDirectory="PreserveNewest" Condition="'$(_CefBootstrap)' == 'true'" />
     </ItemGroup>
   </Target>

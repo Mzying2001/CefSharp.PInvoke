@@ -125,11 +125,13 @@ if ($LASTEXITCODE -ne 0) { throw 'CEF distribution or notice validation failed.'
 $distribution = $versions.cef.distributions[$Rid]
 $cefRoot = Join-Path $repoRoot "artifacts/cef-cache/$($distribution.sha256)/$($distribution.fileName.Replace('.tar.bz2',''))"
 $bootstrap = Join-Path $OutputRoot 'bootstrap'
+Invoke-Dotnet publish (Join-Path $repoRoot 'packaging/Windows/Launcher') -c $Configuration -o "$OutputRoot/launcher" --artifacts-path "$OutputRoot/launcher-build"
 & pwsh -NoProfile -File "$repoRoot/packaging/Windows/build-bootstrap.ps1" $bootstrap $cefRoot
 if ($LASTEXITCODE) { throw 'CEF sandbox build failed.' }
 foreach ($file in 'bootstrap.exe','bootstrapc.exe') {
     Assert-FileHash "$cefRoot/Release/$file" $distribution.bootstrapSha256[$file]
     Copy-Item "$cefRoot/Release/$file" $bootstrap
+    $distribution.bootstrapSha256[$file] | Set-Content -LiteralPath "$bootstrap/$file.sha256" -Encoding ascii
 }
 
 if ($CandidateVersion) {
