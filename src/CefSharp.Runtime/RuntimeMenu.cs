@@ -298,6 +298,13 @@ namespace CefSharp.Core
                 var view = adapter.Control;
                 if (adapter.IsDisposed || adapter.FindBrowser(browser) is not RuntimeBrowser target ||
                     view.MenuHandler is not IContextMenuHandler handler) { return 0; }
+#if CEF_WINDOWS
+                // The built-in WPF handler attaches its menu to the opener. Let a windowed
+                // popup own the native menu and mouse capture instead.
+                if (target.IsPopup && !target.GetHost().WindowRenderingDisabled &&
+                    handler.GetType().FullName == "CefSharp.Wpf.Handler.ContextMenuHandler" &&
+                    handler.GetType().Assembly.GetName().Name == "CefSharp.Wpf") { return 0; }
+#endif
                 continuation?.Attach(target);
                 using var current = new RuntimeFrame(target, CefReference.Retain(frame));
                 if (args == null) { handler.OnContextMenuDismissed(view, target, current); }
