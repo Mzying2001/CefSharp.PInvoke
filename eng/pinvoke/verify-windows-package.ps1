@@ -87,6 +87,13 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
     }
     if ($Release) {
         $sources["$Name.exe"] = "$native/bootstrap/bootstrapc.exe"
+        $iconOptions = @(if ($Component -eq 'Wpf') { "$workspace/application.ico" })
+        $templateHash = & python -B "$repoRoot/tests/Packaging/launcher.py" "$tools/bootstrap/bootstrapc.exe" "$Folder/$Name.exe" "$Folder/managed/$Name.dll" @iconOptions
+        if ($LASTEXITCODE) { throw "Launcher verification failed for $Name." }
+        if ($Component -eq 'Wpf') {
+            & python -B "$repoRoot/tests/Packaging/test_launcher.py" $tools "$Folder/managed/$Name.dll" @iconOptions
+            if ($LASTEXITCODE) { throw 'Launcher resource tests failed.' }
+        }
         $sources["$Name.dll"] = "$native/bootstrap/Bootstrap.dll"
         $sources['chrome_elf.dll'] = "$native/subprocess/chrome_elf.dll"
         if ((Get-Content "$Folder/$Name.exe.cef" -Raw).Trim() -ne 'subprocess') { throw 'Wrong deployment manifest.' }
@@ -101,8 +108,10 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
         $path = [IO.Path]::GetRelativePath($Folder, $_.FullName).Replace('\', '/')
         if (!$sources.Contains($path)) { throw "Unexpected asset $path in $Folder." }
         $hash = (Get-FileHash $_.FullName).Hash
-        if ($sources[$path] -ne 'application') { Assert-FileHash "$Cache/$($sources[$path])" $hash }
-        @{ path = $path; source = $sources[$path]; sha256 = $hash; attributes = $_.Attributes.ToString() }
+        $record = @{ path = $path; source = $sources[$path]; sha256 = $hash; attributes = $_.Attributes.ToString() }
+        if ($Release -and $path -eq "$Name.exe") { $record.templateSha256 = $templateHash }
+        elseif ($sources[$path] -ne 'application') { Assert-FileHash "$Cache/$($sources[$path])" $hash }
+        $record
     })
     foreach ($path in @("$managed$Name.dll", "$Name.exe", "$Name.dll") | Select-Object -Unique) {
         $pe = [System.Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead("$Folder/$path"))
@@ -156,8 +165,31 @@ $reports = foreach ($entryName in $entries) {
         $work = (New-Item -ItemType Directory -Path "$consumer/$configuration 工作").FullName
         $options = $properties + @("-p:AssemblyName=$name", '--no-restore', '-c', $configuration)
         if ($release) {
+            if ($component -eq 'Wpf') {
+                & python -B "$repoRoot/tests/Packaging/launcher.py" --fixture "$workspace/application.ico"
+                if ($LASTEXITCODE) { throw 'Icon fixture failed.' }
+                $options += @('-p:ApplicationIcon=application.ico', '-p:AssemblyTitle=星河工作台', '-p:Product=星河办公套件',
+                    '-p:Company=星河软件', '-p:FileVersion=2.5.1.0', '-p:InformationalVersion=2.5.1-preview.3')
+            }
             Invoke-Dotnet publish $project -o $publish @options | Out-Host
-            Invoke-Dotnet publish $project -o $publish @options | Out-Host
+            $built = "$consumer/bin/Release/$outputTfm/$Rid/$name.exe"
+            Assert-FileHash "$publish/$name.exe" (Get-FileHash $built).Hash
+            if ($component -eq 'Wpf') {
+                $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($built)
+                if ($info.FileDescription -cne '星河工作台' -or $info.ProductName -cne '星河办公套件' -or
+                    $info.FileVersion -ne '2.5.1.0' -or !$info.ProductVersion.StartsWith('2.5.1-preview.3')) {
+                    throw "Unexpected application version information in $built."
+                }
+                # Exercise a stale publish destination without changing its size or timestamp.
+                $destination = "$publish/$name.exe"
+                $stamp = [IO.File]::GetLastWriteTimeUtc($destination)
+                $bytes = [IO.File]::ReadAllBytes($destination)
+                $bytes[0] = 0
+                [IO.File]::WriteAllBytes($destination, $bytes)
+                [IO.File]::SetLastWriteTimeUtc($destination, $stamp)
+            }
+            Invoke-Dotnet publish $project -o $publish --no-build @options | Out-Host
+            Assert-FileHash "$publish/$name.exe" (Get-FileHash $built).Hash
         } else { Invoke-Dotnet build $project @options | Out-Host }
         $manifest = @(Assert-Layout $folder $name $release $component $cache $assets)
         $stdout = "$work/browser.json"

@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 
 FIXTURES = Path(__file__).resolve().parent
+sys.path.insert(0, str(FIXTURES.parent / "Packaging"))
+from launcher import verify_launcher
 PROJECTS = {"Wpf": "OfficialFixture", "WinForms": "WinFormsFixture", "OffScreen": "OffScreenFixture"}
 PHASES = ("official", "replacement", "restored")
 RUNTIME = "CefSharp.Core.Runtime.dll"
@@ -184,8 +186,13 @@ def deployment(stage, control, version):
     for name in (PLUGIN, "Fixture.html"):
         record(name, "OfficialFixture/" + name, INPUTS["OfficialFixture/" + name])
     if replacement:
-        for name, member in ((project + ".exe", "bootstrap/bootstrap.exe"),
-                             (project + ".dll", "bootstrap/Bootstrap.dll"),
+        package = REPLACEMENT + "Native.win-x64"
+        origin = f"{package}/{packages[package]}/tools/win-x64/bootstrap/bootstrap.exe"
+        template = stage / "packages" / origin.lower()
+        exe = publish / (project + ".exe")
+        digest = verify_launcher(template, exe, publish / folder / (project + ".dll"))
+        files[exe.name] = {"source": origin, "templateSha256": digest, "sha256": sha(exe)}
+        for name, member in ((project + ".dll", "bootstrap/Bootstrap.dll"),
                              ("chrome_elf.dll", "subprocess/chrome_elf.dll")):
             asset(name, REPLACEMENT + "Native.win-x64", "tools/win-x64/" + member)
         sidecar = publish / (project + ".exe.cef")
