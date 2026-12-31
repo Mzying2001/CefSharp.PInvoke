@@ -70,7 +70,7 @@ def verify(rid, run, stage):
     app = deploy(rid, stage, common, native, runtime, business)
     expected = {name: sha256(directory / (name + ".dll")) for name, directory in (
         ("CefSharp", common), ("CefSharp.Core", common), ("CefSharp.Core.Runtime", runtime),
-        ("CefSharp.PInvoke.Hosting", runtime), ("CefSharp.OffScreen", runtime.parent / "offscreen"))}
+        ("CefSharp.BrowserSubprocess.Core", runtime), ("CefSharp.OffScreen", runtime.parent / "offscreen"))}
     environment = os.environ.copy()
     if rid == "osx-arm64" and environment.get("RUNNER_ENVIRONMENT") == "github-hosted":
         environment["CEF_PINVOKE_TEST_PRINT_PANEL"] = "1"
@@ -121,8 +121,7 @@ def exercise(app, run, expected, options, environment, url):
         profile.mkdir(parents=True)
         subprocess.run([app, run / "implicit", url, "--implicit", f"--user-data-dir={profile}"],
                        cwd=run, check=True, timeout=40, env=environment)
-    if host_rid() != "osx-arm64":
-        subprocess.run([app, run / "pump", url, *options, "--callbacks", "--pump"], cwd=run, check=True, timeout=40, env=environment)
+    subprocess.run([app, run / "pump", url, *options, "--callbacks", "--pump"], cwd=run, check=True, timeout=40, env=environment)
     subprocess.run([app, run / "callbacks", url, *options, "--callbacks"], cwd=run, check=True, timeout=60, env=environment)
     for mode in ("--cookie-write", "--cookie-read"):
         subprocess.run([app, run / "cookie-restart", url, *options, mode], cwd=run, check=True, timeout=40, env=environment)

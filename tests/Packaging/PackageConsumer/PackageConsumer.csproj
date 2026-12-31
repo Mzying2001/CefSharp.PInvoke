@@ -13,6 +13,8 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="ConsoleApplication.cs" Condition="'$(ConsoleOffScreen)' != 'true'" />
+    <Compile Include="../../Integration/OffScreenHost/ConsoleApplication.cs" Condition="'$(ConsoleOffScreen)' == 'true' and !Exists('ConsoleApplication.cs')" />
     <PackageReference Include="CefSharp.PInvoke.$(CefSharpComponent)" Version="[$(CefSharpPInvokePackageVersion)]" />
     <PackageReference Condition="'$(ConsoleOffScreen)' == 'true'" Include="CefSharp.PInvoke.Native.win-x64" Version="[$(CefSharpPInvokePackageVersion)]" />
     <Reference Condition="'$(ConsoleOffScreen)' == 'true'" Include="SharedOffScreen" HintPath="$(CefSharedOffScreen)" />

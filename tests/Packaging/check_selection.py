@@ -49,7 +49,7 @@ def check(feed, version, report):
             target = assets["targets"][f"{group}/{rid}"]
             control = target[f"CefSharp.PInvoke.OffScreen/{version}"]
             for field, folder in (("compile", "ref"), ("runtime", "lib")):
-                expected = {f"{folder}/{group}/CefSharp.{name}.dll" for name in ("OffScreen", "PInvoke.Hosting")}
+                expected = {f"{folder}/{group}/CefSharp.OffScreen.dll"}
                 if set(control[field]) != expected:
                     raise ValueError(f"Wrong {field} assets on {tfm}/{rid}: {control[field]}")
             native = [name for name in target if name.startswith("CefSharp.PInvoke.Native.")]

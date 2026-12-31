@@ -211,7 +211,6 @@
     {
       "evidence": "loaded.json",
       "members": [
-        "OffScreenHost.Run",
         "Cef.Initialize",
         "Cef.Shutdown"
       ]

@@ -23,6 +23,7 @@ $config = "$run/consumer.config"
 $workspace = [IO.Directory]::CreateTempSubdirectory('CefSharp-').FullName
 $project = Join-Path $workspace 'PackageConsumer.csproj'
 Get-ChildItem "$repoRoot/tests/Packaging/PackageConsumer" -File | Copy-Item -Destination $workspace
+Copy-Item "$repoRoot/tests/Integration/OffScreenHost/ConsoleApplication.cs" -Destination "$workspace/ConsoleApplication.cs"
 Copy-Item "$repoRoot/tests/Switch/OfficialFixture/plugins" -Destination $workspace -Recurse
 $baseline = Get-Content "$repoRoot/contracts/$($versions.contractProfile)/official-win-x64.json" -Raw | ConvertFrom-Json
 $entries = @('Wpf', 'WinForms', 'OffScreen')
@@ -59,7 +60,6 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
         $prefix = if ($key.StartsWith("$entry/")) { "ref/$tfm" } else { 'ref/net8.0' }
         $expected = if ($key.StartsWith("$entry/")) {
             "CefSharp.$Component"
-            if ($Component -eq 'OffScreen' -and $contract.ContainsKey('rids')) { 'CefSharp.PInvoke.Hosting' }
         } elseif ($key.StartsWith('CefSharp.PInvoke.Runtime/')) { 'CefSharp.Core.Runtime' }
         else { 'CefSharp', 'CefSharp.Core' }
         $refs = @($expected | ForEach-Object { "$prefix/$_.dll" })
@@ -247,10 +247,9 @@ $reports = foreach ($entryName in $entries) {
         Assert-ProbeAssembly $process (Join-Path $managed $runtimeName) $contract.assemblies[$runtimeName]
         $parts = if ($consoleHost) { @('Common') } else { @('Common', $component) }
         if ($consoleHost) {
-            foreach ($dll in 'CefSharp.OffScreen.dll', 'CefSharp.PInvoke.Hosting.dll') {
-                $expected = "$cache/CefSharp.PInvoke.OffScreen/$version/lib/net8.0/$dll"
-                Assert-ProbeAssembly $process (Join-Path $managed $dll) (Get-FileHash $expected).Hash
-            }
+            $dll = 'CefSharp.OffScreen.dll'
+            $expected = "$cache/CefSharp.PInvoke.OffScreen/$version/lib/net8.0/$dll"
+            Assert-ProbeAssembly $process (Join-Path $managed $dll) (Get-FileHash $expected).Hash
             if ($release) {
                 & python -B "$PSScriptRoot/shared_offscreen.py" console $work $managed | Out-Host
                 if ($LASTEXITCODE) { throw 'Packaged Windows console comparison failed.' }

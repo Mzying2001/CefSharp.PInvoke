@@ -48,11 +48,11 @@ else {
     $bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
     if ($env:CefControlRuntime) {
         Copy-Item -LiteralPath (Join-Path $env:CefControlRuntime $runtimeName) -Destination $app
-        Copy-Item -LiteralPath "$env:CefControlRuntime/CefSharp.PInvoke.Hosting.dll" -Destination $app
+        Copy-Item -LiteralPath "$env:CefControlRuntime/CefSharp.BrowserSubprocess.Core.dll" -Destination $app
         Copy-Item -Path "$env:CefControlRuntime/Backend.*.dll" -Destination $app
     }
     else {
-        Invoke-Dotnet build (Join-Path $repoRoot 'src/CefSharp.PInvoke.Hosting') -c Release -o $app @runtimeProperties
+        Invoke-Dotnet build (Join-Path $repoRoot 'src/Backend.SelfHost') -c Release -o $app @runtimeProperties
     }
     Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c Release -o $helper --artifacts-path (Join-Path $run 'subprocess-build') '-p:CefRid=win-x64' "-p:CefBindings=$bindings"
     $targets += $app, $helper

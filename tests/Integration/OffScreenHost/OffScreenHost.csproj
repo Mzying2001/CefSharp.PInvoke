@@ -12,7 +12,7 @@
     <Reference ExcludeFromSingleFile="true" Include="SharedOffScreen" HintPath="$(CefSharedOffScreen)" />
     <Reference ExcludeFromSingleFile="true" Include="CefSharp.OffScreen" HintPath="$(CefRuntimeDir)/../offscreen/CefSharp.OffScreen.dll" />
     <Reference ExcludeFromSingleFile="true" Include="CefSharp" HintPath="$(CefCommonDir)/CefSharp.dll" />
-    <Reference ExcludeFromSingleFile="true" Include="CefSharp.PInvoke.Hosting" HintPath="$(CefRuntimeDir)/CefSharp.PInvoke.Hosting.dll" />
+    <Reference ExcludeFromSingleFile="true" Include="CefSharp.BrowserSubprocess.Core" HintPath="$(CefRuntimeDir)/CefSharp.BrowserSubprocess.Core.dll" />
     <Reference ExcludeFromSingleFile="true" Include="CefSharp.Core.Runtime" HintPath="$(CefRuntimeDir)/CefSharp.Core.Runtime.dll" />
     <Reference Include="$(CefRuntimeDir)/Backend.*.dll" />
     <Reference ExcludeFromSingleFile="true" Include="CefSharp.Core" HintPath="$(CefCommonDir)/CefSharp.Core.dll" />

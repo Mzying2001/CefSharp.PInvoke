@@ -15,7 +15,7 @@ import threading
 import uuid
 import zipfile
 
-from candidate import BACKEND, CONTRACT, CONTROL, HOSTING, PREFIX, REPO, RUNTIME, VERSIONS, host_rid, sha256, validate_feed
+from candidate import BACKEND, CONTRACT, CONTROL, BRIDGE, PREFIX, REPO, RUNTIME, VERSIONS, host_rid, sha256, validate_feed
 from shared_offscreen import record_shared
 from verify import get_distribution
 from verify_linux_integration import PROJECT, case
@@ -77,7 +77,7 @@ def exercise(run, app, rid, single, standalone):
     if images != expected:
         raise ValueError(f"Incorrect loaded native images: {images} vs {expected}")
     loaded = {row["identity"].split(",")[0] + ".dll": row["path"] for row in modules["assemblies"]}
-    if not {CONTROL, HOSTING, RUNTIME, *CONTRACT} <= loaded.keys() <= {CONTROL, HOSTING, RUNTIME, *CONTRACT, *BACKEND}:
+    if not {CONTROL, RUNTIME, *CONTRACT} <= loaded.keys() <= {CONTROL, RUNTIME, *CONTRACT, *BACKEND}:
         raise ValueError(f"Unexpected managed assemblies: {loaded}")
     for name, path in loaded.items():
         embedded = single and name != "CefSharp.Core.dll"
@@ -154,8 +154,8 @@ def verify_deployment(run, evidence, workspace, rid, version, key, package, busi
     runtime_root = f"runtimes/{rid}/lib/net8.0/"
     groups = {
         f"{PREFIX}Common/{version}": (CONTRACT, {runtime_root + name for name in CONTRACT}),
-        f"{PREFIX}Runtime/{version}": ([RUNTIME], {runtime_root + name for name in (RUNTIME, *BACKEND)}),
-        f"{PREFIX}OffScreen/{version}": ([CONTROL, HOSTING], {"lib/net8.0/" + name for name in (CONTROL, HOSTING)}),
+        f"{PREFIX}Runtime/{version}": ([RUNTIME], {runtime_root + name for name in (RUNTIME, BRIDGE, *BACKEND)}),
+        f"{PREFIX}OffScreen/{version}": ([CONTROL], {"lib/net8.0/" + CONTROL}),
         key: ([], set())
     }
     if set(target) != set(groups) | tooling or set(assets["libraries"]) != set(target):
@@ -226,7 +226,7 @@ def verify_deployment(run, evidence, workspace, rid, version, key, package, busi
             continue
         if not file.is_file():
             continue
-        if file.name.startswith(("CefSharp.BrowserSubprocess", "ijwhost", "TestRuntime")):
+        if file.name != BRIDGE and file.name.startswith(("CefSharp.BrowserSubprocess", "ijwhost", "TestRuntime")):
             raise ValueError(f"Unexpected Windows asset: {file}")
         if file in selected:
             source = f"{owners[selected[file]]}/{selected[file]}"
