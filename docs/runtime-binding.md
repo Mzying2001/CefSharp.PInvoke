@@ -22,7 +22,7 @@ The shared OffScreen scenario is compiled once against the .NET 8 control. CI pa
 
 The Runtime and the standalone browser fixtures share one browser session per process. Each browser has its own native client and callbacks. Closing a browser cancels its pending scripts while scripts in other browsers can still complete. Shutdown drains the CEF UI queue after the last close callback and releases the request contexts on the initialization thread.
 
-Windows and Linux default to the multithreaded CEF message loop. With a single-threaded loop, call `RunMessageLoop` on the initialization thread and close browsers and finish pending work before `QuitMessageLoop`. Call `Shutdown` on that thread after the loop returns. Chromium cannot be pumped again once the loop exits. For external pumping, provide a browser process handler and call `DoMessageLoopWork` regularly on the initialization thread, including when no scheduling request arrives.
+Windows and Linux default to the multithreaded CEF message loop. If you choose a single-threaded native loop, call `Cef.RunMessageLoop()` on the initialization thread. Close browsers and finish pending work before calling `Cef.QuitMessageLoop()`, then call `Cef.Shutdown()` on the initialization thread after the loop returns. For a manually driven external pump, provide a browser process handler and call `Cef.DoMessageLoopWork()` regularly on that thread, including when no scheduling request arrives. The [macOS console loop](#windowless-console-host) uses AppKit for scheduling.
 
 Register custom schemes before initialization with `CefSettingsBase.RegisterScheme`. A supplied `IApp` controls native scheme registration through its temporary registrar. Accepted schemes and flags propagate to child processes. Settings factories are installed on the global request context before the context notification. Runtime factory registration selects handlers for existing schemes.
 
@@ -36,11 +36,24 @@ A `net8.0` class library references `CefSharp.PInvoke.OffScreen`. A console appl
 
 The browser checks the default renderer helper and the locked ICU data before CEF initialization. A missing helper or corrupt `icudtl.dat` reports the RID and path. Restore the matching package payload if the reported SHA256 differs.
 
-Call `Cef.Initialize(settings, true, app)` once on the process main thread with `CefSharp.OffScreen.CefSettings` and an `IApp` providing a browser process handler. Set `CefSharpSettings.ShutdownOnExit = false` when managing shutdown explicitly. If initialization returns false, return `(int)Cef.GetExitCode()` on that thread without starting the application. Otherwise signal a worker from `OnContextInitialized`, dispose browsers when the work finishes and call `Cef.Shutdown()` on the initialization thread in a `finally` block. See the [console fixture](../tests/Integration/OffScreenHost/ConsoleApplication.cs) for an example that propagates application exceptions after cleanup.
+Set `WindowlessRenderingEnabled = true` on `CefSharp.OffScreen.CefSettings`. For explicit shutdown, set `CefSharpSettings.ShutdownOnExit = false`. Configure the message loop before initialization.
 
-Use the multi-threaded message loop on Windows and Linux. On macOS set `MultiThreadedMessageLoop = false` and `ExternalMessagePump = true`. Call `Cef.RunMessageLoop()` on the main thread while the worker runs. Schedule `Cef.QuitMessageLoop` with `Cef.UIThreadTaskFactory` when the worker finishes, including on failure. AppKit drives CEF work automatically during the loop. Treat schedule callbacks as notifications.
+| Platform | `MultiThreadedMessageLoop` | `ExternalMessagePump` | Console main thread |
+| --- | --- | --- | --- |
+| Windows and Linux | `true` | `false` | Wait for the worker while CEF runs its own UI thread. |
+| macOS | `false` | `true` | Call `Cef.RunMessageLoop()` so AppKit can process events and CEF work. |
 
-Applications using the former `OffScreenHost.Run` extension must adopt this lifecycle and recompile. For a custom managed child, replace `RendererProcess.Run(handler)` with `new CefSharp.BrowserSubprocess.BrowserSubprocessExecutable().Main(args, handler)` in the helper entry point. Reference the matching `CefSharp.BrowserSubprocess.Core.dll` explicitly or load it at runtime as in the [desktop probe](../tests/Gui/WindowsControls/Renderer.cs). Default native sandbox helpers do not load managed handlers.
+1. Call `Cef.Initialize` once on the main thread. The [console fixture](../tests/Integration/OffScreenHost/ConsoleApplication.cs) passes an `IApp` to receive process callbacks. If initialization returns false, return `(int)Cef.GetExitCode()` on the same thread without starting browser work.
+2. Signal the worker from `IBrowserProcessHandler.OnContextInitialized`. Dispose its browsers before the worker finishes. On macOS, schedule `Cef.QuitMessageLoop` through `Cef.UIThreadTaskFactory` in the worker’s `finally` block. AppKit handles scheduling during the loop, so the application only observes schedule callbacks.
+3. After the worker finishes and any main-thread loop returns, call `Cef.Shutdown()` on the initialization thread in a `finally` block. Propagate worker exceptions after cleanup.
+
+When migrating from the previous console helper, move initialization and shutdown into the application entry point and recompile.
+
+### Custom managed subprocesses
+
+Call `new CefSharp.BrowserSubprocess.BrowserSubprocessExecutable().Main(args, handler)` from the child entry point to receive [renderer callbacks](support.md#managed-renderer-callbacks). Reference the matching `CefSharp.BrowserSubprocess.Core.dll` explicitly or load it at runtime as in the [desktop probe](../tests/Gui/WindowsControls/Renderer.cs). The Windows Native package deploys this assembly. On Linux and macOS it comes from the Runtime package for the selected RID. Default native sandbox helpers do not load managed handlers.
+
+### Command-line switches
 
 When a switch already exists on the command line, the runtime preserves it over an entry in `CefCommandLineArgs`. For `enable-features` and `disable-features`, `CefSharpSettings.MergeFeaturesCommandLineArgs` selects whether to merge CEF's feature list with the configured value or replace it. Preserve CEF's defaults when hosting Chrome child windows.
 

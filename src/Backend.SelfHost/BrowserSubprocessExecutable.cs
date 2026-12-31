@@ -4,13 +4,14 @@ using System.Collections.Generic;
 
 namespace CefSharp.BrowserSubprocess
 {
-    /// <summary>Provides the reflection entry point expected by SelfHost.Main.</summary>
+    /// <summary>Runs managed CEF child processes for SelfHost and custom renderer callbacks.</summary>
     public sealed class BrowserSubprocessExecutable
     {
         /// <summary>Runs a managed CEF child with the default renderer.</summary>
         public int Main(IEnumerable<string> args) => Main(args, null);
 
         /// <summary>Runs a managed CEF child with optional renderer callbacks.</summary>
+        /// <remarks>CEF reads the child role from the process command line. Pass the helper's original arguments.</remarks>
         public int Main(IEnumerable<string> args, IRenderProcessHandler handler)
         {
             ArgumentNullException.ThrowIfNull(args);
