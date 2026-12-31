@@ -51,6 +51,21 @@
       <FileWrites Include="$(_CefApplicationExe)" />
     </ItemGroup>
   </Target>
+  <!-- Redirect only the SDK's build copies from managed/ to the launcher directory.
+       Keep the original target paths for publish and project references. -->
+  <Target Name="RedirectCefApplicationContent" AfterTargets="GetCopyToOutputDirectoryItems" Condition="'$(_CefBootstrap)' == 'true'">
+    <ItemGroup>
+      <_SourceItemsToCopyToOutputDirectory Condition="'%(TargetPath)' != '$(AssemblyName).deps.json' and '%(TargetPath)' != '$(AssemblyName).runtimeconfig.json'">
+        <TargetPath>../%(TargetPath)</TargetPath>
+      </_SourceItemsToCopyToOutputDirectory>
+      <_SourceItemsToCopyToOutputDirectoryAlways Condition="'%(TargetPath)' != '$(AssemblyName).deps.json' and '%(TargetPath)' != '$(AssemblyName).runtimeconfig.json'">
+        <TargetPath>../%(TargetPath)</TargetPath>
+      </_SourceItemsToCopyToOutputDirectoryAlways>
+      <_SourceItemsToCopyToOutputDirectoryIfDifferent Condition="'%(TargetPath)' != '$(AssemblyName).deps.json' and '%(TargetPath)' != '$(AssemblyName).runtimeconfig.json'">
+        <TargetPath>../%(TargetPath)</TargetPath>
+      </_SourceItemsToCopyToOutputDirectoryIfDifferent>
+    </ItemGroup>
+  </Target>
   <Target Name="InstallCefBootstrap" AfterTargets="Build" DependsOnTargets="PrepareCefApplicationLauncher" Condition="'$(_CefApplication)' == 'true' and '$(DesignTimeBuild)' != 'true'">
     <GetFileHash Files="$(_CefRoot)$(AssemblyName).exe" Condition="'$(_CefBootstrap)' == 'true' and Exists('$(_CefRoot)$(AssemblyName).exe')">
       <Output TaskParameter="Hash" PropertyName="_CefInstalledHash" />
@@ -58,11 +73,6 @@
     <Copy SourceFiles="$(_CefApplicationExe)" DestinationFolder="$(_CefRoot)" Condition="'$(_CefBootstrap)' == 'true' and '$(_CefInstalledHash)' != '$(_CefApplicationHash)'" />
     <Copy SourceFiles="@(_CefNative)" DestinationFiles="@(_CefNative->'$(_CefRoot)%(Destination)')" SkipUnchangedFiles="true" />
     <WriteLinesToFile File="$(_CefRoot)$(AssemblyName).exe.cef" Lines="subprocess" Overwrite="true" WriteOnlyWhenDifferent="true" Condition="'$(_CefBootstrap)' == 'true'" />
-    <ItemGroup>
-      <_CefContent Include="@(AllItemsFullPathWithTargetPath)" Condition="'%(TargetPath)' != '$(AssemblyName).deps.json' and '%(TargetPath)' != '$(AssemblyName).runtimeconfig.json'" />
-    </ItemGroup>
-    <Copy SourceFiles="@(_CefContent)" DestinationFiles="@(_CefContent->'$(_CefRoot)%(TargetPath)')"
-          SkipUnchangedFiles="true" Condition="'$(_CefBootstrap)' == 'true'" />
   </Target>
   <Target Name="PublishCefBootstrap" AfterTargets="ComputeFilesToPublish" DependsOnTargets="PrepareCefApplicationLauncher" Condition="'$(_CefApplication)' == 'true' and '$(DesignTimeBuild)' != 'true'">
     <!-- Repair stale files even if the SDK would skip a same-size, same-time copy. -->
