@@ -14,7 +14,7 @@
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);IncludeBackendInPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="CefSharp.PInvoke.Hosting" Key="$(CefSharpPublicKey)" />
+    <InternalsVisibleTo Include="CefSharp.BrowserSubprocess.Core" Key="$(CefSharpPublicKey)" />
     <ProjectReference Include="../Backend.Platform/Backend.Platform.csproj" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>

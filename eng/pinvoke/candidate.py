@@ -21,7 +21,7 @@ VERSIONS = json.loads(LOCK.read_text(encoding="utf-8-sig"))
 PREFIX = "CefSharp.PInvoke."
 RIDS = ("win-x64", "linux-x64", "osx-arm64")
 RUNTIME = "CefSharp.Core.Runtime.dll"
-HOSTING = "CefSharp.PInvoke.Hosting.dll"
+BRIDGE = "CefSharp.BrowserSubprocess.Core.dll"
 CONTROL = "CefSharp.OffScreen.dll"
 
 
@@ -83,13 +83,14 @@ def stage(rid, version, configuration, run):
     runtime = release / "runtime"
     for name in (*BACKEND, RUNTIME, "CefSharp.Core.Runtime.xml", "Backend.Cef.xml"):
         shutil.copy2(runtime / name, output)
+    if rid != "win-x64":
+        shutil.copy2(runtime / BRIDGE, output)
     for name in CONTRACT:
         shutil.copy2(common / name, output)
     if rid == "win-x64":
         ref = output / "ref"
         ref.mkdir()
         shutil.copy2(runtime / "build/obj/CefSharp.Runtime" / configuration.lower() / "ref" / RUNTIME, ref)
-        shutil.copy2(runtime / HOSTING, ref)
         for name in (CONTROL, "CefSharp.OffScreen.xml", "CefSharp.OffScreen.LICENSE", "NOTICE.md"):
             shutil.copy2(release / "offscreen" / name, ref)
         inputs = REPO / "artifacts/runtime/netcore"
@@ -238,7 +239,7 @@ def check_archive(path, component, version):
                     if file == RUNTIME and hashlib.sha256(archive.read(name)).hexdigest() in locked.values():
                         raise ValueError(f"Official Runtime found in {path}")
                     continue
-                elif file == HOSTING or (component == "OffScreen" and "/net8.0/" in name):
+                elif component == "OffScreen" and "/net8.0/" in name:
                     continue
                 if hashlib.sha256(archive.read(name)).hexdigest() != locked[original]:
                     raise ValueError(f"Unexpected upstream hash in {path}: {name}")
@@ -281,6 +282,8 @@ def assemble(root, output, version, configuration):
             folder = f"runtimes/{rid}/lib/net8.0/"
             for name in CONTRACT:
                 common[folder + name] = source / name
+            if rid != "win-x64":
+                runtime[folder + BRIDGE] = source / BRIDGE
             for name in (RUNTIME, *BACKEND, "CefSharp.Core.Runtime.xml", "Backend.Cef.xml"):
                 runtime[folder + name] = source / name
         emit(feed, work, "Runtime", version, runtime, {console: []})
@@ -296,8 +299,6 @@ def assemble(root, output, version, configuration):
                 for group in ("ref", "lib"):
                     payload[f"{group}/{console}/{CONTROL}"] = ref / CONTROL
                     payload[f"{group}/{console}/CefSharp.OffScreen.xml"] = ref / "CefSharp.OffScreen.xml"
-                    for tfm in (desktop, console):
-                        payload[f"{group}/{tfm}/{HOSTING}"] = ref / HOSTING
                 payload["CefSharp.OffScreen.LICENSE"] = ref / "CefSharp.OffScreen.LICENSE"
                 payload["NOTICE.md"] = ref / "NOTICE.md"
             emit(feed, work, component, version, payload, deps, frameworks)
