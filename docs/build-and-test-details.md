@@ -8,7 +8,18 @@ Start with [Build and test](build-and-test.md) for local builds and tests. Use t
 
 ## Development environment
 
-Local builds and editors use the SDK selected by .NET. For an isolated SDK, prepend its installation directory to `PATH` and set `DOTNET_ROOT` for the CLI session. Keep project-specific runtime overrides out of Visual Studio so ServiceHub can use its private runtime. The [Visual Studio launcher](build-and-test.md#visual-studio) prepares the bindings and three control reference assemblies and prepares or reuses verified local demo packages.
+Local builds and editors use the SDK selected by .NET. For an isolated SDK, prepend its installation directory to `PATH` and set `DOTNET_ROOT` for the CLI session. Keep project-specific runtime overrides out of Visual Studio so ServiceHub can use its private runtime.
+
+The [Visual Studio launcher](build-and-test.md#visual-studio) (`.\open-vs.bat` or `pwsh ./open-vs.ps1`) prepares the bindings, three control reference assemblies and local demo packages. For command-line builds, build individual projects.
+
+### Demo packages
+
+The launcher and the package preparation script default to Debug packages with embedded Runtime symbols. They reuse verified packages until the product version or requested package configuration changes. Switching the solution configuration in Visual Studio does not switch packages.
+
+| Task | `.\open-vs.bat` | `pwsh ./eng/pinvoke/prepare-demo-packages.ps1` |
+| --- | --- | --- |
+| Use optimized packages | `-DemoPackageConfiguration Release` | `-Configuration Release` |
+| Rebuild after changing the Runtime or deployment targets | `-RefreshDemoPackages` | `-Refresh` |
 
 ## Build inputs and outputs
 

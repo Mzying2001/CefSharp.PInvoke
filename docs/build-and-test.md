@@ -32,21 +32,19 @@ pwsh ./eng/pinvoke/build.ps1 -Rid $rid -Configuration Release
 
 ### Visual Studio
 
-On Windows x64, run `.\open-vs.bat` or `pwsh ./open-vs.ps1` for Visual Studio 2022 17.14 or later. Build individual projects from the CLI.
-
-The launcher prepares Debug packages with embedded Runtime symbols by default. Use `.\open-vs.bat -DemoPackageConfiguration Release` for optimized packages. Changing the solution configuration in Visual Studio does not switch packages. The launcher rebuilds packages when the requested configuration changes. Pass `-RefreshDemoPackages` after changing the Runtime or deployment targets.
+On Windows x64, run `.\open-vs.bat` to open the solution in Visual Studio 2022 17.14 or later.
 
 ### Run the browser demos
 
-On Windows x64, build the demos against local Debug packages. Add `-Configuration Release` to the preparation command for optimized packages.
+Select `WinFormsDemo` or `WpfDemo` as the startup project and press **F5** in Debug. See [demo package options](build-and-test-details.md#demo-packages) and [demo checks](../tests/Gui/README.md#demo-applications).
+
+To build the demos from the command line on Windows x64:
 
 ```powershell
 pwsh ./eng/pinvoke/prepare-demo-packages.ps1 -Refresh
 dotnet build demos/WinForms -p:Platform=x64
 dotnet build demos/Wpf -p:Platform=x64
 ```
-
-Select WinFormsDemo or WpfDemo and press F5 in Debug. See [demo checks](../tests/Gui/README.md#demo-applications).
 
 ## Test
 
@@ -78,8 +76,6 @@ See [suite options](build-and-test-details.md#verification-options) for interact
 To change the package version, follow [Update the PInvoke Version](../.agents/skills/update-pinvoke-version/SKILL.md).
 
 ### Local packages
-
-The Core, Windows preview and cross-platform NuGet packages embed the [128 × 128 project icon](../assets/icons/icon-128.png).
 
 ```powershell
 # Independent core on any supported host
