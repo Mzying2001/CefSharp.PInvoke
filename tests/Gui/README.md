@@ -22,7 +22,7 @@ Check solid interiors and the split at half width against exact RGB `db3412` and
 
 The Windows fixture starts a second process with the same `RootCachePath` for synchronous and asynchronous initialization. The `relaunch` entry in each `browser.json` records the checks for early exit, callback arguments, working directory and CEF UI thread delivery.
 
-The Windows controls suite opens browser popups with `window.open()` and a link using `target="_blank"`. It checks that the main page retains its browser and address, resizes without resizing the popup, receives clicks while both popups are open and remains usable after each closes.
+The Windows controls suite opens browser popups with `window.open()` and a link using `target="_blank"`. It checks that the main page retains its browser and address, resizes without resizing the popup, receives clicks while both popups are open and remains usable after each closes. With the P/Invoke WPF control, both native popups must own their context menus and dismiss them on an outside click.
 
 After Windows browser shutdown the harness allows remaining child processes up to five seconds to exit. If it observes any, it records their identities in `shutdown-children.json`. Surviving children fail the check.
 
@@ -38,7 +38,7 @@ Keep `gui.json`, `drag.verified.json` and the `automated-drag/` directory togeth
 
 For each [Windows browser demo](#demo-applications), follow the link on the start page and open About. Check Back, Forward, Reload and the address after each action. Navigate with Enter and confirm that Stop is enabled during a slow load. Resize the window, type into a web page, and close both demos. Check that their CEF child processes exit.
 
-Open a link that launches a separate window. Resize the main window and verify that its page fills the control, the popup retains its size and clicks reach the page under the pointer. Close the popup and check that the main page still responds.
+Open a link that launches a separate window. Resize the main window and verify that its page fills the control, the popup retains its size and clicks reach the page under the pointer. In the WPF demo, right-click inside the popup, then click elsewhere in the same popup. Verify that the native menu closes. Reopen it and check Esc and menu commands separately. Close the popup and check that the main page still responds and uses its WPF context menu.
 
 Run both Release executables concurrently. Minimize each demo and launch it again from the same build and from the other configuration. Verify that the original window returns to the foreground with its page intact, the new process exits successfully and no error dialog or extra Chromium window appears. Check that both demos can run together and that each starts again after closing.
 
