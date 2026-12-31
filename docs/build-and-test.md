@@ -32,11 +32,13 @@ pwsh ./eng/pinvoke/build.ps1 -Rid $rid -Configuration Release
 
 ### Visual Studio
 
-On Windows x64, run `.\open-vs.bat` or `pwsh ./open-vs.ps1` for Visual Studio 2022 17.14 or later. Build individual projects from the CLI. Pass `-RefreshDemoPackages` to the PowerShell launcher after changing the Runtime or deployment targets.
+On Windows x64, run `.\open-vs.bat` or `pwsh ./open-vs.ps1` for Visual Studio 2022 17.14 or later. Build individual projects from the CLI.
+
+The launcher prepares Debug packages with embedded Runtime symbols by default. Use `.\open-vs.bat -DemoPackageConfiguration Release` for optimized packages. Changing the solution configuration in Visual Studio does not switch packages. The launcher rebuilds packages when the requested configuration changes. Pass `-RefreshDemoPackages` after changing the Runtime or deployment targets.
 
 ### Run the browser demos
 
-On Windows x64, build the demos against local packages.
+On Windows x64, build the demos against local Debug packages. Add `-Configuration Release` to the preparation command for optimized packages.
 
 ```powershell
 pwsh ./eng/pinvoke/prepare-demo-packages.ps1 -Refresh

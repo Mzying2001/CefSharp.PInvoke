@@ -1,7 +1,11 @@
 ﻿#Requires -Version 7.0
 
 [CmdletBinding()]
-param([switch] $RefreshDemoPackages)
+param(
+    [switch] $RefreshDemoPackages,
+    [ValidateSet('Debug', 'Release')]
+    [string] $DemoPackageConfiguration = 'Debug'
+)
 
 $ErrorActionPreference = 'Stop'
 
@@ -43,7 +47,7 @@ foreach ($control in 'Wpf', 'WinForms', 'OffScreen') {
     }
 }
 
-& "$repo/eng/pinvoke/prepare-demo-packages.ps1" -Refresh:$RefreshDemoPackages
+& "$repo/eng/pinvoke/prepare-demo-packages.ps1" -Refresh:$RefreshDemoPackages -Configuration $DemoPackageConfiguration
 
 $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
 # Keep the project SDK on PATH while ServiceHub selects Visual Studio's private runtime.

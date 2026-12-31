@@ -150,6 +150,10 @@ Invoke-Dotnet publish (Join-Path $repoRoot 'packaging/PackageGuard') -c $Configu
 $runtimeOutput = Join-Path $OutputRoot 'runtime'
 $runtimeProperties = Get-RuntimeBuildProperties (Join-Path $OutputRoot 'runtime-build')
 $version = "$versionBase-windows.$([guid]::NewGuid().ToString('N'))"
+if ($Configuration -eq 'Debug') {
+    # The Runtime package ships assemblies without separate PDB files.
+    $runtimeProperties += '-p:DebugType=embedded'
+}
 $reference = "$OutputRoot/runtime-build/obj/CefSharp.Runtime/$($Configuration.ToLowerInvariant())/ref"
 Invoke-Dotnet pack $runtimeProject -c $Configuration -o $feed @runtimeProperties "-p:PackageVersion=$version" "-p:CefRuntimeReference=$reference"
 $compiledRuntime = Join-Path $OutputRoot "runtime-build/bin/CefSharp.Runtime/$($Configuration.ToLowerInvariant())"
