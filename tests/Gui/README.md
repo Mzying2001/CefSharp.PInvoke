@@ -4,6 +4,8 @@
 
 [Prepare the demo packages](../../docs/build-and-test.md#run-the-browser-demos). Start each project in Debug under the Visual Studio debugger and confirm that it reaches the local home page. Each demo has its own profile. For both Debug and Release, follow the [interactive checklist](#interactive-review).
 
+For local package debugging, run `.\open-vs.bat -DemoPackageConfiguration Release`, close the solution, then run `.\open-vs.bat` with no refresh flag. With Just My Code enabled, start WpfDemo in Debug and verify that Visual Studio shows no Release warning for `CefSharp.Core.Runtime.dll`. In the Modules window, check that its symbols are loaded and optimization is disabled.
+
 Run `pwsh ./tests/Gui/verify-demo-relaunch.ps1 -Executable <path-to-demo.exe> -Iterations 3` for each Windows demo in Debug and Release. The script uses a fresh `CEF_PINVOKE_DEMO_PROFILE_ROOT` per iteration, checks that a second launch exits while the original window remains open and closes the first instance immediately. Both processes must exit with code zero. The script removes its temporary profile after each iteration. Normal interactive runs use the existing per-demo profile.
 
 ## Automated checks
