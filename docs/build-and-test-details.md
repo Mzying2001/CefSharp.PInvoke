@@ -102,7 +102,7 @@ The full suite also runs isolated copies of the OffScreen deployment with a miss
 
 ## Verification reports
 
-The [console host probe](build-and-test.md#build) checks the loaded Common, Runtime, Hosting and control hashes, exception propagation, the renderer handshake, 1× and 2× rendering, PNG pixels and shutdown. Reports are under `artifacts/runtime/<rid>/offscreen-host/`. [Three-platform verification](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49195199974) covers the source-built control with both original Common assemblies. The Linux source probe uses a managed helper with the sandbox disabled. Package sandbox verification runs separately.
+The [console host probe](build-and-test.md#build) checks the loaded Common, Runtime, managed subprocess bridge and control hashes, exception propagation, the renderer handshake, 1× and 2× rendering, PNG pixels and shutdown. Reports are under `artifacts/runtime/<rid>/offscreen-host/`. [Three-platform verification](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49195199974) covers the source-built control with both original Common assemblies. The Linux source probe uses a managed helper with the sandbox disabled. Package sandbox verification runs separately.
 
 CI runs Packaging on fresh runners. Each entry restores from the same eight packages into an isolated cache and runs from outside the publish directory. Inspect `artifacts/runtime/<rid>/packaging/<run>/` for publish manifests, loaded modules, file attributes and process reports. CI compares five executions of the same business DLL against the official Windows baseline for both source and package builds.
 
@@ -295,7 +295,7 @@ For sign-off run the full check with `--require-compatible`. It writes the summa
 
 The [DevTools recording client](../tests/Contracts/PublicData/ProtocolProbe.cs) checks 634 methods with explicit arguments and optional defaults, successful and faulted tasks, and 224 event subscriptions and removals. See `protocol.json` for commands and parameter keys. These tests exercise the generated client independently of Chromium. Only browser observations count in the protocol coverage report.
 
-Source suites run a separate managed subprocess probe. Each desktop control uses the official BrowserSubprocessExecutable and the replacement hosting entry point in separate runs. Console hosts use their platform helper. The fixture checks the renderer PID, WebKit initialization, callback thread, frame identity, V8 exception fields and release before recreation. It tests stale context rejection only on the replacement. Package smoke tests retain the default subprocess and sandbox configuration.
+Source suites run a separate managed subprocess probe. Both desktop backends call the same `BrowserSubprocessExecutable.Main(args, handler)` signature in separate runs. Console hosts use their platform helper. The fixture checks the renderer PID, WebKit initialization, callback thread, frame identity, V8 exception fields and release before recreation. It tests stale context rejection only on the replacement. Package smoke tests retain the default subprocess and sandbox configuration.
 
 The DevTools lifecycle check registers two observers before the first protocol command, unregisters one twice and closes the target after a console event. Only the active observer may receive the event and one detach notification on the CEF UI thread for the original browser.
 
