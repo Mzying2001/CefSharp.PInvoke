@@ -54,19 +54,23 @@ def incompatible_helper(work, rid, bindings, dist):
         return output, f"Renderer protocol version mismatch. Expected {version}, got {version - 1}."
 
     # Change only the handshake sent by a private test build, never the production sources.
-    shutil.copy2(REPO / "src/WindowsRuntimeSigning.props", work)
+    source_root = work / "src"
+    source_root.mkdir()
+    shutil.copy2(REPO / "src/WindowsRuntimeSigning.props", source_root)
+    (work / "packaging").mkdir()
+    shutil.copy2(REPO / "packaging/PackageIcon.props", work / "packaging")
     for project in (REPO / "src").glob("Backend.*"):
         if project.is_dir():
-            shutil.copytree(project, work / project.name, ignore=shutil.ignore_patterns("bin", "obj"))
-    source = work / "Backend.Renderer/CefRenderer.cs"
+            shutil.copytree(project, source_root / project.name, ignore=shutil.ignore_patterns("bin", "obj"))
+    source = source_root / "Backend.Renderer/CefRenderer.cs"
     text = source.read_text()
     marker = "RendererReadyMessage.Create(RendererReadyMessage.Version,"
     if text.count(marker) != 1:
         raise ValueError("Expected one renderer handshake")
     source.write_text(text.replace(marker, marker[:-1] + " - 1,"))
-    version = int(re.search(r"const int Version = (\d+);", (work / "Backend.Ipc/RendererReadyMessage.cs").read_text())[1])
+    version = int(re.search(r"const int Version = (\d+);", (source_root / "Backend.Ipc/RendererReadyMessage.cs").read_text())[1])
     options = [] if rid == "win-x64" else ["--self-contained", "true", "-p:PublishSingleFile=true"]
-    subprocess.run(["dotnet", "publish", work / "Backend.Subprocess", "-c", "Release", "-o", work / "bad",
+    subprocess.run(["dotnet", "publish", source_root / "Backend.Subprocess", "-c", "Release", "-o", work / "bad",
                     f"-p:CefRid={rid}", f"-p:CefBindings={bindings}", "-p:DebugType=embedded", *options], check=True)
     return work / "bad", f"Renderer protocol version mismatch. Expected {version}, got {version - 1}."
 
