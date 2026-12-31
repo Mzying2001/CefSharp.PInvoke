@@ -71,9 +71,12 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
             $sources.Add($path, "$key/$asset")
         }
     }
-    $expectedCount = if ($Component -eq 'OffScreen' -and $contract.ContainsKey('rids')) { 10 } else { 9 }
-    if ($sources.Count -ne $expectedCount -or $sources["$managed$runtimeName"] -ne "CefSharp.PInvoke.Runtime/$version/runtimes/$Rid/lib/net8.0/$runtimeName") {
-        throw 'Unexpected managed closure.'
+    $expectedFiles = @("CefSharp.$Component.dll", 'CefSharp.dll', 'CefSharp.Core.dll', $runtimeName,
+        'Backend.Cef.dll', 'Backend.Cef.Interop.dll', 'Backend.Ipc.dll', 'Backend.Platform.dll', 'Backend.Renderer.dll')
+    $difference = Compare-Object @($expectedFiles | ForEach-Object { "$managed$_" }) @($sources.Keys) -CaseSensitive
+    if ($difference) { throw "Unexpected managed assets: $($difference | Out-String)" }
+    if ($sources["$managed$runtimeName"] -ne "CefSharp.PInvoke.Runtime/$version/runtimes/$Rid/lib/net8.0/$runtimeName") {
+        throw "Unexpected Runtime asset: $($sources["$managed$runtimeName"])"
     }
     if ($consoleHost) {
         Assert-FileHash "$Folder/$($managed)SharedOffScreen.dll" (Get-FileHash $env:CefSharedOffScreen).Hash
