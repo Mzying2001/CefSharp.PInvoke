@@ -175,7 +175,14 @@ $reports = foreach ($entryName in $entries) {
                     '-p:Company=星河软件', '-p:FileVersion=2.5.1.0', '-p:InformationalVersion=2.5.1-preview.3')
             }
             Invoke-Dotnet publish $project -o $publish @options | Out-Host
-            $built = "$consumer/bin/Release/$outputTfm/$Rid/$name.exe"
+            $buildFolder = "$consumer/bin/Release/$outputTfm/$Rid"
+            foreach ($asset in 'Content.txt', 'plugins/FrozenPlugin.dll') {
+                Assert-FileHash "$buildFolder/$asset" (Get-FileHash "$workspace/$asset").Hash
+                if (Test-Path -LiteralPath "$buildFolder/managed/$asset") {
+                    throw "Duplicate application content in managed/$asset."
+                }
+            }
+            $built = "$buildFolder/$name.exe"
             Assert-FileHash "$publish/$name.exe" (Get-FileHash $built).Hash
             if ($component -eq 'Wpf') {
                 $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($built)
