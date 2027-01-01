@@ -14,7 +14,7 @@ CefSharp.PInvoke is a standalone backend that calls the Chromium Embedded Framew
 
 Use the [candidate feed](docs/build-and-test-details.md#cross-platform-candidate) for Windows x64, Linux x64 and macOS arm64. A `net8.0` console application references `CefSharp.PInvoke.OffScreen` and `CefSharp.PInvoke.Native.<rid>` at the same version. Set the RID before restore and follow the [console initialization and shutdown sequence](docs/runtime-binding.md#windowless-console-host).
 
-Windows desktop applications target `net8.0-windows` and reference `CefSharp.PInvoke.Wpf`, `CefSharp.PInvoke.WinForms` or `CefSharp.PInvoke.OffScreen`. See the [desktop demos](docs/build-and-test.md#run-the-browser-demos) and [verified API scope](docs/support.md).
+Set one `RuntimeIdentifier` before restore and reference the matching `CefSharp.PInvoke.Native.$(RuntimeIdentifier)` package explicitly at the same version, including on Windows x64. Windows desktop applications target `net8.0-windows` and reference `CefSharp.PInvoke.Wpf`, `CefSharp.PInvoke.WinForms` or `CefSharp.PInvoke.OffScreen`. See the [desktop demos](docs/build-and-test.md#run-the-browser-demos) and [verified API scope](docs/support.md).
 
 ## Contributing
 

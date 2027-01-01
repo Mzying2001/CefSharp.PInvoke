@@ -31,7 +31,7 @@ Build in Release to run the [OffScreen console probe](build-and-test-details.md#
 
 ```powershell
 pwsh ./eng/pinvoke/build.ps1 -Rid $rid -Configuration Release
-& $python -B eng/pinvoke/verify_offscreen_host.py
+& $python -B eng/pinvoke/verify_offscreen_host.py --rid $rid
 ```
 
 ### Visual Studio
@@ -45,9 +45,9 @@ Select `WinFormsDemo` or `WpfDemo` as the startup project and press **F5** in De
 To build the demos from the command line on Windows x64:
 
 ```powershell
-pwsh ./eng/pinvoke/prepare-demo-packages.ps1 -Refresh
-dotnet build demos/WinForms -p:Platform=x64
-dotnet build demos/Wpf -p:Platform=x64
+pwsh ./eng/pinvoke/prepare-demo-packages.ps1 -Rid $rid -Refresh
+dotnet build demos/WinForms -p:RuntimeIdentifier=$rid
+dotnet build demos/Wpf -p:RuntimeIdentifier=$rid
 ```
 
 ## Test
@@ -89,6 +89,6 @@ pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release -Core
 if ($IsWindows) { pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -OutputRoot artifacts/desktop-preview }
 ```
 
-To verify the cross-platform control, [assemble the eight-package candidate feed](build-and-test-details.md#cross-platform-candidate) or [use a CI feed](build-and-test-details.md#package-verification). The Windows preview contains only six packages.
+To verify the cross-platform control, [assemble the eleven-package candidate feed](build-and-test-details.md#cross-platform-candidate) or [use a CI feed](build-and-test-details.md#package-verification). The Windows preview contains only six packages.
 
 For release checks, see [candidate verification](build-and-test-details.md#candidate-verification) and [official inputs and contracts](build-and-test-details.md#official-baselines-and-contracts).

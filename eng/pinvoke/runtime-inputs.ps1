@@ -16,6 +16,14 @@ function Get-LockedAssets($Package, [string] $TargetRid) {
     return $assets
 }
 
+function Get-SwitchPlugin([string] $TargetRid, [string] $Run) {
+    if ($TargetRid -eq 'win-x64') { return "$repoRoot/tests/Switch/OfficialFixture/plugins/FrozenPlugin.dll" }
+    $arch = $TargetRid.Split('-')[1]
+    $project = "$repoRoot/tests/Switch/FrozenPlugin"
+    Invoke-Dotnet build $project -c Release "-p:PlatformTarget=$arch" '-p:RestoreLockedMode=true' '-p:NuGetAudit=false' --artifacts-path "$Run/plugin-build" -o "$Run/plugin" | Out-Host
+    return "$Run/plugin/FrozenPlugin.dll"
+}
+
 function Get-PInvokeVersion {
     $python = if ($IsWindows) { 'python' } else { 'python3' }
     $product = & $python -B "$PSScriptRoot/product_version.py"

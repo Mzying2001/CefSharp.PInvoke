@@ -25,7 +25,7 @@ The launcher and the package preparation script default to Debug packages with e
 
 The build prepares the signed `net8.0` OffScreen control under `artifacts/runtime/<rid>/<configuration>/offscreen`. It checks the locked CefSharp archive and signing key, applies the edits in [the source manifest](../src/CefSharp.OffScreen/sources.json) in the intermediate directory and checks each resulting file hash before compilation. The output includes the upstream license and modification notice.
 
-Windows and Linux builds publish the subprocess apphost. macOS assembles the host and helper app bundles. All three builds produce a net8.0 Runtime under `artifacts/runtime/<rid>/<configuration>/runtime/` and [verify its strong name](runtime-binding.md#runtime-build).
+Windows and Linux builds publish the subprocess apphost. macOS assembles the host and helper app bundles. All builds produce a net8.0 Runtime under `artifacts/runtime/<rid>/<configuration>/runtime/` and [verify its strong name](runtime-binding.md#runtime-build).
 
 Projects under `src/` generate XML documentation and treat missing comments on externally visible APIs as compiler error `CS1591`. Write the comments in English and document platform limits and lifetime requirements where they affect callers.
 
@@ -33,7 +33,7 @@ Projects under `src/` generate XML documentation and treat missing comments on e
 
 ### Cross-platform candidate
 
-[Build Release](build-and-test.md#build) at the same commit on all three hosts. Use one unique version across hosts (replace the example suffix) and an unused output root per host.
+[Build Release](build-and-test.md#build) at the same commit on all six targets. Use one unique version across hosts (replace the example suffix) and an unused output root per host.
 
 ```powershell
 . ./eng/pinvoke/runtime-inputs.ps1
@@ -44,13 +44,14 @@ pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -CandidateVersion $version -OutputRoot art
 
 To stage the locked product version instead, set `$version = Get-PInvokeVersion` and replace `-CandidateVersion $version` with `-Product` on every host. Use fresh staging and feed directories. The same assembly command below builds the local feed. CI evidence still requires a unique candidate version.
 
-Collect the three `artifacts/staging/<rid>` directories under `artifacts/inputs` on one host at that commit. Assemble the [eight-package feed](#candidate-feed) in a fresh directory and build the shared business DLL once.
+Collect the six `artifacts/staging/<rid>` directories under `artifacts/inputs` on one host at that commit. Assemble the [eleven-package feed](#candidate-feed) in a fresh directory and build the shared business DLL once.
 
 ```powershell
 & $python -B eng/pinvoke/candidate.py assemble artifacts/inputs artifacts/candidate $version Release
 . ./eng/pinvoke/runtime-inputs.ps1
 Initialize-RuntimeInputs
 Invoke-Dotnet build tests/Integration/SharedOffScreen -c Release -o artifacts/shared
+# Distribute only SharedOffScreen.dll to verification hosts.
 ```
 
 ### Package verification
@@ -62,15 +63,15 @@ $env:CefSharedOffScreen = (Resolve-Path artifacts/shared/SharedOffScreen.dll).Pa
 $source = @{ PackageFeed = 'artifacts/candidate/feed'; PackageManifest = 'artifacts/candidate/package-contract.json' }
 & ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Packaging @source
 if ($IsWindows) {
-    & ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch @source
-    & ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls @source
+    & ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Switch @source
+    & ./eng/pinvoke/verify.ps1 -Rid $rid -Suite WindowsControls @source
     & ./eng/pinvoke/prepare-demo-packages.ps1 @source
 }
 ```
 
 ### Candidate feed
 
-Each staging run produces a RID directory with the native package, managed inputs and a SHA256 manifest. Keep these inputs separate from local feeds. `candidate.py assemble` checks all three manifests and Runtime surfaces. Each runner checks the package list and SHA256 digests against `package-contract.json` before restore.
+Each staging run produces a RID directory with the native package, managed inputs and a SHA256 manifest. Keep these inputs separate from local feeds. `candidate.py assemble` checks all six manifests and Runtime surfaces. Each runner checks the package list and SHA256 digests against `package-contract.json` before restore.
 
 The Windows preview and cross-platform candidate packers inspect the finished NuGet archives before reporting success. The contract check validates the dependency versions, managed asset paths, original assembly hashes, public signatures and renderer protocol. Compare `package-contract.json` with the versioned contract when reviewing changes. The baseline covers the replacement API subset. New members can extend it after verification.
 
@@ -104,7 +105,7 @@ The full suite also runs isolated copies of the OffScreen deployment with a miss
 
 The [console host probe](build-and-test.md#build) checks the loaded Common, Runtime, managed subprocess bridge and control hashes, exception propagation, the renderer handshake, 1× and 2× rendering, PNG pixels and shutdown. Reports are under `artifacts/runtime/<rid>/offscreen-host/`. [Three-platform verification](offscreen-verification.md#recorded-verification-runs) covers the source-built control with both original Common assemblies. The Linux source probe uses a managed helper with the sandbox disabled. Package sandbox verification runs separately.
 
-CI runs Packaging on fresh runners. Each entry restores from the same eight packages into an isolated cache and runs from outside the publish directory. Inspect `artifacts/runtime/<rid>/packaging/<run>/` for publish manifests, loaded modules, file attributes and process reports. CI compares five executions of the same business DLL against the official Windows baseline for both source and package builds.
+CI runs Packaging on fresh runners. Each entry restores from the same eleven packages into an isolated cache and runs from outside the publish directory. Inspect `artifacts/runtime/<rid>/packaging/<run>/` for publish manifests, loaded modules, file attributes and process reports. CI compares twelve executions of the same business DLL against the official Windows baseline for both source and package builds.
 
 ## API behavior evidence
 
@@ -116,7 +117,7 @@ Use the CI SDK to [run the suites](build-and-test.md#test). Run `Contracts` on e
 
 ### Replay coverage locally
 
-Check out the tested commit. From the same CI run, extract the three `runtime-contracts-*` artifacts into separate folders under `artifacts/reports/contracts` and `source-comparison` into `artifacts/reports`.
+Check out the tested commit. From the same CI run, extract the six `runtime-contracts-*` artifacts into separate folders under `artifacts/reports/contracts` and `source-comparison` into `artifacts/reports`.
 
 ```powershell
 & $python -B tests/Contracts/behavior_coverage.py artifacts/reports (git rev-parse HEAD)

@@ -1,12 +1,12 @@
-﻿function Read-WindowsFeed([string] $Feed, [string] $Manifest) {
+﻿function Read-WindowsFeed([string] $Feed, [string] $Manifest, [Parameter(Mandatory)][string] $TargetRid) {
     if (!$Feed -or !$Manifest) { throw 'Specify both -PackageFeed and -PackageManifest.' }
     $contract = Get-Content -LiteralPath $Manifest -Raw | ConvertFrom-Json -AsHashtable
-    if ($contract.status -ne 'passed' -or $contract.rid -ne 'win-x64' -or
+    if ($contract.status -ne 'passed' -or $TargetRid -notin $contract.rids -or
         $contract.profile -ne $versions.contractProfile -or $contract.helperProtocolVersion -ne $versions.helperProtocolVersion) {
         throw "Unexpected package contract $Manifest."
     }
-    if ($contract.ContainsKey('rids')) {
-        $rids = @('win-x64', 'linux-x64', 'osx-arm64')
+    if ($contract.rids.Count) {
+        $rids = if ($contract.rids.Count -eq 1) { @($TargetRid) } else { @($versions.cef.distributions.Keys) }
         $components = @('Runtime', 'Common', 'Wpf', 'WinForms', 'OffScreen') + @($rids | ForEach-Object { "Native.$_" })
         $expected = @($components | ForEach-Object { "CefSharp.PInvoke.$_.$($contract.packageVersion).nupkg" })
         if ((Compare-Object $rids $contract.rids -CaseSensitive) -or

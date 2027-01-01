@@ -2,6 +2,7 @@
 
 [CmdletBinding()]
 param(
+    [string] $Rid = [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier,
     [switch] $RefreshDemoPackages,
     [ValidateSet('Debug', 'Release')]
     [string] $DemoPackageConfiguration = 'Debug'
@@ -28,9 +29,9 @@ if ($LASTEXITCODE -ne 0 -or -not $devenv) {
 $repo = $PSScriptRoot
 . "$repo/eng/pinvoke/runtime-inputs.ps1"
 
-$bindings = Join-Path $repo 'artifacts/win-x64/generated'
+$bindings = Join-Path $repo "artifacts/$Rid/generated"
 if (-not (Test-Path -LiteralPath (Join-Path $bindings 'Bindings.g.cs') -PathType Leaf)) {
-    Initialize-WindowsBindings
+    Initialize-WindowsBindings $Rid
 }
 
 $requiredRuntimeInputs = 'CefSharp.dll', 'CefSharp.Core.dll', 'CefSharp.snk'
@@ -47,7 +48,7 @@ foreach ($control in 'Wpf', 'WinForms', 'OffScreen') {
     }
 }
 
-& "$repo/eng/pinvoke/prepare-demo-packages.ps1" -Refresh:$RefreshDemoPackages -Configuration $DemoPackageConfiguration
+& "$repo/eng/pinvoke/prepare-demo-packages.ps1" -Rid $Rid -Refresh:$RefreshDemoPackages -Configuration $DemoPackageConfiguration
 
 $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
 # Keep the project SDK on PATH while ServiceHub selects Visual Studio's private runtime.
@@ -57,7 +58,7 @@ foreach ($key in 'DOTNET_ROOT', 'DOTNET_ROOT_X64', 'DOTNET_ROOT_X86', 'DOTNET_RO
 $startInfo.FileName = $devenv
 $startInfo.WorkingDirectory = $repo
 $startInfo.ArgumentList.Add((Join-Path $repo 'CefSharp.PInvoke.slnx'))
-$startInfo.Environment['CefRid'] = 'win-x64'
+$startInfo.Environment['CefRid'] = $Rid
 $startInfo.Environment['CefBindings'] = $bindings
 $startInfo.Environment['CefSharpRuntimeInputs'] = $inputRoot
 $process = [System.Diagnostics.Process]::Start($startInfo)

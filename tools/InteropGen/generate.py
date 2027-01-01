@@ -159,7 +159,11 @@ def generate(rid, cef, distribution, output):
             return "ushort" if rid.startswith("win-") else "int"
         if c_type.startswith("enum "):
             name = c_type.removeprefix("enum ")
-            enum_id = typedefs[name]["inner"][0]["ownedTagDecl"]["id"]
+            # Clang may wrap the EnumType in an ElaboratedType.
+            node = typedefs[name]
+            while "ownedTagDecl" not in node and "decl" not in node:
+                node = node["inner"][0]
+            enum_id = (node.get("ownedTagDecl") or node["decl"])["id"]
             used_enums[name] = enums[enum_id]
             return name
         if c_type.startswith("struct "):

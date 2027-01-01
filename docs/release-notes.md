@@ -1,6 +1,6 @@
 # .NET 8 development build
 
-The backend uses CefSharp 158.0.70, CEF 158.0.7+g8900448+chromium-158.0.8127.108, C API 999999 and renderer protocol 3. CI assembles a private eight-package feed for verification.
+The backend uses CefSharp 158.0.70, CEF 158.0.7+g8900448+chromium-158.0.8127.108, C API 999999 and renderer protocol 3. CI assembles a private eleven-package feed for verification.
 
 ## Changes
 

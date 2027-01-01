@@ -2,6 +2,7 @@
 
 [CmdletBinding()]
 param(
+    [Parameter(Mandatory)][string] $Rid,
     [switch] $Refresh,
     [string] $PackageFeed,
     [string] $PackageManifest,
@@ -11,12 +12,14 @@ param(
 
 . "$PSScriptRoot/runtime-inputs.ps1"
 
-if (-not $IsWindows -or [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
-    throw 'The WinForms and WPF demos require Windows x64.'
+. "$PSScriptRoot/target.ps1"
+Assert-CefTarget $Rid
+if (-not $IsWindows) {
+    throw 'The WinForms and WPF demos require Windows.'
 }
 
 . "$PSScriptRoot/windows-feed.ps1"
-$demoRoot = Join-Path $repoRoot 'artifacts/demos'
+$demoRoot = Join-Path $repoRoot "artifacts/demos/$Rid"
 $props = Join-Path $demoRoot 'Packages.props'
 $productVersion = Get-PInvokeVersion
 if (!$Refresh -and !$PackageFeed -and !$PackageManifest -and (Test-Path -LiteralPath $props)) {
@@ -27,7 +30,7 @@ if (!$Refresh -and !$PackageFeed -and !$PackageManifest -and (Test-Path -Literal
         $prepared.SelectSingleNode('/Project/PropertyGroup/DemoProductVersion/text()')?.Value -eq $productVersion) {
         $packageRoot = Join-Path $demoRoot $generation
         if (Test-Path "$packageRoot/package-contract.json") {
-            $contract = Read-WindowsFeed "$packageRoot/feed" "$packageRoot/package-contract.json"
+            $contract = Read-WindowsFeed "$packageRoot/feed" "$packageRoot/package-contract.json" $Rid
             if ($contract.packageVersion -eq $prepared.Project.PropertyGroup.CefSharpPInvokePackageVersion) {
                 Write-Host "Using demo packages from '$packageRoot/feed'."
                 return
@@ -39,7 +42,7 @@ $generation = [guid]::NewGuid().ToString('N')
 $packageRoot = Join-Path $demoRoot $generation
 if ($PackageFeed -or $PackageManifest) {
     $packageConfiguration = 'External'
-    $contract = Read-WindowsFeed $PackageFeed $PackageManifest
+    $contract = Read-WindowsFeed $PackageFeed $PackageManifest $Rid
     New-Item -ItemType Directory -Path "$packageRoot/feed" | Out-Null
     foreach ($file in $contract.packages.Keys) {
         Copy-Item -LiteralPath (Join-Path $PackageFeed $file) -Destination "$packageRoot/feed"
@@ -49,9 +52,9 @@ if ($PackageFeed -or $PackageManifest) {
         Set-Content -LiteralPath "$packageRoot/NuGet.Config"
 } else {
     $packageConfiguration = $Configuration
-    & "$PSScriptRoot/pack.ps1" -Rid win-x64 -Configuration $Configuration -OutputRoot $packageRoot
+    & "$PSScriptRoot/pack.ps1" -Rid $Rid -Configuration $Configuration -OutputRoot $packageRoot
 }
-$contract = Read-WindowsFeed "$packageRoot/feed" "$packageRoot/package-contract.json"
+$contract = Read-WindowsFeed "$packageRoot/feed" "$packageRoot/package-contract.json" $Rid
 $temporary = Join-Path $demoRoot "$generation.props"
 @"
 <Project>

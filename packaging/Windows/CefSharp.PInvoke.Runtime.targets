@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe'">
     <_CefApplication>true</_CefApplication>
-    <_CefPayload>$(MSBuildThisFileDirectory)../../tools/win-x64/</_CefPayload>
+    <_CefPayload>$(MSBuildThisFileDirectory)../../tools/$(RuntimeIdentifier)/</_CefPayload>
     <_CefLauncher Condition="'$(OutputType)' == 'WinExe'">bootstrap.exe</_CefLauncher>
     <_CefLauncher Condition="'$(OutputType)' == 'Exe'">bootstrapc.exe</_CefLauncher>
     <_CefBootstrap Condition="'$(Configuration)' != 'Debug'">true</_CefBootstrap>
