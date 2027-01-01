@@ -30,7 +30,8 @@ def record(suite, rid, status):
     report = dict(suite=suite, rid=rid, commit=os.environ["GITHUB_SHA"], run=os.environ["GITHUB_RUN_ID"],
                   upstreamCommit=LOCK["upstreamCommit"], cefVersion=LOCK["cef"]["version"],
                   apiHash=digest["apiHash"], distributionSha256=digest["sha256"], os=platform.platform(),
-                  display=os.getenv("DISPLAY") or ("Xvfb/headless" if rid == "linux-x64" else "desktop"),
+                  machine=platform.machine(), runnerArch=os.getenv("RUNNER_ARCH"),
+                  display=os.getenv("DISPLAY") or ("Xvfb/headless" if rid.startswith("linux-") else "desktop"),
                   manifests={p.relative_to(run).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                              for run in Path("artifacts/runtime").glob(f"{rid}/packaging/*")
                              for p in run.rglob("publish-manifest.json")},
@@ -82,7 +83,7 @@ def windows_deployment(data):
 
 
 def deployment(root, rid, version, digests):
-    windows = rid == "win-x64"
+    windows = rid.startswith("win-")
     reports = list(root.rglob("publish-manifest.json"))
     contract, = root.rglob("package-contract.json")
     require({p.relative_to(contract.parent).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()

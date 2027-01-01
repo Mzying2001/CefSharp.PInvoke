@@ -12,7 +12,7 @@ from verify_report import FIXTURES, LOCKED, NATIVE, VERSIONS, read, require
 
 
 EVIDENCE = FIXTURES / "evidence/win-x64"
-NATIVE_SHA256 = LOCKED[NATIVE]["winX64Assets"]["runtimes/win-x64/native/libcef.dll"]
+NATIVE_SHA256 = LOCKED[NATIVE]["ridAssets"]["win-x64"]["runtimes/win-x64/native/libcef.dll"]
 PROFILE = read(EVIDENCE / "performance-profile.json")
 COUNTS = PROFILE["repetitions"]
 COLD = [f"cold-{n:02}" for n in range(1, COUNTS["coldProcesses"] + 1)]

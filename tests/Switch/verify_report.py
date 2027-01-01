@@ -154,7 +154,7 @@ def deployment(stage, control, version):
 
     for component in ("Common", control):
         key = f"CefSharp.{component}.NETCore"
-        for member, digest in LOCKED[key]["winX64Assets"].items():
+        for member, digest in (LOCKED[key]["sharedAssets"] | LOCKED[key]["ridAssets"].get("win-x64", {})).items():
             if member.startswith("ref/") or member.endswith(".xml"):
                 continue
             name = Path(member).name
@@ -173,7 +173,7 @@ def deployment(stage, control, version):
                          "CEF-CREDITS.html", "CefSharp-LICENSE.txt"):
             asset(native + filename, REPLACEMENT + "Native.win-x64", "tools/win-x64/subprocess/" + filename)
 
-    for member, digest in LOCKED[NATIVE]["winX64Assets"].items():
+    for member, digest in (LOCKED[NATIVE]["sharedAssets"] | LOCKED[NATIVE]["ridAssets"].get("win-x64", {})).items():
         filename = member.removeprefix("runtimes/win-x64/native/").removeprefix("CEF/win-x64/")
         if replacement:
             asset(native + filename, REPLACEMENT + "Native.win-x64", "tools/win-x64/subprocess/" + filename, digest)

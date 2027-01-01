@@ -27,7 +27,7 @@ def verify(commit, paths):
             raise ValueError(f"Missing assembly: {path}")
         for item, name in zip(components, ("CefSharp", "CefSharp.Core")):
             member = f"runtimes/win-x64/lib/net6.0/{name}.dll"
-            if (item["sha256"] != common["winX64Assets"][member] or item["failures"] or
+            if (item["sha256"] != common["ridAssets"]["win-x64"][member] or item["failures"] or
                     not item["reuseCandidate"] or item["loaded"] <= 0 or "ILOnly" not in item["corFlags"]):
                 raise ValueError(f"Unverified {member} on {rid}")
         if reference is not None and reference != components:

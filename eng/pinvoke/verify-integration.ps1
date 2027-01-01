@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([switch] $Stability, [switch] $StabilityOnly, [switch] $Performance, [string] $PackageFeed, [string] $PackageManifest)
+param([Parameter(Mandatory)][string] $Rid, [switch] $Stability, [switch] $StabilityOnly, [switch] $Performance, [string] $PackageFeed, [string] $PackageManifest)
 
 Set-StrictMode -Version Latest
 if ($Performance -and !$StabilityOnly) { throw 'Performance requires Stability only.' }
@@ -7,7 +7,7 @@ if ($StabilityOnly -and $Stability) { throw 'Select either extended Integration 
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path "$PSScriptRoot/../..").Path
 $commit = git -C $repoRoot rev-parse HEAD
-$output = Join-Path $repoRoot 'artifacts/win-x64'
+$output = Join-Path $repoRoot "artifacts/$Rid"
 $runId = [guid]::NewGuid().ToString('N')
 # Leave room for the nested WPF NuGet cache.
 if ($Performance) { $runId = $runId.Substring(0, 12) }
@@ -247,14 +247,14 @@ function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int
     return $report
 }
 
-Invoke-Checked python @("$repoRoot/tools/AbiProbe/verify.py", 'win-x64', '--generate-only')
-$properties = @('--artifacts-path', (Join-Path $run 'build'), '-p:CefRid=win-x64', "-p:CefBindings=$output/generated")
+Invoke-Checked python @("$repoRoot/tools/AbiProbe/verify.py", $Rid, '--generate-only')
+$properties = @('--artifacts-path', (Join-Path $run 'build'), "-p:CefRid=$Rid", "-p:CefBindings=$output/generated")
 Invoke-Checked dotnet (@('publish', "$repoRoot/src/Backend.Subprocess", '-c', 'Release', '-o', $install) + $properties)
 $managed = if ($StabilityOnly) { Join-Path $install 'managed' } else { $install }
 Invoke-Checked dotnet (@('publish', $project, '-c', 'Release', '-o', $managed) + $properties)
 
 $versions = Get-Content -LiteralPath "$PSScriptRoot/versions.lock.json" -Raw | ConvertFrom-Json -AsHashtable
-$entry = $versions.cef.distributions.'win-x64'
+$entry = $versions.cef.distributions[$Rid]
 $name = $entry.fileName -replace '\.tar\.bz2$', ''
 $distribution = Join-Path $repoRoot "artifacts/cef-cache/$($entry.sha256)/$name"
 Get-ChildItem -LiteralPath "$distribution/Release" | Where-Object Extension -in '.dll', '.bin', '.json' | Copy-Item -Destination $install
@@ -262,7 +262,7 @@ Copy-Item -Path "$distribution/Resources/*" -Destination $install -Recurse
 
 if ($StabilityOnly) {
     Invoke-Checked pwsh @('-NoProfile', '-File', "$repoRoot/packaging/Windows/build-bootstrap.ps1",
-        "$run/bootstrap", $distribution)
+        "$run/bootstrap", $distribution, $Rid)
     Copy-Item "$run/bootstrap/Bootstrap.dll" "$install/BrowserLifecycle.dll"
     Copy-Item "$distribution/Release/bootstrapc.exe" "$install/BrowserLifecycle.exe"
     Set-Content "$install/BrowserLifecycle.exe.cef" '.' -Encoding utf8
@@ -311,7 +311,7 @@ finally {
 }
 
 [ordered]@{
-    rid = 'win-x64'
+    rid = $Rid
     commit = $commit
     os = [Runtime.InteropServices.RuntimeInformation]::OSDescription
     display = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution)
@@ -328,5 +328,5 @@ if (@($reports.Where({ $_.outcome -eq 'Failed' })).Count -ne 0) {
 }
 if ($Performance) {
     & "$PSScriptRoot/measure-wpf.ps1" -OutputRoot "$run/wpf" -PackageFeed $PackageFeed -PackageManifest $PackageManifest
-    Invoke-Checked python @('-B', "$repoRoot/tests/Switch/performance.py", $run, 'win-x64', $commit)
+    Invoke-Checked python @('-B', "$repoRoot/tests/Switch/performance.py", $run, $Rid, $commit)
 }

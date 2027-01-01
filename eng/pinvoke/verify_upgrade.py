@@ -41,7 +41,7 @@ def verify_deployment(manifest, rid, row):
             f"Wrong deployment on {rid}")
     files = {a["path"]: a for a in row["publishedFiles"]}
     if rid == "win-x64":
-        native = manifest["nativePackage"]["winX64Assets"]["runtimes/win-x64/native/libcef.dll"]
+        native = manifest["nativePackage"]["ridAssets"][rid]["runtimes/win-x64/native/libcef.dll"]
         require(files["subprocess/libcef.dll"]["sha256"].lower() == native, "Mixed Windows CEF")
         if row.get("framework") == "net8.0-windows7.0":
             control = row["directPackage"].split(".")[-1]

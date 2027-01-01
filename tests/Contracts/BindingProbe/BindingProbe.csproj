@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <RuntimeIdentifier>$(CefRid)</RuntimeIdentifier>
     <TargetFramework>net8.0</TargetFramework>
-    <UseWPF Condition="'$(CefRid)' == 'win-x64'">true</UseWPF>
-    <UseWindowsForms Condition="'$(CefRid)' == 'win-x64'">true</UseWindowsForms>
-    <TargetFramework Condition="'$(CefRid)' == 'win-x64'">net8.0-windows</TargetFramework>
+    <UseWPF Condition="$(CefRid.StartsWith('win-'))">true</UseWPF>
+    <UseWindowsForms Condition="$(CefRid.StartsWith('win-'))">true</UseWindowsForms>
+    <TargetFramework Condition="$(CefRid.StartsWith('win-'))">net8.0-windows</TargetFramework>
     <OutputType>Exe</OutputType>
     <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../artifacts/runtime/netcore'))</CefSharpRuntimeInputs>
   </PropertyGroup>

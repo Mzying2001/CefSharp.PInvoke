@@ -98,7 +98,7 @@ def run(repository, feed, output, source):
                 raise ValueError("Incorrect production Runtime")
         else:
             common = next(item for item in LOCK["packages"] if item["id"] == "CefSharp.Common.NETCore")
-            if digest != common["winX64Assets"]["runtimes/win-x64/lib/net6.0/CefSharp.Core.Runtime.dll"]:
+            if digest != common["ridAssets"]["win-x64"]["runtimes/win-x64/lib/net6.0/CefSharp.Core.Runtime.dll"]:
                 raise ValueError("Incorrect official Runtime")
         evidence = directory / "smoke.json"
         with (directory / "browser.log").open("w") as log:

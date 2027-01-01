@@ -790,7 +790,7 @@ def verify_inventory(rid, inventory, expected):
 def verify_references(sources):
     expected, interfaces = reference_rows(PROFILE)
     hashes = {package["id"] + "/" + path: digest for package in VERSIONS["packages"]
-              for path, digest in package.get("winX64Assets", {}).items() if path.startswith("ref/")}
+              for path, digest in package.get("sharedAssets", {}).items() if path.startswith("ref/")}
     for (asset, _), row in expected.items():
         require(hashes.get(asset) == row["referenceSha256"], asset)
     for rid, (_, path) in sources.items():

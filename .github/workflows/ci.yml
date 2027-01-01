@@ -242,6 +242,9 @@ jobs:
       matrix:
         include:
           - { rid: win-x64, os: windows-2022 }
+          - { rid: win-x86, os: windows-2022 }
+          - { rid: win-arm64, os: windows-11-arm }
+          - { rid: linux-arm64, os: ubuntu-24.04-arm }
           - { rid: linux-x64, os: ubuntu-24.04 }
           - { rid: osx-arm64, os: macos-26 }
     runs-on: ${{ matrix.os }}
@@ -258,7 +261,7 @@ jobs:
           python-version: '3.12'
       - name: Install Linux CEF dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y clang binutils libnss3 libatk-bridge2.0-0t64 libgtk-3-0t64 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 xvfb xauth
+        run: sudo apt-get update && sudo apt-get install -y lld clang binutils libnss3 libatk-bridge2.0-0t64 libgtk-3-0t64 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 xvfb xauth
       - name: Build Runtime and backend
         shell: pwsh
         run: |
@@ -290,7 +293,7 @@ jobs:
       - name: Check the net8 OffScreen host
         env:
           CEF_PINVOKE_TEST_AUDIO_DISCONNECT: "1"
-        run: python -B eng/pinvoke/verify_offscreen_host.py
+        run: python -B eng/pinvoke/verify_offscreen_host.py --rid ${{ matrix.rid }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -309,9 +312,9 @@ jobs:
         if: runner.os == 'Windows'
         env:
           CEF_PINVOKE_TEST_AUDIO_DISCONNECT: "1"
-          CefControlRuntime: ${{ github.workspace }}/artifacts/runtime/win-x64/Release/runtime
+          CefControlRuntime: ${{ github.workspace }}/artifacts/runtime/${{ matrix.rid }}/Release/runtime
         shell: pwsh
-        run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls
+        run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite WindowsControls
       - name: Verify basic browser lifecycle
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Integration -ExcludeGui
@@ -331,7 +334,7 @@ jobs:
           if-no-files-found: error
           path: |
             artifacts/runtime/${{ matrix.rid }}/offscreen-host/*/browser/shared-offscreen.json
-            artifacts/win-x64/controls/*/*results/shared-offscreen.json
+            artifacts/${{ matrix.rid }}/controls/*/*results/shared-offscreen.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -347,11 +350,11 @@ jobs:
             artifacts/runtime/${{ matrix.rid }}/contracts/*/member-*.json
             artifacts/runtime/${{ matrix.rid }}/contracts/*/runtime-findings.json
             artifacts/runtime/${{ matrix.rid }}/contracts/*/*/*.json
-            artifacts/win-x64/controls/*/*results/*.json
-            artifacts/win-x64/controls/*/*results/runtime.log
-            artifacts/win-x64/controls/*/hosts/*/*/comparison/*.json
-            artifacts/win-x64/controls/*/hosts/*/*/deployment.json
-            artifacts/win-x64/controls/*/hosts/*/*/smoke/*.json
+            artifacts/${{ matrix.rid }}/controls/*/*results/*.json
+            artifacts/${{ matrix.rid }}/controls/*/*results/runtime.log
+            artifacts/${{ matrix.rid }}/controls/*/hosts/*/*/comparison/*.json
+            artifacts/${{ matrix.rid }}/controls/*/hosts/*/*/deployment.json
+            artifacts/${{ matrix.rid }}/controls/*/hosts/*/*/smoke/*.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

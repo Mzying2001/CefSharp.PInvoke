@@ -28,7 +28,7 @@ namespace CefSharp.PInvoke.ContractExtractor
 
         public int Inspect(string rid, string directory, string commit, string output)
         {
-            if (rid is not ("win-x64" or "linux-x64" or "osx-arm64") ||
+            if (rid is not ("win-x64" or "win-x86" or "win-arm64" or "linux-arm64" or "linux-x64" or "osx-arm64") ||
                 rid != RuntimeInformation.RuntimeIdentifier || Environment.Version.ToString() != "8.0.34")
             {
                 throw new InvalidOperationException($"Unexpected host: {RuntimeInformation.RuntimeIdentifier} {Environment.Version}");
@@ -42,7 +42,7 @@ namespace CefSharp.PInvoke.ContractExtractor
             {
                 var member = $"runtimes/win-x64/lib/net6.0/{name}.dll";
                 var bytes = File.ReadAllBytes(Path.Combine(directory, "CefSharp.Common.NETCore", version!, member));
-                if (Digest(bytes) != package.GetProperty("winX64Assets").GetProperty(member).GetString())
+                if (Digest(bytes) != package.GetProperty("ridAssets").GetProperty("win-x64").GetProperty(member).GetString())
                 {
                     throw new InvalidDataException($"Unexpected implementation: {member}");
                 }

@@ -1,7 +1,6 @@
 ﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('win-x64', 'linux-x64', 'osx-arm64')]
     [string] $Rid,
 
     [Parameter(Mandatory)]
@@ -21,6 +20,9 @@ param(
     [switch] $Performance
 )
 
+. "$PSScriptRoot/target.ps1"
+Assert-CefTarget $Rid
+
 if ($Performance -and $Suite -ne 'Stability') { throw '-Performance requires -Suite Stability.' }
 if ($PackagingSmoke -and $Suite -ne 'Packaging') { throw '-PackagingSmoke requires -Suite Packaging.' }
 if ($Stability -and $Suite -ne 'Integration') { throw '-Stability requires -Suite Integration.' }
@@ -33,8 +35,8 @@ if ($AutomatedDrag -and ($Interactive -or $Rid -ne 'osx-arm64' -or $Suite -notin
 if ($Interactive -and $Suite -ne 'Gui') { throw '-Interactive requires -Suite Gui.' }
 if ($Suite -eq 'Gui') {
     $ErrorActionPreference = 'Stop'
-    if ($IsWindows -and $Rid -eq 'win-x64') {
-        & "$PSScriptRoot/verify-windows-controls.ps1" -Interactive:$Interactive -PackageFeed $PackageFeed -PackageManifest $PackageManifest
+    if ($IsWindows) {
+        & "$PSScriptRoot/verify-windows-controls.ps1" -Rid $Rid -Interactive:$Interactive -PackageFeed $PackageFeed -PackageManifest $PackageManifest
         return
     }
     if ($IsMacOS -and $Rid -eq 'osx-arm64') {
@@ -43,7 +45,7 @@ if ($Suite -eq 'Gui') {
         if ($Interactive) { $options += '--interactive' }
         & python3 "$PSScriptRoot/verify_macos_integration.py" @options
     }
-    elseif ($IsLinux -and $Rid -eq 'linux-x64' -and !$Interactive) {
+    elseif ($IsLinux -and !$Interactive) {
         & python3 "$PSScriptRoot/verify_linux_integration.py" --gui
     }
     else { throw 'GUI checks require a matching host. Interactive mode requires Windows x64 or macOS arm64.' }
@@ -51,7 +53,7 @@ if ($Suite -eq 'Gui') {
     return
 }
 
-if ($Suite -eq 'Packaging' -and $Rid -ne 'win-x64') {
+if ($Suite -eq 'Packaging' -and !$IsWindows) {
     if (!$PackageFeed -or !$PackageManifest -or !$env:CefSharedOffScreen) {
         throw 'Specify PackageFeed and PackageManifest and set CefSharedOffScreen to the shared business DLL.'
     }
@@ -84,19 +86,19 @@ if ($Suite -in 'Integration', 'Stability') {
         if ($LASTEXITCODE -ne 0) { throw "macOS CEF integration failed (exit code $LASTEXITCODE)." }
         return
     }
-    if ($IsLinux -and $Rid -eq 'linux-x64') {
+    if ($IsLinux) {
         & python3 "$PSScriptRoot/verify_linux_integration.py" @arguments
         if ($LASTEXITCODE -ne 0) { throw "Linux CEF integration failed (exit code $LASTEXITCODE)." }
         return
     }
-    if (-not $IsWindows -or $Rid -ne 'win-x64') {
+    if (-not $IsWindows) {
         throw 'The browser lifecycle integration suite requires a matching Windows x64, Linux x64 or macOS arm64 host.'
     }
-    & "$PSScriptRoot/verify-integration.ps1" -Stability:$Stability -StabilityOnly:($Suite -eq 'Stability') -Performance:$Performance -PackageFeed $PackageFeed -PackageManifest $PackageManifest
+    & "$PSScriptRoot/verify-integration.ps1" -Rid $Rid -Stability:$Stability -StabilityOnly:($Suite -eq 'Stability') -Performance:$Performance -PackageFeed $PackageFeed -PackageManifest $PackageManifest
     return
 }
 
-if ($Rid -ne [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier -or (!$IsWindows -and $Suite -ne 'Contracts')) {
+if (!$IsWindows -and $Suite -ne 'Contracts') {
     throw "Unsupported host for $Rid $Suite."
 }
 
@@ -117,7 +119,7 @@ if ($Suite -eq 'Packaging') {
 }
 
 if ($Suite -eq 'WindowsControls') {
-    & "$PSScriptRoot/verify-windows-controls.ps1" -PackageFeed $PackageFeed -PackageManifest $PackageManifest
+    & "$PSScriptRoot/verify-windows-controls.ps1" -Rid $Rid -PackageFeed $PackageFeed -PackageManifest $PackageManifest
     return
 }
 
@@ -163,7 +165,7 @@ foreach ($file in $probeFiles + @('CefSharp.dll', 'CefSharp.Core.dll')) {
 }
 
 $positive = Invoke-BindingProbe $test $probe 'dispatch'
-if ($positive.exitCode -ne 0 -or -not $positive.is64BitProcess -or
+if ($positive.exitCode -ne 0 -or $positive.is64BitProcess -ne ($Rid -ne 'win-x86') -or
     $positive.getter -cne 'binding-test-runtime' -or $positive.handler.Calls -ne 1 -or
     $positive.handler.Marker -cne 'binding-test-runtime') {
     throw "Runtime dispatch failed. See $test/dispatch.json."
@@ -173,9 +175,9 @@ if ($positive.consumer.sha256 -ne $consumerSha256) {
     throw 'The dispatch probe loaded an unexpected consumer binary.'
 }
 Assert-ProbeAssembly $positive $testRuntime (Get-FileHash -LiteralPath $testRuntime).Hash
-Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.dll') $common.winX64Assets['runtimes/win-x64/lib/net6.0/CefSharp.dll']
-Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.Core.dll') $common.winX64Assets['runtimes/win-x64/lib/net6.0/CefSharp.Core.dll']
-if ($IsWindows) { Assert-ProbeAssembly $positive $officialWpf $wpf.winX64Assets['lib/net6.0-windows7.0/CefSharp.Wpf.dll'] }
+Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.dll') $common.ridAssets['win-x64']['runtimes/win-x64/lib/net6.0/CefSharp.dll']
+Assert-ProbeAssembly $positive (Join-Path $test 'CefSharp.Core.dll') $common.ridAssets['win-x64']['runtimes/win-x64/lib/net6.0/CefSharp.Core.dll']
+if ($IsWindows) { Assert-ProbeAssembly $positive $officialWpf $wpf.sharedAssets['lib/net6.0-windows7.0/CefSharp.Wpf.dll'] }
 
 $negative = Invoke-BindingProbe $missing $probe 'getter'
 if ($negative.exitCode -eq 0 -or $negative.error -ne 'System.IO.FileNotFoundException' -or

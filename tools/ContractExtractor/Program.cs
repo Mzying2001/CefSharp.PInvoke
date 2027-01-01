@@ -72,7 +72,9 @@ namespace CefSharp.PInvoke.ContractExtractor
 
                 stream.Position = 0;
                 using var archive = new ZipArchive(stream);
-                var members = package.GetProperty("winX64Assets").EnumerateObject()
+                var members = package.GetProperty("sharedAssets").EnumerateObject()
+                    .Concat(package.GetProperty("ridAssets").TryGetProperty("win-x64", out var windows)
+                        ? windows.EnumerateObject() : Enumerable.Empty<JsonProperty>())
                     .Where(member => member.Name.EndsWith(".dll", StringComparison.Ordinal) &&
                         Path.GetFileName(member.Name).StartsWith("CefSharp.", StringComparison.Ordinal))
                     .OrderBy(member => member.Name, StringComparer.Ordinal);

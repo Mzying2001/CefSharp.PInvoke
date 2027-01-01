@@ -1,10 +1,10 @@
 ﻿[CmdletBinding()]
-param([switch] $Interactive, [string] $PackageFeed, [string] $PackageManifest)
+param([Parameter(Mandatory)][string] $Rid, [switch] $Interactive, [string] $PackageFeed, [string] $PackageManifest)
 
 . "$PSScriptRoot/runtime-inputs.ps1"
 . "$PSScriptRoot/../../tests/Contracts/Read-ApiCoverage.ps1"
 
-$run = Join-Path $repoRoot "artifacts/win-x64/controls/$([guid]::NewGuid().ToString('N'))"
+$run = Join-Path $repoRoot "artifacts/$Rid/controls/$([guid]::NewGuid().ToString('N'))"
 $app = Join-Path $run '控件 发布'
 $helper = Join-Path $app 'subprocess'
 $results = Join-Path $run 'results'
@@ -20,32 +20,32 @@ foreach ($component in $components[1..3]) {
         "ref/net6.0-windows7.0/CefSharp.$component.dll" = Join-Path $inputRoot "CefSharp.$component.dll"
     }
 }
-Initialize-WindowsBindings
+Initialize-WindowsBindings $Rid
 $fixture = Join-Path $repoRoot 'tests/Gui/WindowsControls'
-Invoke-Dotnet build $fixture '-p:CefRid=win-x64' -c Release -o $officialApp "-p:CefSharpRuntimeInputs=$inputRoot"
+Invoke-Dotnet build $fixture "-p:CefRid=$Rid" -c Release -o $officialApp "-p:CefSharpRuntimeInputs=$inputRoot"
 Export-OfficialImplementations $officialApp $components
 if (!$PackageFeed) { Copy-Item -Path "$officialApp/*" -Destination $app -Recurse }
 Export-OfficialFiles 'CefSharp.Common.NETCore' @{
-    'runtimes/win-x64/lib/net6.0/CefSharp.Core.Runtime.dll' = Join-Path $officialApp $runtimeName
-    'runtimes/win-x64/lib/net6.0/Ijwhost.dll' = Join-Path $officialApp 'Ijwhost.dll'
-    'runtimes/win-x64/native/CefSharp.BrowserSubprocess.runtimeconfig.json' = Join-Path $officialApp 'CefSharp.BrowserSubprocess.runtimeconfig.json'
-    'runtimes/win-x64/native/CefSharp.BrowserSubprocess.dll' = Join-Path $officialApp 'CefSharp.BrowserSubprocess.dll'
-    'runtimes/win-x64/native/CefSharp.BrowserSubprocess.exe' = Join-Path $officialApp 'CefSharp.BrowserSubprocess.exe'
-    'runtimes/win-x64/native/CefSharp.BrowserSubprocess.Core.dll' = Join-Path $officialApp 'CefSharp.BrowserSubprocess.Core.dll'
+    "runtimes/$Rid/lib/net6.0/CefSharp.Core.Runtime.dll" = Join-Path $officialApp $runtimeName
+    "runtimes/$Rid/lib/net6.0/Ijwhost.dll" = Join-Path $officialApp 'Ijwhost.dll'
+    "runtimes/$Rid/native/CefSharp.BrowserSubprocess.runtimeconfig.json" = Join-Path $officialApp 'CefSharp.BrowserSubprocess.runtimeconfig.json'
+    "runtimes/$Rid/native/CefSharp.BrowserSubprocess.dll" = Join-Path $officialApp 'CefSharp.BrowserSubprocess.dll'
+    "runtimes/$Rid/native/CefSharp.BrowserSubprocess.exe" = Join-Path $officialApp 'CefSharp.BrowserSubprocess.exe'
+    "runtimes/$Rid/native/CefSharp.BrowserSubprocess.Core.dll" = Join-Path $officialApp 'CefSharp.BrowserSubprocess.Core.dll'
 }
 $targets = @($officialApp)
 if ($PackageFeed) {
     . "$PSScriptRoot/windows-feed.ps1"
     $version = (Read-WindowsFeed $PackageFeed $PackageManifest).packageVersion
     $PackageFeed = (Resolve-Path $PackageFeed).Path
-    Invoke-Dotnet publish $fixture '-p:CefRid=win-x64' -c Release -r win-x64 -o $app --artifacts-path "$run/consumer" `
+    Invoke-Dotnet publish $fixture "-p:CefRid=$Rid" -c Release -r $Rid -o $app --artifacts-path "$run/consumer" `
         --source $PackageFeed "-p:RestorePackagesPath=$run/packages" "-p:ControlPackageVersion=$version" `
         "-p:CefSharpRuntimeInputs=$inputRoot" '-p:NuGetAudit=false'
     $expected = Join-Path $app 'WindowsControls.exe'
 }
 else {
-    $runtimeProperties = Get-RuntimeBuildProperties (Join-Path $run 'runtime-build')
-    $bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
+    $runtimeProperties = Get-RuntimeBuildProperties (Join-Path $run 'runtime-build') $Rid
+    $bindings = Join-Path $repoRoot "artifacts/$Rid/generated"
     if ($env:CefControlRuntime) {
         Copy-Item -LiteralPath (Join-Path $env:CefControlRuntime $runtimeName) -Destination $app
         Copy-Item -LiteralPath "$env:CefControlRuntime/CefSharp.BrowserSubprocess.Core.dll" -Destination $app
@@ -54,7 +54,7 @@ else {
     else {
         Invoke-Dotnet build (Join-Path $repoRoot 'src/Backend.SelfHost') -c Release -o $app @runtimeProperties
     }
-    Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c Release -o $helper --artifacts-path (Join-Path $run 'subprocess-build') '-p:CefRid=win-x64' "-p:CefBindings=$bindings"
+    Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c Release -o $helper --artifacts-path (Join-Path $run 'subprocess-build') "-p:CefRid=$Rid" "-p:CefBindings=$bindings"
     $targets += $app, $helper
     $expected = Join-Path $helper 'Backend.Subprocess.exe'
 }
@@ -66,7 +66,7 @@ foreach ($component in $components) {
         Assert-FileHash (Join-Path $managed $asset.Name) $asset.Hash
     }
 }
-$entry = $versions.cef.distributions.'win-x64'
+$entry = $versions.cef.distributions[$Rid]
 $distribution = Join-Path $repoRoot "artifacts/cef-cache/$($entry.sha256)/$($entry.fileName -replace '\.tar\.bz2$', '')"
 foreach ($target in $targets) {
     Get-ChildItem -LiteralPath "$distribution/Release" | Where-Object Extension -in '.dll', '.bin', '.json' | Copy-Item -Destination $target
@@ -74,8 +74,8 @@ foreach ($target in $targets) {
 }
 
 $publicData = Join-Path $repoRoot 'tests/Contracts/PublicData'
-Invoke-Dotnet run --project $publicData -c Release -- --managed $officialApp "$officialResults/managed.json"
-Invoke-Dotnet run --project $publicData -c Release --no-build -- --managed $managed "$results/managed.json"
+Invoke-Dotnet run --project $publicData -c Release -r $Rid -- --managed $officialApp "$officialResults/managed.json"
+Invoke-Dotnet run --project $publicData -c Release -r $Rid --no-build -- --managed $managed "$results/managed.json"
 foreach ($record in 'managed.json', 'models.json', 'domains.json') {
     Assert-FileHash "$results/$record" (Get-FileHash -LiteralPath "$officialResults/$record").Hash
 }
@@ -208,7 +208,7 @@ try {
     if ($officialJavascript.sharedTexture -cne $report.sharedTexture) {
         throw "Shared texture delivery differs: official $($officialJavascript.sharedTexture), replacement $($report.sharedTexture)."
     }
-    & python -B "$PSScriptRoot/shared_offscreen.py" windows $officialResults $results $officialApp $managed
+    & python -B "$PSScriptRoot/shared_offscreen.py" windows $Rid $officialResults $results $officialApp $managed
     if ($LASTEXITCODE -ne 0) { throw "Shared OffScreen comparison failed in '$run'." }
     $baseline = "contracts/$($versions.contractProfile)/official-win-x64.json"
     $official = Get-Content -LiteralPath (Join-Path $repoRoot $baseline) -Raw | ConvertFrom-Json -AsHashtable
@@ -251,7 +251,7 @@ try {
     [ordered]@{
         scenario = 'javascript-round-trip'
         commit = (git -C $repoRoot rev-parse HEAD)
-        rid = 'win-x64'
+        rid = $Rid
         tfm = 'net8.0-windows'
         cefVersion = $versions.cef.version
         officialEvidence = $baseline
@@ -274,7 +274,7 @@ try {
     [ordered]@{
         commit = (git -C $repoRoot rev-parse HEAD)
         upstreamCommit = $versions.upstreamCommit
-        rid = 'win-x64'
+        rid = $Rid
         os = [Environment]::OSVersion.VersionString
         cefVersion = $versions.cef.version
         apiHash = $entry.apiHash

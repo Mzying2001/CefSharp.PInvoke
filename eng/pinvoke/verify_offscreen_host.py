@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import argparse
 import sys
 from tempfile import TemporaryDirectory
 import threading
@@ -44,11 +45,15 @@ def deploy(rid, run, common, native, runtime, business):
             if source.suffix in (".dll", ".bin", ".json") or ".so" in source.name or source.name == "chrome-sandbox":
                 shutil.copy2(source, root / source.name, follow_symlinks=False)
         shutil.copytree(native / "Resources", root, dirs_exist_ok=True, symlinks=True)
-    return main / (project.name + (".exe" if rid == "win-x64" else ""))
+    return main / (project.name + (".exe" if rid.startswith("win-") else ""))
 
 
 def main():
-    rid = host_rid()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rid", default=host_rid())
+    rid = parser.parse_args().rid
+    if rid != host_rid() and (host_rid(), rid) != ("win-x64", "win-x86"):
+        parser.error(f"Cannot run {rid} on {host_rid()}")
     root = REPO / "artifacts/runtime" / rid / "offscreen-host"
     root.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=root) as stage:
@@ -75,7 +80,7 @@ def verify(rid, run, stage):
     if rid == "osx-arm64" and environment.get("RUNNER_ENVIRONMENT") == "github-hosted":
         environment["CEF_PINVOKE_TEST_PRINT_PANEL"] = "1"
     options = []
-    if rid == "linux-x64":
+    if rid.startswith("linux-"):
         environment.pop("DISPLAY", None)
         options.append("--managed")
     fixture = REPO / "tests/Integration/BrowserLifecycle"
@@ -111,12 +116,12 @@ def windows_renderers(tasklist, app):
 
 
 def exercise(app, run, expected, options, environment, url):
-    if host_rid() == "linux-x64":
+    if host_rid().startswith("linux-"):
         subprocess.run(["xvfb-run", "-a", app, run / "display", url, *options, "--display-permissions"],
                        cwd=run, check=True, timeout=40, env=environment)
     subprocess.run([app, run / "renderer", url, *options, "--renderer-probe"], cwd=run,
                    check=True, timeout=45, env=environment)
-    if host_rid() == "win-x64":
+    if host_rid().startswith("win-"):
         profile = run / "implicit" / "profile"
         profile.mkdir(parents=True)
         subprocess.run([app, run / "implicit", url, "--implicit", f"--user-data-dir={profile}"],

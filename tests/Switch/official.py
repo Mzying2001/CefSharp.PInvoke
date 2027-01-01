@@ -28,7 +28,7 @@ def deployment(root, control):
     for key in ids:
         package = LOCKED[key]
         identity = key + "/" + package["version"]
-        members = package["winX64Assets"]
+        members = (package["sharedAssets"] | package["ridAssets"].get("win-x64", {}))
         compile_files = {name for name in members if name.startswith("ref/")}
         require(set(target[identity].get("compile", {})) == compile_files, f"Unexpected ref for {identity}")
         for kind in ("runtime", "native"):
