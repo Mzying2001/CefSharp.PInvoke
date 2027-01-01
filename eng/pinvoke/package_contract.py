@@ -1,6 +1,7 @@
 """Validate the managed assets in the finished NuGet feed without loading them."""
 import hashlib
 import json
+import tarfile
 from pathlib import Path
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile

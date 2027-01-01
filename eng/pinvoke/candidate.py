@@ -7,7 +7,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tarfile
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
