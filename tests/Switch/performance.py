@@ -231,9 +231,10 @@ def summarize(root, rid, commit):
     repeated = cycle_metrics(root / "repeated", cases["repeated"], False)
     stress = cycle_metrics(root / "stress", cases["stress"], True)
     if rid == "win-x86":
-        require(cases["stress"]["cycles"].get("headless") is True and
-                cases["repeated"]["cycles"].get("headless") is False,
-                "Expected WOW64 headless stress and default repeated lifecycle")
+        require(cases["stress"]["cycles"].get("minimumCycleMs") == 400 and
+                cases["repeated"]["cycles"].get("minimumCycleMs") == 0 and
+                all(row["milliseconds"] >= 400 for row in stress),
+                "Expected paced WOW64 stress and unpaced repeated lifecycle")
         check_wow64_memory(stress)
     warm = stress[WARMUP:]
     result = dict(rid=rid, commit=commit, os=report["os"], display=report["display"],
@@ -253,6 +254,8 @@ def summarize(root, rid, commit):
                                                           stress[WARMUP - 1]["allocatedBytes"]) / len(warm)))
     if rid.startswith("win-"):
         result["wpf"] = wpf_comparison(root / "wpf", commit)
+        if rid == "win-x86":
+            result["stress"].update(minimumCycleMs=400, peakVirtualBytes=max(r["virtualBytes"] for r in stress))
     return result
 
 

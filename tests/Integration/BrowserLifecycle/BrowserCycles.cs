@@ -121,6 +121,9 @@ namespace BrowserLifecycle
                 switches: WindowsTestBrowserSettings.BackendSwitches,
                 noSandbox: Program.Sandboxed ? false : null, macLoop: macLoop);
             session = cef;
+            // Each renderer retains a 1.5 MiB RendererMetrics mapping in the WOW64 host.
+            // Bound churn for the ten-minute run while retaining the default compositor.
+            int minimumCycleMs = stress && OperatingSystem.IsWindows() && IntPtr.Size == 4 ? 400 : 0;
             string? screenshotRace = null;
             string? shutdownTimeout = null;
             try
@@ -152,6 +155,10 @@ namespace BrowserLifecycle
                     if (stress)
                     {
                         await ExerciseScriptsAsync(cef, id, next);
+                        while (next.Timer.ElapsedMilliseconds < minimumCycleMs)
+                        {
+                            await Task.Delay(Math.Max(1, minimumCycleMs - (int)next.Timer.ElapsedMilliseconds));
+                        }
                         if (!captureRace)
                         {
                             closingPromise = cef.EvaluateAsync(id, "new Promise(() => {})", null, false);
@@ -222,7 +229,7 @@ namespace BrowserLifecycle
             Require(shutdownThread == ownerThread && initialRoots == finalRoots && terminations == 0 && open == 0 && cef.PendingScriptCount == 0, "Shutdown changed the owner thread or callback root count.");
             File.WriteAllText(Path.Combine(directory, "cycles.json"), JsonSerializer.Serialize(new
             {
-                headless = Array.IndexOf(Environment.GetCommandLineArgs(), "--headless") >= 0,
+                minimumCycleMs,
                 samples, completed, durationMs = elapsed.Elapsed.TotalMilliseconds, screenshotRace,
                 shutdownTimeout, ownerThread, shutdownThread, initialRoots, finalRoots, terminations
             }));
