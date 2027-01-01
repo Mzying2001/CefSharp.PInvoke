@@ -43,10 +43,12 @@ namespace Backend.Cef.Tests
                 }
                 return;
             }
-            if (RuntimeInformation.RuntimeIdentifier != NativeMethods.Rid || IntPtr.Size != (NativeMethods.Rid == "win-x86" ? 4 : 8) || args.Length != 1)
+            var rid = RuntimeInformation.RuntimeIdentifier;
+            if (rid != NativeMethods.Rid || IntPtr.Size != (rid == "win-x86" ? 4 : 8) || args.Length != 1)
             {
-                throw new ArgumentException("Usage: Abi <native-probe-path> (matching process architecture required).");
+                throw new ArgumentException($"Expected {NativeMethods.Rid}, got {rid} with {IntPtr.Size}-byte pointers.");
             }
+            Console.WriteLine($"process.{RuntimeInformation.ProcessArchitecture}={IntPtr.Size}");
 
             NativeLibrary.SetDllImportResolver(typeof(Program).Assembly, (name, _, _) =>
                 name == Probe ? NativeLibrary.Load(Path.GetFullPath(args[0])) : IntPtr.Zero);

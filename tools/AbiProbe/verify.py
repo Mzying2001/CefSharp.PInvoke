@@ -306,6 +306,10 @@ def main():
                         "-o", callback], check=True)
         command = [target_dotnet(rid), directory / "Abi.dll"]
         actual = layout(capture([*command, callback], cwd=directory))
+        architecture = rid.split("-")[1]
+        width = actual.pop(f"process.{architecture.capitalize()}")
+        if width != (4 if architecture == "x86" else 8):
+            raise ValueError(f"Unexpected {rid} pointer size: {width}")
         mismatches = {name: (native_layout.get(name), actual.get(name))
                       for name in native_layout.keys() | actual.keys()
                       if native_layout.get(name) != actual.get(name)}
@@ -316,7 +320,8 @@ def main():
 
     smoke = check_package(output, args.configuration, properties, rid, dist, cef)
     report = {
-        "rid": rid, "os": platform.platform(), "upstreamCommit": versions["upstreamCommit"],
+        "rid": rid, "processArchitecture": architecture, "pointerSize": width,
+        "hostRid": host_rid(), "os": platform.platform(), "upstreamCommit": versions["upstreamCommit"],
         "cefVersion": cef["version"], "apiVersion": cef["apiVersion"],
         "apiHash": cef["distributions"][rid]["apiHash"],
         "generation": json.loads((generated / "generation.json").read_text(encoding="utf-8")),

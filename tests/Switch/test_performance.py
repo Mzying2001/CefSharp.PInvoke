@@ -63,7 +63,7 @@ class RepeatabilityTests(unittest.TestCase):
         expected = dict(runtime=BASELINE["environment"]["dotnetRuntime"], cef={}, plugin="plugin", assemblies=[], javascript={}, dpi=BASELINE["dpi"], helperPath="helper")
         phases = ("official", "replacement")
         versions = dict(official=VERSIONS["officialVersion"], replacement="preview")
-        report = dict(commit="abc", status="passed", officialVersion=versions["official"], packageVersion="preview",
+        report = dict(commit="abc", rid="win-x64", status="passed", officialVersion=versions["official"], packageVersion="preview",
                       apiHash=VERSIONS["cef"]["distributions"]["win-x64"]["apiHash"],
                       hosts={"Wpf": {phase: dict(browser=expected) for phase in phases}})
         (switch / "switch-report.json").write_text(json.dumps(report))

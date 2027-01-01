@@ -30,20 +30,26 @@ class PackageTests(unittest.TestCase):
             contract.check_surface(["protocol 3"], ["protocol 2"], "Backend.Ipc")
 
     def test_archive(self):
-        for version, dependency, failure in [("2", "1", "identity"), ("1", "2", "requires"),
+        for version, dependency, failure in [("2", "1", "identity"), ("1", "2", "dependencies"),
                                              ("1", "1", "SHA256")]:
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 package = Path(tmp) / "test.nupkg"
                 with ZipFile(package, "w") as archive:
                     archive.writestr("CefSharp.PInvoke.Wpf.nuspec", f"""<package><metadata>
-                        <id>CefSharp.PInvoke.Wpf</id><version>{version}</version><dependencies>
-                        <dependency id="CefSharp.PInvoke.Native.win-x64" version="[1]" />
+                        <id>CefSharp.PInvoke.Wpf</id><version>{version}</version>
+                        <license>LICENSE</license><icon>{contract.PACKAGE_ICON.name}</icon>
+                        <dependencies><group targetFramework="net8.0-windows7.0">
                         <dependency id="CefSharp.PInvoke.Common" version="[{dependency}]" />
-                        </dependencies></metadata></package>""")
+                        </group></dependencies>
+                        <frameworkReferences><group targetFramework="net8.0-windows7.0">
+                        <frameworkReference name="Microsoft.WindowsDesktop.App.WPF" />
+                        </group></frameworkReferences></metadata></package>""")
+                    archive.writestr("LICENSE", "license")
+                    archive.writestr(contract.PACKAGE_ICON.name, contract.PACKAGE_ICON.read_bytes())
                     for group in ("lib", "ref"):
                         archive.writestr(f"{group}/net8.0-windows7.0/CefSharp.Wpf.dll", b"replaced")
                 with self.assertRaisesRegex(ValueError, failure):
-                    contract.inspect_package(package, "Wpf", "1", "win-x64", Path(tmp))
+                    contract.check_archive(package, "Wpf", "1")
 
 
 if __name__ == "__main__":

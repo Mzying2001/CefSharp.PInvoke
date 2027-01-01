@@ -510,14 +510,16 @@ namespace CefSharp.PInvoke.WindowsControls
         private static async Task<JavascriptResponse> EvaluateAfterNavigationAsync(ChromiumWebBrowser browser)
         {
             var timer = Stopwatch.StartNew();
-            JavascriptResponse result;
-            do
+            while (timer.Elapsed < TimeSpan.FromSeconds(5))
             {
-                result = await browser.EvaluateScriptAsPromiseAsync("return location.href;", TimeSpan.FromSeconds(2));
-                if (result.Success || result.Message?.IndexOf("context", StringComparison.OrdinalIgnoreCase) < 0) { break; }
+                if (browser.CanExecuteJavascriptInMainFrame)
+                {
+                    var result = await browser.EvaluateScriptAsPromiseAsync("return location.href;", TimeSpan.FromSeconds(2));
+                    if (result.Success || result.Message?.IndexOf("context", StringComparison.OrdinalIgnoreCase) < 0) { return result; }
+                }
                 await Task.Delay(20);
-            } while (timer.Elapsed < TimeSpan.FromSeconds(5));
-            return result;
+            }
+            throw new TimeoutException("Main frame JavaScript context unavailable after navigation.");
         }
 
         private static object ReadJson(JsonElement value) => value.ValueKind switch

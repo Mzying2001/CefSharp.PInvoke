@@ -46,7 +46,7 @@ def incompatible_helper(work, rid, bindings, dist):
             script.mkdir(parents=True)
             for name in ("build-bootstrap.ps1", "Bootstrap.cpp"):
                 shutil.copy2(REPO / "packaging/Windows" / name, script)
-            subprocess.run(["pwsh", "-File", script / "build-bootstrap.ps1", output, dist], check=True)
+            subprocess.run(["pwsh", "-File", script / "build-bootstrap.ps1", output, dist, rid], check=True)
         else:
             subprocess.run([sys.executable, "-B", native / "embed.py", output / "Scripts.h"], check=True)
             subprocess.run(["clang++", "-std=c++17", "-I", dist, "-I", output, native / "Renderer.cpp",
@@ -172,7 +172,7 @@ def verify(run, rid, published, work):
     generate(rid, cef, dist, bindings)
     bad, mismatch = incompatible_helper(work, rid, bindings, dist)
     invalid = work / ("invalid.dll" if windows else "invalid.dylib" if mac else "invalid.so")
-    subprocess.run(["clang", "-dynamiclib" if mac else "-shared", f"-DCEF_API_VERSION={cef['apiVersion']}",
+    subprocess.run(["clang", "-target", cef["distributions"][rid]["triple"], "-dynamiclib" if mac else "-shared", f"-DCEF_API_VERSION={cef['apiVersion']}",
                     "-I", dist, REPO / "tools/AbiProbe/wrong_hash.c", "-o", invalid], check=True)
     reports = []
     cases = ["missing-library", "missing-helper", "corrupt-resource", "wrong-api", "wrong-helper"]

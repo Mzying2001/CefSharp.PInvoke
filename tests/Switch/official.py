@@ -75,7 +75,12 @@ def smoke(root, control):
         h["role"] == "renderer" and h["parentPid"] == processes["pid"] and h["path"] == result["helperPath"]
         for h in processes["observedHelpers"]), "Wrong helper or no renderer")
     manifest = read(root / "deployment.json")
-    require(manifest["control"] == control and all(sha(root / "source" / name) == digest for name, digest in manifest["sourceSha256"].items()), "Changed fixture")
+    inputs = INPUTS.copy()
+    if manifest.get("rid", BASELINE["rid"]) != BASELINE["rid"]:
+        inputs["OfficialFixture/plugins/FrozenPlugin.dll"] = sha(root / "plugin/FrozenPlugin.dll")
+        project = PROJECTS[control]
+        inputs[f"{project}/packages.lock.json"] = sha(root / "source" / project / "packages.lock.json")
+    require(manifest["control"] == control and manifest["sourceSha256"] == inputs, "Changed fixture")
     modules = {name.lower() for name in result["modules"]}
     allowed = {name.lower() for name in manifest["files"]} | {"plugins/frozenplugin.dll"}
     allowed.update(PROJECTS[control].lower() + suffix for suffix in (".dll", ".exe"))

@@ -335,6 +335,9 @@ jobs:
       - name: Verify facade contract
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Contracts
+      - name: Verify basic browser lifecycle
+        shell: pwsh
+        run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Integration -ExcludeGui
       - name: Compare Windows controls
         if: runner.os == 'Windows'
         env:
@@ -342,9 +345,6 @@ jobs:
           CefControlRuntime: ${{ github.workspace }}/artifacts/runtime/${{ matrix.rid }}/Release/runtime
         shell: pwsh
         run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite WindowsControls
-      - name: Verify basic browser lifecycle
-        shell: pwsh
-        run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Integration -ExcludeGui
       - name: Record runner diagnostics
         if: always()
         run: python -B eng/pinvoke/release_evidence.py record native ${{ matrix.rid }} ${{ job.status }}
@@ -454,6 +454,10 @@ jobs:
         with:
           name: business
           path: artifacts/shared
+      - name: Verify both desktop demos
+        if: matrix.control == 'WinForms'
+        shell: pwsh
+        run: ./tests/Gui/verify-demos.ps1 -Rid ${{ matrix.rid }} -PackageFeed artifacts/candidate/feed -PackageManifest artifacts/candidate/package-contract.json
       - name: Check rejected Switch changes
         run: python -B tests/Switch/test_report.py
       - name: Verify package switch and rollback
@@ -502,7 +506,7 @@ jobs:
           path: reports
       - uses: actions/download-artifact@v4
         with:
-          name: switch-win-x64-Wpf
+          pattern: switch-win-*-Wpf
           path: reports/desktop
       - run: python -B eng/pinvoke/shared_offscreen.py compare reports
       - uses: actions/upload-artifact@v4
@@ -574,7 +578,7 @@ jobs:
       - run: python -B tests/Gui/test_automated_drag.py
       - uses: actions/download-artifact@v4
         with:
-          pattern: switch-win-x64-*
+          pattern: switch-win-*-*
           path: evidence
       - uses: actions/download-artifact@v4
         if: needs.stability.result == 'success'

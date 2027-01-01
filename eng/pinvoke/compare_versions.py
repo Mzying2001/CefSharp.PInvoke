@@ -60,7 +60,8 @@ def snapshot(ref=None):
                                            assets=(p["sharedAssets"] | p["ridAssets"].get("win-x64", {}))) for p in packages if p["id"].startswith("CefSharp.")],
                     officialAssemblyFullName={a["path"]: a["assemblyFullName"] for a in assets},
                     officialAssetSha256={a["path"]: a["sha256"] for a in assets},
-                    nativePackage=next(p for p in packages if p["id"] == "chromiumembeddedframework.runtime.win-x64"),
+                    nativePackages={p["id"].split(".")[-1]: p for p in packages
+                                    if p["id"].startswith("chromiumembeddedframework.runtime.win-")},
                     contractProfile=lock["contractProfile"], helperProtocolVersion=lock["helperProtocolVersion"],
                     backendVersion=backend, packageVersion=package,
                     cefVersion=cef["version"], apiVersion=cef["apiVersion"],

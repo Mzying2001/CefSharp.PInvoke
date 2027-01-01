@@ -124,7 +124,7 @@ def deployment(root, rid, version, digests):
     scenarios = {"direct", "transitive", "wrong-rid"}
     valid = {"recomposed"}
     if windows:
-        scenarios.update({"official", "official-direct", "missing-native", "other-native", "multiple-native", "wrong-version"})
+        scenarios.update({"official", "official-direct", "missing-native", "other-native", "multiple-native", "wrong-architecture", "wrong-version"})
         valid.update({"library", "multi-control", "repaired"})
     for case in conflicts:
         require((case["exitCode"] == 0) == (case["scenario"] in valid), "Unexpected dependency result")
@@ -133,8 +133,8 @@ def deployment(root, rid, version, digests):
     return dict(deployments=len(reports), failures=len(failures), dependencies=len(conflicts))
 
 
-def packaged_controls(root, sha, version):
-    gui_path, = (root / "switch-win-x64-Wpf").rglob("gui.json")
+def packaged_controls(root, sha, version, rid="win-x64"):
+    gui_path, = (root / f"switch-{rid}-Wpf").rglob("gui.json")
     gui = read(gui_path)
     comparisons = read(gui_path.with_name("contracts.json"))
     require(gui["commit"] == comparisons["commit"] == sha and gui["packageVersion"] == version and
@@ -158,7 +158,7 @@ def summarize(root, sha, run):
     host = read(root / "host-verification.json")
     require(host["commit"] == sha, "Mixed host commits")
     version = host["packageVersion"]
-    gui_path = packaged_controls(root, sha, version)
+    gui_paths = {r: packaged_controls(root, sha, version, r) for r in RIDS if r.startswith("win-")}
     jobs = {(s, r) for s in ("packaging", "native", "gui", "stability") for r in RIDS}
     jobs.update(("switch-" + control, rid) for rid in RIDS if rid.startswith("win-")
                 for control in ("Wpf", "WinForms", "OffScreen"))
@@ -184,7 +184,7 @@ def summarize(root, sha, run):
               for p in root.rglob("*") if p.is_file() and p.suffix in (".json", ".jsonl", ".log", ".trx")
               and p.name != "release-verification.json"}
     return dict(commit=sha, run=run, packageVersion=version, packaging=results, sha256=hashes,
-                packagedControls=gui_path.relative_to(root).as_posix(),
+                packagedControls={r: p.relative_to(root).as_posix() for r, p in gui_paths.items()},
                 macOSPreview=dict(signing="ad hoc", keychain="mock", sandbox="Seatbelt"),
                 deferred=["macOS distribution signing", "macOS Keychain upgrade"], publish=False)
 

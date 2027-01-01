@@ -14,7 +14,8 @@ import automated_drag
 PLUGIN_SOURCE = f"OfficialFixture/{PLUGIN}"
 
 
-RIDS = ("win-x64", "linux-x64", "osx-arm64")
+RIDS = tuple(VERSIONS["cef"]["distributions"])
+WINDOWS = tuple(rid for rid in RIDS if rid.startswith("win-"))
 
 
 def verify_stability(report, rid, commit):
@@ -22,8 +23,8 @@ def verify_stability(report, rid, commit):
     cases = report["cases"]
     expected = {"repeated"} | {f"cold-{n:02}" for n in range(1, 21)}
     # Older runs predate the sandbox contract cases. Accept the entire pair or neither.
-    contracts = {"win-x64": {"custom-scheme", "script-lifecycle"},
-                 "linux-x64": {"custom-scheme", "headless"}}.get(rid, set())
+    contracts = {"win": {"custom-scheme", "script-lifecycle"},
+                 "linux": {"custom-scheme", "headless"}}.get(rid.split("-")[0], set())
     if any(case["name"] in contracts for case in cases):
         expected.update(contracts)
     require(len(cases) == len(expected) and {case["name"] for case in cases} == expected,
@@ -42,14 +43,14 @@ def verify_performance(directory, rid, commit, package_version):
     result = performance.summarize(directory, rid, commit)
     require(read(directory / "performance.json") == dict(result, status="passed"),
             f"Changed performance evidence for {rid}")
-    if rid == "win-x64":
+    if rid in WINDOWS:
         require(result["wpf"]["packageVersion"] == package_version,
                 "Mismatched Windows performance package")
     return result
 
 
 def verify_shared(root, commit):
-    expected = [("win-x64", "official"), ("win-x64", "replacement")] + [(rid, "console") for rid in RIDS]
+    expected = [(r, mode) for r in WINDOWS for mode in ("official", "replacement")] + [(rid, "console") for rid in RIDS]
     hashes = set()
     for path in (root / "shared-comparison.json", root / "package-comparison/shared-comparison.json"):
         report = read(path)
@@ -67,11 +68,11 @@ def summarize(root, commit, require_drag=False, require_stability=False, require
     result = dict(commit=commit, upstreamCommit=VERSIONS["upstreamCommit"], officialVersion=VERSIONS["officialVersion"],
                   cefVersion=VERSIONS["cef"]["version"], apiVersion=VERSIONS["cef"]["apiVersion"],
                   shared="shared-comparison.json", businessSha256=business, desktopReview="pending", windows=[], gui={})
-    for host in PROJECTS:
-        path, = (root / f"switch-win-x64-{host}").rglob("switch-report.json")
+    for rid, host in ((rid, host) for rid in WINDOWS for host in PROJECTS):
+        path, = (root / f"switch-{rid}-{host}").rglob("switch-report.json")
         report = read(path)
         require(report["commit"] == commit and report["status"] == "passed" and
-                report["officialVersion"] == result["officialVersion"] and report["rid"] == "win-x64" and
+                report["officialVersion"] == result["officialVersion"] and report["rid"] == rid and
                 report["tfm"] == "net8.0-windows", f"Unverified Switch report for {host}")
         require(result.setdefault("packageVersion", report["packageVersion"]) == report["packageVersion"],
                 "Mixed replacement versions")
@@ -79,19 +80,20 @@ def summarize(root, commit, require_drag=False, require_stability=False, require
                 "Mixed Windows package contents")
         phases = report["hosts"][host]
         require(tuple(phases) == PHASES, f"Incomplete round trip for {host}")
+        plugin = INPUTS[PLUGIN_SOURCE] if rid == "win-x64" else report["pluginSha256"]
         for stage in phases.values():
             sources = stage["sourceSha256"]
-            require(sources[PLUGIN_SOURCE] == INPUTS[PLUGIN_SOURCE] and all(
+            require(sources[PLUGIN_SOURCE] == plugin and all(
                 digest == INPUTS[name] for name, digest in sources.items()
                 if name.endswith((".cs", ".html", ".xaml", ".config"))), f"Changed consumer inputs for {host}")
             process = stage["processes"]
             require(process["exitCode"] == 0 and not process["forcedCleanup"] and not process["remainingHelpers"],
                     f"Unclean exit for {host}")
         comparison = report["comparisons"][host]
-        require(comparison["rollback"] == "passed" and comparison["plugin"] == "frozen" and
+        require(comparison["rollback"] == "passed" and comparison["plugin"] == ("frozen" if rid == "win-x64" else "rebuilt-" + rid) and
                 comparison["consumer"] == "rebuilt", f"Missing plugin or rollback evidence for {host}")
         result["windows"].append(dict(host=host, rid=report["rid"], tfm=report["tfm"], phases=list(phases),
-                                      pluginSha256=INPUTS[PLUGIN_SOURCE], withoutRecompilation="out-of-scope",
+                                      pluginSha256=plugin, withoutRecompilation="out-of-scope",
                                       report=path.relative_to(root).as_posix(), **comparison))
     for rid in RIDS:
         if require_stability or require_performance:
@@ -108,13 +110,13 @@ def summarize(root, commit, require_drag=False, require_stability=False, require
         path, = (root / folder).rglob("gui.json")
         report = read(path)
         require(report["rid"] == rid and report["commit"] == commit, f"Mixed GUI evidence for {rid}")
-        if rid == "win-x64":
+        if rid in WINDOWS:
             require(report["packageVersion"] == result["packageVersion"] and report["exitCode"] == 0 and not report["forcedCleanup"] and not report["remainingHelpers"]
                     and report["official"]["checks"] == report["replacement"]["checks"], "Windows control difference")
             cases = list(report["replacement"]["checks"])
         else:
             cases = [case["name"] for case in report["cases"]]
-            expected = ({"dedicated-helper", "scale-two", "popup"} if rid == "linux-x64" else
+            expected = ({"dedicated-helper", "scale-two", "popup"} if rid.startswith("linux-") else
                         {"sandboxed", "scaled", "popup", "nested-loop", "tracking-loop"})
             require(expected <= set(cases) and all(case["outcome"] == "Passed" and not case["forcedCleanup"]
                                                    for case in report["cases"]), f"Incomplete GUI coverage for {rid}")
