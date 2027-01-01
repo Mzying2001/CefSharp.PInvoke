@@ -106,10 +106,10 @@ def stage(rid, version, configuration, run):
     print(f"Staged {rid}: {output}")
 
 
-def read_inputs(root, version, configuration):
+def read_inputs(root, version, configuration, local=None):
     expected = identity(version, configuration)
     inputs = {}
-    if version != product_version(VERSIONS) and not version.startswith(version_base(VERSIONS) + "-candidate."):
+    if not local and version != product_version(VERSIONS) and not version.startswith(version_base(VERSIONS) + "-candidate."):
         raise ValueError("Expected the locked product version or a matching candidate")
     for path in root.rglob("manifest.json"):
         manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -121,10 +121,13 @@ def read_inputs(root, version, configuration):
         if manifest["files"] != files(path.parent):
             raise ValueError(f"Payload hash mismatch: {path}")
         inputs[rid] = path.parent
-    if set(inputs) != set(RIDS):
-        raise ValueError(f"Missing inputs: {set(RIDS) - inputs.keys()}")
+    required = {local} if local else set(RIDS)
+    if set(inputs) != required:
+        raise ValueError(f"Missing or unexpected inputs: {required ^ inputs.keys()}")
     for name in CONTRACT:
-        hashes = {sha256(folder / name) for folder in inputs.values() if (folder / name).is_file()}
+        if not all((folder / name).is_file() for folder in inputs.values()):
+            raise ValueError(f"Missing shared assembly: {name}")
+        hashes = {sha256(folder / name) for folder in inputs.values()}
         if len(hashes) > 1:
             raise ValueError(f"Different shared assembly: {name}")
     return inputs
@@ -205,7 +208,7 @@ def assemble(root, output, version, configuration, local=None):
     anchor = local or "win-x64"
     if local and (local not in RIDS or not local.startswith("win-")):
         raise ValueError("Local assembly requires one Windows RID")
-    inputs = {local: root / local} if local else read_inputs(root, version, configuration)
+    inputs = read_inputs(root / local if local else root, version, configuration, local)
     feed = output / "feed"
     feed.mkdir(parents=True, exist_ok=bool(local))
     with tempfile.TemporaryDirectory() as temporary:

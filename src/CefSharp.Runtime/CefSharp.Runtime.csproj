@@ -1,30 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Import Project="../../packaging/PackageIcon.props" />
   <Import Project="Runtime.Identity.props" />
   <Import Project="../WindowsRuntimeSigning.props" />
   <PropertyGroup>
     <DefineConstants Condition="'$(CefWindows)' == 'true'">$(DefineConstants);CEF_WINDOWS</DefineConstants>
     <RootNamespace>CefSharp.Core</RootNamespace>
-    <PackageId>CefSharp.PInvoke.Runtime</PackageId>
+    <IsPackable>false</IsPackable>
     <Description>CefSharp Runtime backed by CEF P/Invoke for $(CefRid).</Description>
-    <BuildOutputTargetFolder>runtimes/$(CefRid)/lib</BuildOutputTargetFolder>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>12.0</LangVersion>
     <Nullable>enable</Nullable>
-    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);IncludeBackendInPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="CefSharp.BrowserSubprocess.Core" Key="$(CefSharpPublicKey)" />
     <ProjectReference Include="../Backend.Platform/Backend.Platform.csproj" PrivateAssets="all" />
   </ItemGroup>
-  <ItemGroup>
-    <None Include="../../packaging/Windows/_._" Pack="true" PackagePath="lib/net8.0/" />
-    <None Include="$(CefRuntimeReference)/CefSharp.Core.Runtime.dll" Pack="true" PackagePath="ref/net8.0/" />
-  </ItemGroup>
-  <Target Name="IncludeBackendInPackage" DependsOnTargets="BuildOnlySettings;ResolveReferences">
-    <ItemGroup>
-      <BuildOutputInPackage Include="$(TargetDir)Backend.Cef.dll;$(TargetDir)Backend.Cef.Interop.dll;$(TargetDir)Backend.Ipc.dll;$(TargetDir)Backend.Renderer.dll;$(TargetDir)Backend.Platform.dll" />
-      <BuildOutputInPackage Include="$(TargetDir)Backend.Cef.xml" />
-    </ItemGroup>
-  </Target>
 </Project>

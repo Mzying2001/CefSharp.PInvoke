@@ -10,7 +10,7 @@ Start with [Build and test](build-and-test.md) for local builds and tests. Use t
 
 Local builds and editors use the SDK selected by .NET. For an isolated SDK, prepend its installation directory to `PATH` and set `DOTNET_ROOT` for the CLI session. Keep project-specific runtime overrides out of Visual Studio so ServiceHub can use its private runtime.
 
-The [Visual Studio launcher](build-and-test.md#visual-studio) (`.\open-vs.bat` or `pwsh ./open-vs.ps1`) prepares the bindings, three control reference assemblies and local demo packages. For command-line builds, build individual projects.
+The [Visual Studio launcher](build-and-test.md#visual-studio) (`.\open-vs.bat` or `pwsh ./open-vs.ps1 -Rid $rid`) prepares the bindings, three control reference assemblies and local demo packages. For command-line builds, build individual projects.
 
 ### Demo packages
 
@@ -367,13 +367,13 @@ On Linux, `python3 -B eng/pinvoke/verify_linux_integration.py --stability-only -
 
 Inspect `artifacts/<rid>/integration/<run>/performance.json` and the [lifecycle journals](offscreen-verification.md#lifecycle-measurements). Each host reports cold and warm first paint, CPU, allocation and working set trends. Compare warm RSS with managed heap samples after forced collections, callback roots, CEF logs and native diagnostics before attributing a rise to a leak. The [Windows comparison](../tests/Switch/README.md#official-baselines) uses official CefSharp measured in the same WPF pair. Performance differences are informational. Real-time antivirus protection such as Microsoft Defender can delay CEF child process startup and increase cold first paint times. All hosts require complete journals, successful shutdown and clean helper exit.
 
-For the separate WPF repeatability check, set up [`@source`](#package-verification) and use a fresh output directory on Windows. Run `& ./eng/pinvoke/measure-wpf.ps1 -Repeatability -OutputRoot artifacts/diagnostics/wpf-series @source`. Keep the environment and DPI consistent within each pair. The report includes all three pairs and compares the arithmetic means of their metrics. See [replaying the measurements](../tests/Switch/README.md#official-baselines).
+For the separate WPF repeatability check, set up [`@source`](#package-verification) and use a fresh output directory on Windows. Run `& ./eng/pinvoke/measure-wpf.ps1 -Rid $rid -Repeatability -OutputRoot artifacts/diagnostics/wpf-series @source`. Keep the environment and DPI consistent within each pair. The report includes all three pairs and compares the arithmetic means of their metrics. See [replaying the measurements](../tests/Switch/README.md#official-baselines).
 
 ## CI workflows and candidate evidence
 
 To reproduce the Runtime checks in [CI](../.github/workflows/ci.yml), dispatch the workflow with `runtimeOnly` enabled and both `officialOnly` and `candidate` disabled. It runs Debug and Release builds, Abi, Contracts and Integration on each RID, WindowsControls on Windows and the console host on all platforms. Enable `candidate` as well for shared-feed assembly, package verification and Windows switching. For official baselines, enable only `officialOnly`. All macOS jobs, including GUI and stability checks, use the macOS 26 arm64 runner (`macos-26`).
 
-Full CI records runner metadata and available diagnostic paths in each `environment-*` artifact. Scheduled and full manual candidate runs check all three package matrices against the host reports and archive `release-verification.json` in `shared-comparison`. The report records the tested macOS configuration under `macOSPreview` and unverified distribution scenarios under `deferred`. This check does not publish packages.
+Full CI records runner metadata and available diagnostic paths in each `environment-*` artifact. Scheduled and full manual candidate runs check all six package matrices against the host reports and archive `release-verification.json` in `shared-comparison`. The report records the tested macOS configuration under `macOSPreview` and unverified distribution scenarios under `deferred`. This check does not publish packages.
 
 ### Candidate verification
 
@@ -399,7 +399,7 @@ Regenerate official metadata independently of the replacement assembly. The [loc
 
 ### Verify Windows inputs
 
-On Windows x64 use an empty archive directory for a fresh download. Add `-DistributionRoot artifacts/cef-cache` to `verify-inputs.ps1` to check all three downloaded CEF archives.
+On Windows x64 use an empty archive directory for a fresh download. Add `-DistributionRoot artifacts/cef-cache` to `verify-inputs.ps1` to check all six downloaded CEF archives.
 
 ```powershell
 pwsh ./eng/pinvoke/verify-inputs.ps1 -ArchiveRoot artifacts/official-inputs

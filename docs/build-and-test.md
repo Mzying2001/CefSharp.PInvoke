@@ -15,13 +15,15 @@ To match [CI](../.github/global.json), install SDK 8.0.428 with runtime 8.0.34 a
 | RID | Additional requirements |
 | --- | --- |
 | [`win-x64`](windows-offscreen.md) | Windows SDK, Visual C++ x64 build tools, an x64 .NET SDK and Microsoft.WindowsDesktop.App 8.0.34. Windows bootstrap builds need the win-x64 host pack 8.0.34. Sign in to a desktop session for GUI, control and package switching tests. |
-| [`linux-x64`](linux-offscreen.md) | Install binutils and the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. Sandboxed runs require a non-root session with [user namespaces and seccomp](linux-offscreen.md#console-browser). |
+| [`win-x86`](windows-offscreen.md) | Use the WOW64 prerequisites above and sign in to a desktop session. |
+| [`win-arm64`](windows-offscreen.md) | Native ARM64 Windows, Windows SDK, Visual C++ ARM64 tools, ARM64 .NET SDK, host pack and Windows Desktop runtime. Use a desktop session for GUI checks. |
+| [`linux-x64` and `linux-arm64`](linux-offscreen.md) | Install binutils and the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. Sandboxed runs require a non-root session with [user namespaces and seccomp](linux-offscreen.md#console-browser). |
 | [`osx-arm64`](macos-offscreen.md) | Install the Xcode command-line tools. See [desktop checks](../tests/Gui/README.md) for mouse permissions and interactive runs. |
 
 ```powershell
 dotnet --version
 dotnet --list-runtimes
-$rid = 'win-x64' # Match the host: win-x64, linux-x64 or osx-arm64.
+$rid = [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier # Set 'win-x86' explicitly for WOW64.
 $python = if ($IsWindows) { 'python' } else { 'python3' }
 ```
 
@@ -36,13 +38,13 @@ pwsh ./eng/pinvoke/build.ps1 -Rid $rid -Configuration Release
 
 ### Visual Studio
 
-On Windows x64, run `.\open-vs.bat` to open the solution in Visual Studio 2022 17.14 or later.
+On Windows, run `.\open-vs.bat -Rid $rid` to open the solution in Visual Studio 2022 17.14 or later.
 
 ### Run the browser demos
 
 Select `WinFormsDemo` or `WpfDemo` as the startup project and press **F5** in Debug. See [demo package options](build-and-test-details.md#demo-packages) and [demo checks](../tests/Gui/README.md#demo-applications).
 
-To build the demos from the command line on Windows x64:
+To build the demos from the command line on Windows:
 
 ```powershell
 pwsh ./eng/pinvoke/prepare-demo-packages.ps1 -Rid $rid -Refresh
@@ -86,7 +88,7 @@ To change the package version, follow [Update the PInvoke Version](../.agents/sk
 pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release -Core
 
 # Windows desktop preview only
-if ($IsWindows) { pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -OutputRoot artifacts/desktop-preview }
+if ($IsWindows) { pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -OutputRoot "artifacts/$rid/desktop-preview" }
 ```
 
 To verify the cross-platform control, [assemble the eleven-package candidate feed](build-and-test-details.md#cross-platform-candidate) or [use a CI feed](build-and-test-details.md#package-verification). The Windows preview contains only six packages.

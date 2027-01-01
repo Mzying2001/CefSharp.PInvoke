@@ -10,7 +10,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <PlatformTarget Condition="'$(PlatformTarget)' == ''">$(RuntimeIdentifier.Replace('win-', ''))</PlatformTarget>
-    <Platforms>x64;x86;ARM64</Platforms>
+    <Platforms>AnyCPU;x64;x86;ARM64</Platforms>
     <LangVersion>latest</LangVersion>
     <DemoPackageRoot>$(MSBuildThisFileDirectory)../artifacts/demos/$(RuntimeIdentifier)/$(DemoPackageGeneration)</DemoPackageRoot>
     <RestorePackagesPath>$(DemoPackageRoot)/packages</RestorePackagesPath>

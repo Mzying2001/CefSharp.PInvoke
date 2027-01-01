@@ -136,6 +136,13 @@ function Get-OfficialImplementations([string] $Component) {
     $names = if ($Component -eq 'Common') { 'CefSharp.dll', 'CefSharp.Core.dll' } else { "CefSharp.$Component.dll" }
     foreach ($name in $names) {
         $path = "$prefix/$name"
+        if ($Component -eq 'Common') {
+            foreach ($target in $package.ridAssets.Keys) {
+                if ($package.ridAssets[$target]["runtimes/$target/lib/net6.0/$name"] -ne $package.ridAssets['win-x64'][$path]) {
+                    throw "Cannot share the official $name implementation across architectures ($target)."
+                }
+            }
+        }
         if (!(Get-LockedAssets $package).Contains($path)) { throw "Missing official implementation $path" }
         [pscustomobject]@{ Package = $package.id; Path = $path; Name = $name; Hash = (Get-LockedAssets $package)[$path] }
     }
