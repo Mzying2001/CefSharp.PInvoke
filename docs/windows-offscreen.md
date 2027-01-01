@@ -2,7 +2,7 @@
 
 Use `win-x64` on x64 Windows, `win-arm64` on ARM64 Windows or `win-x86` under WOW64 with the x86 .NET 8 and Windows Desktop runtimes. Select the same architecture for the apphost, helper, sandbox launcher and CEF assets.
 
-**WOW64 limit.** With the locked CEF build, repeatedly replacing renderers in the default Windows mode retained about 1.5 MiB of virtual address space per renderer in `RendererMetrics` mappings. The 32-bit process exhausted its address space after a few thousand cycles. Prefer a 64-bit host for sustained renderer churn. Local `--headless` tests avoided the growth, but the hosted Windows runner delivered no paint callbacks in that mode.
+**WOW64 limit.** With the locked CEF build, rapidly replacing renderers in the default Windows mode temporarily retained about 1.5 MiB of virtual address space per renderer in `RendererMetrics` mappings. The 32-bit process exhausted its address space after a few thousand cycles. Prefer a 64-bit host for sustained renderer churn. Local `--headless` tests avoided the growth, but the hosted Windows runner delivered no paint callbacks in that mode.
 
 The independent Windows host and `Backend.Subprocess.exe` use framework-dependent .NET 8 apphosts. Both load the locked CEF install beside the executable and check the API version and hash before entering CEF. The apphost passes its module handle as `HINSTANCE`, and CEF reads the original Windows command line. The shared entry can continue as the browser when CEF returns `-1`. The dedicated helper requires a child role and propagates the CEF child exit code.
 

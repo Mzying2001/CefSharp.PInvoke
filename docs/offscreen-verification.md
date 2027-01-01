@@ -6,6 +6,10 @@ The current candidate compares twelve executions of one shared business assembly
 
 ## Recorded verification runs
 
+[GitHub Actions run 53119317724](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/53119317724) passed all 45 jobs at `b53bc96`. The six hosts verified 11 packages, 36 deployments and nine Windows package switches with rollback. The shared assembly passed all 12 scenarios from source and all 12 from packages. The win-x64 GUI job timed out opening a second context menu and passed on retry at the same commit. Interactive review remains pending.
+
+The ten-minute WOW64 stress test completed 1,387 cycles and 22,192 script calls with a minimum browser lifetime of 400 ms. See the [address space limit](windows-offscreen.md) for faster renderer turnover.
+
 [GitHub Actions run 52933182840](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840) checked commit `3b14d35` with CefSharp 158.0.70. All three platforms passed ABI comparison, independent core package consumption, Runtime contracts and basic browser integration. The [final verification](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840/job/163897572693) checked the candidate packages, deployment reports and host results.
 
 | Host | Basic integration | Package deployment | Failure scenarios | Dependency checks |

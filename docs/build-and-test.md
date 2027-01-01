@@ -4,7 +4,9 @@ Run the commands from the repository root in PowerShell 7. [Build](#build) for t
 
 ## Architecture validation
 
-The development branch is verifying `win-x86` under WOW64 and `win-arm64` and `linux-arm64` on native hosts. These targets are pending full package and desktop acceptance. For WOW64 use x64 PowerShell, Python and SDK with the MSVC x86 tools, win-x86 host pack and x86 .NET and WindowsDesktop runtimes 8.0.34. Pass `-Rid win-x86` to build and verify and `--rid win-x86` to the OffScreen probe.
+[Candidate verification](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/53119317724) passed on all six RIDs, including `win-x86` under WOW64 and native `win-arm64` and `linux-arm64`. [Interactive desktop review](../tests/Gui/README.md#interactive-review) remains separate.
+
+For WOW64 use x64 PowerShell, Python and SDK with the MSVC x86 tools, win-x86 host pack and x86 .NET and WindowsDesktop runtimes 8.0.34. Pass `-Rid win-x86` to build and verify and `--rid win-x86` to the OffScreen probe.
 
 ## Prerequisites
 
