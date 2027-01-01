@@ -55,6 +55,15 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             checks.validate_contracts(base + ["control.OffScreen.created"], host="WPF")
 
+    def test_normalized_spelling_order_preserves_claim_counts(self):
+        pair = ["host.dictionary.checked", "host.dictionary.noSelection"]
+        for row in self.rows:
+            row["process"]["contracts"].extend(pair if row["backend"] == "official" else pair[::-1])
+        checks.compare(self.rows)
+        self.rows[0]["process"]["contracts"].append(pair[0])
+        with self.assertRaisesRegex(ValueError, "duplicate object assertions"):
+            checks.compare(self.rows)
+
     def test_native_print_evidence_is_windows_only(self):
         for row in self.rows:
             if row["rid"].startswith("win-"):

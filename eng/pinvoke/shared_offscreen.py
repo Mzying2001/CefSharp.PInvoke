@@ -391,6 +391,10 @@ def record_shared(directory, rid, backend, expected, callbacks=None):
     return report
 
 
+def desktop_claims(row):
+    return {host: sorted(names) for host, names in row["process"].get("desktop", {}).items()}
+
+
 def compare(reports, targets=TARGETS):
     by_target = {(row["rid"], row["backend"]): row for row in reports}
     if len(reports) != len(targets) or set(by_target) != targets:
@@ -413,9 +417,11 @@ def compare(reports, targets=TARGETS):
         expected_contracts = baseline["process"]["contracts"]
         if not rid.startswith("win-"):
             expected_contracts = [claim for claim in expected_contracts if claim != "print.windows"]
-        if (row["process"]["contracts"] != expected_contracts
-                or backend != "console" and row["process"].get("desktop") != baseline["process"].get("desktop")):
-            raise ValueError("Object assertions differ from official Windows")
+        # Spelling outcomes sort on opposite sides of noSelection before normalization.
+        # Compare claim names with multiplicity, leaving the ordered event traces intact.
+        if (sorted(row["process"]["contracts"]) != sorted(expected_contracts)
+                or backend != "console" and desktop_claims(row) != desktop_claims(baseline)):
+            raise ValueError(f"Object assertions differ from official Windows: {rid} {backend}")
         images = row.get("images", {})
         if (images != row.get("expected") or set(images) != {"control", "runtime", "business"}
                 or not all(isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) for value in images.values())
