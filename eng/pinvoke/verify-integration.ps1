@@ -127,7 +127,7 @@ function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int
         $launchArgs = @($Mode, $Url, ('"{0}"' -f $directory))
         if ($Rid -eq 'win-x86' -and $Mode -eq 'stress') {
             # Avoid retaining a RendererMetrics mapping per process in the 32-bit stress host.
-            $launchArgs = @('--headless', '--') + $launchArgs
+            $launchArgs = @('--headless', '--disable-gpu', '--') + $launchArgs
         }
         $process = Start-Process -FilePath (Join-Path $install $executable) -WorkingDirectory $install `
             -ArgumentList $launchArgs -NoNewWindow -PassThru `

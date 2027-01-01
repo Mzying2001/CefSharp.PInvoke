@@ -367,6 +367,8 @@ On Linux, `python3 -B eng/pinvoke/verify_linux_integration.py --stability-only -
 
 Inspect `artifacts/<rid>/integration/<run>/performance.json` and the [lifecycle journals](offscreen-verification.md#lifecycle-measurements). Each host reports cold and warm first paint, CPU, allocation and working set trends. Compare warm RSS with managed heap samples after forced collections, callback roots, CEF logs and native diagnostics before attributing a rise to a leak. The [Windows comparison](../tests/Switch/README.md#official-baselines) uses official CefSharp measured in the same WPF pair. Performance differences are informational. Real-time antivirus protection such as Microsoft Defender can delay CEF child process startup and increase cold first paint times. All hosts require complete journals, successful shutdown and clean helper exit.
 
+To rerun one host independently, select its RID in [Stability Tests](../.github/workflows/stability.yml). Full CI always runs the six-target matrix.
+
 For the separate WPF repeatability check, set up [`@source`](#package-verification) and use a fresh output directory on Windows. Run `& ./eng/pinvoke/measure-wpf.ps1 -Rid $rid -Repeatability -OutputRoot artifacts/diagnostics/wpf-series @source`. Keep the environment and DPI consistent within each pair. The report includes all three pairs and compares the arithmetic means of their metrics. See [replaying the measurements](../tests/Switch/README.md#official-baselines).
 
 ## CI workflows and candidate evidence

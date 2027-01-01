@@ -18,6 +18,8 @@ namespace BrowserLifecycle
         private sealed record Iteration(string Url, string ClosingUrl)
         {
             internal Stopwatch Timer { get; } = Stopwatch.StartNew();
+            internal int PaintCount;
+            internal int Width, Height;
             internal double FirstPaintMs { get; set; }
             internal double NavigationMs { get; set; }
             internal TaskCompletionSource<int> Reload { get; } = Completion<int>();
@@ -62,9 +64,16 @@ namespace BrowserLifecycle
                 }
             }, () => Array.Empty<int>(), 320, 240, frame =>
             {
+                var active = Volatile.Read(ref current);
+                if (active != null && !frame.Popup)
+                {
+                    active.Width = frame.Width;
+                    active.Height = frame.Height;
+                    Interlocked.Increment(ref active.PaintCount);
+                }
                 if (!frame.Popup && frame.Width == 320 && frame.Height == 240 && Program.HasFixtureColors(frame))
                 {
-                    var iteration = Volatile.Read(ref current);
+                    var iteration = active;
                     if (iteration != null && !iteration.Paint.Task.IsCompleted)
                     {
                         iteration.FirstPaintMs = iteration.Timer.Elapsed.TotalMilliseconds;
@@ -125,7 +134,16 @@ namespace BrowserLifecycle
                     var next = new Iteration($"{url}?cycle={number}", $"{url}?close={number}");
                     Volatile.Write(ref current, next);
                     int id = await cef.CreateOffScreenBrowserAsync(next.Url).WaitAsync(Timeout);
-                    await Task.WhenAll(next.Navigation.Task, next.Renderer.Task, next.Paint.Task).WaitAsync(Timeout);
+                    try
+                    {
+                        await Task.WhenAll(next.Navigation.Task, next.Renderer.Task, next.Paint.Task).WaitAsync(Timeout);
+                    }
+                    catch (TimeoutException error)
+                    {
+                        throw new TimeoutException($"Cycle {number}: navigation={next.Navigation.Task.Status}, " +
+                            $"renderer={next.Renderer.Task.Status}, paint={next.Paint.Task.Status}, " +
+                            $"frames={next.PaintCount}, last size={next.Width}x{next.Height}.", error);
+                    }
                     var renderer = await next.Renderer.Task;
                     Require(id == renderer.BrowserId && id == await next.Navigation.Task && id == await next.Paint.Task,
                         $"Unexpected browser callbacks for cycle {number}.");
