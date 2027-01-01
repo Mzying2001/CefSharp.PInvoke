@@ -110,16 +110,22 @@ def verify(run, rid, version, upstream):
         check("multi-control", "CefSharp.PInvoke.WinForms", version, [])
         check("transitive", "Example.Plugin", "2.0.0", [])
     check("recomposed", "Example.Plugin", "2.0.0", [])
-    wrong = "linux-musl-arm64"
-    for command in ("build", "publish"):
-        result = subprocess.run(["dotnet", command, project / "recomposed/Consumer.csproj", "--no-restore",
-                                 "-c", "Release", f"-p:RuntimeIdentifier={wrong}"],
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        output = result.stdout.decode("utf-8", errors="replace")
-        message = f"requires a supported RuntimeIdentifier. Got '{wrong}'"
-        if not result.returncode or message not in output:
-            raise ValueError(f"Missing wrong RID diagnostic on {command}: {output[-1500:]}")
-        reports.append(dict(scenario="wrong-rid", command=command, exitCode=result.returncode, diagnostics=[message]))
+    invalid = [("wrong-rid", "RuntimeIdentifier=linux-musl-arm64", "requires a supported RuntimeIdentifier. Got 'linux-musl-arm64'")]
+    if windows:
+        other_cpu = "x86" if rid == "win-x64" else "x64"
+        invalid.extend([("missing-rid", "RuntimeIdentifier=", "requires a supported RuntimeIdentifier. Got ''"),
+                        ("wrong-platform", f"PlatformTarget={other_cpu}", f"PlatformTarget {other_cpu} conflicts with RuntimeIdentifier {rid}")])
+    for scenario, prop, message in invalid:
+        for command in ("build", "publish"):
+            result = subprocess.run(["dotnet", command, project / "recomposed/Consumer.csproj", "--no-restore",
+                                     "-c", "Release", f"-p:{prop}"],
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            output = result.stdout.decode("utf-8", errors="replace")
+            # The SDK can reject incompatible PlatformTarget before the provider guard runs.
+            diagnostic = "NETSDK1032" if scenario == "wrong-platform" and "NETSDK1032" in output else message
+            if not result.returncode or diagnostic not in output:
+                raise ValueError(f"Missing {scenario} diagnostic on {command}: {output[-1500:]}")
+            reports.append(dict(scenario=scenario, command=command, exitCode=result.returncode, diagnostics=[diagnostic]))
     (run / "conflict-report.json").write_text(json.dumps(reports, indent=2) + "\n", encoding="utf-8")
     print(f"Package provider checks passed for {rid}.")
 

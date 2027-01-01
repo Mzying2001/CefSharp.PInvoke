@@ -61,9 +61,9 @@ def verify_mac(report):
 def verify(path, commit):
     review = read(path)
     rid = review["rid"]
-    require(rid in ("win-x64", "osx-arm64") and re.fullmatch("[0-9a-f]{40}", commit)
+    require(rid in ("win-x64", "win-x86", "win-arm64", "osx-arm64") and re.fullmatch("[0-9a-f]{40}", commit)
             and review["commit"] == commit, "Unexpected desktop build")
-    windows = rid == "win-x64"
+    windows = rid.startswith("win-")
     for field in ("reviewer", "display", "ime") if windows else ("reviewer", "display"):
         require(isinstance(review[field], str) and review[field].strip(), f"Missing {field}")
     date.fromisoformat(review["date"])

@@ -15,7 +15,9 @@ def require(condition, message):
 
 def verify_abi(manifest, rid, abi):
     distribution = manifest["distributions"][rid]
-    require(abi["rid"] == rid and abi["apiVersion"] == manifest["apiVersion"]
+    require(abi["rid"] == rid and abi.get("processArchitecture") == rid.split("-")[1]
+            and abi.get("pointerSize") == (4 if rid == "win-x86" else 8)
+            and abi["apiVersion"] == manifest["apiVersion"]
             and abi["cefVersion"] == manifest["cefVersion"] and abi["apiHash"] == distribution["apiHash"]
             and abi["generation"]["distributionSha256"] == distribution["sha256"]
             and abi["bindingsSha256"] == manifest["bindings"][rid]

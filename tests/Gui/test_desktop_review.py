@@ -38,6 +38,16 @@ class DesktopReview(unittest.TestCase):
         self.path.write_text(json.dumps(self.review))
         return checks.verify(self.path, self.commit)
 
+    def test_windows_architecture_matches_reports(self):
+        for rid in ("win-x86", "win-arm64"):
+            self.review["rid"] = rid
+            with self.assertRaises(ValueError):
+                self.verify()
+            for row in self.review["runs"].values():
+                path = self.path.parent / row["report"]
+                path.write_text(json.dumps(checks.read(path) | {"rid": rid}))
+            self.assertEqual(self.verify()["rid"], rid)
+
     def test_both_scales(self):
         self.assertEqual(self.verify()["desktopReview"], "passed")
         self.review["runs"]["144"]["report"] = "96.json"

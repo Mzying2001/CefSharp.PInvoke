@@ -124,7 +124,7 @@ def deployment(root, rid, version, digests):
     scenarios = {"direct", "transitive", "wrong-rid"}
     valid = {"recomposed"}
     if windows:
-        scenarios.update({"official", "official-direct", "missing-native", "other-native", "multiple-native", "wrong-architecture", "wrong-version"})
+        scenarios.update({"official", "official-direct", "missing-native", "other-native", "multiple-native", "wrong-architecture", "wrong-version", "missing-rid", "wrong-platform"})
         valid.update({"library", "multi-control", "repaired"})
     for case in conflicts:
         require((case["exitCode"] == 0) == (case["scenario"] in valid), "Unexpected dependency result")
@@ -144,11 +144,22 @@ def packaged_controls(root, sha, version, rid="win-x64"):
     return gui_path
 
 
+def verify_process(abi, rid):
+    host = "win-x64" if rid == "win-x86" else rid
+    require(abi.get("rid") == rid and abi.get("hostRid") == host
+            and abi.get("processArchitecture") == rid.split("-")[1]
+            and abi.get("pointerSize") == (4 if rid == "win-x86" else 8),
+            f"Wrong ABI host or process architecture for {rid}")
+
+
 def verify_feed(contract, sha, run, packages):
     version = contract["packageVersion"]
     names = {"Common", "Runtime", "Wpf", "WinForms", "OffScreen"} | {"Native." + rid for rid in RIDS}
     require(contract["commit"] == sha and contract["configuration"] == "Release"
             and re.fullmatch(re.escape(version_base(LOCK) + "-candidate." + run) + r"\.[1-9]\d*", version)
+            and sorted(contract.get("rids", [])) == sorted(RIDS)
+            and set(contract.get("runtimeHashes", {})) == set(RIDS)
+            and all(re.fullmatch("[0-9a-f]{64}", value) for value in contract["runtimeHashes"].values())
             and contract["packages"] == packages
             and set(packages) == {f"CefSharp.PInvoke.{name}.{version}.nupkg" for name in names}
             and all(re.fullmatch("[0-9a-f]{64}", value) for value in packages.values()), "Mixed or incomplete feed")
@@ -176,6 +187,7 @@ def summarize(root, sha, run):
                 env["upstreamCommit"] == LOCK["upstreamCommit"], f"Inconsistent job {path}")
     require(not jobs, f"Missing runner diagnostics {jobs}")
     for rid in RIDS:
+        verify_process(read(root / f"abi-{rid}/abi.json"), rid)
         path, = (root / f"packaging-{rid}").rglob("package-contract.json")
         verify_feed(read(path), sha, run, host["windowsPackages"])
     results = {rid: deployment(root / ("packaging-" + rid), rid, version, digests[rid])

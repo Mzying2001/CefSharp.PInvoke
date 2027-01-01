@@ -6,6 +6,8 @@
 
 For local package debugging, run `.\open-vs.bat -DemoPackageConfiguration Release`, close the solution, then run `.\open-vs.bat` with no refresh flag. With Just My Code enabled, start WpfDemo in Debug and verify that Visual Studio shows no Release warning for `CefSharp.Core.Runtime.dll`. In the Modules window, check that its symbols are loaded and optimization is disabled.
 
+Run `pwsh ./tests/Gui/verify-demos.ps1 -Rid $rid -PackageFeed $feed -PackageManifest $manifest` to build both demos in Debug and Release and test relaunch and shutdown for both configurations and published output.
+
 Run `pwsh ./tests/Gui/verify-demo-relaunch.ps1 -Executable <path-to-demo.exe> -Iterations 3` for each Windows demo in Debug and Release. The script uses a fresh `CEF_PINVOKE_DEMO_PROFILE_ROOT` per iteration, checks that a second launch exits while the original window remains open and closes the first instance immediately. Both processes must exit with code zero. The script removes its temporary profile after each iteration. Normal interactive runs use the existing per-demo profile.
 
 ## Automated checks
@@ -14,8 +16,8 @@ Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host wit
 
 | RID | Automatic checks | Evidence under `artifacts/<rid>/` |
 | --- | --- | --- |
-| win-x64 | Official and replacement WPF template properties, zoom commands, HwndHost, CPU paint at two sizes, editor hover cursor, both key overloads, composition updates and callback bounds, WinForms deferred creation, event removal, HWND recreation, resize, PNG, shortcut interception, zoom reset, key input and disposal | `controls/<run>/results/gui.json`, `contracts.json` and PNGs in both result directories |
-| linux-x64 | X11 via Xvfb, 1× and 2× OSR, scaled popup bounds and dismissal | `integration/<run>/gui.json` and per-case PNGs |
+| win-x64, win-x86, win-arm64 | Official and replacement WPF template properties, zoom commands, HwndHost, CPU paint at two sizes, editor hover cursor, both key overloads, composition updates and callback bounds, WinForms deferred creation, event removal, HWND recreation, resize, PNG, shortcut interception, zoom reset, key input and disposal | `controls/<run>/results/gui.json`, `contracts.json` and PNGs in both result directories |
+| linux-x64, linux-arm64 | X11 via Xvfb, 1× and 2× OSR, scaled popup bounds and dismissal | `integration/<run>/gui.json` and per-case PNGs |
 | osx-arm64 | Signed lifecycle app, scaled OSR and popup, AppKit modal and event tracking loops | `integration/<run>/gui.json` and per-case PNGs |
 
 The Windows GUI job covers the managed subprocess. Automatic direct runs also replay the three frozen application hosts with the replacement Runtime and record per-host evidence under the controls run directory. The WPF Switch job also runs the complete comparison on the three Release packages together. Run `pwsh ./eng/pinvoke/verify-windows-controls.ps1 -PackageFeed <feed> -PackageManifest <package-contract.json>` to reproduce it. The packaged renderer must use the application executable. The `switch-win-x64-Wpf` artifact includes both processes' reports and the comparison under `controls/`.
@@ -50,6 +52,6 @@ On a logged-in macOS arm64 desktop run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-a
 
 ### Review evidence
 
-Start from a clean checkout of the reviewed commit. Copy [win-x64.review.json](win-x64.review.json) or [osx-arm64.review.json](osx-arm64.review.json) to `artifacts/review.json`. Enter the full commit SHA, reviewer, ISO date, display and Windows IME where applicable. For each run, set `report` to its `gui.json` path relative to the copy. Mark an observation `passed` only after reviewing all prompts for that run. Keep missing observations `pending` and record failures as `failed`. A timeout, forced cleanup or orphaned helper fails the run.
+Start from a clean checkout of the reviewed commit. Copy [win-x64.review.json](win-x64.review.json) or [osx-arm64.review.json](osx-arm64.review.json) to `artifacts/review.json`. For Windows set `rid` in the copy to the architecture under test. Enter the full commit SHA, reviewer, ISO date, display and Windows IME where applicable. For each run, set `report` to its `gui.json` path relative to the copy. Mark an observation `passed` only after reviewing all prompts for that run. Keep missing observations `pending` and record failures as `failed`. A timeout, forced cleanup or orphaned helper fails the run.
 
 Run `python -B tests/Gui/desktop_review.py artifacts/review.json --commit <full-sha>` (use `python3` on macOS). Retain the signed review, raw reports, optional recording and the resulting `review.verified.json` together. The validator checks the build, both Windows DPI levels and input evidence or the physical drag on macOS. Its result applies only to the selected platform. Automated reports retain `desktopReview: pending`. Compare local and CI commits using the PR head and test merge trees when their SHAs differ.

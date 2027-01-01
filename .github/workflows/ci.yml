@@ -135,6 +135,7 @@ jobs:
           retention-days: 1
   packaging:
     needs: assemble
+    if: ${{ !cancelled() && needs.assemble.result == 'success' }}
     env:
       CefSharedOffScreen: ${{ github.workspace }}/artifacts/shared/SharedOffScreen.dll
     strategy:

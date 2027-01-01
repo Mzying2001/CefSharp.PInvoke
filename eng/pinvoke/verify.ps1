@@ -48,7 +48,7 @@ if ($Suite -eq 'Gui') {
     elseif ($IsLinux -and !$Interactive) {
         & python3 "$PSScriptRoot/verify_linux_integration.py" --gui
     }
-    else { throw 'GUI checks require a matching host. Interactive mode requires Windows x64 or macOS arm64.' }
+    else { throw 'GUI checks require a matching host. Interactive mode requires Windows or macOS arm64.' }
     if ($LASTEXITCODE -ne 0) { throw "GUI verification failed for $Rid." }
     return
 }
@@ -92,7 +92,7 @@ if ($Suite -in 'Integration', 'Stability') {
         return
     }
     if (-not $IsWindows) {
-        throw 'The browser lifecycle integration suite requires a matching Windows x64, Linux x64 or macOS arm64 host.'
+        throw 'The browser lifecycle integration suite requires a matching Windows, Linux or macOS host.'
     }
     & "$PSScriptRoot/verify-integration.ps1" -Rid $Rid -Stability:$Stability -StabilityOnly:($Suite -eq 'Stability') -Performance:$Performance -PackageFeed $PackageFeed -PackageManifest $PackageManifest
     return

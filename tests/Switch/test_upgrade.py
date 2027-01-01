@@ -22,7 +22,7 @@ class UpgradeTests(unittest.TestCase):
     def test_reject_wrong_distribution(self):
         rid = "linux-x64"
         manifest = dict(apiVersion=1, cefVersion="1", distributions={rid: dict(apiHash="api", sha256="expected")})
-        abi = dict(rid=rid, apiVersion=1, cefVersion="1", apiHash="api", generation=dict(distributionSha256="old"))
+        abi = dict(rid=rid, processArchitecture="x64", pointerSize=8, apiVersion=1, cefVersion="1", apiHash="api", generation=dict(distributionSha256="old"))
         with self.assertRaisesRegex(ValueError, "native combination"):
             upgrade.verify_abi(manifest, rid, abi)
 
