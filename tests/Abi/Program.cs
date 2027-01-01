@@ -43,10 +43,12 @@ namespace Backend.Cef.Tests
                 }
                 return;
             }
-            if (IntPtr.Size != 8 || args.Length != 1)
+            var rid = RuntimeInformation.RuntimeIdentifier;
+            if (rid != NativeMethods.Rid || IntPtr.Size != (rid == "win-x86" ? 4 : 8) || args.Length != 1)
             {
-                throw new ArgumentException("Usage: Abi <native-probe-path> (64-bit process required).");
+                throw new ArgumentException($"Expected {NativeMethods.Rid}, got {rid} with {IntPtr.Size}-byte pointers.");
             }
+            Console.WriteLine($"process.{RuntimeInformation.ProcessArchitecture}={IntPtr.Size}");
 
             NativeLibrary.SetDllImportResolver(typeof(Program).Assembly, (name, _, _) =>
                 name == Probe ? NativeLibrary.Load(Path.GetFullPath(args[0])) : IntPtr.Zero);
@@ -68,10 +70,12 @@ namespace Backend.Cef.Tests
             managed.Call = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
                 ? (nint)(delegate* unmanaged[Stdcall]<Table*, int*, int>)&AddBiasWindows
                 : (nint)(delegate* unmanaged[Cdecl]<Table*, int*, int>)&AddBiasUnix;
-            int result = probe_invoke(&managed, 7);
-            if (result != -12)
+            for (int i = 0; i < 4096; i++)
             {
-                throw new InvalidOperationException("Managed callback did not preserve self, pointer argument and result.");
+                if (call(native, &value) != -18 || probe_invoke(&managed, 7) != -12)
+                {
+                    throw new InvalidOperationException("Repeated native callback failed.");
+                }
             }
             CheckLifetime();
         }

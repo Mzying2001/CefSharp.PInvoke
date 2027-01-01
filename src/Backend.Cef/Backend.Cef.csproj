@@ -2,8 +2,8 @@
   <Import Project="../../packaging/PackageIcon.props" />
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
-    <DefineConstants Condition="'$(CefRid)' == 'win-x64'">$(DefineConstants);CEF_WINDOWS</DefineConstants>
-    <DefineConstants Condition="'$(CefRid)' == 'linux-x64'">$(DefineConstants);CEF_LINUX</DefineConstants>
+    <DefineConstants Condition="'$(CefWindows)' == 'true'">$(DefineConstants);CEF_WINDOWS</DefineConstants>
+    <DefineConstants Condition="'$(CefLinux)' == 'true'">$(DefineConstants);CEF_LINUX</DefineConstants>
     <LangVersion>12.0</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>

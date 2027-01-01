@@ -15,7 +15,7 @@ import threading
 import uuid
 import zipfile
 
-from candidate import BACKEND, CONTRACT, CONTROL, HOSTING, PREFIX, REPO, RUNTIME, VERSIONS, host_rid, sha256, validate_feed
+from candidate import BACKEND, CONTRACT, CONTROL, BRIDGE, PREFIX, REPO, RUNTIME, VERSIONS, host_rid, sha256, validate_feed
 from shared_offscreen import record_shared
 from verify import get_distribution
 from verify_linux_integration import PROJECT, case
@@ -27,9 +27,9 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def check_linux_library(run, published):
+def check_linux_library(run, published, rid):
     origin = read(run / "native-origin.json")
-    original = get_distribution("linux-x64", VERSIONS["cef"], REPO / "artifacts/cef-cache") / origin["member"]
+    original = get_distribution(rid, VERSIONS["cef"], REPO / "artifacts/cef-cache") / origin["member"]
     if sha256(original) != origin["originalSha256"] or sha256(published) != origin["packagedSha256"]:
         raise ValueError("Linux CEF provenance mismatch")
     for flag in ("--dyn-syms", "--notes"):
@@ -54,7 +54,7 @@ def exercise(run, app, rid, single, standalone):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{server.server_port}/index.html"
         try:
-            if rid == "linux-x64":
+            if rid.startswith("linux-"):
                 if not single and not standalone:
                     subprocess.run(["xvfb-run", "-a", app, url, run / "display"], cwd=working,
                                    env={**os.environ, **env, "CEF_PINVOKE_TEST_DISPLAY_PERMISSIONS": "1"},
@@ -71,13 +71,13 @@ def exercise(run, app, rid, single, standalone):
     modules = read(run / "offscreen/modules.json")
     images = {Path(path).resolve() for path in modules["images"]}
     home = app.parent
-    expected = {home / "libcef.so"} if rid == "linux-x64" else {
+    expected = {home / "libcef.so"} if rid.startswith("linux-") else {
         home / "libBackend.AppKit.dylib",
         (home.parent / "Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework").resolve()}
     if images != expected:
         raise ValueError(f"Incorrect loaded native images: {images} vs {expected}")
     loaded = {row["identity"].split(",")[0] + ".dll": row["path"] for row in modules["assemblies"]}
-    if not {CONTROL, HOSTING, RUNTIME, *CONTRACT} <= loaded.keys() <= {CONTROL, HOSTING, RUNTIME, *CONTRACT, *BACKEND}:
+    if not {CONTROL, RUNTIME, *CONTRACT} <= loaded.keys() <= {CONTROL, RUNTIME, *CONTRACT, *BACKEND}:
         raise ValueError(f"Unexpected managed assemblies: {loaded}")
     for name, path in loaded.items():
         embedded = single and name != "CefSharp.Core.dll"
@@ -97,9 +97,9 @@ def verify(run, rid, feed, manifest, business, full=True):
     package = feed / f"{package_id}.{version}.nupkg"
     if package.stat().st_size > 250_000_000:
         raise ValueError(f"Package exceeds the NuGet.org upload budget: {package.stat().st_size} bytes")
-    if rid == "linux-x64":
+    if rid.startswith("linux-"):
         with zipfile.ZipFile(package) as archive:
-            (run / "native-origin.json").write_bytes(archive.read("tools/linux-x64/native-origin.json"))
+            (run / "native-origin.json").write_bytes(archive.read(f"tools/{rid}/native-origin.json"))
     config = run / "NuGet.Config"
     config.write_text(f"""<configuration>
   <packageSources>
@@ -154,8 +154,8 @@ def verify_deployment(run, evidence, workspace, rid, version, key, package, busi
     runtime_root = f"runtimes/{rid}/lib/net8.0/"
     groups = {
         f"{PREFIX}Common/{version}": (CONTRACT, {runtime_root + name for name in CONTRACT}),
-        f"{PREFIX}Runtime/{version}": ([RUNTIME], {runtime_root + name for name in (RUNTIME, *BACKEND)}),
-        f"{PREFIX}OffScreen/{version}": ([CONTROL, HOSTING], {"lib/net8.0/" + name for name in (CONTROL, HOSTING)}),
+        f"{PREFIX}Runtime/{version}": ([RUNTIME], {runtime_root + name for name in (RUNTIME, BRIDGE, *BACKEND)}),
+        f"{PREFIX}OffScreen/{version}": ([CONTROL], {"lib/net8.0/" + CONTROL}),
         key: ([], set())
     }
     if set(target) != set(groups) | tooling or set(assets["libraries"]) != set(target):
@@ -226,7 +226,7 @@ def verify_deployment(run, evidence, workspace, rid, version, key, package, busi
             continue
         if not file.is_file():
             continue
-        if file.name.startswith(("CefSharp.BrowserSubprocess", "ijwhost", "TestRuntime")):
+        if file.name != BRIDGE and file.name.startswith(("CefSharp.BrowserSubprocess", "ijwhost", "TestRuntime")):
             raise ValueError(f"Unexpected Windows asset: {file}")
         if file in selected:
             source = f"{owners[selected[file]]}/{selected[file]}"
@@ -251,7 +251,7 @@ def verify_deployment(run, evidence, workspace, rid, version, key, package, busi
                   restoreGraph=sorted(target), modules=modules, publishedFiles=files)
     report["packageBytes"] = package.stat().st_size
     if not mac:
-        report["nativeOrigin"] = check_linux_library(run, main / "libcef.so")
+        report["nativeOrigin"] = check_linux_library(run, main / "libcef.so", rid)
     (evidence / "publish-manifest.json").write_text(json.dumps(report, indent=2) + "\n")
     print(f"Verified {key} in {evidence}", flush=True)
     return dict(mode=mode, manifest=str((evidence / "publish-manifest.json").relative_to(run)),
@@ -260,7 +260,7 @@ def verify_deployment(run, evidence, workspace, rid, version, key, package, busi
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("rid", choices=("linux-x64", "osx-arm64"))
+    parser.add_argument("rid", choices=[r for r in VERSIONS["cef"]["distributions"] if not r.startswith("win-")])
     parser.add_argument("--feed", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--business", type=Path, required=True)

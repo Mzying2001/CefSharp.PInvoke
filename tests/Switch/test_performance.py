@@ -63,7 +63,7 @@ class RepeatabilityTests(unittest.TestCase):
         expected = dict(runtime=BASELINE["environment"]["dotnetRuntime"], cef={}, plugin="plugin", assemblies=[], javascript={}, dpi=BASELINE["dpi"], helperPath="helper")
         phases = ("official", "replacement")
         versions = dict(official=VERSIONS["officialVersion"], replacement="preview")
-        report = dict(commit="abc", status="passed", officialVersion=versions["official"], packageVersion="preview",
+        report = dict(commit="abc", rid="win-x64", status="passed", officialVersion=versions["official"], packageVersion="preview",
                       apiHash=VERSIONS["cef"]["distributions"]["win-x64"]["apiHash"],
                       hosts={"Wpf": {phase: dict(browser=expected) for phase in phases}})
         (switch / "switch-report.json").write_text(json.dumps(report))
@@ -197,6 +197,13 @@ class StressTests(unittest.TestCase):
         cases[0]["remainingHelpers"] = 1
         (self.root / "processes.json").write_text(json.dumps(report))
         self.assertRaises(ValueError, summarize, self.root, rid, "abc")
+
+    def test_wow64_address_space(self):
+        from performance import check_wow64_memory
+        check_wow64_memory([dict(virtualBytes=800000000)])
+        for row in ({}, dict(virtualBytes=0), dict(virtualBytes=2**32)):
+            with self.assertRaises(ValueError):
+                check_wow64_memory([row])
 
     def test_truncated_journal(self):
         self.rows.pop()

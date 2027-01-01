@@ -85,67 +85,6 @@ namespace CefSharp.Core
         private static IApp? application;
         private static bool stopping;
         private static bool processExecuted;
-        private static int hostStarted;
-        private static Task? contextNotification;
-
-        internal static int RunHost(Func<bool> initialize, Func<Task> application, Action shutdown)
-        {
-            if (Thread.CurrentThread.IsThreadPoolThread ||
-                (OperatingSystem.IsLinux() && CefThreads.ThreadId != (ulong)Environment.ProcessId))
-            {
-                throw new InvalidOperationException("Start the OffScreen host on the process main thread.");
-            }
-            if (Interlocked.Exchange(ref hostStarted, 1) != 0 || owner != null)
-            {
-                throw new InvalidOperationException("The OffScreen host can only run once per process.");
-            }
-
-            int exitCode = 0;
-            if (OperatingSystem.IsMacOS())
-            {
-                MacMessageLoop.Run(loop =>
-                {
-                    if (!Start()) { return Task.CompletedTask; }
-                    var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                    loop.Dispatch(() => FinishOnOwner(RunApplication(), loop, finished));
-                    return finished.Task;
-                });
-            }
-            else if (Start())
-            {
-                try { owner!.Wait(RunApplication()); }
-                finally { shutdown(); }
-            }
-            return exitCode;
-
-            bool Start()
-            {
-                if (initialize()) { return true; }
-                exitCode = (int)GetExitCode();
-                return false;
-            }
-
-            Task RunApplication() => Task.Run(async () =>
-            {
-                await contextNotification!.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-                await application().ConfigureAwait(false);
-            });
-
-            void FinishOnOwner(Task running, MacMessageLoop loop, TaskCompletionSource finished)
-            {
-                _ = running.ContinueWith(task => loop.Dispatch(() =>
-                {
-                    try
-                    {
-                        try { task.GetAwaiter().GetResult(); }
-                        finally { shutdown(); }
-                        finished.TrySetResult();
-                    }
-                    catch (Exception error) { finished.TrySetException(error); }
-                }), TaskScheduler.Default);
-            }
-        }
-
         /// <summary>Gets the compatibility Runtime assembly version.</summary>
         public static string CefSharpVersion => typeof(Cef).Assembly.GetName().Version!.ToString();
 
@@ -254,7 +193,8 @@ namespace CefSharp.Core
         public static void RunMessageLoop()
         {
             RequireMessageLoop();
-            NativeMethods.cef_run_message_loop();
+            if (MacMessageLoop.Current is { } loop) { loop.Run(); }
+            else { NativeMethods.cef_run_message_loop(); }
             owner!.LoopExited = true;
         }
 
@@ -262,14 +202,16 @@ namespace CefSharp.Core
         public static void QuitMessageLoop()
         {
             RequireMessageLoop();
-            NativeMethods.cef_quit_message_loop();
+            if (MacMessageLoop.Current is { } loop) { loop.Quit(); }
+            else { NativeMethods.cef_quit_message_loop(); }
         }
 
         /// <summary>Processes pending CEF work on the initialization thread.</summary>
         public static void DoMessageLoopWork()
         {
             RequireMessageLoop();
-            NativeMethods.cef_do_message_loop_work();
+            if (MacMessageLoop.Current is { } loop) { loop.DoWork(); }
+            else { NativeMethods.cef_do_message_loop_work(); }
         }
 
         private static unsafe bool InitializeCore(CefSettingsBase? settings, bool performDependencyCheck, IApp? app)
@@ -277,10 +219,6 @@ namespace CefSharp.Core
             var browserProcessHandler = app?.BrowserProcessHandler;
             if (settings == null) { throw new ArgumentNullException(nameof(settings)); }
             bool mac = OperatingSystem.IsMacOS();
-            if (mac && MacMessageLoop.Current == null)
-            {
-                throw new PlatformNotSupportedException("macOS initialization requires the AppKit main loop.");
-            }
             if (mac && (settings.MultiThreadedMessageLoop || !settings.ExternalMessagePump))
             {
                 throw new NotSupportedException("AppKit requires the external message pump.");
@@ -292,7 +230,6 @@ namespace CefSharp.Core
             lock (Gate)
             {
                 if (owner != null) { throw new InvalidOperationException("CEF initialization has already been attempted."); }
-                var dispatcher = new OwnerThread(!mac && !settings.MultiThreadedMessageLoop);
                 string installation = CefSettingsBase.InstallationDirectory;
 #if CEF_WINDOWS
                 nint sandbox = WindowsSandbox.GetInfo();
@@ -322,6 +259,13 @@ namespace CefSharp.Core
                     if (mac) { CefDeployment.CheckMacBundle(installation); }
                     else { CefDeployment.Check(installation, helper); }
                 }
+                var arguments = new Dictionary<string, string?>(settings.CefCommandLineArgs);
+                if (OperatingSystem.IsLinux() && settings.WindowlessRenderingEnabled)
+                {
+                    arguments.TryAdd("ozone-platform", string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) ? "headless" : "x11");
+                }
+                var loop = mac ? MacMessageLoop.Create() : null;
+                var dispatcher = new OwnerThread(!settings.MultiThreadedMessageLoop);
                 owner = dispatcher;
                 var native = new cef_settings_t
                 {
@@ -355,7 +299,7 @@ namespace CefSharp.Core
                     var schemes = settings.CefCustomSchemes.ToArray();
                     session = BrowserSession.TryInitialize(installation, ref native,
                         new CefHostCallbacks(dispatcher.Post, () => Array.Empty<int>(), 0, 0, null),
-                        new Dictionary<string, string?>(settings.CefCommandLineArgs), sandbox,
+                        arguments, sandbox,
                         browserProcessHandler == null ? null : browserProcessHandler.OnAlreadyRunningAppRelaunch, MacMessageLoop.Current,
                         register: app == null ? null : (pointer, registered) =>
                         {
@@ -378,8 +322,7 @@ namespace CefSharp.Core
                     IOThreadTaskFactory = new(new CefTaskScheduler(CefThreadIds.TID_IO));
                     FileThreadTaskFactory = new(new CefTaskScheduler(CefThreadIds.TID_FILE_BACKGROUND));
                     CefThread.Initialize(UIThreadTaskFactory, () => CurrentlyOnThread(CefThreadIds.TID_UI));
-                    contextNotification = NotifyContextInitializedAsync(session, schemes);
-                    Observe(contextNotification);
+                    Observe(NotifyContextInitializedAsync(session, schemes));
                     return true;
                 }
                 catch
@@ -404,7 +347,11 @@ namespace CefSharp.Core
                     Clear(&native.chrome_policy_id);
                     Clear(&native.resources_dir_path);
                     Clear(&native.locales_dir_path);
-                    if (session == null) { (app as IDisposable)?.Dispose(); }
+                    if (session == null)
+                    {
+                        loop?.Dispose();
+                        (app as IDisposable)?.Dispose();
+                    }
                 }
             }
         }
@@ -502,7 +449,7 @@ namespace CefSharp.Core
             try
             {
                 PreShutdown();
-                if (dispatcher.LoopExited)
+                if (dispatcher.LoopExited && MacMessageLoop.Current == null)
                 {
                     session.StopAfterLoop();
                 }
@@ -517,7 +464,7 @@ namespace CefSharp.Core
                 CefThread.Shutdown();
                 UIThreadTaskFactory = IOThreadTaskFactory = FileThreadTaskFactory = null!;
                 session = null;
-                contextNotification = null;
+                MacMessageLoop.Current?.Dispose();
                 var app = application;
                 application = null;
                 (app as IDisposable)?.Dispose();

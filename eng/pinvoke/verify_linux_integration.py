@@ -1,4 +1,4 @@
-"""Publish and exercise the locked CEF distribution on Linux x64."""
+"""Publish and exercise the locked CEF distribution on Linux."""
 
 import argparse
 from contextlib import contextmanager
@@ -23,19 +23,20 @@ import zipfile
 
 
 REPO = Path(__file__).resolve().parents[2]
-RID = "linux-x64"
 PROJECT = REPO / "tests" / "Integration" / "BrowserLifecycle"
 sys.path.insert(0, str(REPO / "tools" / "AbiProbe"))
 sys.dont_write_bytecode = True
 from shared_offscreen import check_png, check_capture
 from verify import generate, get_distribution, host_rid, sha256
 
+RID = host_rid()
+
 
 def official_contract(run, versions):
     package = next(item for item in versions["packages"] if item["id"] == "CefSharp.Common.NETCore")
     assets = {name: f"runtimes/win-x64/lib/net6.0/{name}" for name in ("CefSharp.Core.dll", "CefSharp.dll")}
     for cached in (REPO / "artifacts/runtime/netcore/implementations", REPO / "artifacts/runtime/inputs"):
-        if all((cached / name).is_file() and sha256(cached / name) == package["winX64Assets"][asset]
+        if all((cached / name).is_file() and sha256(cached / name) == package["ridAssets"]["win-x64"][asset]
                for name, asset in assets.items()):
             return cached
     output = run / "official-contract"
@@ -49,7 +50,7 @@ def official_contract(run, versions):
         for name, asset in assets.items():
             destination = output / name
             destination.write_bytes(contents.read(asset))
-            if sha256(destination) != package["winX64Assets"][asset]:
+            if sha256(destination) != package["ridAssets"]["win-x64"][asset]:
                 raise ValueError(f"The locked CefSharp contract asset differs: {asset}")
     return output
 
@@ -304,8 +305,8 @@ def main():
     extended = args.stability or args.stability_only
     if args.experiments and (args.gui or args.stability_only):
         parser.error("--experiments requires integration cases")
-    if host_rid() != RID:
-        parser.error(f"{RID} requires a native Linux x64 execution environment")
+    if not RID or not RID.startswith("linux-"):
+        parser.error(f"{RID} requires a native Linux execution environment")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
     run = args.output.resolve() / uuid.uuid4().hex
     run.mkdir(parents=True)

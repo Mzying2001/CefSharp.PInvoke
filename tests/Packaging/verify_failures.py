@@ -41,12 +41,12 @@ def incompatible_helper(work, rid, bindings, dist):
         version = json.loads(lock.read_text(encoding="utf-8-sig"))["helperProtocolVersion"]
         output = work / "bad"
         output.mkdir()
-        if rid == "win-x64":
+        if rid.startswith("win-"):
             script = work / "packaging/Windows"
             script.mkdir(parents=True)
             for name in ("build-bootstrap.ps1", "Bootstrap.cpp"):
                 shutil.copy2(REPO / "packaging/Windows" / name, script)
-            subprocess.run(["pwsh", "-File", script / "build-bootstrap.ps1", output, dist], check=True)
+            subprocess.run(["pwsh", "-File", script / "build-bootstrap.ps1", output, dist, rid], check=True)
         else:
             subprocess.run([sys.executable, "-B", native / "embed.py", output / "Scripts.h"], check=True)
             subprocess.run(["clang++", "-std=c++17", "-I", dist, "-I", output, native / "Renderer.cpp",
@@ -54,19 +54,23 @@ def incompatible_helper(work, rid, bindings, dist):
         return output, f"Renderer protocol version mismatch. Expected {version}, got {version - 1}."
 
     # Change only the handshake sent by a private test build, never the production sources.
-    shutil.copy2(REPO / "src/WindowsRuntimeSigning.props", work)
+    source_root = work / "src"
+    source_root.mkdir()
+    shutil.copy2(REPO / "src/WindowsRuntimeSigning.props", source_root)
+    (work / "packaging").mkdir()
+    shutil.copy2(REPO / "packaging/PackageIcon.props", work / "packaging")
     for project in (REPO / "src").glob("Backend.*"):
         if project.is_dir():
-            shutil.copytree(project, work / project.name, ignore=shutil.ignore_patterns("bin", "obj"))
-    source = work / "Backend.Renderer/CefRenderer.cs"
+            shutil.copytree(project, source_root / project.name, ignore=shutil.ignore_patterns("bin", "obj"))
+    source = source_root / "Backend.Renderer/CefRenderer.cs"
     text = source.read_text()
     marker = "RendererReadyMessage.Create(RendererReadyMessage.Version,"
     if text.count(marker) != 1:
         raise ValueError("Expected one renderer handshake")
     source.write_text(text.replace(marker, marker[:-1] + " - 1,"))
-    version = int(re.search(r"const int Version = (\d+);", (work / "Backend.Ipc/RendererReadyMessage.cs").read_text())[1])
-    options = [] if rid == "win-x64" else ["--self-contained", "true", "-p:PublishSingleFile=true"]
-    subprocess.run(["dotnet", "publish", work / "Backend.Subprocess", "-c", "Release", "-o", work / "bad",
+    version = int(re.search(r"const int Version = (\d+);", (source_root / "Backend.Ipc/RendererReadyMessage.cs").read_text())[1])
+    options = [] if rid.startswith("win-") else ["--self-contained", "true", "-p:PublishSingleFile=true"]
+    subprocess.run(["dotnet", "publish", source_root / "Backend.Subprocess", "-c", "Release", "-o", work / "bad",
                     f"-p:CefRid={rid}", f"-p:CefBindings={bindings}", "-p:DebugType=embedded", *options], check=True)
     return work / "bad", f"Renderer protocol version mismatch. Expected {version}, got {version - 1}."
 
@@ -161,14 +165,14 @@ def deployment_copy(work):
 
 
 def verify(run, rid, published, work):
-    windows, mac = rid == "win-x64", rid == "osx-arm64"
+    windows, mac = rid.startswith("win-"), rid == "osx-arm64"
     cef = json.loads((REPO / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))["cef"]
     dist = get_distribution(rid, cef, REPO / "artifacts/cef-cache")
     bindings = REPO / "artifacts" / rid / "generated"
     generate(rid, cef, dist, bindings)
     bad, mismatch = incompatible_helper(work, rid, bindings, dist)
     invalid = work / ("invalid.dll" if windows else "invalid.dylib" if mac else "invalid.so")
-    subprocess.run(["clang", "-dynamiclib" if mac else "-shared", f"-DCEF_API_VERSION={cef['apiVersion']}",
+    subprocess.run(["clang", "-target", cef["distributions"][rid]["triple"], "-dynamiclib" if mac else "-shared", f"-DCEF_API_VERSION={cef['apiVersion']}",
                     "-I", dist, REPO / "tools/AbiProbe/wrong_hash.c", "-o", invalid], check=True)
     reports = []
     cases = ["missing-library", "missing-helper", "corrupt-resource", "wrong-api", "wrong-helper"]

@@ -1,5 +1,4 @@
 using CefSharp;
-using CefSharp.Handler;
 using CefSharp.OffScreen;
 using System;
 using System.Collections.Generic;
@@ -8,11 +7,10 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Host = CefSharp.PInvoke.Hosting.OffScreenHost;
 
 namespace OffScreenHost
 {
-    internal sealed class ProcessCallbacks : BrowserProcessHandler
+    internal sealed class ProcessCallbacks : ConsoleApplication
     {
         private int contextThread;
         private int schedules;
@@ -22,6 +20,7 @@ namespace OffScreenHost
         protected override void OnContextInitialized()
         {
             if (Cef.CurrentlyOnThread(CefThreadIds.TID_UI)) { contextThread = Environment.CurrentManagedThreadId; }
+            base.OnContextInitialized();
         }
 
         protected override void OnScheduleMessagePumpWork(long delayMs)
@@ -39,7 +38,7 @@ namespace OffScreenHost
             return true;
         }
 
-        internal static int Run(CefSettings settings, string output, bool managed, bool pump)
+        internal static int Verify(CefSettings settings, string output, bool managed, bool pump)
         {
             var handler = new ProcessCallbacks();
             IApp app = new DefaultApp(handler, settings.CefCustomSchemes);
@@ -64,7 +63,7 @@ namespace OffScreenHost
                 return 0;
             }
             int uiThread = 0, notified = -1;
-            int code = Host.Run(settings, app, async () =>
+            int code = handler.RunApplication(settings, async () =>
             {
                 uiThread = await Cef.UIThreadTaskFactory.StartNew(() => Environment.CurrentManagedThreadId);
                 if (handler.contextThread != uiThread || OperatingSystem.IsMacOS() && owner != handler.contextThread) { throw new InvalidOperationException("Context thread"); }
@@ -84,7 +83,7 @@ namespace OffScreenHost
                 if (notified != 24 || !Path.GetFullPath(output).Equals(directory,
                     OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
                     throw new InvalidOperationException($"Relaunch {child.ExitCode} in '{directory}', expected '{output}'");
-            });
+            }, app);
             if (code != 0 || !handler.IsDisposed || !Cef.IsShutdown || OperatingSystem.IsMacOS() && handler.schedules <= 0)
                 throw new InvalidOperationException($"Process callback shutdown {code}, schedules {handler.schedules}");
             File.WriteAllText(Path.Combine(output, "callbacks.json"), JsonSerializer.Serialize(new

@@ -69,6 +69,9 @@ def run(repository, feed, output, source):
                                          rb'Include="CefSharp.PInvoke.\1" Version="[' + version.encode() + rb']"', project.read_bytes())
                 if count != (2 if project == demo else 1):
                     raise ValueError(f"Unexpected references in {project}")
+                if project == demo:
+                    native = f'<ItemGroup><PackageReference Include="CefSharp.PInvoke.Native.win-x64" Version="[{version}]" /></ItemGroup>'
+                    changed = changed.replace(b"</Project>", native.encode() + b"</Project>")
                 project.write_bytes(changed)
         publish = directory / "publish"
         build = ["dotnet", "publish", demo, version_property, "-c", "Release", "-p:Platform=x64", "-p:RuntimeIdentifier=win-x64",
@@ -98,7 +101,7 @@ def run(repository, feed, output, source):
                 raise ValueError("Incorrect production Runtime")
         else:
             common = next(item for item in LOCK["packages"] if item["id"] == "CefSharp.Common.NETCore")
-            if digest != common["winX64Assets"]["runtimes/win-x64/lib/net6.0/CefSharp.Core.Runtime.dll"]:
+            if digest != common["ridAssets"]["win-x64"]["runtimes/win-x64/lib/net6.0/CefSharp.Core.Runtime.dll"]:
                 raise ValueError("Incorrect official Runtime")
         evidence = directory / "smoke.json"
         with (directory / "browser.log").open("w") as log:

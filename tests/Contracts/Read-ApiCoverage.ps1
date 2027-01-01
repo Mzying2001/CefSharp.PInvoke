@@ -39,7 +39,7 @@
         }
     }
     $overloads = @{
-        'Cef.Initialize' = '0x06000017'
+        'Cef.Initialize' = '0x0600001a'
         'WebBrowserExtensions.EvaluateScriptAsync' = '0x060004ad'
         'WebBrowserExtensions.EvaluateScriptAsPromiseAsync' = '0x060004aa'
         'DevToolsClient.ExecuteDevToolsMethodAsync' = '0x060000fd'
@@ -47,10 +47,6 @@
     $portable = foreach ($group in $scope.portable) {
         foreach ($member in $group.members) {
             if (!$checked.Add($member)) { throw "Duplicate portable API $member." }
-            if ($member -ceq 'OffScreenHost.Run') {
-                [ordered]@{ member = $member; evidence = $group.evidence; extension = $true }
-                continue
-            }
             $type, $method = $member.Split('.')
             $asset = $assets.interface
             if ($type -eq 'ChromiumWebBrowser') {

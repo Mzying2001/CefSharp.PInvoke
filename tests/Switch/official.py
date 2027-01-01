@@ -6,14 +6,18 @@ import sys
 from verify_report import BASELINE, FIXTURES, INPUTS, LOCKED, PROJECTS, VERSIONS, check_hash, read, require, sha
 
 
-def deployment(root, control):
+def deployment(root, control, rid="win-x64"):
     project = PROJECTS[control]
     source = root / "source"
     publish = root / "deployment"
-    for name, digest in INPUTS.items():
+    inputs = INPUTS.copy()
+    if rid != "win-x64":
+        inputs["OfficialFixture/plugins/FrozenPlugin.dll"] = sha(root / "plugin/FrozenPlugin.dll")
+        inputs[f"{project}/packages.lock.json"] = sha(source / project / "packages.lock.json")
+    for name, digest in inputs.items():
         check_hash(source / name, digest)
     assets = read(source / project / "obj/project.assets.json")
-    target = assets["targets"][BASELINE["restoreTarget"]]
+    target = assets["targets"][f"net8.0-windows7.0/{rid}"]
     deps = read(publish / (project + ".deps.json"))
     runtime = deps["targets"][deps["runtimeTarget"]["name"]]
     common = "CefSharp.Common.NETCore"
@@ -21,14 +25,14 @@ def deployment(root, control):
     direct = {entry, common} if control == "Wpf" else {entry}
     framework = assets["project"]["frameworks"]["net8.0-windows7.0"]
     require(set(framework["dependencies"]) == direct, "Unexpected direct packages")
-    ids = (common, entry, "chromiumembeddedframework.runtime", "chromiumembeddedframework.runtime.win-x64")
+    ids = (common, entry, "chromiumembeddedframework.runtime", f"chromiumembeddedframework.runtime.{rid}")
     expected = {f"{key}/{LOCKED[key]['version']}" for key in ids}
     require(set(target) == expected and set(runtime) == expected | {project + "/1.0.0"}, "Unexpected dependency graph")
     files = {}
     for key in ids:
         package = LOCKED[key]
         identity = key + "/" + package["version"]
-        members = package["winX64Assets"]
+        members = (package["sharedAssets"] | package["ridAssets"].get(rid, {}))
         compile_files = {name for name in members if name.startswith("ref/")}
         require(set(target[identity].get("compile", {})) == compile_files, f"Unexpected ref for {identity}")
         for kind in ("runtime", "native"):
@@ -38,7 +42,7 @@ def deployment(root, control):
         for member, digest in members.items():
             if member.startswith("ref/") or member.endswith(".xml"):
                 continue
-            name = member.removeprefix("CEF/win-x64/") if member.startswith("CEF/") else Path(member).name
+            name = member.removeprefix(f"CEF/{rid}/") if member.startswith("CEF/") else Path(member).name
             if member.endswith(".dll") and "/native/" not in member:
                 require(member in runtime[identity]["runtime"], f"Missing runtime selection for {name}")
             check_hash(publish / name, digest)
@@ -46,12 +50,12 @@ def deployment(root, control):
                 require(files[name]["sha256"] == digest, f"Conflicting asset {name}")
                 continue
             files[name] = dict(package=key, version=package["version"], source=member, sha256=digest)
-    check_hash(publish / "plugins/FrozenPlugin.dll", INPUTS["OfficialFixture/plugins/FrozenPlugin.dll"])
+    check_hash(publish / "plugins/FrozenPlugin.dll", inputs["OfficialFixture/plugins/FrozenPlugin.dll"])
     check_hash(publish / "Fixture.html", INPUTS["OfficialFixture/Fixture.html"])
     installed = {p.relative_to(publish).as_posix() for p in publish.rglob("*") if p.is_file() and p.suffix != ".pdb"}
     app = {project + suffix for suffix in (".dll", ".exe", ".deps.json", ".runtimeconfig.json")}
     require(installed == files.keys() | app | {"Fixture.html", "plugins/FrozenPlugin.dll"}, "Unexpected deployment files")
-    result = dict(control=control, sourceSha256=INPUTS, restoreGraph=target, files=files,
+    result = dict(control=control, sourceSha256=inputs, rid=rid, restoreGraph=target, files=files,
                   depsSha256=sha(publish / (project + ".deps.json")))
     if control == "Wpf":
         baml, = (source / project / "obj").rglob("*.baml")
@@ -71,7 +75,12 @@ def smoke(root, control):
         h["role"] == "renderer" and h["parentPid"] == processes["pid"] and h["path"] == result["helperPath"]
         for h in processes["observedHelpers"]), "Wrong helper or no renderer")
     manifest = read(root / "deployment.json")
-    require(manifest["control"] == control and manifest["sourceSha256"] == INPUTS, "Changed fixture")
+    inputs = INPUTS.copy()
+    if manifest.get("rid", BASELINE["rid"]) != BASELINE["rid"]:
+        inputs["OfficialFixture/plugins/FrozenPlugin.dll"] = sha(root / "plugin/FrozenPlugin.dll")
+        project = PROJECTS[control]
+        inputs[f"{project}/packages.lock.json"] = sha(root / "source" / project / "packages.lock.json")
+    require(manifest["control"] == control and manifest["sourceSha256"] == inputs, "Changed fixture")
     modules = {name.lower() for name in result["modules"]}
     allowed = {name.lower() for name in manifest["files"]} | {"plugins/frozenplugin.dll"}
     allowed.update(PROJECTS[control].lower() + suffix for suffix in (".dll", ".exe"))
@@ -100,8 +109,11 @@ def compare(first, second):
 
 
 if __name__ == "__main__":
-    mode, root, arg = sys.argv[1:]
+    mode, root, arg, *options = sys.argv[1:]
     if mode == "compare":
         compare(Path(root), Path(arg))
     else:
-        {"deployment": deployment, "smoke": smoke}[mode](Path(root), arg)
+        if mode == "deployment":
+            deployment(Path(root), arg, *options)
+        else:
+            smoke(Path(root), arg)

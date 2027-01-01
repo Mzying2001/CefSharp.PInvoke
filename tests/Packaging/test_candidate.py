@@ -53,6 +53,8 @@ class CandidateTests(unittest.TestCase):
         root = self.root / folder
         root.mkdir(exist_ok=True)
         (root / "asset").write_bytes(b"original")
+        for name in candidate.CONTRACT:
+            (root / name).write_bytes(b"shared")
         document = dict(self.identity, rid=rid, files=candidate.files(root))
         document.update(changes)
         (root / "manifest.json").write_text(json.dumps(document))
@@ -86,6 +88,22 @@ class CandidateTests(unittest.TestCase):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "Mixed"):
                 self.read()
 
+    def test_local_input_identity(self):
+        rid = "win-x86"
+        root = self.root / rid
+        self.assertEqual(candidate.read_inputs(root, self.version, "Release", rid), {rid: root})
+        with self.assertRaisesRegex(ValueError, "Mixed"):
+            candidate.read_inputs(root, self.version, "Debug", rid)
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            candidate.read_inputs(root, self.version, "Release")
+
+    def test_missing_shared_assembly(self):
+        root = self.root / "linux-arm64"
+        (root / next(iter(candidate.CONTRACT))).unlink()
+        (root / "manifest.json").write_text(json.dumps(dict(self.identity, rid=root.name, files=candidate.files(root))))
+        with self.assertRaisesRegex(ValueError, "Missing shared"):
+            self.read()
+
     def test_changed_asset(self):
         (self.root / "osx-arm64/asset").write_bytes(b"tampered")
         with self.assertRaisesRegex(ValueError, "hash mismatch"):
@@ -109,7 +127,7 @@ class CandidateTests(unittest.TestCase):
         feed = self.root / "feed"
         feed.mkdir()
         for name in ("Common", "Runtime", "OffScreen", "Wpf", "WinForms",
-                     "Native.win-x64", "Native.linux-x64", "Native.osx-arm64"):
+                     *("Native." + rid for rid in candidate.RIDS)):
             path = feed / f"{candidate.PREFIX}{name}.{self.version}.nupkg"
             path.write_text(name)
         manifest = self.root / "package-contract.json"

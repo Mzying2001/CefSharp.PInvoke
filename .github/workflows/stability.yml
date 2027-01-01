@@ -2,6 +2,12 @@ name: Stability Tests
 
 on:
   workflow_dispatch:
+    inputs:
+      rid:
+        description: Limit the standalone check to one target
+        type: choice
+        default: all
+        options: [all, win-x64, win-x86, win-arm64, linux-x64, linux-arm64, osx-arm64]
   workflow_call:
     inputs:
       windows_feed:
@@ -16,11 +22,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { rid: win-x64, os: windows-2022 }
-          - { rid: linux-x64, os: ubuntu-24.04 }
-          - { rid: osx-arm64, os: macos-26 }
-    runs-on: ${{ matrix.os }}
+        rid: ${{ fromJSON(inputs.rid && inputs.rid != 'all' && format('["{0}"]', inputs.rid) || '["win-x64","win-x86","win-arm64","linux-x64","linux-arm64","osx-arm64"]') }}
+    runs-on: ${{ fromJSON('{"win-x64":"windows-2022","win-x86":"windows-2022","win-arm64":"windows-11-arm","linux-x64":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm","osx-arm64":"macos-26"}')[matrix.rid] }}
     steps:
       - uses: actions/checkout@v4
       - name: Pin .NET SDK for CI
@@ -29,6 +32,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Select the WOW64 runtime
+        if: matrix.rid == 'win-x86'
+        shell: pwsh
+        run: |
+          $root = "${env:ProgramFiles(x86)}/dotnet"
+          & "$root/dotnet.exe" --list-runtimes
+          "DOTNET_ROOT_X86=$root" >> $env:GITHUB_ENV
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -49,7 +59,7 @@ jobs:
           $source = @{}
           if ($IsWindows) {
               if (-not (Test-Path artifacts/candidate/package-contract.json)) {
-                  ./eng/pinvoke/pack.ps1 -Rid win-x64 -OutputRoot artifacts/candidate
+                  ./eng/pinvoke/pack.ps1 -Rid ${{ matrix.rid }} -OutputRoot artifacts/candidate
               }
               $source = @{ PackageFeed = 'artifacts/candidate/feed'; PackageManifest = 'artifacts/candidate/package-contract.json' }
           }

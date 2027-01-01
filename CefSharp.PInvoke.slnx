@@ -1,11 +1,7 @@
 <Solution>
   <Folder Name="/demos/">
-    <Project Path="demos/WinForms/WinFormsDemo.csproj">
-      <Platform Project="x64" />
-    </Project>
-    <Project Path="demos/Wpf/WpfDemo.csproj">
-      <Platform Project="x64" />
-    </Project>
+    <Project Path="demos/WinForms/WinFormsDemo.csproj" />
+    <Project Path="demos/Wpf/WpfDemo.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Backend.Cef/Backend.Cef.csproj" />
@@ -15,7 +11,6 @@
     <Project Path="src/Backend.Renderer/Backend.Renderer.csproj" />
     <Project Path="src/Backend.SelfHost/Backend.SelfHost.csproj" />
     <Project Path="src/Backend.Subprocess/Backend.Subprocess.csproj" />
-    <Project Path="src/CefSharp.PInvoke.Hosting/CefSharp.PInvoke.Hosting.csproj" />
     <Project Path="src/CefSharp.Runtime/CefSharp.Runtime.csproj" />
     <Project Path="src/CefSharp.OffScreen/CefSharp.OffScreen.csproj" />
   </Folder>

@@ -11,7 +11,8 @@ namespace CefSharp.Core
         private readonly int thread = Environment.CurrentManagedThreadId;
         private nint context = borrowed;
 
-        internal static int Run(IRenderProcessHandler handler) =>
+        internal static int Run(IRenderProcessHandler? handler) =>
+            handler == null ? CefProcess.ExecuteProcess(helper: true) :
             CefProcess.ExecuteProcess(helper: true, initialized: handler.OnWebKitInitialized,
                 contextChanged: (browser, frame, native, created) =>
                 {

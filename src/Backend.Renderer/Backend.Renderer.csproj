@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>false</IsPackable>
-    <DefineConstants Condition="'$(CefRid)' == 'win-x64'">$(DefineConstants);CEF_WINDOWS</DefineConstants>
+    <DefineConstants Condition="'$(CefWindows)' == 'true'">$(DefineConstants);CEF_WINDOWS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="binding.js" LogicalName="Backend.Renderer.binding.js" />

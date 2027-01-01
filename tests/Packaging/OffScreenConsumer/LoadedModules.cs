@@ -61,7 +61,7 @@ internal static class LoadedModules
         try
         {
             using var settings = Settings(directory);
-            return CefSharp.PInvoke.Hosting.OffScreenHost.Run(settings, async () =>
+            return ConsoleApplication.Run(settings, async () =>
             {
                 using var browser = new ChromiumWebBrowser("data:text/html,<title>Probe</title>");
                 await browser.WaitForInitialLoadAsync().WaitAsync(TimeSpan.FromSeconds(10));

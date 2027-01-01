@@ -28,7 +28,7 @@ class ComparisonTests(unittest.TestCase):
 
         for row in self.rows:
             row["images"] = dict(business="1" * 64,
-                                 runtime=checks.OFFICIAL_RUNTIME if row["backend"] == "official" else "2" * 64,
+                                 runtime=checks.OFFICIAL_RUNTIME[row["rid"]] if row["backend"] == "official" else "2" * 64,
                                  control="3" * 64 if row["backend"] == "console" else checks.OFFICIAL_CONTROL)
             row["expected"] = row["images"].copy()
 
@@ -36,7 +36,7 @@ class ComparisonTests(unittest.TestCase):
                                   pid=1, runtime=".NET 8.0", host="CefSharp.OffScreen.ChromiumWebBrowser",
                                   contracts=sorted(checks.MANAGED | checks.VALUES), events=checks.EVENTS.copy())
 
-            if row["rid"] == "linux-x64":
+            if row["rid"].startswith("linux-"):
                 row["process"]["probes"] = dict(displayPermissions=["permission.requests", "permission.prompt"])
 
     def test_linux_requires_separate_x11_confirmation(self):
@@ -55,9 +55,18 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             checks.validate_contracts(base + ["control.OffScreen.created"], host="WPF")
 
+    def test_normalized_spelling_order_preserves_claim_counts(self):
+        pair = ["host.dictionary.checked", "host.dictionary.noSelection"]
+        for row in self.rows:
+            row["process"]["contracts"].extend(pair if row["backend"] == "official" else pair[::-1])
+        checks.compare(self.rows)
+        self.rows[0]["process"]["contracts"].append(pair[0])
+        with self.assertRaisesRegex(ValueError, "duplicate object assertions"):
+            checks.compare(self.rows)
+
     def test_native_print_evidence_is_windows_only(self):
         for row in self.rows:
-            if row["rid"] == "win-x64":
+            if row["rid"].startswith("win-"):
                 row["process"]["contracts"].append("print.windows")
         checks.compare(self.rows)
         other = next(row for row in self.rows if row["rid"] != "win-x64")

@@ -1,6 +1,8 @@
 <Project>
   <Import Project="../eng/pinvoke/Version.props" />
   <PropertyGroup>
+    <CefWindows>$(CefRid.StartsWith('win-'))</CefWindows>
+    <CefLinux>$(CefRid.StartsWith('linux-'))</CefLinux>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
   </PropertyGroup>

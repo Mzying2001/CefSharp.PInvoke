@@ -22,13 +22,13 @@ def fixture(feed, name, version, dependency=None, asset=None):
 
 
 def verify(run, rid, version, upstream):
-    windows = rid == "win-x64"
+    windows = rid.startswith("win-")
     project = run / "conflicts"
     project.mkdir(exist_ok=True)
     control = "CefSharp.PInvoke." + ("Wpf" if windows else "OffScreen")
     compatible = "CefSharp.PInvoke.Common" if windows else control
     tfm = "net8.0-windows" if windows else "net8.0"
-    native = {"win-x64": "libcef.dll", "linux-x64": "libcef.so", "osx-arm64": "Backend.Subprocess"}[rid]
+    native = {"win": "libcef.dll", "linux": "libcef.so", "osx": "Backend.Subprocess"}[rid.split("-")[0]]
     asset = f"runtimes/{rid}/native/{native}"
     fixture(project, "Example.BrowserAssets", "1.0.0", asset=asset)
     fixture(project, "Example.Plugin", "1.0.0", ("Example.BrowserAssets", "1.0.0"))
@@ -54,6 +54,8 @@ def verify(run, rid, version, upstream):
         if application:
             (folder / "Program.cs").write_text("return 0;")
         extra = f'<PackageReference Include="{plugin}" Version="[{number}]" />' if plugin else ""
+        if application and primary == control:
+            extra += f'<PackageReference Include="CefSharp.PInvoke.Native.{rid}" Version="[{version}]" />'
         consumer.write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>{tfm}</TargetFramework>
@@ -96,25 +98,34 @@ def verify(run, rid, version, upstream):
         native_error = [f"requires exactly one CefSharp.PInvoke.Native.{rid}/{version}"]
         other = "CefSharp.PInvoke.Native.linux-x64"
         fixture(project, other, version)
-        fixture(project, "CefSharp.PInvoke.Native.win-x64", "1.0.0")
+        fixture(project, f"CefSharp.PInvoke.Native.{rid}", "1.0.0")
         check("missing-native", "", version, native_error, compatible)
         check("other-native", other, version, native_error, compatible)
+        mismatch = "CefSharp.PInvoke.Native." + ("win-x64" if rid != "win-x64" else "win-x86")
+        fixture(project, mismatch, version)
+        check("wrong-architecture", mismatch, version, native_error, compatible)
         check("multiple-native", other, version, native_error)
-        check("wrong-version", "CefSharp.PInvoke.Native.win-x64", "1.0.0", native_error, compatible)
+        check("wrong-version", f"CefSharp.PInvoke.Native.{rid}", "1.0.0", native_error, compatible)
         check("library", "", version, [], compatible, library=True)
         check("multi-control", "CefSharp.PInvoke.WinForms", version, [])
         check("transitive", "Example.Plugin", "2.0.0", [])
     check("recomposed", "Example.Plugin", "2.0.0", [])
-    wrong = {"win-x64": "win-arm64", "linux-x64": "linux-arm64", "osx-arm64": "osx-x64"}[rid]
-    for command in ("build", "publish"):
-        result = subprocess.run(["dotnet", command, project / "recomposed/Consumer.csproj", "--no-restore",
-                                 "-c", "Release", f"-p:RuntimeIdentifier={wrong}"],
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        output = result.stdout.decode("utf-8", errors="replace")
-        message = f"requires a supported RuntimeIdentifier. Got '{wrong}'"
-        if not result.returncode or message not in output:
-            raise ValueError(f"Missing wrong RID diagnostic on {command}: {output[-1500:]}")
-        reports.append(dict(scenario="wrong-rid", command=command, exitCode=result.returncode, diagnostics=[message]))
+    invalid = [("wrong-rid", "RuntimeIdentifier=linux-musl-arm64", "requires a supported RuntimeIdentifier. Got 'linux-musl-arm64'")]
+    if windows:
+        other_cpu = "x86" if rid == "win-x64" else "x64"
+        invalid.extend([("missing-rid", "RuntimeIdentifier=", "requires a supported RuntimeIdentifier. Got ''"),
+                        ("wrong-platform", f"PlatformTarget={other_cpu}", f"PlatformTarget {other_cpu} conflicts with RuntimeIdentifier {rid}")])
+    for scenario, prop, message in invalid:
+        for command in ("build", "publish"):
+            result = subprocess.run(["dotnet", command, project / "recomposed/Consumer.csproj", "--no-restore",
+                                     "-c", "Release", f"-p:{prop}"],
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            output = result.stdout.decode("utf-8", errors="replace")
+            # The SDK can reject incompatible PlatformTarget before the provider guard runs.
+            diagnostic = "NETSDK1032" if scenario == "wrong-platform" and "NETSDK1032" in output else message
+            if not result.returncode or diagnostic not in output:
+                raise ValueError(f"Missing {scenario} diagnostic on {command}: {output[-1500:]}")
+            reports.append(dict(scenario=scenario, command=command, exitCode=result.returncode, diagnostics=[diagnostic]))
     (run / "conflict-report.json").write_text(json.dumps(reports, indent=2) + "\n", encoding="utf-8")
     print(f"Package provider checks passed for {rid}.")
 

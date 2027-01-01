@@ -12,11 +12,13 @@ namespace SharedOffScreen
     {
         private volatile bool point, bounds, opened, closed;
         internal volatile bool TextCursor, Keyboard, Composition;
-        private volatile bool copy;
+        private TaskCompletionSource<bool> accepted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal Task CopyAccepted => accepted.Task;
+        internal void BeginDrop() => accepted = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void Cursor(DragOperationsMask operation)
         {
-            if (operation.HasFlag(DragOperationsMask.Copy) && Cef.CurrentlyOnThread(CefThreadIds.TID_UI)) { copy = true; }
+            if (operation.HasFlag(DragOperationsMask.Copy) && Cef.CurrentlyOnThread(CefThreadIds.TID_UI)) { accepted.TrySetResult(true); }
         }
 
         public void Point(int x, int y)
@@ -83,6 +85,7 @@ namespace SharedOffScreen
             }
             else { host.NotifyMoveOrResizeStarted(); }
             for (int i = 0; i < 80 && !closed; i++) { await Task.Delay(25); }
+            bool copy = CopyAccepted.IsCompletedSuccessfully;
             if (!(point && opened && bounds && closed && copy) ||
                 view is CefSharp.OffScreen.ChromiumWebBrowser && !(TextCursor && Keyboard && Composition))
                 throw new InvalidOperationException($"Point={point}, popup={opened}/{bounds}/{closed}, cursor={TextCursor}, keyboard={Keyboard}, composition={Composition}, copy={copy}");

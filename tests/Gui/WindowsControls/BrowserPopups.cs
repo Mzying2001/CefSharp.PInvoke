@@ -35,7 +35,7 @@ namespace CefSharp.PInvoke.WindowsControls
             }
         }
 
-        private static async Task VerifyPopupIsolationAsync(IWebBrowser control, string url, Func<Task> resize)
+        private static async Task VerifyPopupIsolationAsync(IWebBrowser control, string url, Func<Task> resize, bool checkMenu = false)
         {
             var main = control.GetBrowser();
             string address = control.Address;
@@ -82,6 +82,7 @@ namespace CefSharp.PInvoke.WindowsControls
                 Require(control.GetBrowser().Identifier == main.Identifier, "window.open replaced the control browser");
                 await WaitForPopupPageAsync(first, url + "?popup=first");
                 await VerifyPopupCallbacksAsync(first, url + "?popup=first", display, load);
+                if (checkMenu) { await VerifyPopupMenuAsync((CefSharp.Wpf.ChromiumWebBrowser)control, first); }
 
                 await ClickBrowserAsync(control);
                 await Within(events.Second.Task, "target=_blank popup");
@@ -90,6 +91,7 @@ namespace CefSharp.PInvoke.WindowsControls
                     "target=_blank replaced the control browser");
                 await WaitForPopupPageAsync(second, url + "?popup=second");
                 await VerifyPopupCallbacksAsync(second, url + "?popup=second", display, load);
+                if (checkMenu) { await VerifyPopupMenuAsync((CefSharp.Wpf.ChromiumWebBrowser)control, second); }
                 Require(control.Address == address, "popup navigation changed the control address");
 
                 var hwnd = first.GetHost().GetWindowHandle();

@@ -16,7 +16,7 @@ Trace.AutoFlush = true;
 if (url == "deployment-probe") { return LoadedModules.Probe(directory); }
 using var settings = LoadedModules.Settings(directory);
 SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
-return CefSharp.PInvoke.Hosting.OffScreenHost.Run(settings, async () =>
+return ConsoleApplication.Run(settings, async () =>
 {
     if (Environment.GetEnvironmentVariable("CEF_PINVOKE_TEST_DISPLAY_PERMISSIONS") == "1")
     {

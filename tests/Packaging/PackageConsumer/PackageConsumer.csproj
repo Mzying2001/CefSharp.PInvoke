@@ -9,12 +9,12 @@
     <UseWPF Condition="'$(CefSharpComponent)' == 'Wpf'">true</UseWPF>
     <DefineConstants>$(DefineConstants);$(CefSharpComponent)</DefineConstants>
     <RootNamespace>PackageConsumer</RootNamespace>
-    <PlatformTarget>x64</PlatformTarget>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="ConsoleApplication.cs" Condition="'$(ConsoleOffScreen)' != 'true'" />
+    <Compile Include="../../Integration/OffScreenHost/ConsoleApplication.cs" Condition="'$(ConsoleOffScreen)' == 'true' and !Exists('ConsoleApplication.cs')" />
     <PackageReference Include="CefSharp.PInvoke.$(CefSharpComponent)" Version="[$(CefSharpPInvokePackageVersion)]" />
-    <PackageReference Condition="'$(ConsoleOffScreen)' == 'true'" Include="CefSharp.PInvoke.Native.win-x64" Version="[$(CefSharpPInvokePackageVersion)]" />
+    <PackageReference Include="CefSharp.PInvoke.Native.$(RuntimeIdentifier)" Version="[$(CefSharpPInvokePackageVersion)]" />
     <Reference Condition="'$(ConsoleOffScreen)' == 'true'" Include="SharedOffScreen" HintPath="$(CefSharedOffScreen)" />
     <None Update="Content.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="plugins/*.dll" CopyToOutputDirectory="PreserveNewest" />

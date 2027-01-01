@@ -1,5 +1,6 @@
 ﻿[CmdletBinding()]
 param(
+    [string] $Rid = [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier,
     [ValidateSet('Smoke', 'Measure')]
     [string] $Mode = 'Smoke',
 
@@ -26,8 +27,8 @@ function Invoke-Fixture([string] $Name, [int] $Iterations, [int] $TimeoutSeconds
     if ($result.runtime -ne $fixtureLock.runtime -or !$result.shutdown -or $result.samples.Count -ne $Iterations -or
         $result.helperPath -ne $fixtureLock.helperPath -or
         $result.cef.ApiVersion -ne $versions.cef.apiVersion -or
-        $result.cef.ApiHashPlatform -ne $versions.cef.distributions['win-x64'].apiHash -or
-        $result.cef.CefCommitHash -ne $versions.cef.distributions['win-x64'].commit) {
+        $result.cef.ApiHashPlatform -ne $versions.cef.distributions[$Rid].apiHash -or
+        $result.cef.CefCommitHash -ne $versions.cef.distributions[$Rid].commit) {
         throw "$Name failed its browser or runtime version checks. See $directory."
     }
     foreach ($expected in $fixtureLock.assemblies) {
@@ -63,7 +64,7 @@ function Get-RssSlope($Samples) {
 }
 
 if (!$IsWindows -or ![Environment]::Is64BitProcess -or ![Environment]::UserInteractive) {
-    throw 'The official fixture requires an interactive Windows x64 session and 64-bit PowerShell.'
+    throw 'The official fixture requires an interactive Windows session and 64-bit PowerShell.'
 }
 
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
@@ -98,20 +99,29 @@ function Invoke-OfficialControl([string] $Control) {
         Copy-Item -LiteralPath $inputFile -Destination $destination
     }
     $project = Join-Path $source "$projectName/$projectName.csproj"
-    dotnet restore $project --locked-mode --packages $packages --source $NuGetSource --no-cache -p:Platform=x64
+    $arch = $Rid.Split('-')[1]
+    $target = @("-p:RuntimeIdentifier=$Rid", "-p:Platform=$arch", "-p:PlatformTarget=$arch")
+    $modeOption = '--locked-mode'
+    if ($Rid -ne 'win-x64') {
+        . "$PSScriptRoot/runtime-inputs.ps1"
+        $plugin = Get-SwitchPlugin $Rid $runDirectory
+        Copy-Item $plugin "$source/OfficialFixture/plugins/FrozenPlugin.dll" -Force
+        $modeOption = '--force-evaluate'
+    }
+    dotnet restore $project $modeOption --packages $packages --source $NuGetSource --no-cache @target
     if ($LASTEXITCODE) { throw "Fixture restore failed ($LASTEXITCODE)." }
-    $ids = 'CefSharp.Common.NETCore', "CefSharp.$Control.NETCore", 'chromiumembeddedframework.runtime', 'chromiumembeddedframework.runtime.win-x64'
+    $ids = 'CefSharp.Common.NETCore', "CefSharp.$Control.NETCore", 'chromiumembeddedframework.runtime', "chromiumembeddedframework.runtime.$Rid"
     & "$PSScriptRoot/verify-inputs.ps1" -PackageRoot $packages -PackageId $ids
-    dotnet publish $project --no-restore -c Release -p:Platform=x64 --self-contained false -o $deployment
+    dotnet publish $project --no-restore -c Release @target --self-contained false -o $deployment
     if ($LASTEXITCODE) { throw "Fixture publish failed ($LASTEXITCODE)." }
-    python -B "$switch/official.py" deployment $runDirectory $Control
+    python -B "$switch/official.py" deployment $runDirectory $Control $Rid
     if ($LASTEXITCODE) { throw 'Official deployment verification failed.' }
     $environment = Get-FixtureEnvironment $versions (Get-FileHash "$deployment/libcef.dll").Hash.ToLowerInvariant()
     if ($environment.dotnetRuntime -ne $fixtureLock.runtime -or $environment.desktopRuntime -ne $fixtureLock.runtime) {
         throw "Use the locked .NET and desktop runtime $($fixtureLock.runtime)."
     }
     $environment.commit = git -C $repo rev-parse HEAD
-    $environment.rid = $fixtureLock.rid
+    $environment.rid = $Rid
     $environment.tfm = $fixtureLock.tfm
     $environment.configuration = 'Release'
     $environment.packageVersion = $versions.officialVersion
@@ -119,7 +129,7 @@ function Invoke-OfficialControl([string] $Control) {
 
     if ($Mode -eq 'Smoke') {
         $reference = Invoke-Fixture 'smoke' 1 60
-        python -B "$switch/official.py" smoke $runDirectory $Control
+        python -B "$switch/official.py" smoke $runDirectory $Control $Rid
         if ($LASTEXITCODE) { throw 'Official behavior verification failed.' }
         if ($ReplacementDirectory) {
             # Run the exact published application and BAML against a separate flat application layout.

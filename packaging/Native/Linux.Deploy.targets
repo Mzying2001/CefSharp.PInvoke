@@ -1,6 +1,6 @@
 <Project>
-  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'linux-x64'">
-    <None Include="$(MSBuildThisFileDirectory)../../tools/linux-x64/**/*">
+  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('linux-'))">
+    <None Include="$(MSBuildThisFileDirectory)../../tools/$(RuntimeIdentifier)/**/*">
       <Link>%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

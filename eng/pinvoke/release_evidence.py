@@ -30,7 +30,8 @@ def record(suite, rid, status):
     report = dict(suite=suite, rid=rid, commit=os.environ["GITHUB_SHA"], run=os.environ["GITHUB_RUN_ID"],
                   upstreamCommit=LOCK["upstreamCommit"], cefVersion=LOCK["cef"]["version"],
                   apiHash=digest["apiHash"], distributionSha256=digest["sha256"], os=platform.platform(),
-                  display=os.getenv("DISPLAY") or ("Xvfb/headless" if rid == "linux-x64" else "desktop"),
+                  machine=platform.machine(), runnerArch=os.getenv("RUNNER_ARCH"),
+                  display=os.getenv("DISPLAY") or ("Xvfb/headless" if rid.startswith("linux-") else "desktop"),
                   manifests={p.relative_to(run).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                              for run in Path("artifacts/runtime").glob(f"{rid}/packaging/*")
                              for p in run.rglob("publish-manifest.json")},
@@ -82,7 +83,7 @@ def windows_deployment(data):
 
 
 def deployment(root, rid, version, digests):
-    windows = rid == "win-x64"
+    windows = rid.startswith("win-")
     reports = list(root.rglob("publish-manifest.json"))
     contract, = root.rglob("package-contract.json")
     require({p.relative_to(contract.parent).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -123,7 +124,7 @@ def deployment(root, rid, version, digests):
     scenarios = {"direct", "transitive", "wrong-rid"}
     valid = {"recomposed"}
     if windows:
-        scenarios.update({"official", "official-direct", "missing-native", "other-native", "multiple-native", "wrong-version"})
+        scenarios.update({"official", "official-direct", "missing-native", "other-native", "multiple-native", "wrong-architecture", "wrong-version", "missing-rid", "wrong-platform"})
         valid.update({"library", "multi-control", "repaired"})
     for case in conflicts:
         require((case["exitCode"] == 0) == (case["scenario"] in valid), "Unexpected dependency result")
@@ -132,8 +133,8 @@ def deployment(root, rid, version, digests):
     return dict(deployments=len(reports), failures=len(failures), dependencies=len(conflicts))
 
 
-def packaged_controls(root, sha, version):
-    gui_path, = (root / "switch-win-x64-Wpf").rglob("gui.json")
+def packaged_controls(root, sha, version, rid="win-x64"):
+    gui_path, = (root / f"switch-{rid}-Wpf").rglob("gui.json")
     gui = read(gui_path)
     comparisons = read(gui_path.with_name("contracts.json"))
     require(gui["commit"] == comparisons["commit"] == sha and gui["packageVersion"] == version and
@@ -143,11 +144,22 @@ def packaged_controls(root, sha, version):
     return gui_path
 
 
+def verify_process(abi, rid):
+    host = "win-x64" if rid == "win-x86" else rid
+    require(abi.get("rid") == rid and abi.get("hostRid") == host
+            and abi.get("processArchitecture") == rid.split("-")[1]
+            and abi.get("pointerSize") == (4 if rid == "win-x86" else 8),
+            f"Wrong ABI host or process architecture for {rid}")
+
+
 def verify_feed(contract, sha, run, packages):
     version = contract["packageVersion"]
     names = {"Common", "Runtime", "Wpf", "WinForms", "OffScreen"} | {"Native." + rid for rid in RIDS}
     require(contract["commit"] == sha and contract["configuration"] == "Release"
             and re.fullmatch(re.escape(version_base(LOCK) + "-candidate." + run) + r"\.[1-9]\d*", version)
+            and sorted(contract.get("rids", [])) == sorted(RIDS)
+            and set(contract.get("runtimeHashes", {})) == set(RIDS)
+            and all(re.fullmatch("[0-9a-f]{64}", value) for value in contract["runtimeHashes"].values())
             and contract["packages"] == packages
             and set(packages) == {f"CefSharp.PInvoke.{name}.{version}.nupkg" for name in names}
             and all(re.fullmatch("[0-9a-f]{64}", value) for value in packages.values()), "Mixed or incomplete feed")
@@ -157,9 +169,10 @@ def summarize(root, sha, run):
     host = read(root / "host-verification.json")
     require(host["commit"] == sha, "Mixed host commits")
     version = host["packageVersion"]
-    gui_path = packaged_controls(root, sha, version)
+    gui_paths = {r: packaged_controls(root, sha, version, r) for r in RIDS if r.startswith("win-")}
     jobs = {(s, r) for s in ("packaging", "native", "gui", "stability") for r in RIDS}
-    jobs.update(("switch-" + control, "win-x64") for control in ("Wpf", "WinForms", "OffScreen"))
+    jobs.update(("switch-" + control, rid) for rid in RIDS if rid.startswith("win-")
+                for control in ("Wpf", "WinForms", "OffScreen"))
     digests = {}
     for path in root.glob("environment-*/environment.json"):
         env = read(path)
@@ -174,6 +187,7 @@ def summarize(root, sha, run):
                 env["upstreamCommit"] == LOCK["upstreamCommit"], f"Inconsistent job {path}")
     require(not jobs, f"Missing runner diagnostics {jobs}")
     for rid in RIDS:
+        verify_process(read(root / f"abi-{rid}/abi.json"), rid)
         path, = (root / f"packaging-{rid}").rglob("package-contract.json")
         verify_feed(read(path), sha, run, host["windowsPackages"])
     results = {rid: deployment(root / ("packaging-" + rid), rid, version, digests[rid])
@@ -182,7 +196,7 @@ def summarize(root, sha, run):
               for p in root.rglob("*") if p.is_file() and p.suffix in (".json", ".jsonl", ".log", ".trx")
               and p.name != "release-verification.json"}
     return dict(commit=sha, run=run, packageVersion=version, packaging=results, sha256=hashes,
-                packagedControls=gui_path.relative_to(root).as_posix(),
+                packagedControls={r: p.relative_to(root).as_posix() for r, p in gui_paths.items()},
                 macOSPreview=dict(signing="ad hoc", keychain="mock", sandbox="Seatbelt"),
                 deferred=["macOS distribution signing", "macOS Keychain upgrade"], publish=False)
 

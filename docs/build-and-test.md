@@ -2,6 +2,12 @@
 
 Run the commands from the repository root in PowerShell 7. [Build](#build) for the current host, then [choose a test suite](#test) or [pack locally](#pack).
 
+## Architecture validation
+
+Run build and verification scripts on the [matching host](../eng/pinvoke/target.ps1). The exception is `win-x86` under WOW64 on x64 Windows. Set `$rid = 'win-x86'` after the setup block below. The PowerShell scripts take `-Rid` and the OffScreen probe takes `--rid`.
+
+See [six-RID candidate results](offscreen-verification.md#recorded-verification-runs) and the separate [interactive desktop review](../tests/Gui/README.md#interactive-review).
+
 ## Prerequisites
 
 Install an SDK that targets .NET 8, the .NET 8 runtime, Python 3.12, Clang and the platform SDK.
@@ -10,14 +16,18 @@ To match [CI](../.github/global.json), install SDK 8.0.428 with runtime 8.0.34 a
 
 | RID | Additional requirements |
 | --- | --- |
-| [`win-x64`](windows-offscreen.md) | Windows SDK, Visual C++ x64 build tools, an x64 .NET SDK and Microsoft.WindowsDesktop.App 8.0.34. Windows bootstrap builds need the win-x64 host pack 8.0.34. Sign in to a desktop session for GUI, control and package switching tests. |
-| [`linux-x64`](linux-offscreen.md) | Install binutils and the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. Sandboxed runs require a non-root session with [user namespaces and seccomp](linux-offscreen.md#console-browser). |
+| [`win-x64`](windows-offscreen.md) | Windows SDK, MSVC x64 tools, x64 .NET SDK, host pack and Desktop runtime. |
+| [`win-x86`](windows-offscreen.md) | x64 Windows, PowerShell, Python and .NET SDK. Install the Windows SDK, MSVC x86 tools, win-x86 host pack and x86 .NET and Desktop runtimes. |
+| [`win-arm64`](windows-offscreen.md) | Native ARM64 Windows, Windows SDK, MSVC ARM64 tools, ARM64 .NET SDK, host pack and Desktop runtime. |
+| [`linux-x64` and `linux-arm64`](linux-offscreen.md) | Install binutils and the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. Sandboxed runs require a non-root session with [user namespaces and seccomp](linux-offscreen.md#console-browser). |
 | [`osx-arm64`](macos-offscreen.md) | Install the Xcode command-line tools. See [desktop checks](../tests/Gui/README.md) for mouse permissions and interactive runs. |
+
+On Windows, use the 8.0.34 host pack and Desktop runtime for the target RID. Sign in to a desktop session for GUI, control and package switching tests.
 
 ```powershell
 dotnet --version
 dotnet --list-runtimes
-$rid = 'win-x64' # Match the host: win-x64, linux-x64 or osx-arm64.
+$rid = [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier # Set 'win-x86' explicitly for WOW64.
 $python = if ($IsWindows) { 'python' } else { 'python3' }
 ```
 
@@ -27,24 +37,24 @@ Build in Release to run the [OffScreen console probe](build-and-test-details.md#
 
 ```powershell
 pwsh ./eng/pinvoke/build.ps1 -Rid $rid -Configuration Release
-& $python -B eng/pinvoke/verify_offscreen_host.py
+& $python -B eng/pinvoke/verify_offscreen_host.py --rid $rid
 ```
 
 ### Visual Studio
 
-On Windows x64, run `.\open-vs.bat` or `pwsh ./open-vs.ps1` for Visual Studio 2022 17.14 or later. Build individual projects from the CLI. Pass `-RefreshDemoPackages` to the PowerShell launcher after changing the Runtime or deployment targets.
+On Windows, run `.\open-vs.bat -Rid $rid` to open the solution in Visual Studio 2022 17.14 or later.
 
 ### Run the browser demos
 
-On Windows x64, build the demos against local packages.
+Select `WinFormsDemo` or `WpfDemo` as the startup project and press **F5** in Debug. See [demo package options](build-and-test-details.md#demo-packages) and [demo checks](../tests/Gui/README.md#demo-applications).
+
+To build the demos from the command line on Windows:
 
 ```powershell
-pwsh ./eng/pinvoke/prepare-demo-packages.ps1 -Refresh
-dotnet build demos/WinForms -p:Platform=x64
-dotnet build demos/Wpf -p:Platform=x64
+pwsh ./eng/pinvoke/prepare-demo-packages.ps1 -Rid $rid -Refresh
+dotnet build demos/WinForms -p:RuntimeIdentifier=$rid
+dotnet build demos/Wpf -p:RuntimeIdentifier=$rid
 ```
-
-Select WinFormsDemo or WpfDemo and press F5 in Debug. See [demo checks](../tests/Gui/README.md#demo-applications).
 
 ## Test
 
@@ -77,16 +87,14 @@ To change the package version, follow [Update the PInvoke Version](../.agents/sk
 
 ### Local packages
 
-The Core, Windows preview and cross-platform NuGet packages embed the [128 × 128 project icon](../assets/icons/icon-128.png).
-
 ```powershell
 # Independent core on any supported host
 pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -Configuration Release -Core
 
 # Windows desktop preview only
-if ($IsWindows) { pwsh ./eng/pinvoke/pack.ps1 -Rid win-x64 -OutputRoot artifacts/desktop-preview }
+if ($IsWindows) { pwsh ./eng/pinvoke/pack.ps1 -Rid $rid -OutputRoot "artifacts/$rid/desktop-preview" }
 ```
 
-To verify the cross-platform control, [assemble the eight-package candidate feed](build-and-test-details.md#cross-platform-candidate) or [use a CI feed](build-and-test-details.md#package-verification). The Windows preview contains only six packages.
+To verify the cross-platform control, [assemble the eleven-package candidate feed](build-and-test-details.md#cross-platform-candidate) or [use a CI feed](build-and-test-details.md#package-verification). The Windows preview contains only six packages.
 
 For release checks, see [candidate verification](build-and-test-details.md#candidate-verification) and [official inputs and contracts](build-and-test-details.md#official-baselines-and-contracts).

@@ -28,9 +28,17 @@ def host_rid():
     key = (platform.system(), platform.machine().lower())
     return {
         ("Windows", "amd64"): "win-x64",
+        ("Windows", "arm64"): "win-arm64",
+        ("Linux", "aarch64"): "linux-arm64",
         ("Linux", "x86_64"): "linux-x64",
         ("Darwin", "arm64"): "osx-arm64",
     }.get(key)
+
+
+def target_dotnet(rid):
+    if rid == "win-x86":
+        return Path(os.getenv("DOTNET_ROOT_X86", Path(os.environ["ProgramFiles(x86)"]) / "dotnet")) / "dotnet.exe"
+    return "dotnet"
 
 
 def get_archive(rid, cef, cache):
@@ -71,7 +79,7 @@ def get_distribution(rid, cef, cache):
 
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=cache) as temporary:
-        if rid == "win-x64":
+        if rid.startswith("win-"):
             with tarfile.open(archive) as content:
                 content.extractall(temporary, filter="data")
         else:
@@ -109,17 +117,17 @@ def layout(output):
 
 def library_path(rid, directory):
     return directory / {
-        "win-x64": "libcef.dll",
-        "linux-x64": "libcef.so",
-        "osx-arm64": "Chromium Embedded Framework.framework/Chromium Embedded Framework",
-    }[rid]
+        "win": "libcef.dll",
+        "linux": "libcef.so",
+        "osx": "Chromium Embedded Framework.framework/Chromium Embedded Framework",
+    }[rid.split("-")[0]]
 
 
 def check_loading(command, directory, distribution, clang, link_flag, callback, rid):
     install_root = distribution / "Release"
     with tempfile.TemporaryDirectory(dir=directory) as temporary:
         alias = Path(temporary) / "原生库"
-        if rid == "win-x64":
+        if rid.startswith("win-"):
             env = dict(os.environ, CEF_PROBE_LINK=str(alias), CEF_PROBE_TARGET=str(install_root))
             subprocess.run(["pwsh", "-NoProfile", "-Command",
                             "New-Item -ErrorAction Stop -ItemType Junction -Path $env:CEF_PROBE_LINK "
@@ -156,6 +164,9 @@ def check_loading(command, directory, distribution, clang, link_flag, callback, 
                 "win-x64": ("i686-pc-windows-msvc", ["-Xlinker", "/noentry"]),
                 "linux-x64": ("i386-unknown-linux-gnu", ["-fPIC"]),
                 "osx-arm64": ("x86_64-apple-darwin", ["-lSystem"]),
+                "win-x86": ("x86_64-pc-windows-msvc", ["-Xlinker", "/noentry"]),
+                "win-arm64": ("x86_64-pc-windows-msvc", ["-Xlinker", "/noentry"]),
+                "linux-arm64": ("x86_64-unknown-linux-gnu", ["-fuse-ld=lld", "-fPIC"]),
             }[rid]
             subprocess.run([*clang, "-target", target, link_flag, "-nostdlib", *options,
                             REPO / "tools" / "AbiProbe" / "wrong_arch.c", "-o", candidate], check=True)
@@ -215,7 +226,7 @@ def check_package(output, configuration, properties, rid, distribution, cef):
         publish = run / "publish"
         subprocess.run(["dotnet", "publish", smoke, "--no-restore", "-c", configuration, "-o", publish,
                         *options], check=True)
-        result = json.loads(capture(["dotnet", publish / "CoreSmoke.dll", distribution / "Release"], cwd=publish))
+        result = json.loads(capture([target_dotnet(rid), publish / "CoreSmoke.dll", distribution / "Release"], cwd=publish))
         if (result["ApiVersion"] != cef["apiVersion"] or result["ApiHash"] != cef["distributions"][rid]["apiHash"]
                 or result["Version"] != cef["version"].split("+", 1)[0] or not result["StringRoundTrip"]):
             raise ValueError(f"{rid}: unexpected package smoke result: {result}")
@@ -237,7 +248,7 @@ def main():
     parser.add_argument("--pack-output", type=Path, help="Parent directory for the core package feed")
     args = parser.parse_args()
     rid = args.rid
-    if host_rid() != rid:
+    if host_rid() != rid and (host_rid(), rid) != ("win-x64", "win-x86"):
         parser.error(f"{rid} requires a native runner, detected {host_rid()}")
 
     output = REPO / "artifacts" / rid
@@ -274,7 +285,7 @@ def main():
     if binding_hash != baseline[rid]:
         raise ValueError(f"{rid} managed bindings changed: expected {baseline[rid]}, generated {binding_hash}.")
 
-    native = output / ("cef-layout.exe" if rid == "win-x64" else "cef-layout")
+    native = output / ("cef-layout.exe" if rid.startswith("win-") else "cef-layout")
     subprocess.run([*clang, "-I", REPO / "tools" / "InteropGen", generated / "layout.c", "-o", native], check=True)
     native_layout = layout(capture([native]))
     project = REPO / "tests" / "Abi" / "Abi.csproj"
@@ -286,15 +297,19 @@ def main():
         subprocess.run(["dotnet", "build", project, "-c", args.configuration, "-f", framework,
                         "-o", directory, *properties], check=True)
         name, flag = {
-            "win-x64": ("cef_abi_probe.dll", "-shared"),
-            "linux-x64": ("libcef_abi_probe.so", "-shared"),
-            "osx-arm64": ("libcef_abi_probe.dylib", "-dynamiclib"),
-        }[rid]
+            "win": ("cef_abi_probe.dll", "-shared"),
+            "linux": ("libcef_abi_probe.so", "-shared"),
+            "osx": ("libcef_abi_probe.dylib", "-dynamiclib"),
+        }[rid.split("-")[0]]
         callback = directory / name
         subprocess.run([*clang, flag, REPO / "tools" / "AbiProbe" / "callback.c",
                         "-o", callback], check=True)
-        command = ["dotnet", directory / "Abi.dll"]
+        command = [target_dotnet(rid), directory / "Abi.dll"]
         actual = layout(capture([*command, callback], cwd=directory))
+        architecture = rid.split("-")[1]
+        width = actual.pop(f"process.{architecture.capitalize()}")
+        if width != (4 if architecture == "x86" else 8):
+            raise ValueError(f"Unexpected {rid} pointer size: {width}")
         mismatches = {name: (native_layout.get(name), actual.get(name))
                       for name in native_layout.keys() | actual.keys()
                       if native_layout.get(name) != actual.get(name)}
@@ -305,7 +320,8 @@ def main():
 
     smoke = check_package(output, args.configuration, properties, rid, dist, cef)
     report = {
-        "rid": rid, "os": platform.platform(), "upstreamCommit": versions["upstreamCommit"],
+        "rid": rid, "processArchitecture": architecture, "pointerSize": width,
+        "hostRid": host_rid(), "os": platform.platform(), "upstreamCommit": versions["upstreamCommit"],
         "cefVersion": cef["version"], "apiVersion": cef["apiVersion"],
         "apiHash": cef["distributions"][rid]["apiHash"],
         "generation": json.loads((generated / "generation.json").read_text(encoding="utf-8")),

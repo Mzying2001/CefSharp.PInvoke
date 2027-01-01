@@ -26,7 +26,7 @@ foreach ($id in $PackageId) {
     }
     $zip = [IO.Compression.ZipFile]::OpenRead($archive)
     try {
-        foreach ($asset in $package.winX64Assets.GetEnumerator()) {
+        foreach ($asset in (Get-LockedAssets $package).GetEnumerator()) {
             $entry = $zip.GetEntry($asset.Key)
             if (!$entry) { throw "Missing $($asset.Key) in $id" }
             $stream = $entry.Open()

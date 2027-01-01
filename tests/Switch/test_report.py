@@ -19,6 +19,7 @@ class SwitchChecks(unittest.TestCase):
         version = official + "-preview.1"
         switched = original.replace(b"CefSharp.WinForms.NETCore", b"CefSharp.PInvoke.WinForms").replace(
             f"[{official}]".encode(), f"[{version}]".encode())
+        switched = switched.replace(b' />', f' /><PackageReference Include="CefSharp.PInvoke.Native.win-x64" Version="[{version}]" />'.encode(), 1)
         self.assertIn("PackageReference", checks.reference_diff(name, original, switched, "WinForms", version))
         with self.assertRaisesRegex(ValueError, "outside approved"):
             checks.reference_diff(name, original, switched.replace(b"net8.0-windows", b"net9.0-windows"), "WinForms", version)
@@ -32,6 +33,9 @@ class SwitchChecks(unittest.TestCase):
             switched = original.replace(b'CefSharp.Common.NETCore', b'CefSharp.PInvoke.Common').replace(
                 f'CefSharp.{control}.NETCore'.encode(), f'CefSharp.PInvoke.{control}'.encode()).replace(
                 f"[{official}]".encode(), f"[{version}]".encode())
+            tag = "PackageVersion" if name.endswith(".props") else "PackageReference"
+            native = f'<{tag} Include="CefSharp.PInvoke.Native.win-x64" Version="[{version}]" />'.encode()
+            switched = switched.replace(b" />", b" />" + native, 1)
             checks.reference_diff(name, original, switched, control, version)
             with self.assertRaisesRegex(ValueError, "missing or duplicate"):
                 checks.reference_diff(name, original, switched.replace(version.encode(), b"1.0.0", 1), control, version)

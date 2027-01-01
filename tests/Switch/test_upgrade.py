@@ -22,7 +22,7 @@ class UpgradeTests(unittest.TestCase):
     def test_reject_wrong_distribution(self):
         rid = "linux-x64"
         manifest = dict(apiVersion=1, cefVersion="1", distributions={rid: dict(apiHash="api", sha256="expected")})
-        abi = dict(rid=rid, apiVersion=1, cefVersion="1", apiHash="api", generation=dict(distributionSha256="old"))
+        abi = dict(rid=rid, processArchitecture="x64", pointerSize=8, apiVersion=1, cefVersion="1", apiHash="api", generation=dict(distributionSha256="old"))
         with self.assertRaisesRegex(ValueError, "native combination"):
             upgrade.verify_abi(manifest, rid, abi)
 
@@ -39,7 +39,7 @@ class UpgradeTests(unittest.TestCase):
     def test_reject_mixed_helper(self):
         rid = "win-x64"
         manifest = dict(officialVersion="2", upstreamCommit="abc", packageVersion="2-preview",
-                        nativePackage=dict(winX64Assets={"runtimes/win-x64/native/libcef.dll": "native"}))
+                        nativePackages={rid: dict(ridAssets={rid: {"runtimes/win-x64/native/libcef.dll": "native"}})})
         row = dict(rid=rid, status="passed", officialVersion="2", upstreamCommit="abc", publishedFiles=[
             dict(path="subprocess/libcef.dll", sha256="native"),
             dict(path="subprocess/Backend.Subprocess.exe", source="CefSharp.PInvoke.Runtime/1-preview/tools/helper")])

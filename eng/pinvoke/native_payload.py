@@ -36,7 +36,7 @@ def contract_files(run, versions):
         for name in CONTRACT:
             member = f"runtimes/win-x64/lib/net6.0/{name}"
             (output / name).write_bytes(contents.read(member))
-            if sha256(output / name) != entry["winX64Assets"][member]:
+            if sha256(output / name) != entry["ridAssets"]["win-x64"][member]:
                 raise ValueError(f"Contract hash mismatch: {member}")
         (output / "LICENSE").write_bytes(contents.read("LICENSE"))
     return output
@@ -52,7 +52,14 @@ def linux_renderer(native, output, generated):
 
 
 def stage_linux(native, tools, configuration, generated):
-    linux_renderer(native, tools / "Backend.Subprocess", generated)
+    helper = tools / "Backend.Subprocess"
+    linux_renderer(native, helper, generated)
+    machine = {"linux-x64": "Advanced Micro Devices X86-64", "linux-arm64": "AArch64"}[tools.name]
+    headers = subprocess.check_output(["readelf", "-W", "-h", "-l", "-d", helper], text=True,
+                                      env=dict(os.environ, LC_ALL="C"))
+    for required in (machine, "DYN", "GNU_RELRO", "NOW", "Shared library: [libcef.so]", "[$ORIGIN]"):
+        if required not in headers:
+            raise ValueError(f"{helper}: missing ELF property {required}")
     # The locked Linux build includes DWARF data larger than the NuGet.org upload limit.
     original, packaged = native / "Release/libcef.so", tools / "libcef.so"
     if configuration == "Release":

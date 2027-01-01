@@ -18,6 +18,8 @@ namespace BrowserLifecycle
         private sealed record Iteration(string Url, string ClosingUrl)
         {
             internal Stopwatch Timer { get; } = Stopwatch.StartNew();
+            internal int PaintCount;
+            internal int Width, Height;
             internal double FirstPaintMs { get; set; }
             internal double NavigationMs { get; set; }
             internal TaskCompletionSource<int> Reload { get; } = Completion<int>();
@@ -62,9 +64,16 @@ namespace BrowserLifecycle
                 }
             }, () => Array.Empty<int>(), 320, 240, frame =>
             {
+                var active = Volatile.Read(ref current);
+                if (active != null && !frame.Popup)
+                {
+                    active.Width = frame.Width;
+                    active.Height = frame.Height;
+                    Interlocked.Increment(ref active.PaintCount);
+                }
                 if (!frame.Popup && frame.Width == 320 && frame.Height == 240 && Program.HasFixtureColors(frame))
                 {
-                    var iteration = Volatile.Read(ref current);
+                    var iteration = active;
                     if (iteration != null && !iteration.Paint.Task.IsCompleted)
                     {
                         iteration.FirstPaintMs = iteration.Timer.Elapsed.TotalMilliseconds;
@@ -112,6 +121,9 @@ namespace BrowserLifecycle
                 switches: WindowsTestBrowserSettings.BackendSwitches,
                 noSandbox: Program.Sandboxed ? false : null, macLoop: macLoop);
             session = cef;
+            // Each renderer retains a 1.5 MiB RendererMetrics mapping in the WOW64 host.
+            // Bound churn for the ten-minute run while retaining the default compositor.
+            int minimumCycleMs = stress && OperatingSystem.IsWindows() && IntPtr.Size == 4 ? 400 : 0;
             string? screenshotRace = null;
             string? shutdownTimeout = null;
             try
@@ -125,7 +137,16 @@ namespace BrowserLifecycle
                     var next = new Iteration($"{url}?cycle={number}", $"{url}?close={number}");
                     Volatile.Write(ref current, next);
                     int id = await cef.CreateOffScreenBrowserAsync(next.Url).WaitAsync(Timeout);
-                    await Task.WhenAll(next.Navigation.Task, next.Renderer.Task, next.Paint.Task).WaitAsync(Timeout);
+                    try
+                    {
+                        await Task.WhenAll(next.Navigation.Task, next.Renderer.Task, next.Paint.Task).WaitAsync(Timeout);
+                    }
+                    catch (TimeoutException error)
+                    {
+                        throw new TimeoutException($"Cycle {number}: navigation={next.Navigation.Task.Status}, " +
+                            $"renderer={next.Renderer.Task.Status}, paint={next.Paint.Task.Status}, " +
+                            $"frames={next.PaintCount}, last size={next.Width}x{next.Height}.", error);
+                    }
                     var renderer = await next.Renderer.Task;
                     Require(id == renderer.BrowserId && id == await next.Navigation.Task && id == await next.Paint.Task,
                         $"Unexpected browser callbacks for cycle {number}.");
@@ -134,6 +155,10 @@ namespace BrowserLifecycle
                     if (stress)
                     {
                         await ExerciseScriptsAsync(cef, id, next);
+                        while (next.Timer.ElapsedMilliseconds < minimumCycleMs)
+                        {
+                            await Task.Delay(Math.Max(1, minimumCycleMs - (int)next.Timer.ElapsedMilliseconds));
+                        }
                         if (!captureRace)
                         {
                             closingPromise = cef.EvaluateAsync(id, "new Promise(() => {})", null, false);
@@ -172,7 +197,7 @@ namespace BrowserLifecycle
                     {
                         number, browserId = id, renderer.ProcessId, milliseconds = next.Timer.Elapsed.TotalMilliseconds,
                         firstPaintMs = next.FirstPaintMs, navigationMs = next.NavigationMs, elapsedMs = elapsed.Elapsed.TotalMilliseconds,
-                        rssBytes = process.WorkingSet64, cpuMs = process.TotalProcessorTime.TotalMilliseconds,
+                        rssBytes = process.WorkingSet64, virtualBytes = process.VirtualMemorySize64, cpuMs = process.TotalProcessorTime.TotalMilliseconds,
                         allocatedBytes = GC.GetTotalAllocatedBytes(true), heapBytes = GC.GetTotalMemory(false),
                         roots = CefCallbackObject.LiveCount, pendingScripts = cef.PendingScriptCount, openBrowsers = open,
                         scripts = stress ? BurstSize * 2 : 0, navigationCanceled = stress,
@@ -204,6 +229,7 @@ namespace BrowserLifecycle
             Require(shutdownThread == ownerThread && initialRoots == finalRoots && terminations == 0 && open == 0 && cef.PendingScriptCount == 0, "Shutdown changed the owner thread or callback root count.");
             File.WriteAllText(Path.Combine(directory, "cycles.json"), JsonSerializer.Serialize(new
             {
+                minimumCycleMs,
                 samples, completed, durationMs = elapsed.Elapsed.TotalMilliseconds, screenshotRace,
                 shutdownTimeout, ownerThread, shutdownThread, initialRoots, finalRoots, terminations
             }));

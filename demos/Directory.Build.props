@@ -1,20 +1,25 @@
 <Project>
-  <Import Project="../artifacts/demos/Packages.props" Condition="Exists('../artifacts/demos/Packages.props')" />
+  <PropertyGroup>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(CefRid)</RuntimeIdentifier>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**</DefaultItemExcludes>
+    <BaseIntermediateOutputPath>obj/$(RuntimeIdentifier)/</BaseIntermediateOutputPath>
+  </PropertyGroup>
+  <Import Project="../artifacts/demos/$(RuntimeIdentifier)/Packages.props" Condition="Exists('../artifacts/demos/$(RuntimeIdentifier)/Packages.props')" />
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
-    <PlatformTarget>x64</PlatformTarget>
-    <Platforms>x64</Platforms>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget Condition="'$(PlatformTarget)' == ''">$(RuntimeIdentifier.Replace('win-', ''))</PlatformTarget>
+    <Platforms>AnyCPU;x64;x86;ARM64</Platforms>
     <LangVersion>latest</LangVersion>
-    <DemoPackageRoot>$(MSBuildThisFileDirectory)../artifacts/demos/$(DemoPackageGeneration)</DemoPackageRoot>
+    <DemoPackageRoot>$(MSBuildThisFileDirectory)../artifacts/demos/$(RuntimeIdentifier)/$(DemoPackageGeneration)</DemoPackageRoot>
     <RestorePackagesPath>$(DemoPackageRoot)/packages</RestorePackagesPath>
     <RestoreSources>$(DemoPackageRoot)/feed</RestoreSources>
     <RestoreConfigFile Condition="'$(DemoPackageGeneration)' != ''">$(DemoPackageRoot)/NuGet.Config</RestoreConfigFile>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="CefSharp.PInvoke.Native.$(RuntimeIdentifier)" Version="[$(CefSharpPInvokePackageVersion)]" />
     <Compile Include="$(MSBuildThisFileDirectory)Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <None Include="$(MSBuildThisFileDirectory)Shared/*.html" Link="Pages/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />

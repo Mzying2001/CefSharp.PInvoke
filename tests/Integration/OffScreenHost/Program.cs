@@ -9,10 +9,9 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Linq;
 using System.Threading.Tasks;
-using Host = CefSharp.PInvoke.Hosting.OffScreenHost;
 
 if (args.Any(arg => arg.StartsWith("--type=", StringComparison.Ordinal)))
-    return CefSharp.PInvoke.Hosting.RendererProcess.Run(new SharedOffScreen.RenderProcessProbe(true));
+    return new CefSharp.BrowserSubprocess.BrowserSubprocessExecutable().Main(args, new SharedOffScreen.RenderProcessProbe(true));
 
 BrowserSettingsChecks.Run();
 if (args is ["--check-browser-settings"]) { return 0; }
@@ -67,12 +66,12 @@ WindowsTestBrowserSettings.Apply(settings.CefCommandLineArgs);
 SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
 if (args.Contains("--display-permissions"))
 {
-    return Host.Run(settings, () => SharedOffScreen.BrowserScenario.VerifyDisplayPermissionsAsync(args[1], output));
+    return ConsoleApplication.Run(settings, () => SharedOffScreen.BrowserScenario.VerifyDisplayPermissionsAsync(args[1], output));
 }
 if (args.Contains("--renderer-probe"))
 {
     if (!OperatingSystem.IsMacOS()) settings.BrowserSubprocessPath = Environment.ProcessPath;
-    return Host.Run(settings, async () =>
+    return ConsoleApplication.Run(settings, async () =>
     {
         using var browser = new ChromiumWebBrowser("about:blank");
         await browser.WaitForInitialLoadAsync().WaitAsync(TimeSpan.FromSeconds(10));
@@ -80,10 +79,10 @@ if (args.Contains("--renderer-probe"))
         File.WriteAllText(Path.Combine(output, "renderer.json"), JsonSerializer.Serialize(evidence));
     });
 }
-if (args.Contains("--callbacks")) { return ProcessCallbacks.Run(settings, output, args.Contains("--managed"), args.Contains("--pump")); }
+if (args.Contains("--callbacks")) { return ProcessCallbacks.Verify(settings, output, args.Contains("--managed"), args.Contains("--pump")); }
 if (args.Contains("--relaunch"))
 {
-    return Host.Run(settings, () => throw new InvalidOperationException("Relaunch entered application code."));
+    return ConsoleApplication.Run(settings, () => throw new InvalidOperationException("Relaunch entered application code."));
 }
 using var trace = new TextWriterTraceListener(Path.Combine(output, "runtime.log"));
 Trace.Listeners.Add(trace);
@@ -93,7 +92,7 @@ bool fail = args.Contains("--throw");
 bool called = false;
 try
 {
-    int code = Host.Run(settings, async () =>
+    int code = ConsoleApplication.Run(settings, async () =>
     {
         if (called || Cef.IsInitialized != true || Cef.CurrentlyOnThread(CefThreadIds.TID_UI))
         {
@@ -195,7 +194,7 @@ return 0;
 
 void RejectRun()
 {
-    try { Host.Run(settings, () => Task.CompletedTask); }
+    try { ConsoleApplication.Run(settings, () => Task.CompletedTask); }
     catch (InvalidOperationException) { return; }
     throw new InvalidOperationException("Host accepted an invalid invocation.");
 }

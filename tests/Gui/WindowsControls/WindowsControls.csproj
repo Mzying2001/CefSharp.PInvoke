@@ -2,6 +2,7 @@
   <PropertyGroup>
     <!-- Direct runs resolve the staged implementation assemblies from the isolated app directory. -->
     <GenerateDependencyFile Condition="'$(ControlPackageVersion)' == ''">false</GenerateDependencyFile>
+    <RuntimeIdentifier>$(CefRid)</RuntimeIdentifier>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
@@ -30,6 +31,7 @@
     <Reference Include="CefSharp.WinForms" HintPath="$(CefSharpRuntimeInputs)/CefSharp.WinForms.dll" />
   </ItemGroup>
   <ItemGroup Condition="'$(ControlPackageVersion)' != ''">
+    <PackageReference Include="CefSharp.PInvoke.Native.$(RuntimeIdentifier)" Version="[$(ControlPackageVersion)]" />
     <PackageReference Include="CefSharp.PInvoke.Wpf" Version="[$(ControlPackageVersion)]" />
     <PackageReference Include="CefSharp.PInvoke.WinForms" Version="[$(ControlPackageVersion)]" />
     <PackageReference Include="CefSharp.PInvoke.OffScreen" Version="[$(ControlPackageVersion)]" />

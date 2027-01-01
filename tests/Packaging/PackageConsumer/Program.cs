@@ -78,7 +78,7 @@ namespace CefSharp.PInvoke.PackageConsumer
                 settings.LogFile = Path.Combine(output, "cef.log");
 #if CONSOLE_HOST
                 SharedOffScreen.BrowserScenario.ConfigureGlobals(settings);
-                var code = Hosting.OffScreenHost.Run(settings, async () =>
+                var code = ConsoleApplication.Run(settings, async () =>
                 {
                     RunBrowser();
                     await SharedOffScreen.BrowserScenario.RunAsync(Environment.GetEnvironmentVariable("CONSUMER_URL"), output);

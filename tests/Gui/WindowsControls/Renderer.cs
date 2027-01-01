@@ -14,17 +14,12 @@ namespace CefSharp.PInvoke.WindowsControls
     {
         private static int RunRenderer(string[] args)
         {
-            // The two backends expose different managed helper entry points.
-            string official = Path.Combine(AppContext.BaseDirectory, "CefSharp.BrowserSubprocess.Core.dll");
-            if (File.Exists(official) && !File.Exists(Path.Combine(AppContext.BaseDirectory, "CefSharp.PInvoke.Hosting.dll")))
-            {
-                var type = Assembly.LoadFrom(official).GetType("CefSharp.BrowserSubprocess.BrowserSubprocessExecutable", true)!;
-                return (int)type.GetMethod("Main", new[] { typeof(IEnumerable<string>), typeof(CefSharp.RenderProcess.IRenderProcessHandler) })!
-                    .Invoke(Activator.CreateInstance(type), new object[] { args, new RenderProcessProbe(false) })!;
-            }
-            var host = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "CefSharp.PInvoke.Hosting.dll"));
-            return (int)host.GetType("CefSharp.PInvoke.Hosting.RendererProcess", true)!.GetMethod("Run")!
-                .Invoke(null, new object[] { new RenderProcessProbe(true) })!;
+            var assembly = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "CefSharp.BrowserSubprocess.Core.dll"));
+            var type = assembly.GetType("CefSharp.BrowserSubprocess.BrowserSubprocessExecutable", true)!;
+            // Only the managed implementation supports the expired-context safety probe.
+            var probe = new RenderProcessProbe(File.Exists(Path.Combine(AppContext.BaseDirectory, "Backend.Platform.dll")));
+            return (int)type.GetMethod("Main", new[] { typeof(IEnumerable<string>), typeof(CefSharp.RenderProcess.IRenderProcessHandler) })!
+                .Invoke(Activator.CreateInstance(type), new object[] { args, probe })!;
         }
 
         private static async Task VerifyRendererAsync(Window window, string url, IDictionary<string, object> report)

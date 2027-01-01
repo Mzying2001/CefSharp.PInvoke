@@ -8,7 +8,7 @@ CefSharp.PInvoke is a standalone CEF P/Invoke backend with a compatibility layer
 
 See [Build and test](docs/build-and-test.md) for prerequisites, build and packaging commands, and verification suites.
 
-Run the scripts under `eng/pinvoke/` from the repository root on a host matching the target RID. Run the suites relevant to your changes and report any checks you could not run.
+Run the scripts under `eng/pinvoke/` from the repository root on a host matching the target RID. For win-x86, use WOW64 on x64 Windows with the x86 .NET and Desktop runtimes. Run the suites relevant to your changes and report any checks you could not run.
 
 ## Project Structure
 
@@ -22,15 +22,15 @@ Run the scripts under `eng/pinvoke/` from the repository root on a host matching
   - **PackageGuard/** — Build and publish checks for conflicting NuGet providers.
   - **Native/** — Linux and macOS CEF payloads, deployment targets and app bundle signing.
   - **Windows/** — Windows facade and Native package definitions, CEF bootstrap and deployment targets.
+    - **Launcher/** — Build tool for applying application version and icon resources to Windows sandbox launchers.
 - **src/** — Backend and CefSharp compatibility layer.
   - **Backend.Cef/** — CEF object lifetime, threading, and browser operations.
   - **Backend.Cef.Interop/** — CEF C ABI bindings and native library loading.
   - **Backend.Ipc/** — Message types shared by browser and renderer processes.
   - **Backend.Platform/** — Platform startup, browser sessions, and message loops.
   - **Backend.Renderer/** — Renderer callbacks, V8 execution, JavaScript bindings and sandboxed native child support.
-  - **Backend.SelfHost/** — Windows SelfHost bridge to the P/Invoke subprocess entry point.
+  - **Backend.SelfHost/** — CefSharp managed subprocess entry points for SelfHost and custom renderer callbacks.
   - **Backend.Subprocess/** — CEF helper executable.
-  - **CefSharp.PInvoke.Hosting/** — Main-thread initialization, application dispatch and shutdown for OffScreen hosts.
   - **CefSharp.Runtime/** — Replacement `CefSharp.Core.Runtime.dll` that maps CefSharp APIs to the backend.
   - **CefSharp.OffScreen/** — Signed .NET 8 OffScreen control built from the locked CefSharp sources.
 - **tests/** — Test suites, fixtures, and verification records.

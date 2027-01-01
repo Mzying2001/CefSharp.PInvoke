@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "eng/pinvoke"))
 from product_version import version_base
-from release_evidence import LOCK, RIDS, verify_feed, macos_processes, packaged_controls, windows_deployment
+from release_evidence import LOCK, RIDS, verify_feed, verify_process, macos_processes, packaged_controls, windows_deployment
 
 
 class MacDeploymentTests(unittest.TestCase):
@@ -31,13 +31,21 @@ class MacDeploymentTests(unittest.TestCase):
 
 
 class FeedTests(unittest.TestCase):
+    def test_wow64_requires_a_32_bit_process_on_an_x64_host(self):
+        abi = dict(rid="win-x86", hostRid="win-x64", processArchitecture="x86", pointerSize=4)
+        verify_process(abi, "win-x86")
+        for change in (dict(pointerSize=8), dict(processArchitecture="x64"), dict(hostRid="win-arm64")):
+            with self.assertRaises(ValueError):
+                verify_process(abi | change, "win-x86")
+
     def test_reject_mixed_or_missing_packages(self):
         version = version_base(LOCK) + "-candidate.123.1"
         names = ["Common", "Runtime", "OffScreen", "WinForms", "Wpf"] + ["Native." + rid for rid in RIDS]
         packages = {f"CefSharp.PInvoke.{name}.{version}.nupkg": "a" * 64 for name in names}
-        contract = dict(commit="sha", configuration="Release", packageVersion=version, packages=packages)
+        contract = dict(commit="sha", configuration="Release", packageVersion=version, packages=packages,
+                        rids=list(RIDS), runtimeHashes={rid: "f" * 64 for rid in RIDS})
         verify_feed(contract, "sha", "123", packages)
-        for change in (dict(commit="other"), dict(packageVersion=version + "0"),
+        for change in (dict(rids=list(RIDS) + [RIDS[0]]), dict(runtimeHashes={}), dict(commit="other"), dict(packageVersion=version + "0"),
                        dict(packages=packages | {next(iter(packages)): "b" * 64})):
             with self.assertRaises(ValueError):
                 verify_feed(contract | change, "sha", "123", packages)

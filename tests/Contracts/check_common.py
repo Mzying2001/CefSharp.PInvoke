@@ -1,10 +1,10 @@
-"""Compare Common metadata and type loading across the three native hosts."""
+"""Compare Common metadata and type loading across all target processes."""
 import json
 from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-RIDS = {"linux-x64", "osx-arm64", "win-x64"}
+RIDS = set(json.loads((ROOT / "eng/pinvoke/versions.lock.json").read_text())["cef"]["distributions"])
 
 
 def verify(commit, paths):
@@ -26,8 +26,9 @@ def verify(commit, paths):
         if len(components) != 2:
             raise ValueError(f"Missing assembly: {path}")
         for item, name in zip(components, ("CefSharp", "CefSharp.Core")):
-            member = f"runtimes/win-x64/lib/net6.0/{name}.dll"
-            if (item["sha256"] != common["winX64Assets"][member] or item["failures"] or
+            source = rid if rid.startswith("win-") else "win-x64"
+            member = f"runtimes/{source}/lib/net6.0/{name}.dll"
+            if (item["sha256"] != common["ridAssets"][source][member] or item["failures"] or
                     not item["reuseCandidate"] or item["loaded"] <= 0 or "ILOnly" not in item["corFlags"]):
                 raise ValueError(f"Unverified {member} on {rid}")
         if reference is not None and reference != components:

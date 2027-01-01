@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <OutputType Condition="'$(CefRid)' == 'win-x64'">WinExe</OutputType>
+    <OutputType Condition="'$(CefWindows)' == 'true'">WinExe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <RuntimeIdentifier>$(CefRid)</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
-    <ApplicationManifest Condition="'$(CefRid)' == 'win-x64'">Windows.manifest</ApplicationManifest>
+    <ApplicationManifest Condition="'$(CefWindows)' == 'true'">Windows.manifest</ApplicationManifest>
     <IsPackable>false</IsPackable>
     <PublishDocumentationFiles>false</PublishDocumentationFiles>
   </PropertyGroup>

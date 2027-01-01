@@ -4,25 +4,31 @@ See [Build and test](build-and-test.md#test) for current commands and [verified 
 
 ## Recorded verification runs
 
-[GitHub Actions run 49287077137](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137) checked commit `6f01075` with CefSharp 158.0.70. All three platforms passed ABI comparison, independent core package consumption, Runtime contracts and basic browser integration. The package jobs restored the same eight packages on clean runners.
+[GitHub Actions run 53119317724](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/53119317724) passed all 45 jobs at `b53bc96`. The six hosts verified 11 packages, 36 deployments and nine Windows package switches with rollback. The [shared scenario](support.md#shared-offscreen-scenario) passed in 12 processes from source and 12 from packages. The win-x64 GUI job timed out opening a second context menu and passed on retry at the same commit. Interactive review remains pending.
+
+The ten-minute WOW64 stress test completed 1,387 cycles and 22,192 script calls with a minimum browser lifetime of 400 ms. See the [address space limit](windows-offscreen.md) for faster renderer turnover.
+
+### Earlier three-RID baseline
+
+[GitHub Actions run 52933182840](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840) checked commit `3b14d35` with CefSharp 158.0.70. All three platforms passed ABI comparison, independent core package consumption, Runtime contracts and basic browser integration. The [final verification](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840/job/163897572693) checked the candidate packages, deployment reports and host results.
 
 | Host | Basic integration | Package deployment | Failure scenarios | Dependency checks |
 | --- | ---: | --- | ---: | ---: |
-| Windows x64 | [7/7](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151644896569) | [Debug and Release for three desktop controls and the console host](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151655538594) | 5 | 26 |
-| Ubuntu 24.04 x64 | [8/8](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151644896602) | [Four publish modes with the native sandboxed helper](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151655538503) | 6 | 8 |
-| macOS 15 arm64 | [6/6](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151644896605) | [Four ad hoc signed application bundles with Seatbelt](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151655538556) | 7 | 8 |
+| Windows x64 | [Passed](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840/job/163881007834) | [Debug and Release for three desktop controls and the console host](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840/job/163885554669) | 5 | 26 |
+| Ubuntu 24.04 x64 | [Passed](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840/job/163881007782) | [Four publish modes with the native sandboxed helper](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840/job/163885554789) | 6 | 8 |
+| macOS 26 arm64 | [Passed](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840/job/163881007756) | [Four ad hoc signed application bundles with Seatbelt](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840/job/163885554736) | 7 | 8 |
 
-Inside `OffScreenHost.Run`, create isolated or shared `RequestContext` instances and pass them to the browser constructor. The shared fixtures check outgoing Cookie headers, request interception, custom resource reads and JavaScript binding against the loopback origin. The [shared scenario](support.md#shared-offscreen-scenario) passed in five processes with the same business DLL in both the [source comparison](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151655050306) and the [package comparison](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/49287077137/job/151660084423). The official Windows control and Runtime provide the baseline. The fixtures require zero callback roots on shutdown.
+The [console fixture](../tests/Integration/OffScreenHost/ConsoleApplication.cs) waits for `OnContextInitialized` before starting browser work. The shared fixtures check outgoing Cookie headers, request interception, custom resource reads and JavaScript binding against the loopback origin. The [shared scenario](support.md#shared-offscreen-scenario) passed in five processes with the same business DLL in both the [source comparison](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840/job/163885184852) and the [package comparison](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840/job/163891877270). The official Windows control and Runtime provide the baseline. The fixtures require zero callback roots on shutdown.
 
 The local Windows desktop run verified the original WPF and OffScreen assemblies against the signed replacement Runtime. It checked two WPF instances, the Bitmap and PNG capture paths, and native child HWND resizing and destruction. `OnBeforeClose` ran on the CEF UI thread and Shutdown returned to the initialization STA with zero callback roots. [Windows control verification](runtime-binding.md#acceptance)
-
-Physical desktop review is separate from automated host verification.
 
 ## Lifecycle measurements
 
 The standalone Stability suite runs the Windows lifecycle host under the distribution bootstrap and uses the native child under Linux. Without `-Performance`, Stability also checks sandboxed custom schemes on both platforms, renderer restart and callback cancellation on Windows, and headless rendering on Linux. The Integration suite keeps the managed subprocess for comparison. The Windows WPF performance comparison uses the packaged Release host.
 
 The repeated case records the first matching paint and HTTP navigation from browser creation, plus the host process working set, CPU time, managed allocations, live managed memory estimate and callback roots after each close. The stress case runs for ten minutes using a monotonic clock. Each browser evaluates eight concurrent scripts on each of two documents, cancels a pending Promise on navigation and alternates screenshot and Promise races on close. Every tenth cycle forces a compacting GC.
+
+The win-x86 stress process keeps each browser open for at least 400 ms from the creation request to limit renderer churn to 1,500 cycles in ten minutes within the [WOW64 address space limit](windows-offscreen.md). This run uses the default compositor. Its throughput is not comparable to unpaced stress results. Cold starts and the 100-cycle run remain unpaced. The journal records virtual memory alongside the working set.
 
 Both cases flush each completed sample to `samples.jsonl`. Only the fixed-length case keeps the samples in `cycles.json`. The stress summary records the count and elapsed time so the measurement process does not retain a growing sample list.
 

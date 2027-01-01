@@ -12,7 +12,7 @@ from verify_report import FIXTURES, LOCKED, NATIVE, VERSIONS, read, require
 
 
 EVIDENCE = FIXTURES / "evidence/win-x64"
-NATIVE_SHA256 = LOCKED[NATIVE]["winX64Assets"]["runtimes/win-x64/native/libcef.dll"]
+NATIVE_SHA256 = LOCKED[NATIVE]["ridAssets"]["win-x64"]["runtimes/win-x64/native/libcef.dll"]
 PROFILE = read(EVIDENCE / "performance-profile.json")
 COUNTS = PROFILE["repetitions"]
 COLD = [f"cold-{n:02}" for n in range(1, COUNTS["coldProcesses"] + 1)]
@@ -117,9 +117,11 @@ def report_comparisons(result):
 def wpf_comparison(root, commit, switch=None):
     if switch is None:
         switch = read(root / "switch/switch-report.json")
+    rid = switch["rid"]
+    native = LOCKED[f"chromiumembeddedframework.runtime.{rid}"]["ridAssets"][rid]
     require(switch["commit"] == commit and switch["status"] == "passed" and
             switch["officialVersion"] == VERSIONS["officialVersion"] and
-            switch["apiHash"] == VERSIONS["cef"]["distributions"]["win-x64"]["apiHash"],
+            switch["apiHash"] == VERSIONS["cef"]["distributions"][rid]["apiHash"],
             "Unverified Windows switch inputs")
     stats = {}
     machines = []
@@ -128,7 +130,7 @@ def wpf_comparison(root, commit, switch=None):
         env = read(root / phase / "environment.json")
         version = switch["officialVersion" if phase == "official" else "packageVersion"]
         require(env["commit"] == commit and env["packageVersion"] == version and
-                env["nativeSha256"] == NATIVE_SHA256, f"Mixed {phase} measurements")
+                env["nativeSha256"] == native[f"runtimes/{rid}/native/libcef.dll"], f"Mixed {phase} measurements")
         machines.append(machine(env, expected["dpi"]))
         cold = []
         for name in COLD + ["loop"]:
@@ -202,6 +204,11 @@ def cycle_metrics(directory, case, stress):
     return rows
 
 
+def check_wow64_memory(rows):
+    require(all(0 < row.get("virtualBytes", 0) < 2**32 for row in rows),
+            "Invalid WOW64 virtual memory sample")
+
+
 def summarize(root, rid, commit):
     report = read(root / "processes.json")
     cef = VERSIONS["cef"]
@@ -223,6 +230,12 @@ def summarize(root, rid, commit):
         cold.append(ready)
     repeated = cycle_metrics(root / "repeated", cases["repeated"], False)
     stress = cycle_metrics(root / "stress", cases["stress"], True)
+    if rid == "win-x86":
+        require(cases["stress"]["cycles"].get("minimumCycleMs") == 400 and
+                cases["repeated"]["cycles"].get("minimumCycleMs") == 0 and
+                all(row["milliseconds"] >= 400 for row in stress),
+                "Expected paced WOW64 stress and unpaced repeated lifecycle")
+        check_wow64_memory(stress)
     warm = stress[WARMUP:]
     result = dict(rid=rid, commit=commit, os=report["os"], display=report["display"],
                   upstreamCommit=report["upstreamCommit"], cefVersion=report["cefVersion"],
@@ -239,8 +252,10 @@ def summarize(root, rid, commit):
                               cpuMsPerIteration=(stress[-1]["cpuMs"] - stress[WARMUP - 1]["cpuMs"]) / len(warm),
                               allocatedBytesPerIteration=(stress[-1]["allocatedBytes"] -
                                                           stress[WARMUP - 1]["allocatedBytes"]) / len(warm)))
-    if rid == "win-x64":
+    if rid.startswith("win-"):
         result["wpf"] = wpf_comparison(root / "wpf", commit)
+        if rid == "win-x86":
+            result["stress"].update(minimumCycleMs=400, peakVirtualBytes=max(r["virtualBytes"] for r in stress))
     return result
 
 

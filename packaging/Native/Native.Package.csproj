@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
+    <DeploymentTarget>$(CefRid)/Deploy.targets</DeploymentTarget>
+    <DeploymentTarget Condition="$(CefRid.StartsWith('linux-'))">Linux.Deploy.targets</DeploymentTarget>
     <PackageId>CefSharp.PInvoke.Native.$(CefRid)</PackageId>
     <Description>CEF runtime, helper and deployment targets for $(CefRid).</Description>
     <EnableDefaultItems>false</EnableDefaultItems>
@@ -10,7 +12,7 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(PackageStage)' != ''">
     <None Include="$(PackageStage)/**/*" Pack="true" PackagePath="/" />
-    <None Include="$(CefRid)/Deploy.targets" Pack="true" PackagePath="buildTransitive/net8.0/$(PackageId).targets" />
+    <None Include="$(DeploymentTarget)" Pack="true" PackagePath="buildTransitive/net8.0/$(PackageId).targets" />
     <None Include="../Windows/_._" Pack="true" PackagePath="lib/net8.0/" />
   </ItemGroup>
 </Project>

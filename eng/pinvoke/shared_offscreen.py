@@ -17,17 +17,18 @@ PROJECT = REPO / "tests/Integration/SharedOffScreen"
 PAGE = PROJECT.parent / "BrowserLifecycle/fixture/index.html"
 VERSIONS = json.loads((REPO / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))
 DIFFERENCES = json.loads((PROJECT / "platform-differences.json").read_text())
-TARGETS = {("win-x64", "official"), ("win-x64", "replacement"),
-           ("win-x64", "console"), ("linux-x64", "console"), ("osx-arm64", "console")}
+TARGETS = {(rid, backend) for rid in VERSIONS["cef"]["distributions"]
+           for backend in (("official", "replacement", "console") if rid.startswith("win-") else ("console",))}
 DESKTOP = {target for target in TARGETS if target[1] != "console"}
 
 
 def locked(component, path):
     package = next(p for p in VERSIONS["packages"] if p["id"] == f"CefSharp.{component}.NETCore")
-    return package["winX64Assets"][path]
+    return (package["sharedAssets"] | package["ridAssets"].get("win-x64", {}))[path]
 
 
-OFFICIAL_RUNTIME = locked("Common", "runtimes/win-x64/lib/net6.0/CefSharp.Core.Runtime.dll")
+OFFICIAL_RUNTIME = {rid: assets[f"runtimes/{rid}/lib/net6.0/CefSharp.Core.Runtime.dll"]
+                    for rid, assets in next(p for p in VERSIONS["packages"] if p["id"] == "CefSharp.Common.NETCore")["ridAssets"].items()}
 OFFICIAL_CONTROL = locked("OffScreen", "lib/net6.0-windows7.0/CefSharp.OffScreen.dll")
 
 
@@ -146,7 +147,7 @@ def setting_result(name, samples, host, rid):
     inputs = [s["input"] for s in samples]
     values = [s["result"] for s in samples]
     if name.endswith("FontFamily"):
-        check(inputs == (["DejaVu Sans", "DejaVu Sans Mono"] if rid == "linux-x64" else ["Arial", "Courier New"]))
+        check(inputs == (["DejaVu Sans", "DejaVu Sans Mono"] if rid.startswith("linux-") else ["Arial", "Courier New"]))
         for index, widths in enumerate(values):
             check(len(widths) == 3 and min(widths) > 0 and widths[1] != widths[2] and widths[0] == widths[index + 1])
         check(values[0][1:] == values[1][1:])
@@ -275,19 +276,19 @@ def validate_callbacks(data):
 def validate_process(row):
     process = row["process"]
     probes = process.get("probes", {})
-    if row["rid"] == "linux-x64" and probes.get("displayPermissions") != ["permission.requests", "permission.prompt"]:
+    if row["rid"].startswith("linux-") and probes.get("displayPermissions") != ["permission.requests", "permission.prompt"]:
         raise ValueError("Missing X11 permission assertions")
     for key in ("texture", "wpfTexture"):
         if key not in probes:
             continue
-        if key == "wpfTexture" and (row["backend"] == "console" or row["rid"] != "win-x64"):
+        if key == "wpfTexture" and (row["backend"] == "console" or not row["rid"].startswith("win-")):
             raise ValueError("WPF texture on a foreign host")
         mode = probes[key]
         size = probes.get(key + "Width"), probes.get(key + "Height")
         if mode in ("texture:Bgra8888", "texture:Rgba8888"):
-            if row["rid"] != "win-x64" or not all(type(n) is int and n > 0 for n in size):
+            if not row["rid"].startswith("win-") or not all(type(n) is int and n > 0 for n in size):
                 raise ValueError("Texture claim without accelerated dirty bounds")
-        elif mode != ("cpu" if row["rid"] == "win-x64" else "unsupported") or size != (0, 0):
+        elif mode != ("cpu" if row["rid"].startswith("win-") else "unsupported") or size != (0, 0):
             raise ValueError("Invalid fallback texture evidence")
     if "callbackProbe" in process:
         if row["backend"] != "console" or process.get("callbacks") != CALLBACKS:
@@ -353,7 +354,7 @@ def record_shared(directory, rid, backend, expected, callbacks=None):
             report["process"]["desktopSettings"] = dict(WPF=desktop["wpfSettings"], WinForms=desktop["gui"]["formsSettings"])
             report["process"]["desktop"] = dict(WPF=desktop["wpfContracts"],
                                                 WinForms=desktop["gui"]["checks"]["formsContracts"])
-    if rid == "linux-x64":
+    if rid.startswith("linux-"):
         display = json.loads((directory.parent / "display/permissions.json").read_text())
         claims = report["process"]["contracts"]
         if display != ["permission.requests", "permission.prompt"] or "permission.prompt" in claims:
@@ -390,11 +391,15 @@ def record_shared(directory, rid, backend, expected, callbacks=None):
     return report
 
 
+def desktop_claims(row):
+    return {host: sorted(names) for host, names in row["process"].get("desktop", {}).items()}
+
+
 def compare(reports, targets=TARGETS):
     by_target = {(row["rid"], row["backend"]): row for row in reports}
     if len(reports) != len(targets) or set(by_target) != targets:
         raise ValueError(f"Missing, duplicate or unexpected OffScreen evidence: {list(by_target)}")
-    baseline = by_target["win-x64", "official"]
+    baseline = by_target.get(("win-x64", "official")) or next(row for row in reports if row["backend"] == "official")
     if (baseline["sources"] != source_hashes() or baseline["pageSha256"] != text_hash(PAGE)
             or baseline["upstreamCommit"] != VERSIONS["upstreamCommit"]
             or baseline["cefVersion"] != VERSIONS["cef"]["version"] or baseline["apiVersion"] != VERSIONS["cef"]["apiVersion"]):
@@ -407,22 +412,24 @@ def compare(reports, targets=TARGETS):
         validate_process(row)
         if backend == "replacement":
             for key in ("texture", "wpfTexture"):
-                if row["process"].get("probes", {}).get(key) != baseline["process"].get("probes", {}).get(key):
+                if row["process"].get("probes", {}).get(key) != by_target[rid, "official"]["process"].get("probes", {}).get(key):
                     raise ValueError(f"Desktop {key} delivery differs from official Windows")
         expected_contracts = baseline["process"]["contracts"]
-        if rid != "win-x64":
+        if not rid.startswith("win-"):
             expected_contracts = [claim for claim in expected_contracts if claim != "print.windows"]
-        if (row["process"]["contracts"] != expected_contracts
-                or backend != "console" and row["process"].get("desktop") != baseline["process"].get("desktop")):
-            raise ValueError("Object assertions differ from official Windows")
+        # Spelling outcomes sort on opposite sides of noSelection before normalization.
+        # Compare claim names with multiplicity, leaving the ordered event traces intact.
+        if (sorted(row["process"]["contracts"]) != sorted(expected_contracts)
+                or backend != "console" and desktop_claims(row) != desktop_claims(baseline)):
+            raise ValueError(f"Object assertions differ from official Windows: {rid} {backend}")
         images = row.get("images", {})
         if (images != row.get("expected") or set(images) != {"control", "runtime", "business"}
                 or not all(isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) for value in images.values())
                 or images["business"] != baseline["images"]["business"]
-                or (images["runtime"] == OFFICIAL_RUNTIME) != (backend == "official")
+                or (images["runtime"] == OFFICIAL_RUNTIME.get(rid)) != (backend == "official")
                 or (images["control"] == OFFICIAL_CONTROL) != (backend != "console")
-                or (rid == "win-x64" and backend == "console"
-                    and images["runtime"] != by_target["win-x64", "replacement"]["images"]["runtime"])):
+                or (rid.startswith("win-") and backend == "console"
+                    and images["runtime"] != by_target[rid, "replacement"]["images"]["runtime"])):
             raise ValueError(f"Invalid OffScreen images for {rid} {backend}")
         if (row["apiHash"] != VERSIONS["cef"]["distributions"][rid]["apiHash"]
                 or row["tfm"] != ("net8.0" if backend == "console" else "net8.0-windows")
@@ -437,12 +444,13 @@ def compare(reports, targets=TARGETS):
 
 if __name__ == "__main__":
     if sys.argv[1] == "windows":
-        official, replacement, original, managed = map(Path, sys.argv[2:])
-        rows = [record_shared(official, "win-x64", "official", hashes(original)),
-                record_shared(replacement, "win-x64", "replacement", hashes(managed))]
-        compare(rows, DESKTOP)
+        rid = sys.argv[2]
+        official, replacement, original, managed = map(Path, sys.argv[3:])
+        rows = [record_shared(official, rid, "official", hashes(original)),
+                record_shared(replacement, rid, "replacement", hashes(managed))]
+        compare(rows, {target for target in DESKTOP if target[0] == rid})
     elif sys.argv[1] == "console":
-        record_shared(Path(sys.argv[2]), "win-x64", "console", hashes(Path(sys.argv[3])))
+        record_shared(Path(sys.argv[2]), sys.argv[4], "console", hashes(Path(sys.argv[3])))
     elif sys.argv[1] == "compare":
         root = Path(sys.argv[2])
         result = compare([json.loads(path.read_text()) for path in sorted(root.rglob("shared-offscreen.json"))])

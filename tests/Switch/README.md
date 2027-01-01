@@ -2,7 +2,7 @@
 
 ## Package round trips
 
-Set up [`$source`](../../docs/build-and-test-details.md#package-verification) in the same PowerShell session and run `& ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch @source`. Each host restores and publishes the locked official packages, the matching PInvoke entry and then the original locked packages in three isolated directories. Only the entry references, explicit Common and associated version settings may change. The verifier compares application sources, BAML generation, plugin bytes, restore graphs, actual modules, browser behavior and process shutdown. Inspect `artifacts/win-x64/switch/<run>/switch-report.json`. Use `-Control Wpf`, `-Control WinForms` or `-Control OffScreen` to isolate a failure.
+Set up [`$source`](../../docs/build-and-test-details.md#package-verification) in the same PowerShell session and run `& ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch @source`. Each host restores and publishes the locked official packages, the matching PInvoke entry and then the original locked packages in three isolated directories. The replacement phase also requires an explicit matching Native package. Use win-x86 under WOW64 or win-arm64 on native ARM64 for the other Windows targets. Only win-x64 uses the archived plugin binary. The other targets rebuild the plugin from pinned sources once and reuse it across all three phases. The verifier compares application sources, BAML generation, plugin bytes, restore graphs, actual modules, browser behavior and process shutdown. Inspect `artifacts/<rid>/switch/<run>/switch-report.json`. Use `-Control Wpf`, `-Control WinForms` or `-Control OffScreen` to isolate a failure.
 
 ## Official baselines
 

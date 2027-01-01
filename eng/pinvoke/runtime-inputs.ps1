@@ -8,6 +8,22 @@ $versions = Get-Content -LiteralPath "$PSScriptRoot/versions.lock.json" -Raw | C
 $runtimeProject = Join-Path $repoRoot 'src/CefSharp.Runtime/CefSharp.Runtime.csproj'
 $runtimeName = 'CefSharp.Core.Runtime.dll'
 
+function Get-LockedAssets($Package, [string] $TargetRid) {
+    $assets = @{} + $Package.sharedAssets
+    foreach ($key in $Package.ridAssets.Keys) {
+        if (!$TargetRid -or $key -eq $TargetRid) { $assets += $Package.ridAssets[$key] }
+    }
+    return $assets
+}
+
+function Get-SwitchPlugin([string] $TargetRid, [string] $Run) {
+    if ($TargetRid -eq 'win-x64') { return "$repoRoot/tests/Switch/OfficialFixture/plugins/FrozenPlugin.dll" }
+    $arch = $TargetRid.Split('-')[1]
+    $project = "$repoRoot/tests/Switch/FrozenPlugin"
+    Invoke-Dotnet build $project -c Release "-p:PlatformTarget=$arch" '-p:RestoreLockedMode=true' '-p:NuGetAudit=false' --artifacts-path "$Run/plugin-build" -o "$Run/plugin" | Out-Host
+    return "$Run/plugin/FrozenPlugin.dll"
+}
+
 function Get-PInvokeVersion {
     $python = if ($IsWindows) { 'python' } else { 'python3' }
     $product = & $python -B "$PSScriptRoot/product_version.py"
@@ -104,8 +120,8 @@ function Export-OfficialFiles([string] $Id, [hashtable] $Files) {
                 throw "Missing $($item.Key) in $Id."
             }
             [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $item.Value, $true)
-            if ($package.winX64Assets.Contains($item.Key)) {
-                Assert-FileHash $item.Value $package.winX64Assets[$item.Key]
+            if ((Get-LockedAssets $package).Contains($item.Key)) {
+                Assert-FileHash $item.Value (Get-LockedAssets $package)[$item.Key]
             }
         }
     }
@@ -120,8 +136,15 @@ function Get-OfficialImplementations([string] $Component) {
     $names = if ($Component -eq 'Common') { 'CefSharp.dll', 'CefSharp.Core.dll' } else { "CefSharp.$Component.dll" }
     foreach ($name in $names) {
         $path = "$prefix/$name"
-        if (!$package.winX64Assets.Contains($path)) { throw "Missing official implementation $path" }
-        [pscustomobject]@{ Package = $package.id; Path = $path; Name = $name; Hash = $package.winX64Assets[$path] }
+        if ($Component -eq 'Common') {
+            foreach ($target in $package.ridAssets.Keys) {
+                if ($package.ridAssets[$target]["runtimes/$target/lib/net6.0/$name"] -ne $package.ridAssets['win-x64'][$path]) {
+                    throw "Cannot share the official $name implementation across architectures ($target)."
+                }
+            }
+        }
+        if (!(Get-LockedAssets $package).Contains($path)) { throw "Missing official implementation $path" }
+        [pscustomobject]@{ Package = $package.id; Path = $path; Name = $name; Hash = (Get-LockedAssets $package)[$path] }
     }
 }
 
@@ -150,14 +173,14 @@ function Initialize-RuntimeInputs {
     finally { $zip.Dispose() }
 }
 
-function Get-RuntimeBuildProperties([string] $BuildRoot, [string] $TargetRid = 'win-x64') {
+function Get-RuntimeBuildProperties([string] $BuildRoot, [Parameter(Mandatory)][string] $TargetRid) {
     $bindings = Join-Path $repoRoot "artifacts/$TargetRid/generated"
     return @('--artifacts-path', $BuildRoot, '-p:CefSignBackend=true', "-p:CefRid=$TargetRid",
         "-p:CefBindings=$bindings", "-p:CefSharpRuntimeInputs=$inputRoot")
 }
 
-function Initialize-WindowsBindings {
-    & python "$PSScriptRoot/../../tools/AbiProbe/verify.py" win-x64 --generate-only
+function Initialize-WindowsBindings([string] $TargetRid) {
+    & python "$PSScriptRoot/../../tools/AbiProbe/verify.py" $TargetRid --generate-only
     if ($LASTEXITCODE -ne 0) { throw "Windows CEF binding generation failed (exit $LASTEXITCODE)." }
 }
 

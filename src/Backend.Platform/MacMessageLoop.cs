@@ -47,19 +47,30 @@ namespace Backend.Platform
             }
         }
 
-        internal static void Run(Func<MacMessageLoop, Task> application)
+        internal static MacMessageLoop Create()
         {
             if (current != null) { throw new InvalidOperationException("The AppKit loop is already running."); }
-            using var loop = new MacMessageLoop();
-            current = loop;
-            try
-            {
-                Task run = application(loop);
-                _ = run.ContinueWith(_ => loop.Dispatch(StopApplication), TaskScheduler.Default);
-                RunApplication();
-                run.GetAwaiter().GetResult();
-            }
-            finally { current = null; }
+            return current = new MacMessageLoop();
+        }
+
+        internal static void Run(Func<MacMessageLoop, Task> application)
+        {
+            using var loop = Create();
+            Task run = application(loop);
+            _ = run.ContinueWith(_ => loop.Quit(), TaskScheduler.Default);
+            loop.Run();
+            run.GetAwaiter().GetResult();
+        }
+
+        internal void Run() => RunApplication();
+
+        internal void Quit() => Dispatch(StopApplication);
+
+        internal void DoWork()
+        {
+            if (pumping) { return; }
+            lock (gate) { deadline = Environment.TickCount64; }
+            Perform();
         }
 
         internal void Dispatch(Action action)
@@ -146,6 +157,7 @@ namespace Backend.Platform
 
         public void Dispose()
         {
+            current = null;
             timer.Dispose();
             lock (gate)
             {

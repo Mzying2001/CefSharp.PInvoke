@@ -15,7 +15,9 @@ def require(condition, message):
 
 def verify_abi(manifest, rid, abi):
     distribution = manifest["distributions"][rid]
-    require(abi["rid"] == rid and abi["apiVersion"] == manifest["apiVersion"]
+    require(abi["rid"] == rid and abi.get("processArchitecture") == rid.split("-")[1]
+            and abi.get("pointerSize") == (4 if rid == "win-x86" else 8)
+            and abi["apiVersion"] == manifest["apiVersion"]
             and abi["cefVersion"] == manifest["cefVersion"] and abi["apiHash"] == distribution["apiHash"]
             and abi["generation"]["distributionSha256"] == distribution["sha256"]
             and abi["bindingsSha256"] == manifest["bindings"][rid]
@@ -40,8 +42,8 @@ def verify_deployment(manifest, rid, row):
             and row["upstreamCommit"] == manifest["upstreamCommit"] and row["status"] == "passed",
             f"Wrong deployment on {rid}")
     files = {a["path"]: a for a in row["publishedFiles"]}
-    if rid == "win-x64":
-        native = manifest["nativePackage"]["winX64Assets"]["runtimes/win-x64/native/libcef.dll"]
+    if rid.startswith("win-"):
+        native = manifest["nativePackages"][rid]["ridAssets"][rid][f"runtimes/{rid}/native/libcef.dll"]
         require(files["subprocess/libcef.dll"]["sha256"].lower() == native, "Mixed Windows CEF")
         if row.get("framework") == "net8.0-windows7.0":
             control = row["directPackage"].split(".")[-1]
@@ -51,7 +53,7 @@ def verify_deployment(manifest, rid, row):
             actual, = [a for p, a in files.items() if Path(p).name == name]
             require(actual["sha256"].lower() == expected, f"Changed desktop control {name}")
         helper = "subprocess/Backend.Subprocess.exe"
-    elif rid == "linux-x64":
+    elif rid.startswith("linux-"):
         origin = row["nativeOrigin"]
         require(origin["distributionSha256"] == manifest["distributions"][rid]["sha256"]
                 and files["libcef.so"]["sha256"] == origin["packagedSha256"], "Mixed Linux CEF")
@@ -84,21 +86,25 @@ def evidence(folder, manifest):
     require(host["commit"] == commit and all(host[k] == manifest[k] for k in (
         "officialVersion", "packageVersion", "upstreamCommit", "cefVersion", "apiVersion")), "Mixed host reports")
     windows = host["windows"]
-    require(sorted(item["host"] for item in windows) == ["OffScreen", "WinForms", "Wpf"], "Incomplete Windows matrix")
+    expected = [(rid, host) for rid in manifest["distributions"] if rid.startswith("win-")
+                for host in ("OffScreen", "WinForms", "Wpf")]
+    require(sorted((item["rid"], item["host"]) for item in windows) == sorted(expected), "Incomplete Windows matrix")
     observations = {}
     for item in windows:
         switch = read(item["report"])
         require(item["status"] == item["rollback"] == switch["status"] == "passed"
-                and item["plugin"] == "frozen" and switch["commit"] == commit
+                and item["plugin"] == ("frozen" if item["rid"] == "win-x64" else "rebuilt-" + item["rid"])
+                and switch["rid"] == item["rid"] and switch["commit"] == commit
                 and switch["packageVersion"] == manifest["packageVersion"], "Incomplete Switch evidence")
         browser = switch["hosts"][item["host"]]["official"]["browser"]
-        observations[item["host"]] = dict(defaults=browser["defaults"], javascript=browser["javascript"],
+        observations.setdefault(item["rid"], {})[item["host"]] = dict(defaults=browser["defaults"], javascript=browser["javascript"],
                                            events=browser["samples"][0]["Events"], plugin=browser["plugin"])
         for assembly in browser["assemblies"]:
             name = assembly["FullName"]
             require(f'Version={manifest["officialVersion"]}.0,' in name, f"Unexpected identity {name}")
         item["officialAssemblyFullName"] = [a["FullName"] for a in browser["assemblies"]]
-    for rid, count in (("win-x64", 8), ("linux-x64", 4), ("osx-arm64", 4)):
+    for rid in manifest["distributions"]:
+        count = 8 if rid.startswith("win-") else 4
         verify_abi(manifest, rid, read(f"abi-{rid}/abi.json"))
         paths = [p for p in release["sha256"] if p.startswith(f"packaging-{rid}/")]
         contract, = [p for p in paths if p.endswith("/package-contract.json")]

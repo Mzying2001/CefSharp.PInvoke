@@ -114,7 +114,7 @@ namespace CefSharp.PInvoke.WindowsControls
             }
             var resized = await ResizeWpfAsync(browser, 256, 192);
             var restored = await ResizeWpfAsync(browser, 320, 240);
-            await VerifyPopupIsolationAsync(browser, url, () => ResizeWpfAsync(browser, 256, 192));
+            await VerifyPopupIsolationAsync(browser, url, () => ResizeWpfAsync(browser, 256, 192), checkMenu: !official);
             await ResizeWpfAsync(browser, 320, 240);
             var scale = PresentationSource.FromVisual(window).CompositionTarget.TransformToDevice.M11;
             var renderer = await browser.EvaluateScriptAsync(@"(() => {

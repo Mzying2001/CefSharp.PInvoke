@@ -57,10 +57,11 @@ def snapshot(ref=None):
                     consumerCommit=lock["consumer"]["commit"], officialVersion=lock["officialVersion"],
                     upstreamCommit=lock["upstreamCommit"],
                     officialPackages=[dict(officialPackageId=p["id"], officialPackageVersion=p["version"], sha256=p["sha256"],
-                                           assets=p["winX64Assets"]) for p in packages if p["id"].startswith("CefSharp.")],
+                                           assets=(p["sharedAssets"] | p["ridAssets"].get("win-x64", {}))) for p in packages if p["id"].startswith("CefSharp.")],
                     officialAssemblyFullName={a["path"]: a["assemblyFullName"] for a in assets},
                     officialAssetSha256={a["path"]: a["sha256"] for a in assets},
-                    nativePackage=next(p for p in packages if p["id"] == "chromiumembeddedframework.runtime.win-x64"),
+                    nativePackages={p["id"].split(".")[-1]: p for p in packages
+                                    if p["id"].startswith("chromiumembeddedframework.runtime.win-")},
                     contractProfile=lock["contractProfile"], helperProtocolVersion=lock["helperProtocolVersion"],
                     backendVersion=backend, packageVersion=package,
                     cefVersion=cef["version"], apiVersion=cef["apiVersion"],

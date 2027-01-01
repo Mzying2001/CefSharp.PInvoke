@@ -3,9 +3,13 @@
     <CefSharpRuntimeInputs Condition="'$(CefSharpRuntimeInputs)' == ''">$(MSBuildThisFileDirectory)../../artifacts/runtime/netcore</CefSharpRuntimeInputs>
     <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>CefSharp.BrowserSubprocess.Core</AssemblyName>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>$(CefSharpRuntimeInputs)/CefSharp.snk</AssemblyOriginatorKeyFile>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../CefSharp.Runtime/CefSharp.Runtime.csproj" Private="false" />
+    <Reference Include="CefSharp" HintPath="$(CefSharpRuntimeInputs)/CefSharp.dll" Private="false" />
     <Reference Include="CefSharp.Core" HintPath="$(CefSharpRuntimeInputs)/CefSharp.Core.dll" Private="false" />
   </ItemGroup>
 </Project>

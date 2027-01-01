@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [ValidateSet('win-x64')][string] $Rid = 'win-x64',
+    [Parameter(Mandatory)][string] $Rid,
     [string] $PackageFeed,
     [string] $PackageManifest,
     [switch] $Smoke
@@ -13,7 +13,7 @@ param(
 $run = Join-Path $runtimeArtifacts "$Rid/packaging/$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $run | Out-Null
 Write-Host "Windows packaging results in $run"
-$contract = Read-WindowsFeed $PackageFeed $PackageManifest
+$contract = Read-WindowsFeed $PackageFeed $PackageManifest $Rid
 Copy-Item -LiteralPath $PackageManifest -Destination "$run/package-contract.json"
 $version = $contract.packageVersion
 $feed = (Resolve-Path $PackageFeed).Path
@@ -23,7 +23,10 @@ $config = "$run/consumer.config"
 $workspace = [IO.Directory]::CreateTempSubdirectory('CefSharp-').FullName
 $project = Join-Path $workspace 'PackageConsumer.csproj'
 Get-ChildItem "$repoRoot/tests/Packaging/PackageConsumer" -File | Copy-Item -Destination $workspace
-Copy-Item "$repoRoot/tests/Switch/OfficialFixture/plugins" -Destination $workspace -Recurse
+Copy-Item "$repoRoot/tests/Integration/OffScreenHost/ConsoleApplication.cs" -Destination "$workspace/ConsoleApplication.cs"
+$plugin = Get-SwitchPlugin $Rid $run
+New-Item -ItemType Directory -Path "$workspace/plugins" | Out-Null
+Copy-Item $plugin "$workspace/plugins/FrozenPlugin.dll"
 $baseline = Get-Content "$repoRoot/contracts/$($versions.contractProfile)/official-win-x64.json" -Raw | ConvertFrom-Json
 $entries = @('Wpf', 'WinForms', 'OffScreen')
 if ($contract.ContainsKey('rids')) {
@@ -38,10 +41,10 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
     $managed = if ($Release) { 'managed/' } else { '' }
     $target = $Assets.targets["$tfm/$Rid"]
     $direct = $Assets.project.frameworks[$tfm].dependencies
-    $keys = @($entry, 'CefSharp.PInvoke.Common', 'CefSharp.PInvoke.Runtime', 'CefSharp.PInvoke.Native.win-x64') |
+    $keys = @($entry, 'CefSharp.PInvoke.Common', 'CefSharp.PInvoke.Runtime', "CefSharp.PInvoke.Native.$Rid") |
         ForEach-Object { "$_/$version" }
-    $directCount = if ($consoleHost) { 2 } else { 1 }
-    if ($consoleHost -and !$direct.Contains('CefSharp.PInvoke.Native.win-x64')) { throw 'Missing explicit Native package.' }
+    $directCount = 2
+    if (!$direct.Contains("CefSharp.PInvoke.Native.$Rid")) { throw 'Missing explicit Native package.' }
     if ($direct.Count -ne $directCount -or !$direct.Contains($entry) -or (Compare-Object $keys @($Assets.libraries.Keys)) -or
         (Compare-Object $keys @($target.Keys))) { throw "Unexpected $entry graph." }
     $deps = Get-Content "$Folder/$managed$Name.deps.json" -Raw | ConvertFrom-Json -AsHashtable
@@ -52,14 +55,13 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
         if (($deps | ConvertTo-Json -Depth 80) -match 'Microsoft.WindowsDesktop.App') { throw 'Console requires WindowsDesktop.' }
     }
     if (Compare-Object $runtimeKeys @($graph.Keys | Where-Object { $_ -notlike "$Name/*" })) { throw 'Unexpected application dependencies.' }
-    $native = "CefSharp.PInvoke.Native.win-x64/$version/tools/$Rid"
+    $native = "CefSharp.PInvoke.Native.$Rid/$version/tools/$Rid"
     $sources = @{}
     foreach ($key in $keys) {
         if ($key.StartsWith('CefSharp.PInvoke.Native.')) { continue }
         $prefix = if ($key.StartsWith("$entry/")) { "ref/$tfm" } else { 'ref/net8.0' }
         $expected = if ($key.StartsWith("$entry/")) {
             "CefSharp.$Component"
-            if ($Component -eq 'OffScreen' -and $contract.ContainsKey('rids')) { 'CefSharp.PInvoke.Hosting' }
         } elseif ($key.StartsWith('CefSharp.PInvoke.Runtime/')) { 'CefSharp.Core.Runtime' }
         else { 'CefSharp', 'CefSharp.Core' }
         $refs = @($expected | ForEach-Object { "$prefix/$_.dll" })
@@ -71,9 +73,12 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
             $sources.Add($path, "$key/$asset")
         }
     }
-    $expectedCount = if ($Component -eq 'OffScreen' -and $contract.ContainsKey('rids')) { 10 } else { 9 }
-    if ($sources.Count -ne $expectedCount -or $sources["$managed$runtimeName"] -ne "CefSharp.PInvoke.Runtime/$version/runtimes/$Rid/lib/net8.0/$runtimeName") {
-        throw 'Unexpected managed closure.'
+    $expectedFiles = @("CefSharp.$Component.dll", 'CefSharp.dll', 'CefSharp.Core.dll', $runtimeName,
+        'Backend.Cef.dll', 'Backend.Cef.Interop.dll', 'Backend.Ipc.dll', 'Backend.Platform.dll', 'Backend.Renderer.dll')
+    $difference = Compare-Object @($expectedFiles | ForEach-Object { "$managed$_" }) @($sources.Keys) -CaseSensitive
+    if ($difference) { throw "Unexpected managed assets: $($difference | Out-String)" }
+    if ($sources["$managed$runtimeName"] -ne "CefSharp.PInvoke.Runtime/$version/runtimes/$Rid/lib/net8.0/$runtimeName") {
+        throw "Unexpected Runtime asset: $($sources["$managed$runtimeName"])"
     }
     if ($consoleHost) {
         Assert-FileHash "$Folder/$($managed)SharedOffScreen.dll" (Get-FileHash $env:CefSharedOffScreen).Hash
@@ -87,6 +92,13 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
     }
     if ($Release) {
         $sources["$Name.exe"] = "$native/bootstrap/bootstrapc.exe"
+        $iconOptions = @(if ($Component -eq 'Wpf') { "$workspace/application.ico" })
+        $templateHash = & python -B "$repoRoot/tests/Packaging/launcher.py" "$tools/bootstrap/bootstrapc.exe" "$Folder/$Name.exe" "$Folder/managed/$Name.dll" @iconOptions
+        if ($LASTEXITCODE) { throw "Launcher verification failed for $Name." }
+        if ($Component -eq 'Wpf') {
+            & python -B "$repoRoot/tests/Packaging/test_launcher.py" $tools "$Folder/managed/$Name.dll" @iconOptions
+            if ($LASTEXITCODE) { throw 'Launcher resource tests failed.' }
+        }
         $sources["$Name.dll"] = "$native/bootstrap/Bootstrap.dll"
         $sources['chrome_elf.dll'] = "$native/subprocess/chrome_elf.dll"
         if ((Get-Content "$Folder/$Name.exe.cef" -Raw).Trim() -ne 'subprocess') { throw 'Wrong deployment manifest.' }
@@ -101,8 +113,10 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
         $path = [IO.Path]::GetRelativePath($Folder, $_.FullName).Replace('\', '/')
         if (!$sources.Contains($path)) { throw "Unexpected asset $path in $Folder." }
         $hash = (Get-FileHash $_.FullName).Hash
-        if ($sources[$path] -ne 'application') { Assert-FileHash "$Cache/$($sources[$path])" $hash }
-        @{ path = $path; source = $sources[$path]; sha256 = $hash; attributes = $_.Attributes.ToString() }
+        $record = @{ path = $path; source = $sources[$path]; sha256 = $hash; attributes = $_.Attributes.ToString() }
+        if ($Release -and $path -eq "$Name.exe") { $record.templateSha256 = $templateHash }
+        elseif ($sources[$path] -ne 'application') { Assert-FileHash "$Cache/$($sources[$path])" $hash }
+        $record
     })
     foreach ($path in @("$managed$Name.dll", "$Name.exe", "$Name.dll") | Select-Object -Unique) {
         $pe = [System.Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead("$Folder/$path"))
@@ -136,7 +150,7 @@ $reports = foreach ($entryName in $entries) {
     }
     $consumer = Join-Path $run $entryName
     $cache = "$consumer/cache"
-    $properties = @("-p:CefSharpPInvokePackageVersion=$version", "-p:CefSharpComponent=$component",
+    $properties = @("-p:RuntimeIdentifier=$Rid", "-p:CefSharpPInvokePackageVersion=$version", "-p:CefSharpComponent=$component",
         "-p:BaseIntermediateOutputPath=$consumer/obj/", "-p:BaseOutputPath=$consumer/bin/")
     if ($consoleHost) { $properties += "-p:ConsoleOffScreen=true" }
     Invoke-Dotnet restore $project --packages $cache --configfile $config --source $feed @properties | Out-Host
@@ -156,8 +170,38 @@ $reports = foreach ($entryName in $entries) {
         $work = (New-Item -ItemType Directory -Path "$consumer/$configuration 工作").FullName
         $options = $properties + @("-p:AssemblyName=$name", '--no-restore', '-c', $configuration)
         if ($release) {
+            if ($component -eq 'Wpf') {
+                & python -B "$repoRoot/tests/Packaging/launcher.py" --fixture "$workspace/application.ico"
+                if ($LASTEXITCODE) { throw 'Icon fixture failed.' }
+                $options += @('-p:ApplicationIcon=application.ico', '-p:AssemblyTitle=星河工作台', '-p:Product=星河办公套件',
+                    '-p:Company=星河软件', '-p:FileVersion=2.5.1.0', '-p:InformationalVersion=2.5.1-preview.3')
+            }
             Invoke-Dotnet publish $project -o $publish @options | Out-Host
-            Invoke-Dotnet publish $project -o $publish @options | Out-Host
+            $buildFolder = "$consumer/bin/Release/$outputTfm/$Rid"
+            foreach ($asset in 'Content.txt', 'plugins/FrozenPlugin.dll') {
+                Assert-FileHash "$buildFolder/$asset" (Get-FileHash "$workspace/$asset").Hash
+                if (Test-Path -LiteralPath "$buildFolder/managed/$asset") {
+                    throw "Duplicate application content in managed/$asset."
+                }
+            }
+            $built = "$buildFolder/$name.exe"
+            Assert-FileHash "$publish/$name.exe" (Get-FileHash $built).Hash
+            if ($component -eq 'Wpf') {
+                $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($built)
+                if ($info.FileDescription -cne '星河工作台' -or $info.ProductName -cne '星河办公套件' -or
+                    $info.FileVersion -ne '2.5.1.0' -or !$info.ProductVersion.StartsWith('2.5.1-preview.3')) {
+                    throw "Unexpected application version information in $built."
+                }
+                # Exercise a stale publish destination without changing its size or timestamp.
+                $destination = "$publish/$name.exe"
+                $stamp = [IO.File]::GetLastWriteTimeUtc($destination)
+                $bytes = [IO.File]::ReadAllBytes($destination)
+                $bytes[0] = 0
+                [IO.File]::WriteAllBytes($destination, $bytes)
+                [IO.File]::SetLastWriteTimeUtc($destination, $stamp)
+            }
+            Invoke-Dotnet publish $project -o $publish --no-build @options | Out-Host
+            Assert-FileHash "$publish/$name.exe" (Get-FileHash $built).Hash
         } else { Invoke-Dotnet build $project @options | Out-Host }
         $manifest = @(Assert-Layout $folder $name $release $component $cache $assets)
         $stdout = "$work/browser.json"
@@ -206,21 +250,20 @@ $reports = foreach ($entryName in $entries) {
                 $server.Dispose()
             }
         }
-        if (!$process.is64BitProcess -or $process.getter -cne $baseline.cef.CefSharpVersion -or
+        if ($process.is64BitProcess -ne ($Rid -ne 'win-x86') -or $process.getter -cne $baseline.cef.CefSharpVersion -or
             $process.library -ne [IO.Path]::GetFullPath("$folder/subprocess/libcef.dll") -or
             $process.baseDirectory.TrimEnd('\') -ne $folder -or ($process.arguments -join '|') -cne '中文 空格||--|x') {
             throw "Unexpected process report $stdout."
         }
         $managed = if ($release) { Join-Path $folder 'managed' } else { $folder }
-        Assert-ProbeAssembly $process (Join-Path $managed $runtimeName) $contract.assemblies[$runtimeName]
+        Assert-ProbeAssembly $process (Join-Path $managed $runtimeName) $contract.runtimeHashes[$Rid]
         $parts = if ($consoleHost) { @('Common') } else { @('Common', $component) }
         if ($consoleHost) {
-            foreach ($dll in 'CefSharp.OffScreen.dll', 'CefSharp.PInvoke.Hosting.dll') {
-                $expected = "$cache/CefSharp.PInvoke.OffScreen/$version/lib/net8.0/$dll"
-                Assert-ProbeAssembly $process (Join-Path $managed $dll) (Get-FileHash $expected).Hash
-            }
+            $dll = 'CefSharp.OffScreen.dll'
+            $expected = "$cache/CefSharp.PInvoke.OffScreen/$version/lib/net8.0/$dll"
+            Assert-ProbeAssembly $process (Join-Path $managed $dll) (Get-FileHash $expected).Hash
             if ($release) {
-                & python -B "$PSScriptRoot/shared_offscreen.py" console $work $managed | Out-Host
+                & python -B "$PSScriptRoot/shared_offscreen.py" console $work $managed $Rid | Out-Host
                 if ($LASTEXITCODE) { throw 'Packaged Windows console comparison failed.' }
             }
         }

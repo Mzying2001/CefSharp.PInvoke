@@ -10,6 +10,11 @@ fi
 if [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || true) != 1 ]]; then
     exit 0
 fi
+case $(uname -m) in
+  aarch64) rid=linux-arm64 ;;
+  x86_64) rid=linux-x64 ;;
+  *) exit 1 ;;
+esac
 work=$(mktemp -d "$RUNNER_TEMP/cef.XXXXXXXX")
 echo "TMPDIR=$work" >> "$GITHUB_ENV"
 cat > "$profile" <<EOF
@@ -21,10 +26,10 @@ profile cef-package "$work/**/浏览器 发布/OffScreenConsumer" flags=(unconfi
 profile cef-package-helper "$work/**/浏览器 发布/Backend.Subprocess" flags=(unconfined) {
   userns,
 }
-profile cef-stability "$GITHUB_WORKSPACE/artifacts/linux-x64/integration/*/浏览器 发布/BrowserLifecycle" flags=(unconfined) {
+profile cef-stability "$GITHUB_WORKSPACE/artifacts/$rid/integration/*/浏览器 发布/BrowserLifecycle" flags=(unconfined) {
   userns,
 }
-profile cef-stability-helper "$GITHUB_WORKSPACE/artifacts/linux-x64/integration/*/浏览器 发布/Backend.Subprocess" flags=(unconfined) {
+profile cef-stability-helper "$GITHUB_WORKSPACE/artifacts/$rid/integration/*/浏览器 发布/Backend.Subprocess" flags=(unconfined) {
   userns,
 }
 EOF

@@ -282,7 +282,7 @@ def host_operation(row, host, claims, probes, rid):
     if name.startswith("CefSharp.IWindowInfo::SetAs") and row["token"] in {
             "0x06000368", "0x06000369", "0x0600036a", "0x0600036b"}:
         require("host.windows" in claims, "Missing window configuration assertions")
-        if rid != "win-x64":
+        if not rid.startswith("win-"):
             if row["token"] == "0x06000368":
                 return "inapplicable", "The locked SetAsChild(IntPtr) contract requires GetClientRect(HWND)"
             require("host.explicitBounds" in claims, "Missing portable window configuration and creation guard")
@@ -302,7 +302,7 @@ def host_operation(row, host, claims, probes, rid):
     if method == "Print" and row["token"] == "0x0600018c":
         if rid == "osx-arm64" and probes.get("printPanel") == "cancelled":
             return "verified", "AppKit cancellation and paired beforeprint/afterprint"
-        if rid != "win-x64":
+        if not rid.startswith("win-"):
             return "pending", "No controlled native print dialog cancellation on this host"
         require("print.windows" in claims, f"Missing {host} print cancellation")
         return "verified", "print.windows"
@@ -477,7 +477,7 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
                        "CefSharp.Wpf.IRenderHandler::OnAcceleratedPaint"}:
         key = "wpfTexture" if host == "WPF" else "texture"
         mode = probes.get(key)
-        if rid in ("linux-x64", "osx-arm64"):
+        if not rid.startswith("win-"):
             require(mode == "unsupported" and "render.textureContract" in claims, "Missing D3D11 creation guard")
             return "inapplicable", "Locked IWindowInfo.SharedTextureEnabled requires Windows D3D11, adapter rejected creation"
         if mode in ("texture:Bgra8888", "texture:Rgba8888") and mode == probes.get("officialTextures", {}).get(key):
@@ -513,8 +513,8 @@ def classify(row, host, claims, direct, probes, rid="win-x64"):
 def interface_results(name, members, hosts):
     lifecycle = {
         "CefSharp.IRegistration": (None, "registration.unregister"),
-        "CefSharp.WinForms.IWinFormsWebBrowser": ("win-x64 WinForms", "forms.control"),
-        "CefSharp.Wpf.HwndHost.IWpfWebBrowser": ("win-x64 WPF", "wpf.control"),
+        "CefSharp.WinForms.IWinFormsWebBrowser": ("WinForms", "forms.control"),
+        "CefSharp.Wpf.HwndHost.IWpfWebBrowser": ("WPF", "wpf.control"),
     }
     results = {}
     for host, data in hosts.items():
@@ -524,7 +524,7 @@ def interface_results(name, members, hosts):
             passed = counts["verified"] == applicable
         else:
             target, assertion = lifecycle[name]
-            applicable = int(target is None or target == host)
+            applicable = int(target is None or host.endswith(" " + target))
             passed = assertion in data["assertions"]
         results[host] = "inapplicable" if not applicable else "verified" if passed else "incomplete"
     return results
@@ -556,13 +556,16 @@ def renderer_evidence(run):
 
 
 def summarize(inventory, sources, runs):
-    official = next(r for r in runs if r["backend"] == "official")
+    references = {r["rid"]: r for r in runs if r["backend"] == "official"}
+    official = references["win-x64"]
     reference = official["process"]["probes"]
     require(reference["titleChanged"] and reference["frameSource"] == "fixture", reference)
     rows = [r for r in inventory["members"] if "interface" in r]
     require(len(rows) == 682 and len(inventory["interfaces"]) == 102, "Invalid denominators")
     results = {}
     for run in runs:
+        official = references.get(run["rid"], references["win-x64"])
+        reference = official["process"]["probes"]
         renderer = renderer_evidence(run)
         for record in renderer.values():
             reference_error = official["process"]["renderer"]["Desktop OffScreen"]["observations"][0]["error"]
@@ -605,7 +608,7 @@ def summarize(inventory, sources, runs):
             results[label] = dict(counts={s: counts[s] for s in STATES}, applicable=applicable,
                                   coverage=counts["verified"] / applicable, assertions=claims,
                                   probes=process["probes"] if "OffScreen" in host else None)
-    require(len(results) == 6, "Incomplete host matrix")
+    require(len(results) == len(sources) + 3 * len(references), "Incomplete host matrix")
     for row in rows:
         states = {v["state"] for v in row["hosts"].values()} - {"inapplicable"}
         row["verified"] = states == {"verified"}
@@ -633,7 +636,7 @@ def markdown(report):
         applicable = len(report["interfaces"]) - states["inapplicable"]
         lines.append(f'| {host} | {values} | {data["coverage"]:.2%} | {states["verified"]}/{applicable} |')
     lines += ["", "## Public declarations", "",
-              f'{sum(report["declarationCounts"].values())} declarations checked against six locked reference assets on all three RIDs. '
+              f'{sum(report["declarationCounts"].values())} declarations checked against six locked reference assets. Runtime reports cover {len(report["gaps"])} RIDs. '
               f'{report["linkedDeclarations"]} have a direct caller or implementation link. '
               'Links alone do not establish behavior.', ""]
     lines.extend(f"- {name} ({count})" for name, count in report["declarationCounts"].items())
@@ -790,7 +793,7 @@ def verify_inventory(rid, inventory, expected):
 def verify_references(sources):
     expected, interfaces = reference_rows(PROFILE)
     hashes = {package["id"] + "/" + path: digest for package in VERSIONS["packages"]
-              for path, digest in package.get("winX64Assets", {}).items() if path.startswith("ref/")}
+              for path, digest in package.get("sharedAssets", {}).items() if path.startswith("ref/")}
     for (asset, _), row in expected.items():
         require(hashes.get(asset) == row["referenceSha256"], asset)
     for rid, (_, path) in sources.items():
@@ -1004,7 +1007,7 @@ def main(root, commit):
         require(gaps["commit"] == commit and gaps["rid"] not in sources, path)
         check(gaps, read(PROFILE / "runtime-method-gaps.json"))
         sources[gaps["rid"]] = gaps, path.with_name("member-inventory.json")
-    require(set(sources) == {"win-x64", "linux-x64", "osx-arm64"}, "Missing Runtime evidence")
+    require(set(sources) == set(VERSIONS["cef"]["distributions"]), "Missing Runtime evidence")
     verify_references(sources)
     _, path = sources["win-x64"]
     inventory = read(path)
@@ -1013,7 +1016,16 @@ def main(root, commit):
     domains = devtools_coverage.compare_domains(PROFILE, report, public)
     samples = read(path.parent / "public-data/roundtrip.json")
     require(link_enum_layout(public["declarations"], samples) == 296, "Incomplete enum evidence")
-    official, = root.rglob("official-results/managed.json")
+    paired = {}
+    for item in root.rglob("official-results/managed.json"):
+        record = read(item.with_name("shared-offscreen.json"))
+        rid = record["rid"]
+        require(rid not in paired and record["commit"] == commit, "Duplicate or stale managed evidence")
+        for name in ("managed.json", "models.json", "domains.json"):
+            require(read(item.with_name(name)) == read(item.parents[1] / "results" / name), f"{rid}: {name}")
+        paired[rid] = item
+    require(set(paired) == {rid for rid in sources if rid.startswith("win-")}, "Missing Windows evidence")
+    official = paired["win-x64"]
     replacement = official.parents[1] / "results/managed.json"
     for source in (official, replacement):
         require(read(source.with_name("shared-offscreen.json"))["commit"] == commit, "Stale managed run")

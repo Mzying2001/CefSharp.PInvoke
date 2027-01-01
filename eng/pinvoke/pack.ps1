@@ -1,7 +1,6 @@
 ﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('win-x64', 'linux-x64', 'osx-arm64')]
     [string] $Rid,
 
     [ValidateSet('Debug', 'Release')]
@@ -15,6 +14,9 @@ param(
 
     [switch] $Core
 )
+
+. "$PSScriptRoot/target.ps1"
+Assert-CefTarget $Rid
 
 if ($Product -and ($Core -or $CandidateVersion)) {
     throw 'Use -Product alone to stage the locked product version.'
@@ -36,7 +38,7 @@ if ($Core) {
 $productVersion = Get-PInvokeVersion
 $versionBase = $productVersion.Split('-')[0]
 if ($Product -or $CandidateVersion) {
-    if (!$OutputRoot -or $Rid -ne [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier) {
+    if (!$OutputRoot) {
         throw 'Package staging requires an explicit output root and matching host.'
     }
     $OutputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)
@@ -52,12 +54,8 @@ if ($Product -or $CandidateVersion) {
     }
 }
 
-if ($Rid -ne 'win-x64') {
+if (!$IsWindows) {
     throw 'Specify -Product or -CandidateVersion with -OutputRoot to stage native inputs.'
-}
-
-if (-not $IsWindows) {
-    throw "$Rid packaging requires Windows x64 with the .NET 8 SDK."
 }
 
 if (-not $OutputRoot) {
@@ -85,7 +83,7 @@ $nugetConfig = Join-Path $OutputRoot 'NuGet.Config'
 '@ | Set-Content -LiteralPath $nugetConfig -Encoding utf8
 
 Initialize-RuntimeInputs
-Initialize-WindowsBindings
+Initialize-WindowsBindings $Rid
 $facadeRoot = Join-Path $inputRoot 'implementations'
 New-Item -ItemType Directory -Force -Path $facadeRoot | Out-Null
 Export-OfficialImplementations $facadeRoot @('Common', 'Wpf', 'WinForms', 'OffScreen')
@@ -104,68 +102,51 @@ foreach ($name in 'CefSharp', 'CefSharp.Core', 'CefSharp.Wpf', 'CefSharp.WinForm
     if ($identity -cne $expected) { throw "Expected $expected, got $identity." }
 }
 
-Invoke-Dotnet build (Join-Path $repoRoot 'src/Backend.SelfHost') -c $Configuration -o "$OutputRoot/selfhost" --artifacts-path "$OutputRoot/selfhost-build" "-p:CefSharpRuntimeInputs=$inputRoot"
+$bridgeProperties = Get-RuntimeBuildProperties "$OutputRoot/selfhost-build" $Rid
+Invoke-Dotnet build (Join-Path $repoRoot 'src/Backend.SelfHost') -c $Configuration -o "$OutputRoot/selfhost" @bridgeProperties
 $payload = Join-Path $OutputRoot 'subprocess'
 if (Test-Path -LiteralPath $payload) { throw "Use a fresh output root to avoid mixing helper versions: $OutputRoot" }
-$bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
+$bindings = Join-Path $repoRoot "artifacts/$Rid/generated"
 Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c $Configuration -o $payload --artifacts-path "$OutputRoot/helper-build" "-p:CefRid=$Rid" "-p:CefBindings=$bindings"
-$cef = Get-LockedPackage 'chromiumembeddedframework.runtime.win-x64'
+$cef = Get-LockedPackage "chromiumembeddedframework.runtime.$Rid"
 $files = @{ 'LICENSE.txt' = Join-Path $payload 'CEF-LICENSE.txt' }
-foreach ($asset in $cef.winX64Assets.Keys) {
-    $path = $asset -replace '^(runtimes/win-x64/native|CEF/win-x64)/', ''
+foreach ($asset in $cef.ridAssets[$Rid].Keys) {
+    $path = $asset -replace "^(runtimes/$Rid/native|CEF/$Rid)/", ''
     if ($path -eq $asset) { throw "Unknown CEF asset: $asset" }
     $files[$asset] = Join-Path $payload $path
     New-Item -ItemType Directory -Path (Split-Path $files[$asset]) -Force | Out-Null
 }
 Export-OfficialFiles $cef.id $files
 Copy-Item -LiteralPath "$facadeRoot/LICENSE" -Destination "$payload/CefSharp-LICENSE.txt"
-& python -B "$PSScriptRoot/package_inputs.py" $payload
+& python -B "$PSScriptRoot/package_inputs.py" $payload $Rid
 if ($LASTEXITCODE -ne 0) { throw 'CEF distribution or notice validation failed.' }
 
 $distribution = $versions.cef.distributions[$Rid]
 $cefRoot = Join-Path $repoRoot "artifacts/cef-cache/$($distribution.sha256)/$($distribution.fileName.Replace('.tar.bz2',''))"
 $bootstrap = Join-Path $OutputRoot 'bootstrap'
-& pwsh -NoProfile -File "$repoRoot/packaging/Windows/build-bootstrap.ps1" $bootstrap $cefRoot
+Invoke-Dotnet publish (Join-Path $repoRoot 'packaging/Windows/Launcher') -c $Configuration -o "$OutputRoot/launcher" --artifacts-path "$OutputRoot/launcher-build"
+& pwsh -NoProfile -File "$repoRoot/packaging/Windows/build-bootstrap.ps1" $bootstrap $cefRoot $Rid
 if ($LASTEXITCODE) { throw 'CEF sandbox build failed.' }
 foreach ($file in 'bootstrap.exe','bootstrapc.exe') {
     Assert-FileHash "$cefRoot/Release/$file" $distribution.bootstrapSha256[$file]
     Copy-Item "$cefRoot/Release/$file" $bootstrap
+    $distribution.bootstrapSha256[$file] | Set-Content -LiteralPath "$bootstrap/$file.sha256" -Encoding ascii
 }
 
-if ($CandidateVersion) {
-    $entry = Join-Path $repoRoot 'packaging/Windows/Facade.Package.csproj'
-    $properties = @("-p:CefSharpPInvokePackageVersion=$CandidateVersion", "-p:CefSharpRuntimeInputs=$inputRoot",
-        "-p:CefPackageRoot=$OutputRoot", '-p:CefSharpComponent=Native.win-x64', "-p:BaseIntermediateOutputPath=$OutputRoot/native-obj/")
-    Invoke-Dotnet restore $entry --packages "$OutputRoot/pack-cache" --configfile $nugetConfig @properties
-    Invoke-Dotnet pack $entry --no-build -c $Configuration -o $feed @properties
-    & python -B "$PSScriptRoot/candidate.py" stage $Rid $CandidateVersion $Configuration $OutputRoot
-    if ($LASTEXITCODE) { throw "$Rid candidate packaging failed." }
-    return
+$local = !$CandidateVersion
+if ($local) {
+    $CandidateVersion = "$versionBase-windows.$([guid]::NewGuid().ToString('N'))"
+    & "$PSScriptRoot/build.ps1" -Rid $Rid -Configuration $Configuration
 }
-
-$guard = Join-Path $OutputRoot 'guard'
-Invoke-Dotnet publish (Join-Path $repoRoot 'packaging/PackageGuard') -c $Configuration -o $guard --artifacts-path "$OutputRoot/guard-build" '-p:DebugType=embedded'
-$runtimeOutput = Join-Path $OutputRoot 'runtime'
-$runtimeProperties = Get-RuntimeBuildProperties (Join-Path $OutputRoot 'runtime-build')
-$version = "$versionBase-windows.$([guid]::NewGuid().ToString('N'))"
-$reference = "$OutputRoot/runtime-build/obj/CefSharp.Runtime/$($Configuration.ToLowerInvariant())/ref"
-Invoke-Dotnet pack $runtimeProject -c $Configuration -o $feed @runtimeProperties "-p:PackageVersion=$version" "-p:CefRuntimeReference=$reference"
-$compiledRuntime = Join-Path $OutputRoot "runtime-build/bin/CefSharp.Runtime/$($Configuration.ToLowerInvariant())"
-New-Item -ItemType Directory -Path $runtimeOutput -Force | Out-Null
-Get-ChildItem -LiteralPath $compiledRuntime -Filter '*.dll' | Copy-Item -Destination $runtimeOutput
-Copy-Item -LiteralPath "$compiledRuntime/CefSharp.Core.Runtime.xml", "$compiledRuntime/Backend.Cef.xml" -Destination $runtimeOutput
-$builtRuntime = Join-Path $runtimeOutput $runtimeName
-Assert-RuntimeIdentity $builtRuntime
-Assert-RuntimeIdentity "$reference/$runtimeName"
-New-Item -ItemType Directory -Path "$OutputRoot/reference" | Out-Null
-Copy-Item "$reference/$runtimeName" "$OutputRoot/reference"
 $entry = Join-Path $repoRoot 'packaging/Windows/Facade.Package.csproj'
-foreach ($component in 'Native.win-x64', 'Common', 'Wpf', 'WinForms', 'OffScreen') {
-    $properties = @("-p:CefSharpPInvokePackageVersion=$version", "-p:CefSharpRuntimeInputs=$inputRoot", "-p:CefPackageRoot=$OutputRoot",
-        "-p:CefSharpComponent=$component", "-p:BaseIntermediateOutputPath=$OutputRoot/$component-obj/")
-    Invoke-Dotnet restore $entry --packages "$OutputRoot/pack-cache" --configfile $nugetConfig @properties
-    Invoke-Dotnet pack $entry --no-build -c $Configuration -o $feed @properties
+$properties = @("-p:CefSharpPInvokePackageVersion=$CandidateVersion", "-p:CefSharpRuntimeInputs=$inputRoot",
+    "-p:CefPackageRoot=$OutputRoot", "-p:CefRid=$Rid", "-p:BaseIntermediateOutputPath=$OutputRoot/native-obj/")
+Invoke-Dotnet restore $entry --packages "$OutputRoot/pack-cache" --configfile $nugetConfig @properties
+Invoke-Dotnet pack $entry --no-build -c $Configuration -o $feed @properties
+& python -B "$PSScriptRoot/candidate.py" stage $Rid $CandidateVersion $Configuration $OutputRoot
+if ($LASTEXITCODE) { throw "$Rid candidate staging failed." }
+if ($local) {
+    & python -B "$PSScriptRoot/candidate.py" local $Rid $CandidateVersion $Configuration $OutputRoot
+    if ($LASTEXITCODE) { throw "$Rid local assembly failed." }
+    Write-Host "Windows packages: $feed"
 }
-& python -B "$PSScriptRoot/package_contract.py" $feed $Rid $version
-if ($LASTEXITCODE -ne 0) { throw 'Finished package contract validation failed.' }
-Write-Host "Windows packages: $feed"

@@ -4,6 +4,10 @@
 
 [Prepare the demo packages](../../docs/build-and-test.md#run-the-browser-demos). Start each project in Debug under the Visual Studio debugger and confirm that it reaches the local home page. Each demo has its own profile. For both Debug and Release, follow the [interactive checklist](#interactive-review).
 
+For local package debugging, run `.\open-vs.bat -DemoPackageConfiguration Release`, close the solution, then run `.\open-vs.bat` with no refresh flag. With Just My Code enabled, start WpfDemo in Debug and verify that Visual Studio shows no Release warning for `CefSharp.Core.Runtime.dll`. In the Modules window, check that its symbols are loaded and optimization is disabled.
+
+Run `pwsh ./tests/Gui/verify-demos.ps1 -Rid $rid -PackageFeed $feed -PackageManifest $manifest` to build both demos in Debug and Release and test relaunch and shutdown for both configurations and published output.
+
 Run `pwsh ./tests/Gui/verify-demo-relaunch.ps1 -Executable <path-to-demo.exe> -Iterations 3` for each Windows demo in Debug and Release. The script uses a fresh `CEF_PINVOKE_DEMO_PROFILE_ROOT` per iteration, checks that a second launch exits while the original window remains open and closes the first instance immediately. Both processes must exit with code zero. The script removes its temporary profile after each iteration. Normal interactive runs use the existing per-demo profile.
 
 ## Automated checks
@@ -12,17 +16,19 @@ Use `pwsh ./eng/pinvoke/verify.ps1 -Rid <rid> -Suite Gui` on a matching host wit
 
 | RID | Automatic checks | Evidence under `artifacts/<rid>/` |
 | --- | --- | --- |
-| win-x64 | Official and replacement WPF template properties, zoom commands, HwndHost, CPU paint at two sizes, editor hover cursor, both key overloads, composition updates and callback bounds, WinForms deferred creation, event removal, HWND recreation, resize, PNG, shortcut interception, zoom reset, key input and disposal | `controls/<run>/results/gui.json`, `contracts.json` and PNGs in both result directories |
-| linux-x64 | X11 via Xvfb, 1× and 2× OSR, scaled popup bounds and dismissal | `integration/<run>/gui.json` and per-case PNGs |
+| win-x64, win-x86, win-arm64 | Official and replacement WPF template properties, zoom commands, HwndHost, CPU paint at two sizes, editor hover cursor, both key overloads, composition updates and callback bounds, WinForms deferred creation, event removal, HWND recreation, resize, PNG, shortcut interception, zoom reset, key input and disposal | `controls/<run>/results/gui.json`, `contracts.json` and PNGs in both result directories |
+| linux-x64, linux-arm64 | X11 via Xvfb, 1× and 2× OSR, scaled popup bounds and dismissal | `integration/<run>/gui.json` and per-case PNGs |
 | osx-arm64 | Signed lifecycle app, scaled OSR and popup, AppKit modal and event tracking loops | `integration/<run>/gui.json` and per-case PNGs |
 
-The Windows GUI job covers the managed subprocess. Automatic direct runs also replay the three frozen application hosts with the replacement Runtime and record per-host evidence under the controls run directory. The WPF Switch job also runs the complete comparison on the three Release packages together. Run `pwsh ./eng/pinvoke/verify-windows-controls.ps1 -PackageFeed <feed> -PackageManifest <package-contract.json>` to reproduce it. The packaged renderer must use the application executable. The `switch-win-x64-Wpf` artifact includes both processes' reports and the comparison under `controls/`.
+On WOW64 the two controls fixtures can share the Windows print bridge. The verifier records the system `%windir%\splwow64.exe` process separately in `windows-print-bridge.json` and requires all browser helpers to exit.
+
+The Windows GUI job covers the managed subprocess. Automatic direct runs also replay the three frozen application hosts with the replacement Runtime and record per-host evidence under the controls run directory. The WPF Switch job also runs the complete comparison on the three Release packages together. Run `pwsh ./eng/pinvoke/verify-windows-controls.ps1 -Rid $rid -PackageFeed <feed> -PackageManifest <package-contract.json>` to reproduce it. The packaged renderer must use the application executable. The `switch-<rid>-Wpf` artifact includes both processes' reports and the comparison under `controls/`.
 
 Check solid interiors and the split at half width against exact RGB `db3412` and `2468bc`. Compare popup dimensions to the view coordinates multiplied by the scale. Exclude text glyphs and their antialiased edges from color comparison. During visual review allow smoothing differences within the same text bounds, and reject clipped or displaced text. A WebGL renderer string and a GPU process are diagnostics. WPF uses CPU OSR.
 
 The Windows fixture starts a second process with the same `RootCachePath` for synchronous and asynchronous initialization. The `relaunch` entry in each `browser.json` records the checks for early exit, callback arguments, working directory and CEF UI thread delivery.
 
-The Windows controls suite opens browser popups with `window.open()` and a link using `target="_blank"`. It checks that the main page retains its browser and address, resizes without resizing the popup, receives clicks while both popups are open and remains usable after each closes.
+The Windows controls suite opens browser popups with `window.open()` and a link using `target="_blank"`. It checks that the main page retains its browser and address, resizes without resizing the popup, receives clicks while both popups are open and remains usable after each closes. With the P/Invoke WPF control, both native popups must own their context menus and dismiss them on an outside click.
 
 After Windows browser shutdown the harness allows remaining child processes up to five seconds to exit. If it observes any, it records their identities in `shutdown-children.json`. Surviving children fail the check.
 
@@ -38,7 +44,7 @@ Keep `gui.json`, `drag.verified.json` and the `automated-drag/` directory togeth
 
 For each [Windows browser demo](#demo-applications), follow the link on the start page and open About. Check Back, Forward, Reload and the address after each action. Navigate with Enter and confirm that Stop is enabled during a slow load. Resize the window, type into a web page, and close both demos. Check that their CEF child processes exit.
 
-Open a link that launches a separate window. Resize the main window and verify that its page fills the control, the popup retains its size and clicks reach the page under the pointer. Close the popup and check that the main page still responds.
+Open a link that launches a separate window. Resize the main window and verify that its page fills the control, the popup retains its size and clicks reach the page under the pointer. In the WPF demo, right-click inside the popup, then click elsewhere in the same popup. Verify that the native menu closes. Reopen it and check Esc and menu commands separately. Close the popup and check that the main page still responds and uses its WPF context menu.
 
 Run both Release executables concurrently. Minimize each demo and launch it again from the same build and from the other configuration. Verify that the original window returns to the foreground with its page intact, the new process exits successfully and no error dialog or extra Chromium window appears. Check that both demos can run together and that each starts again after closing.
 
@@ -48,6 +54,6 @@ On a logged-in macOS arm64 desktop run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-a
 
 ### Review evidence
 
-Start from a clean checkout of the reviewed commit. Copy [win-x64.review.json](win-x64.review.json) or [osx-arm64.review.json](osx-arm64.review.json) to `artifacts/review.json`. Enter the full commit SHA, reviewer, ISO date, display and Windows IME where applicable. For each run, set `report` to its `gui.json` path relative to the copy. Mark an observation `passed` only after reviewing all prompts for that run. Keep missing observations `pending` and record failures as `failed`. A timeout, forced cleanup or orphaned helper fails the run.
+Start from a clean checkout of the reviewed commit. Copy [win-x64.review.json](win-x64.review.json) or [osx-arm64.review.json](osx-arm64.review.json) to `artifacts/review.json`. For Windows set `rid` in the copy to the architecture under test. Enter the full commit SHA, reviewer, ISO date, display and Windows IME where applicable. For each run, set `report` to its `gui.json` path relative to the copy. Mark an observation `passed` only after reviewing all prompts for that run. Keep missing observations `pending` and record failures as `failed`. A timeout, forced cleanup or orphaned helper fails the run.
 
 Run `python -B tests/Gui/desktop_review.py artifacts/review.json --commit <full-sha>` (use `python3` on macOS). Retain the signed review, raw reports, optional recording and the resulting `review.verified.json` together. The validator checks the build, both Windows DPI levels and input evidence or the physical drag on macOS. Its result applies only to the selected platform. Automated reports retain `desktopReview: pending`. Compare local and CI commits using the PR head and test merge trees when their SHAs differ.

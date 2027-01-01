@@ -128,12 +128,10 @@ def inventory(profile, coverage, links):
         for target in (row, rows.get((row["asset"], row.get("accessorOf")))):
             if target and value not in target[field]:
                 target[field].append(value)
-    for scope, count in (("windows", 84), ("portable", 26)):
+    for scope, count in (("windows", 84), ("portable", 25)):
         members = coverage[scope]["members"]
         require(len(members) == count, scope)
         for m in members:
-            if m.get("extension") and m["member"] == "OffScreenHost.Run":
-                continue
             row = rows[m["asset"], m["token"]]
             require(row["name"] == m["name"] and m["evidence"] and
                     not any(c["scope"] == scope for c in row["cases"]), m)
