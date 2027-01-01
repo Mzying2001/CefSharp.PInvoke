@@ -123,6 +123,8 @@ jobs:
       - name: Validate runner inputs and assemble the candidate feed
         shell: pwsh
         run: |
+          python -B tests/Packaging/test_package_contract.py
+          if ($LASTEXITCODE) { throw 'Package archive tests failed.' }
           python -B tests/Packaging/test_candidate.py
           if ($LASTEXITCODE) { throw 'Candidate manifest tests failed.' }
           python -B eng/pinvoke/candidate.py assemble inputs candidate "${{ needs.shared-business.outputs.candidate-version }}" Release

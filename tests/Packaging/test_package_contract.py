@@ -1,4 +1,6 @@
+import io
 import sys
+import tarfile
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -28,6 +30,32 @@ class PackageTests(unittest.TestCase):
     def test_wrong_protocol(self):
         with self.assertRaisesRegex(ValueError, "protocol 3"):
             contract.check_surface(["protocol 3"], ["protocol 2"], "Backend.Ipc")
+
+    def test_macos_bundle_notices(self):
+        component = "Native.osx-arm64"
+        package_id = contract.PREFIX + component
+        icon = contract.PACKAGE_ICON
+        for complete in (True, False):
+            with self.subTest(complete=complete), tempfile.TemporaryDirectory() as tmp:
+                package = Path(tmp) / "native.nupkg"
+                data = io.BytesIO()
+                with tarfile.open(fileobj=data, mode="w") as bundle:
+                    for name in ("CEF-CREDITS.html", "CEF-LICENSE.txt", "CefSharp-LICENSE.txt"):
+                        if complete or name != "CEF-LICENSE.txt":
+                            bundle.addfile(tarfile.TarInfo("licenses/" + name))
+                with ZipFile(package, "w") as archive:
+                    archive.writestr(package_id + ".nuspec", f"""<package><metadata>
+                        <id>{package_id}</id><version>1</version>
+                        <license>LICENSE</license><icon>{icon.name}</icon></metadata></package>""")
+                    archive.writestr("LICENSE", "license")
+                    archive.writestr(icon.name, icon.read_bytes())
+                    archive.writestr(f"buildTransitive/net8.0/{package_id}.targets", "<Project/>")
+                    archive.writestr("tools/osx-arm64/bundle.tar", data.getvalue())
+                if complete:
+                    contract.check_archive(package, component, "1")
+                else:
+                    with self.assertRaisesRegex(ValueError, "CEF-LICENSE"):
+                        contract.check_archive(package, component, "1")
 
     def test_archive(self):
         for version, dependency, failure in [("2", "1", "identity"), ("1", "2", "dependencies"),

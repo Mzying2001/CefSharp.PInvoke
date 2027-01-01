@@ -179,7 +179,10 @@ namespace SharedOffScreen
         {
             // Hosted Windows runners open a new Notepad window for each CEF export.
             string name = Path.GetFileNameWithoutExtension(file);
-            for (int i = 0; i < 100; i++)
+            // Notepad can hide the temporary extension and take several seconds on first launch.
+            if (name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) name = Path.GetFileNameWithoutExtension(name);
+            var timer = Stopwatch.StartNew();
+            while (timer.Elapsed < TimeSpan.FromSeconds(15))
             {
                 var editors = Process.GetProcessesByName("notepad");
                 try
