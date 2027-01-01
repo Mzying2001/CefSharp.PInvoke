@@ -128,6 +128,7 @@ namespace SharedOffScreen
             var loaded = view.WaitForInitialLoadAsync();
             view.CreateBrowser();
             Require((await loaded.WaitAsync(TimeSpan.FromSeconds(15))).Success, "image transfer navigation");
+            await BrowserScenario.WaitForScriptContextAsync(view);
             await handler.Drag.VerifyAsync(view);
         }
 
@@ -190,6 +191,7 @@ namespace SharedOffScreen
 
         public static async Task VerifyDropAsync(IWebBrowser browser, RenderInput input = null)
         {
+            await BrowserScenario.WaitForScriptContextAsync(browser);
             var setup = await browser.EvaluateScriptAsync(@"(() => {
                 window.dropEvents = [];
                 const target = document.createElement('div');

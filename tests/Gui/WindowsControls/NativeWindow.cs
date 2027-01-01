@@ -46,6 +46,10 @@ namespace CefSharp.PInvoke.WindowsControls
         {
             var host = popup.GetHost();
             var window = host.GetWindowHandle();
+            await WaitForNativeAsync(() => IsWindowVisible(window) && GetWindowRect(window, out var bounds) &&
+                bounds.Right - bounds.Left > 100 && bounds.Bottom - bounds.Top > 100, "Popup window ready for input");
+            host.SetFocus(true);
+            host.SendMouseMoveEvent(new MouseEvent(100, 100, CefEventFlags.None), false);
             var before = VisibleWindows(window);
             host.SendMouseClickEvent(100, 100, MouseButtonType.Right, false, 1, CefEventFlags.None);
             host.SendMouseClickEvent(100, 100, MouseButtonType.Right, true, 1, CefEventFlags.None);
