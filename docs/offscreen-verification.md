@@ -2,13 +2,13 @@
 
 See [Build and test](build-and-test.md#test) for current commands and [verified API scope](support.md) for coverage.
 
-The current candidate compares twelve executions of one shared business assembly across six RIDs. The historical runs below cover only the architectures listed for each run.
-
 ## Recorded verification runs
 
-[GitHub Actions run 53119317724](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/53119317724) passed all 45 jobs at `b53bc96`. The six hosts verified 11 packages, 36 deployments and nine Windows package switches with rollback. The shared assembly passed all 12 scenarios from source and all 12 from packages. The win-x64 GUI job timed out opening a second context menu and passed on retry at the same commit. Interactive review remains pending.
+[GitHub Actions run 53119317724](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/53119317724) passed all 45 jobs at `b53bc96`. The six hosts verified 11 packages, 36 deployments and nine Windows package switches with rollback. The [shared scenario](support.md#shared-offscreen-scenario) passed in 12 processes from source and 12 from packages. The win-x64 GUI job timed out opening a second context menu and passed on retry at the same commit. Interactive review remains pending.
 
 The ten-minute WOW64 stress test completed 1,387 cycles and 22,192 script calls with a minimum browser lifetime of 400 ms. See the [address space limit](windows-offscreen.md) for faster renderer turnover.
+
+### Earlier three-RID baseline
 
 [GitHub Actions run 52933182840](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840) checked commit `3b14d35` with CefSharp 158.0.70. All three platforms passed ABI comparison, independent core package consumption, Runtime contracts and basic browser integration. The [final verification](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840/job/163897572693) checked the candidate packages, deployment reports and host results.
 
@@ -21,8 +21,6 @@ The ten-minute WOW64 stress test completed 1,387 cycles and 22,192 script calls 
 The [console fixture](../tests/Integration/OffScreenHost/ConsoleApplication.cs) waits for `OnContextInitialized` before starting browser work. The shared fixtures check outgoing Cookie headers, request interception, custom resource reads and JavaScript binding against the loopback origin. The [shared scenario](support.md#shared-offscreen-scenario) passed in five processes with the same business DLL in both the [source comparison](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840/job/163885184852) and the [package comparison](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840/job/163891877270). The official Windows control and Runtime provide the baseline. The fixtures require zero callback roots on shutdown.
 
 The local Windows desktop run verified the original WPF and OffScreen assemblies against the signed replacement Runtime. It checked two WPF instances, the Bitmap and PNG capture paths, and native child HWND resizing and destruction. `OnBeforeClose` ran on the CEF UI thread and Shutdown returned to the initialization STA with zero callback roots. [Windows control verification](runtime-binding.md#acceptance)
-
-Physical desktop review is separate from automated host verification.
 
 ## Lifecycle measurements
 

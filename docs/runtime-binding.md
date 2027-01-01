@@ -1,6 +1,6 @@
 # Runtime binding
 
-The official desktop baseline covers CefSharp 158.0.70 .NETCore on .NET 8 for Windows x64. See [reproduction commands](build-and-test-details.md#official-baselines-and-contracts) and [desktop observations](../tests/Switch/evidence/win-x64/acceptance.json).
+Windows x64, x86 and ARM64 compare the replacement Runtime with CefSharp 158.0.70 .NETCore on .NET 8. The [archived desktop observations](../tests/Switch/evidence/win-x64/acceptance.json) and [reference metadata](build-and-test-details.md#official-baselines-and-contracts) use Windows x64.
 
 ## Runtime build
 
@@ -65,7 +65,7 @@ Pass an `IBrowserProcessHandler` to `Cef.Initialize` to handle the notification 
 
 ## Windows packages
 
-Target `net8.0-windows` and set a single Windows RID before restore. For example, a WPF application on Windows ARM64 uses the following references with the candidate version supplied by the project.
+Target `net8.0-windows` and select a single RID before restore. Match `PlatformTarget` to the RID (`win-x86` → `x86`, `win-x64` → `x64`, `win-arm64` → `ARM64`). Restore again when changing architectures. This WPF example takes the package version from the consuming project.
 
 ```xml
 <PropertyGroup>

@@ -14,15 +14,15 @@ The helpers use the original Darwin argument vector and resolve the framework re
 
 Run `pwsh ./eng/pinvoke/build.ps1 -Rid osx-arm64 -Configuration Release` to assemble the fixture bundle. Run `pwsh ./eng/pinvoke/verify.ps1 -Rid osx-arm64 -Suite Integration` on a [configured macOS arm64 host](build-and-test.md#prerequisites). The native runner accepts `python3 eng/pinvoke/verify_macos_integration.py --stability` to include 20 cold starts and 100 browser cycles. Use `--stability-only` to run just these checks. Run `python3 -B eng/pinvoke/verify_offscreen_host.py` to check the .NET 8 control with the public CefSharp message loop APIs.
 
-Integration checks the renderer helper path and Seatbelt launch, navigation, CPU BGRA at 1× and 2×, popup geometry, decoded DevTools PNG colors and process cleanup. [Packaging](build-and-test-details.md#deployment-checks) verifies the signed console app in four publish modes. Its executables receive build UUIDs derived from their bundle identities and published content before signing. Both fixture apps use direct loopback HTTP.
+Integration checks the renderer helper path and Seatbelt launch, navigation, CPU BGRA at 1× and 2×, popup geometry, decoded DevTools PNG colors and process cleanup. Both fixture apps use direct loopback HTTP.
 
 The source host can monitor a new AppKit print panel with `CEF_PINVOKE_TEST_PRINT_PANEL=1`. A pass requires the Cancel button, panel dismissal and both page print events. The monitoring helper is compiled only into the test host.
 
 ### Package deployment
 
-The preview covers four publish modes with ad hoc signatures. Automated runs use `--use-mock-keychain` with disposable profiles to avoid interactive access prompts between builds. Only the test runner sets this flag. The candidate check matches each manifest to a successful sandboxed run with a Seatbelt renderer and clean shutdown. Distribution signing and real Keychain access across upgrades remain unverified and are outside preview acceptance.
+[Packaging](build-and-test-details.md#deployment-checks) derives executable UUIDs from bundle identities and published content before ad hoc signing. All four publish modes require a Seatbelt renderer and clean shutdown. The test runner alone sets `--use-mock-keychain` with disposable profiles. Distribution signing and real Keychain access across upgrades remain unverified.
 
-The single-file integration hosts keep the unmodified CefSharp.Core.dll in Contents/Resources with a relative link in Contents/MacOS. Its module initializer needs a file-backed assembly location. The runner verifies the signed bundle and checks the deployed bytes against the locked Common implementation before launch.
+The single-file integration hosts keep the unmodified `CefSharp.Core.dll` in `Contents/Resources` with a relative link in `Contents/MacOS`. Its module initializer needs a file-backed assembly location. The runner verifies the signed bundle and checks the deployed bytes against the locked Common implementation before launch.
 
 The packaged consumer records its renderer path, repeated navigation, PNG and clip results, and shutdown.
 

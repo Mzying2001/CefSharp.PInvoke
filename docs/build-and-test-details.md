@@ -10,13 +10,13 @@ Start with [Build and test](build-and-test.md) for local builds and tests. Use t
 
 Local builds and editors use the SDK selected by .NET. For an isolated SDK, prepend its installation directory to `PATH` and set `DOTNET_ROOT` for the CLI session. Keep project-specific runtime overrides out of Visual Studio so ServiceHub can use its private runtime.
 
-The [Visual Studio launcher](build-and-test.md#visual-studio) (`.\open-vs.bat` or `pwsh ./open-vs.ps1 -Rid $rid`) prepares the bindings, three control reference assemblies and local demo packages. For command-line builds, build individual projects.
+On Windows, `.\open-vs.bat -Rid $rid` (or `pwsh ./open-vs.ps1 -Rid $rid`) prepares bindings, control references and demo packages. For command-line builds, [build individual projects](build-and-test.md#run-the-browser-demos).
 
 ### Demo packages
 
 The launcher and the package preparation script default to Debug packages with embedded Runtime symbols. They reuse verified packages until the product version or requested package configuration changes. Switching the solution configuration in Visual Studio does not switch packages.
 
-| Task | `.\open-vs.bat` | `pwsh ./eng/pinvoke/prepare-demo-packages.ps1 -Rid $rid` |
+| Task | `.\open-vs.bat -Rid $rid` | `pwsh ./eng/pinvoke/prepare-demo-packages.ps1 -Rid $rid` |
 | --- | --- | --- |
 | Use optimized packages | `-DemoPackageConfiguration Release` | `-Configuration Release` |
 | Rebuild after changing the Runtime or deployment targets | `-RefreshDemoPackages` | `-Refresh` |
@@ -105,11 +105,11 @@ The full suite also runs isolated copies of the OffScreen deployment with a miss
 
 The [console host probe](build-and-test.md#build) checks the loaded Common, Runtime, managed subprocess bridge and control hashes, exception propagation, the renderer handshake, 1× and 2× rendering, PNG pixels and shutdown. Reports are under `artifacts/runtime/<rid>/offscreen-host/`. [Three-platform verification](offscreen-verification.md#recorded-verification-runs) covers the source-built control with both original Common assemblies. The Linux source probe uses a managed helper with the sandbox disabled. Package sandbox verification runs separately.
 
-CI runs Packaging on fresh runners. Each entry restores from the same eleven packages into an isolated cache and runs from outside the publish directory. Inspect `artifacts/runtime/<rid>/packaging/<run>/` for publish manifests, loaded modules, file attributes and process reports. CI compares twelve executions of the same business DLL against the official Windows baseline for both source and package builds.
+CI restores the [candidate feed](#candidate-feed) into isolated caches and launches consumers outside the publish directory. Inspect `artifacts/runtime/<rid>/packaging/<run>/` for publish manifests, loaded modules, file attributes and process reports. Compare [shared OffScreen results](support.md#shared-offscreen-scenario) separately for source and package builds.
 
 ## API behavior evidence
 
-Use the CI SDK to [run the suites](build-and-test.md#test). Run `Contracts` on each RID and `WindowsControls` on Windows. Each control creates 54 browsers for settings comparisons and two more for control and input probes.
+Run `Contracts` on each RID and `WindowsControls` on each Windows architecture with the [CI SDK](build-and-test.md#prerequisites). For existing results, [replay coverage](#replay-coverage-locally) or [inspect the reports](#behavior-coverage-reports). The [supplemental Windows probes](#additional-windows-model-checks) and [evidence reconciliation](#reconcile-the-supplemental-evidence) run separately.
 
 - **Windows** Set `CEF_PINVOKE_TEST_PRINT_DIALOG=1` on a disposable desktop before testing native print cancellation. Full WPF clipboard, source viewer and print checks require a GitHub-hosted Windows desktop.
 - **Linux** Permission checks require `xvfb-run` and `xauth` in addition to the display-free run.
@@ -198,9 +198,11 @@ Keep `protocol.json` beside `roundtrip.json`. The stream probe delivers 224 fixe
 
 The global probe runs each initialization overload and the external message pump in separate processes. It checks callback thread identity and shutdown. The crash key call checks invocation only when reporting is disabled. In a separate Windows run, the official runtime exited with `0x80000003` during shutdown after `QuitMessageLoop`. The replacement exited normally. For the paired internal loop test, both runtimes dispatch the delayed task on the initializing STA, return from `RunMessageLoop` and exit cleanly with `ShutdownWithoutChecks`. This avoids the additional pump in the official checked shutdown path.
 
-The staged checks initialize CEF and exercise 73 handler properties and 41 event subscriptions across WinForms, WPF, WPF HwndHost and OffScreen. Separate navigation tests observe 40 events across the four controls, including script messages and missing-file errors. The command checks exercise getter identity and query availability. They do not execute the commands. The delegate checks cover synchronous invocation, including reference parameters. The legacy asynchronous delegate methods throw `PlatformNotSupportedException` on both runtimes. The callback checks use controlled inputs to exercise fluent delegates, download paths, stream filtering and application settings. The utility checks cover pending tasks, thread initialization, HTML encoding, resource registration and local cookie timestamps. The renderer checks feed separate view and popup pixels into OffScreen and WPF paint callbacks, verify buffer copies and test disposal. The OffScreen check verifies that the renderer and both bitmap buffers share the same synchronization object. The native window probe checks focus, child placement, style, bounded memory copies and a bitmap snapshot. It also checks that `WindowInfo.Create` returns independent Runtime wrappers with default values, configures them with a live HWND in child and windowless modes, and accepts repeated disposal. The object checks verify window bounds, wrapper disposal, request context constructors, shared storage, completion callbacks and preference changes. The URL request probe exercises `Dispose(bool)` on the originating CEF UI thread after completing a loopback request. A subsequent status read throws `NullReferenceException` on the official runtime and `ObjectDisposedException` on the replacement. The comparator checks both observed exceptions. The payload checks compare drag clones, request headers and encoded uploads. Both runtimes retain the first materialized `PostData` after reassignment and keep a cached `Elements` list after `RemoveElements()`. A fresh request verifies that the underlying upload was cleared.
+The staged checks initialize CEF and exercise 73 handler properties and 41 event subscriptions across WinForms, WPF, WPF HwndHost and OffScreen. Separate navigation tests observe 40 events across the four controls, including script messages and missing-file errors. The command checks exercise getter identity and query availability. They do not execute the commands. The delegate checks cover synchronous invocation, including reference parameters. The legacy asynchronous delegate methods throw `PlatformNotSupportedException` on both runtimes. The callback checks use controlled inputs to exercise fluent delegates, download paths, stream filtering and application settings. The utility checks cover pending tasks, thread initialization, HTML encoding, resource registration and local cookie timestamps. The renderer checks feed separate view and popup pixels into OffScreen and WPF paint callbacks, verify buffer copies and test disposal. The OffScreen check verifies that the renderer and both bitmap buffers share the same synchronization object. The native window probe checks focus, child placement, style, bounded memory copies and a bitmap snapshot. It also checks that `WindowInfo.Create` returns independent Runtime wrappers with default values, configures them with a live HWND in child and windowless modes, and accepts repeated disposal. The object checks verify window bounds, wrapper disposal, request context constructors, shared storage, completion callbacks and preference changes. The URL request probe exercises `Dispose(bool)` on the originating CEF UI thread after completing a loopback request. Both runtimes throw `NullReferenceException` on a subsequent `RequestStatus` read. The comparator flags differing exceptions. The payload checks compare drag clones, request headers and encoded uploads. Both runtimes retain the first materialized `PostData` after reassignment and keep a cached `Elements` list after `RemoveElements()`. A fresh request verifies that the underlying upload was cleared.
 
-For the additional Windows OffScreen protocol comparison, build once against the official staged assemblies. Run the same probe DLL in both disposable copies. For `--live-events`, use a Python environment with `aioquic==1.10.0` installed and `python` on PATH. The embedded HTTP/3 fixture runs in a child process and binds only to IPv4 loopback.
+#### Windows protocol probes
+
+Build against the staged official assemblies and run the same probe DLL in both disposable copies. For `--live-events`, install `aioquic==1.10.0` and put `python` on PATH. The HTTP/3 child fixture binds to IPv4 loopback.
 
 ```powershell
 dotnet build $project -c Release "-p:ProtocolInputs=$officialApp"
@@ -241,43 +243,20 @@ The WPF accessibility probe feeds fixed layout and focus data into the accessibi
 
 The URL request probe serves a fixed response over loopback and checks four creation paths with default and explicit request contexts. Short and long weak references distinguish finalization of completed Runtime requests from explicit disposal. Extension checks exercise real scripts, navigation cancellation, selector timeout, zoom, cookies, preferences, PDF output, document updates and raw protocol calls.
 
-The 632 distinct live command declarations include 497 typed returns, 132 matching protocol rejections and three shared decoding failures. Both clients raise `JsonException` on nested arrays from `DOM.getContentQuads`, `DOMStorage.getDOMStorageItems` and `DOMSnapshot.captureSnapshot`. The document probe reads back complete stylesheets after editing media queries, keyframes, registered properties, container queries, supports conditions and scopes. It verifies DOM and CSS changes, viewport emulation, file selection, accessibility children, runtime inspection, profiler sampling and input delivery in the browser.
+#### Interpreting live protocol results
 
-Debugger checks search fixture source, install breakpoints, read a paused frame local, and resume the script. DOM mutation and click listener breakpoints interrupt the expected page operation. After removal, the operation completes without pausing. Animation controls verify the timing and identity of a page animation. Heap profiling verifies tracking, snapshots and object lookup in the isolated fixture.
+Compare typed CefSharp callbacks with raw DevTools traffic in each deployment. Cross-process checks compare relationships between documents, contexts, requests, scripts, nodes and stylesheets. IDs, timings and heap measurements vary.
 
-The loopback probe compares response data, cookie mutations, IndexedDB records, empty cache administration, storage-key clearing and quota reset. Page commands verify navigation, history traversal, reload, stylesheet content and search, and document replacement. The persistent storage profile uses a short temporary path on Windows. It also verifies Fetch request continuation, fulfillment, failure, challenge handling and streamed responses. The report links each request ID to the typed method and compares response fields, model types, error details and selected DOM values.
+| Area | Evidence to inspect |
+| --- | --- |
+| Commands | Separate typed returns from protocol rejections and decoding errors. Both clients throw `JsonException` on nested arrays from `DOM.getContentQuads`, `DOMStorage.getDOMStorageItems` and `DOMSnapshot.captureSnapshot`. |
+| Events | Match typed callbacks to raw IDs and payloads. Check that raw events continue after typed handler removal. Count forwarded socket and Bluetooth events separately. |
+| Documents and debugging | Verify DOM and CSS changes, input, accessibility, breakpoint removal and resumption. Match triggered coverage to a script, function range and invocation. Compare compilation cache bytes by SHA-256. |
+| Storage and network | Check cookies, IndexedDB, quota reset, storage mutations, authentication, resource streams, cache hits and navigation. Match WebSocket frames by request ID, HTTP/2 Early Hints by navigation ID and HTTP/3 WebTransport events by transport ID and timestamp order. |
+| Rendering and tracing | Check PNG dimensions, bytes and frame acknowledgement, tracing completion without data loss, and WebAudio node creation, wiring and destruction. |
+| Browser UI and recovery | Check tab search replies, FedCM and Bluetooth chooser cancellation, autofill, drag data and file selection. After renderer termination, verify crash events, reload and the page title. The SelfHost exit check expects `Render process gone.` from both observers. |
 
-A separate Chrome-style window verifies the typed and raw replies to the open and close tab search commands. The same window displays a FedCM account chooser using an isolated loopback provider. The probe matches the account and dialog IDs and checks cancellation in the page.
-
-The live event probe enables Bluetooth emulation through the temporary profile’s ephemeral loopback debugging endpoint. The Chrome page requests a device with user activation. The probe matches the empty device list and prompt ID, cancels the prompt through CefSharp and checks the page receives `NotFoundError`.
-
-The live event probe uses SelfHost child processes. After the renderer crash and recovery checks, a private signal tells the test renderers to exit with code zero. Both the native and typed inspector events must report `Render process gone.`.
-
-The event profile explicitly enables private verification tokens. Clearing the loopback issuer must deliver an empty update event while tracking is active. This checks notification delivery without issuing a token.
-
-The profiler probe starts triggered coverage before navigation and matches the main document’s `DomContentLoaded` delta to a script ID, function range and single invocation. Empty paint notifications do not qualify.
-
-The ad tagging fixture indexes a single image rule in the temporary profile. It binds a DOM node before assigning its loopback image URL and checks that both deliveries name that node and the image-only rule `ad-marker.svg$image`.
-
-The compilation cache check requests eager compilation of an external loopback script, verifies its execution and matches the typed cache bytes to the raw event by SHA-256 within each process.
-
-Enabling device-bound session tracking on a fresh profile yields an empty session list. Re-enabling after typed handler removal produces a second raw snapshot. The HTTPS fixture limits its certificate exception to a per-run public key. It receives a registration POST and returns malformed JSON. Both observers must identify the failed creation by event ID, site and `InvalidConfigJson`. Successful registration and refresh remain unverified. The reporting endpoint returns HTTP 503 so Chromium updates the original report’s attempt count. A truncated loopback signed exchange verifies that the typed network notification carries the raw request ID and header error. Successful signature validation remains untested.
-
-Both Windows deployments return `-32601` for SmartCardEmulation report methods. The live event probe matches raw event bodies to typed callbacks for 182 DOM, stylesheet, runtime, debugger, animation, profiling, navigation and network events. These include runtime binding calls and exceptions, debugger pause and resume, iframe attachment and removal, document response data and inspector-blocked requests. The event probe also matches real shadow root and intercepted file chooser callbacks to raw node and frame identifiers. A second shadow root reaches the raw observer after the typed handler is removed. Lifecycle checks cover text edits, stylesheet removal, child context destruction and main-frame loading.
-
-The loopback fixture also verifies fragment and full navigation, four local-storage mutations, a server-sent event and matching request and response header events. Fetch checks match the paused request ID to the authentication challenge, verify the page response and confirm handler removal on a separate request. Storage checks correlate bucket IDs with IndexedDB and cache writes, verify cached response bytes and deletion, and repeat writes after tracking stops. The service worker fixture checks registration and version IDs, stops and restarts the active worker, receives push and sync messages, captures a script error and verifies unregistration. Page, overlay, breakpoint and emulation checks compare typed and raw command results. Background sync registration is matched to the worker and storage key. All BluetoothEmulation methods return method-specific errors with code `-32601` on both deployments. Each leak detection command runs last in its own process. Both deployments report a leak detection failure with code `-32000`.
-
-The WebSocket fixture checks the HTTP upgrade, text frames in both directions and clean closure against a single request ID. Screencast checks validate PNG dimensions, image bytes and frame acknowledgement.
-
-Tracing checks cover a user timing mark, a memory dump and completion without data loss. An offline WebAudio graph verifies context, listener, node and parameter identifiers and connection changes. Removing the audio iframe verifies destruction of the context, listener, node and listener parameter. After removal of the typed context listener, the raw observer still receives the next context. Animation and profiler events verify changed timing, matching profile IDs, heap statistics and the snapshot header. The event comparison checks relationships between page, execution context, request, script, node and stylesheet identifiers within each deployment. Timing, process and heap measurements vary.
-
-The localhost fixture checks both network resource overloads by metadata token, reads and closes each stream, and lists an origin-private directory.
-
-The document fixture checks virtual time, synthetic gestures, manual and instrumentation pauses, debugger resumption and page closure. The event process enables experimental Web platform features for localhost WebMCP registration and matches tool calls to their responses. It checks browser download denial, worker session messages, media failures, dialogs, inspection, screenshot bounds and an unsuccessful prerender. The device metrics fixture checks a landscape lock at 90 degrees. The localhost token request reports missing issuer keys and zero tokens issued.
-
-The WebTransport fixture pins a temporary certificate, waits for the HTTP/3 connection and checks the close code. All three lifecycle events must have the same transport ID and ordered timestamps. An HTTP/2 loopback navigation checks the 103 Early Hints preload link against the navigation request ID. The loopback server also checks an unsuccessful WebSocket handshake and generates a report-only CSP violation on a temporary HTTPS origin. The certificate callback matches both the local origin and the generated certificate. The isolated process shortens the reporting delay and checks that the attempt count increases for the same report ID. This check does not establish successful delivery.
-
-The event probe checks the autofilled fields, intercepted drag data, resource cache hit and history restoration failure. It matches a renderer termination error with crash notifications, reloads the page and checks the title. The command probe verifies repaint after the GPU crash request and checks that the embedded browser is valid at the time Browser.close is acknowledged. The virtual authenticator fixture creates, signs, updates and deletes a localhost credential. Both deployments reject the nested byte array in AddCredential as an invalid binary parameter. Page checks correlate prefetch attempts with their rule and loader, match pseudo-element creation and removal, and verify heap snapshot completion. Capability checks include unavailable domains, absent identifiers and commands issued outside a debugger pause. These Windows observations supplement the cross-platform report.
+**Scope limits.** Windows page targets reject BluetoothEmulation and SmartCardEmulation commands with `-32601`. The Bluetooth chooser uses a browser-level endpoint. Clearing the test issuer verifies an empty notification without issuing a token. A malformed registration response verifies `InvalidConfigJson` only. HTTP 503 verifies retry accounting, and a truncated signed exchange verifies error reporting. Successful registration, refresh, report delivery and signature validation remain untested.
 
 ### Reconcile the supplemental evidence
 
@@ -288,7 +267,9 @@ python -B tests/Contracts/PublicData/verify_observation_index.py $candidateAttem
 if ($LASTEXITCODE) { throw 'Evidence reconciliation or compatibility review failed' }
 ```
 
-The summary checks the candidate manifest, binding results, the six host matrices and the declaration keys. Use `--declarations-only` to verify the declaration links, raw observation hashes and offsets while candidate jobs are pending. Both modes retain every declaration. `declarationsReviewed` requires linked evidence or a reviewed delivery limitation. Each limitation matches the reference assembly digest, exact member and evidence kind. Review new gaps against official CefSharp under the same conditions. Shared framework restrictions, missing fixture prerequisites and events neither side reproduced can be recorded without claiming successful delivery. `nativeCoverageComplete` tracks direct coverage separately.
+This supplemental verifier uses the original six control configurations on `win-x64`, `linux-x64` and `osx-arm64`. Use the [CI coverage report](#behavior-coverage-reports) for the full six-RID matrix. The verifier checks the candidate manifest, binding results and declaration keys. While candidate jobs are pending, `--declarations-only` checks declaration links, raw observation hashes and offsets.
+
+Both modes retain every declaration. `declarationsReviewed` requires linked evidence or a reviewed delivery limitation matched by reference digest, member and evidence kind. Review gaps against official CefSharp under the same conditions. Record shared framework restrictions, missing prerequisites and unreproduced events separately from successful delivery. `nativeCoverageComplete` tracks direct coverage.
 
 For sign-off run the full check with `--require-compatible`. It writes the summary and exits unsuccessfully if `compatibilityAccepted` is false. Inspect `behaviorDifferences` and `unreviewedDelivery`. Omitting the flag allows diagnostic reports while differences remain open. Invalid evidence and failed paired comparisons still fail verification in either mode. A confirmed replacement defect or behavior difference blocks sign-off even when a delivery limitation applies.
 
@@ -363,7 +344,7 @@ if ($IsWindows) {
 }
 ```
 
-On Linux, `python3 -B eng/pinvoke/verify_linux_integration.py --stability-only --performance` runs the performance checks directly. Omit `-Performance` from the standalone Stability suite for the additional sandbox checks.
+On Linux, `python3 -B eng/pinvoke/verify_linux_integration.py --stability-only --performance` runs these checks directly. Omit `-Performance` from the standalone Stability suite for additional sandbox checks. On WOW64, the ten-minute stress case keeps each browser alive for at least 400 ms because of the [32-bit address space limit](windows-offscreen.md).
 
 Inspect `artifacts/<rid>/integration/<run>/performance.json` and the [lifecycle journals](offscreen-verification.md#lifecycle-measurements). Each host reports cold and warm first paint, CPU, allocation and working set trends. Compare warm RSS with managed heap samples after forced collections, callback roots, CEF logs and native diagnostics before attributing a rise to a leak. The [Windows comparison](../tests/Switch/README.md#official-baselines) uses official CefSharp measured in the same WPF pair. Performance differences are informational. Real-time antivirus protection such as Microsoft Defender can delay CEF child process startup and increase cold first paint times. All hosts require complete journals, successful shutdown and clean helper exit.
 
@@ -381,7 +362,7 @@ Full CI records runner metadata and available diagnostic paths in each `environm
 
 Run [CI](../.github/workflows/ci.yml) with `candidate` enabled and `runtimeOnly` and `officialOnly` disabled. The shared business build fixes the candidate version for all six RIDs. Rerunning failed jobs retains that version. A full rerun creates a new version.
 
-Check out the tested commit. Extract each artifact under its own name in `artifacts/evidence`. Copy the JSON files from `shared-comparison` to the evidence root. Preserve the paths in `release-verification.json` and the original file bytes.
+Check out the tested commit. Extract the three JSON files from `shared-comparison` directly into `artifacts/evidence`. Use the `sha256` keys in `release-verification.json` to select the other artifacts and extract them under their artifact names in that directory. Preserve the original bytes. The [CI result](../.github/workflows/ci.yml) is in the separate `candidate-verification` artifact.
 
 ```powershell
 & $python -B eng/pinvoke/verify_upgrade.py artifacts/evidence --output artifacts/verification.json
@@ -426,4 +407,9 @@ Extraction writes package-qualified paths to `artifacts/official-assets/assets.j
 
 ### Compare reports
 
-Enable only `officialOnly` in CI to collect `common-<rid>` and `official-win-x64` artifacts. To compare downloaded reports, extract each Common artifact into its own named folder and run `& $python -B tests/Contracts/check_common.py (git rev-parse HEAD) common-win-x64/common.json common-win-x86/common.json common-win-arm64/common.json common-linux-x64/common.json common-linux-arm64/common.json common-osx-arm64/common.json`. Missing, duplicate or mixed-commit reports fail the comparison.
+Enable only `officialOnly` in CI. Extract `common-<rid>` artifacts into separate directories under `artifacts/common-reports`. Keep the Windows x64 baseline (`official-win-x64`) separate. The comparison rejects missing, duplicate or mixed-commit reports.
+
+```powershell
+$reports = @(Get-ChildItem artifacts/common-reports/common-*/common.json -File | Select-Object -ExpandProperty FullName)
+& $python -B tests/Contracts/check_common.py (git rev-parse HEAD) @reports
+```

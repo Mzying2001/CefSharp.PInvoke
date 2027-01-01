@@ -2,7 +2,7 @@
 
 ## Runtime verification
 
-The recorded coverage below applies to win-x64, linux-x64 and osx-arm64. The [six-RID candidate](offscreen-verification.md#recorded-verification-runs) also passed automated checks on win-x86, win-arm64 and linux-arm64. The figures below exclude those three targets. Contracts checks the managed Common facade and the replacement surface on each RID. Windows desktop hosts target net8.0-windows and use the original CefSharp 158.0.70 .NETCore assemblies. The [console host](runtime-binding.md#windowless-console-host) uses the .NET 8 OffScreen control built from the same release on all three platforms.
+The [six-RID candidate](offscreen-verification.md#recorded-verification-runs) checks the Common facade and replacement Runtime on Windows x64, x86 under WOW64 and ARM64, Linux x64 and ARM64, and macOS ARM64. Windows desktop hosts use the original CefSharp 158.0.70 .NETCore controls. The [console host](runtime-binding.md#windowless-console-host) uses the .NET 8 OffScreen control built from the same release.
 
 ### Dependency compatibility
 
@@ -10,13 +10,13 @@ The independent core packages contain Backend.Cef and Backend.Cef.Interop withou
 
 ## Windows package switching
 
-Direct [Windows comparisons](runtime-binding.md#acceptance) verify the application DLL, compiled WPF BAML, the WinForms child HWND and OffScreen rendering. The [package checks](build-and-test-details.md#deployment-checks) cover Debug and framework-dependent multi-file Release on win-x64. The [frozen hosts](../tests/Switch/README.md) verify switching back to the same official version after rebuilding the application with unchanged source and plugin bytes.
+[Windows comparisons](runtime-binding.md#acceptance) check application DLLs, WPF BAML, WinForms child windows and OffScreen rendering. [Packaging](build-and-test-details.md#deployment-checks) covers Debug and framework-dependent multi-file Release on all three Windows RIDs. Each [Switch test](../tests/Switch/README.md) restores the official packages, switches to PInvoke and restores the official version again. The plugin stays identical within each test. Only win-x64 uses the archived binary. The other RIDs build it once from pinned source.
 
 ## Shared OffScreen scenario
 
-[SharedOffScreen](../tests/Integration/SharedOffScreen) builds one .NET 8 business assembly. Windows runs it with the original desktop control against each Runtime and with the source-built console control against the replacement Runtime. Linux x64 and macOS arm64 use the same business DLL and console API. Each process loads the loopback page, evaluates scripts and a Promise, checks an exception and a second document, and captures a 320×240 PNG and a 64×40 clip.
+[SharedOffScreen](../tests/Integration/SharedOffScreen) builds one .NET 8 business DLL. Each Windows RID runs it three ways, with the desktop control on the official and replacement Runtimes and with the console control on the replacement Runtime. Both Linux RIDs and macOS run the console control. Each process checks scripts, a Promise, an exception, a second document, a 320×240 PNG and a 64×40 clip.
 
-Compare the five `shared-offscreen.json` reports with `python -B eng/pinvoke/shared_offscreen.py compare <directory>`. The checks require matching business DLL and page hashes, the expected control and Runtime in each process, identical script results, decoded colors, geometry and clean shutdown. The [allowed differences](../tests/Integration/SharedOffScreen/platform-differences.json) cover platform details and PNG encoding.
+Run `python -B eng/pinvoke/shared_offscreen.py compare <directory>` separately for source and package results. Each directory must contain 12 `shared-offscreen.json` reports. The verifier checks DLL and page hashes, control and Runtime identity, script results, decoded pixels, geometry and shutdown. See [allowed platform and PNG differences](../tests/Integration/SharedOffScreen/platform-differences.json).
 
 The host probes compare process callbacks, popup ownership, close order, wrapper disposal, window configuration, DevTools, search and command handling. Closing a native browser and disposing its cached host wrapper are separate operations. Disposing the host does not close the browser. Keep the host alive while its control still needs it.
 
@@ -24,36 +24,39 @@ Window message and HWND checks use Win32 on Windows. Linux and macOS probe rejec
 
 ## Automated desktop verification
 
-Automated acceptance includes Windows popup geometry and hit testing with pixel inputs scaled for 96 and 144 DPI and the macOS CoreGraphics drag test. Track [interactive desktop review](../tests/Gui/README.md#interactive-review) separately. Automated runs leave Windows visual sign-off and physical dragging on Apple Silicon pending. They do not produce a reviewer signature or establish physical input.
+Automation checks Windows popup geometry and hit testing at 96 and 144 DPI and macOS dragging via CoreGraphics. Windows visual sign-off and physical dragging on Apple Silicon still require [interactive review](../tests/Gui/README.md#interactive-review).
 
 ## Member-level evidence
 
-The CI behavior report tracks 682 direct members of 102 interfaces separately from the 19,160 reference metadata entries. A member counts globally when all applicable hosts have passing assertions. The report keeps lifecycle checks for interfaces without direct members, including `IRegistration`. Existing scenario mappings remain pending until backed by individual assertions. See [API behavior evidence](build-and-test-details.md#api-behavior-evidence) for reproduction.
+[CI at `b53bc96`](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/53119317724) verified **678 of 682 direct members** and **98 of 102 interfaces**. A member counts globally only when every applicable host passes. The table groups identical results across 15 host configurations. Counts are per configuration, excluding inapplicable members. No host reported partial or missing implementations in this comparison. See [coverage reproduction](build-and-test-details.md#replay-coverage-locally).
 
-The 158.0.70 comparison at `aada017` verified **678 of 682 members** and **98 of 102 interfaces** across applicable hosts. Each row uses its own applicable denominator. The candidate `158.0.70-candidate.52748913538.1` passed all 24 jobs, including all three Windows control upgrades and rollbacks. The verification checked 1,057 evidence digests. [Source and candidate run](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52748913538).
+| Control | Architectures | Verified members | Pending | Verified interfaces |
+| --- | --- | ---: | ---: | ---: |
+| Linux .NET 8 OffScreen | x64, ARM64 | 642/643 | 1 | 93/94 |
+| macOS .NET 8 OffScreen | ARM64 | 642/642 | 0 | 94/94 |
+| Windows .NET 8 and desktop OffScreen | x64, x86, ARM64 | 644/646 | 2 | 92/94 |
+| Windows WPF | x64, x86, ARM64 | 663/665 | 2 | 97/99 |
+| Windows WinForms | x64, x86, ARM64 | 604/604 | 0 | 92/92 |
 
-| Host | Verified | Partial | Missing | Pending | Inapplicable | Coverage | Verified interfaces |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| linux-x64 .NET 8 OffScreen | 642 | 0 | 0 | 1 | 39 | 99.84% | 93/94 |
-| osx-arm64 .NET 8 OffScreen | 642 | 0 | 0 | 0 | 40 | 100.00% | 94/94 |
-| win-x64 .NET 8 OffScreen | 644 | 0 | 0 | 2 | 36 | 99.69% | 92/94 |
-| win-x64 Desktop OffScreen | 644 | 0 | 0 | 2 | 36 | 99.69% | 92/94 |
-| win-x64 WPF | 663 | 0 | 0 | 2 | 17 | 99.70% | 97/99 |
-| win-x64 WinForms | 604 | 0 | 0 | 0 | 78 | 100.00% | 92/92 |
+CI lacks Linux print cancellation and Windows accelerated paint observations on the affected controls. [Earlier supplemental checks](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52748913538) at `aada017` covered those cases locally on x64. The current CI totals exclude those results.
 
-All 30 `IBrowserSettings` members passed, including paired observations of all 27 writable properties on each host. Coverage includes agreement on settings that have no visible effect in the tested configuration. All six hosts replaced a word marked by the native spell checker. All hosts observed a capture error when the test audio utility disconnected and received samples on a subsequent stream. Windows OffScreen used CPU rendering in CI. A separate Windows comparison observed BGRA textures with both runtimes on desktop OffScreen and WPF, and with the replacement on .NET 8 OffScreen. The CI totals exclude local observations. At the same commit, six Windows texture checks and one Linux print cancellation check brought the combined totals to 682 of 682 members and 102 of 102 interfaces. The missing column counts unconditional `NotSupportedException` bodies in the five primary implementations scanned by [Runtime findings](../tests/Contracts/runtime_findings.py). Both `IBrowserHost.SendKeyEvent` overloads produced page keyboard events and text on all six hosts. On Linux and macOS, `IWindowInfo.SetAsChild(IntPtr)` is inapplicable because it requires a Windows HWND. The explicit bounds overloads and `SetAsPopup` store window metadata on those platforms. Creating a native child or popup from that metadata still requires Windows.
+All 30 `IBrowserSettings` members passed, including comparisons of 27 writable properties. The hosts also verified spelling replacement, recovery after an audio utility disconnect and both `IBrowserHost.SendKeyEvent` overloads. On Linux and macOS, `IWindowInfo.SetAsChild(IntPtr)` requires an unavailable Windows HWND. Explicit bounds and `SetAsPopup` store metadata, but creating a native child or popup from it requires Windows.
+
+### Declaration evidence
 
 Production consumers resolved 143/143 Runtime references on Windows and 141/141 on each other RID. The Runtime comparison found no unmatched declarations. Of 19,160 public entries, 1,545 link directly to a caller or implementation. The separate declaration report still lists 3,061 pending entries, including 2,083 methods. In that report, another 828 entries have proxy evidence only and 838 have serialization samples only. The eight static review candidates per RID cover two settings lifetime properties, the base wrapper constructor, four managed settings or snapshot disposal hooks and the macOS source visitor. The frame releases its own reference independently. The OffScreen fixture verifies that disposing the host wrapper twice leaves the browser valid and rejects subsequent host calls.
 
-[Supplemental Windows checks](build-and-test-details.md#additional-windows-model-checks) link observations to all 3,061 initially pending declarations, including the Windows SelfHost child entry point and three WPF handlers exercised with a synthetic pen. All 838 sample types have additional serialization checks. Of the 828 proxy entries, 219 events received injected streams, and 179 of those events also reached typed subscribers during real browser activity. The 608 methods exercised against live browsers include 473 typed returns, 132 protocol rejections and shared decoding errors for `DOM.getContentQuads`, `DOMStorage.getDOMStorageItems` and `DOMSnapshot.captureSnapshot`. Browser.Crash still has only proxy evidence. The remaining 40 events lack direct browser-host delivery. Separate target fixtures verify 12 socket and three Bluetooth event types through live WebSocket forwarding. Windows page targets reject BluetoothEmulation and SmartCardEmulation commands with code `-32601`. Browser-level Bluetooth emulation enables the device chooser check. Bluetooth operation events still lack direct page delivery. The locked Chromium build enables the smart-card handler only on ChromeOS. The 40 events and one proxy method remain visible in the direct coverage totals. Their reviewed limitations do not block compatibility acceptance. These counts do not establish native delivery.
+The separate [supplemental Windows review](build-and-test-details.md#additional-windows-model-checks) covered the pending declarations and serialization samples in the earlier baseline. It found no outstanding paired differences. Both runtimes throw `NullReferenceException` when reading `UrlRequest.RequestStatus` after `Dispose(true)`.
 
-The combined declaration review passed for all 19,160 entries with no outstanding paired differences. Both runtimes throw `NullReferenceException` when reading `UrlRequest.RequestStatus` after `Dispose(true)`. The replacement checks the native lifetime before accessing the request.
+Of 219 events tested with injected streams, 179 also reached typed subscribers during browser activity. The remaining 40 events and the proxy-only `Browser.Crash` method have [reviewed delivery limitations](build-and-test-details.md#reconcile-the-supplemental-evidence). These observations do not establish direct native delivery on all six RIDs.
+
+### Browser behavior
 
 Real WinForms and WPF popups report address and loading changes to their handlers. The parent control retains its own address. WinForms also verifies page focus and blur when focus moves between the browser and a sibling control, and checks parent window movement delivery, unsubscription and hook release.
 
 The shared request checks cover header replacement, referrer policy, request classification, wrapper identity, post elements and disposal. After the first non-null `IRequest.PostData` read, assigning another body changes the submitted data but leaves the cached wrapper in place, even after that wrapper is disposed. The frame navigation fixture checks the submitted bytes against the loopback response.
 
-All six hosts verified downloads, file selection, JavaScript dialogs, PDF generation, media requests and permission prompts. Linux required Xvfb for prompt delivery. Native `IBrowserHost.Print` cancellation passed on all four Windows hosts and macOS in CI. An Ubuntu check at the candidate commit confirmed cancellation through the XDG print portal. [Linux console browser](linux-offscreen.md#console-browser).
+The shared probes cover downloads, file selection, JavaScript dialogs, PDF generation, media requests and permission prompts. Linux requires Xvfb for prompt delivery. See [Linux console browser](linux-offscreen.md#console-browser).
 
 The link context menu test exercises all 49 menu model members through command and index operations. It verifies link parameters, cancellation, command delivery and callback disposal.
 

@@ -4,9 +4,9 @@ Run the commands from the repository root in PowerShell 7. [Build](#build) for t
 
 ## Architecture validation
 
-[Candidate verification](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/53119317724) passed on all six RIDs, including `win-x86` under WOW64 and native `win-arm64` and `linux-arm64`. [Interactive desktop review](../tests/Gui/README.md#interactive-review) remains separate.
+Run build and verification scripts on the [matching host](../eng/pinvoke/target.ps1). The exception is `win-x86` under WOW64 on x64 Windows. Set `$rid = 'win-x86'` after the setup block below. The PowerShell scripts take `-Rid` and the OffScreen probe takes `--rid`.
 
-For WOW64 use x64 PowerShell, Python and SDK with the MSVC x86 tools, win-x86 host pack and x86 .NET and WindowsDesktop runtimes 8.0.34. Pass `-Rid win-x86` to build and verify and `--rid win-x86` to the OffScreen probe.
+See [six-RID candidate results](offscreen-verification.md#recorded-verification-runs) and the separate [interactive desktop review](../tests/Gui/README.md#interactive-review).
 
 ## Prerequisites
 
@@ -16,11 +16,13 @@ To match [CI](../.github/global.json), install SDK 8.0.428 with runtime 8.0.34 a
 
 | RID | Additional requirements |
 | --- | --- |
-| [`win-x64`](windows-offscreen.md) | Windows SDK, Visual C++ x64 build tools, an x64 .NET SDK and Microsoft.WindowsDesktop.App 8.0.34. Windows bootstrap builds need the win-x64 host pack 8.0.34. Sign in to a desktop session for GUI, control and package switching tests. |
-| [`win-x86`](windows-offscreen.md) | Use the WOW64 prerequisites above and sign in to a desktop session. |
-| [`win-arm64`](windows-offscreen.md) | Native ARM64 Windows, Windows SDK, Visual C++ ARM64 tools, ARM64 .NET SDK, host pack and Windows Desktop runtime. Use a desktop session for GUI checks. |
+| [`win-x64`](windows-offscreen.md) | Windows SDK, MSVC x64 tools, x64 .NET SDK, host pack and Desktop runtime. |
+| [`win-x86`](windows-offscreen.md) | x64 Windows, PowerShell, Python and .NET SDK. Install the Windows SDK, MSVC x86 tools, win-x86 host pack and x86 .NET and Desktop runtimes. |
+| [`win-arm64`](windows-offscreen.md) | Native ARM64 Windows, Windows SDK, MSVC ARM64 tools, ARM64 .NET SDK, host pack and Desktop runtime. |
 | [`linux-x64` and `linux-arm64`](linux-offscreen.md) | Install binutils and the shared libraries required by CEF as listed in the [Linux CI job](../.github/workflows/ci.yml) and use Xvfb and xauth for browser tests. Sandboxed runs require a non-root session with [user namespaces and seccomp](linux-offscreen.md#console-browser). |
 | [`osx-arm64`](macos-offscreen.md) | Install the Xcode command-line tools. See [desktop checks](../tests/Gui/README.md) for mouse permissions and interactive runs. |
+
+On Windows, use the 8.0.34 host pack and Desktop runtime for the target RID. Sign in to a desktop session for GUI, control and package switching tests.
 
 ```powershell
 dotnet --version
