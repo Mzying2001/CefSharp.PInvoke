@@ -65,7 +65,20 @@ Pass an `IBrowserProcessHandler` to `Cef.Initialize` to handle the notification 
 
 ## Windows packages
 
-Target `net8.0-windows` and `win-x64`. Use the version in [the generated package manifest](build-and-test-details.md#package-verification). Each desktop entry brings in Common. The application must also reference `CefSharp.PInvoke.Native.$(RuntimeIdentifier)` at the same version. Libraries can remain RID-free. Common supplies the original CefSharp and Core assemblies, depends on the signed Runtime and checks for competing package providers at build and publish time. Multiple controls can share one version.
+Target `net8.0-windows` and set a single Windows RID before restore. For example, a WPF application on Windows ARM64 uses the following references with the candidate version supplied by the project.
+
+```xml
+<PropertyGroup>
+  <RuntimeIdentifier>win-arm64</RuntimeIdentifier>
+  <PlatformTarget>ARM64</PlatformTarget>
+</PropertyGroup>
+<ItemGroup>
+  <PackageReference Include="CefSharp.PInvoke.Wpf" Version="[$(CefSharpPInvokePackageVersion)]" />
+  <PackageReference Include="CefSharp.PInvoke.Native.$(RuntimeIdentifier)" Version="[$(CefSharpPInvokePackageVersion)]" />
+</ItemGroup>
+```
+
+Use the version in [the generated package manifest](build-and-test-details.md#package-verification). Each desktop entry brings in Common. The application must also reference `CefSharp.PInvoke.Native.$(RuntimeIdentifier)` at the same version. Libraries can remain RID-free. Common supplies the original CefSharp and Core assemblies, depends on the signed Runtime and checks for competing package providers at build and publish time. Multiple controls can share one version.
 
 Debug starts the .NET 8 apphost with `subprocess/Backend.Subprocess.exe`. Other configurations use the CEF sandbox launcher as `App.exe` with the native `App.dll`. The bootstrap loads `managed/App.dll` through hostfxr. Its dependency manifest, runtime configuration and managed dependencies stay in `managed/`. Build and publish place application content and plugins relative to the executable, with no extra copy in `managed/`. Keep the executable, DLLs, `App.exe.cef` and `subprocess/` together. Launch the executable after a framework-dependent multi-file publish. Single-file, self-contained, trimmed and Native AOT deployment are unsupported.
 
@@ -73,7 +86,7 @@ Build and publish apply the managed entry assembly's Windows version information
 
 ## Acceptance
 
-Run `pwsh ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite WindowsControls` in a logged-in Windows desktop session with the pinned .NET 8 Desktop runtime and Windows CEF build dependencies. The fixture uses original WPF, WinForms and OffScreen DLLs with the signed replacement Runtime. It checks two WPF controls, CPU Bitmap capture, DevTools PNG capture and a real child HWND. For HWND hosting, the CEF UI thread signals `DoClose`, the owner STA destroys the parent window, and the CEF UI thread reports `OnBeforeClose` before final Shutdown. The fixture records assembly identity, helper processes and thread IDs under `artifacts/win-x64/controls/`.
+Run `pwsh ./eng/pinvoke/verify.ps1 -Rid $rid -Suite WindowsControls` in a logged-in Windows desktop session with the pinned .NET 8 Desktop runtime and Windows CEF build dependencies. The fixture uses original WPF, WinForms and OffScreen DLLs with the signed replacement Runtime. It checks two WPF controls, CPU Bitmap capture, DevTools PNG capture and a real child HWND. For HWND hosting, the CEF UI thread signals `DoClose`, the owner STA destroys the parent window, and the CEF UI thread reports `OnBeforeClose` before final Shutdown. The fixture records assembly identity, helper processes and thread IDs under `artifacts/<rid>/controls/`.
 
 The Windows fixture also compares request context identity and cookie storage against the official Runtime in a separate process. Set a WPF control's `RequestContext` before browser creation. The fixture checks independent and shared storage, HttpOnly URL visits, flush and deletion, and compares the Cookie headers received by the loopback server.
 

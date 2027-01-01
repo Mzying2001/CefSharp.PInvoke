@@ -16,7 +16,7 @@ The [Visual Studio launcher](build-and-test.md#visual-studio) (`.\open-vs.bat` o
 
 The launcher and the package preparation script default to Debug packages with embedded Runtime symbols. They reuse verified packages until the product version or requested package configuration changes. Switching the solution configuration in Visual Studio does not switch packages.
 
-| Task | `.\open-vs.bat` | `pwsh ./eng/pinvoke/prepare-demo-packages.ps1` |
+| Task | `.\open-vs.bat` | `pwsh ./eng/pinvoke/prepare-demo-packages.ps1 -Rid $rid` |
 | --- | --- | --- |
 | Use optimized packages | `-DemoPackageConfiguration Release` | `-Configuration Release` |
 | Rebuild after changing the Runtime or deployment targets | `-RefreshDemoPackages` | `-Refresh` |
@@ -65,7 +65,7 @@ $source = @{ PackageFeed = 'artifacts/candidate/feed'; PackageManifest = 'artifa
 if ($IsWindows) {
     & ./eng/pinvoke/verify.ps1 -Rid $rid -Suite Switch @source
     & ./eng/pinvoke/verify.ps1 -Rid $rid -Suite WindowsControls @source
-    & ./eng/pinvoke/prepare-demo-packages.ps1 @source
+    & ./eng/pinvoke/prepare-demo-packages.ps1 -Rid $rid @source
 }
 ```
 
@@ -414,8 +414,8 @@ pwsh ./eng/pinvoke/run-official.ps1 -Mode Measure -NuGetSource "$PWD/artifacts/o
 Use the CI SDK and runtime for [Common inspection](runtime-binding.md#facade-binding) on each matching host.
 
 ```powershell
-pwsh ./eng/pinvoke/export-official.ps1 -CommonOnly
-dotnet run --project tools/ContractExtractor -c Release -- --common $rid artifacts/common-assets (git rev-parse HEAD) "artifacts/common-$rid.json"
+pwsh ./eng/pinvoke/export-official.ps1 -CommonOnly -TargetRid $rid
+dotnet run --project tools/ContractExtractor -c Release -r $rid -- --common $rid artifacts/common-assets (git rev-parse HEAD) "artifacts/common-$rid.json"
 ```
 
 Extraction writes package-qualified paths to `artifacts/official-assets/assets.json`. The contract check builds the extractor, regenerates metadata and inventory twice, and verifies both against the [committed profile](../contracts/158.0.70/). See [desktop fixtures](../tests/Switch/README.md#official-baselines) for isolated repeat runs, plugin checks and performance evidence.
