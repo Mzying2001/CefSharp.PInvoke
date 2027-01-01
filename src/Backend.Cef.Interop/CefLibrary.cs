@@ -34,8 +34,8 @@ namespace Backend.Cef.Interop
         {
             string relativePath = NativeMethods.Rid switch
             {
-                "win-x64" => "libcef.dll",
-                "linux-x64" => "libcef.so",
+                "win-x64" or "win-x86" or "win-arm64" => "libcef.dll",
+                "linux-x64" or "linux-arm64" => "libcef.so",
                 "osx-arm64" => $"{Framework}.framework/{Framework}",
                 _ => throw new PlatformNotSupportedException(NativeMethods.Rid),
             };
@@ -61,7 +61,7 @@ namespace Backend.Cef.Interop
 
                 if (loadedPath != null)
                 {
-                    var comparison = actualRid == "win-x64" ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                    var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
                     return string.Equals(loadedPath, path, comparison) ? loadedPath :
                         throw LoadFailure(path, $"CEF is already loaded from '{loadedPath}'.");
                 }
@@ -121,13 +121,13 @@ namespace Backend.Cef.Interop
         private static string GetProcessRid()
         {
             var architecture = RuntimeInformation.ProcessArchitecture;
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && architecture == Architecture.X64)
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
-                return "win-x64";
+                return "win-" + architecture.ToString().ToLowerInvariant();
             }
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && architecture == Architecture.X64)
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             {
-                return "linux-x64";
+                return "linux-" + architecture.ToString().ToLowerInvariant();
             }
             if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX) && architecture == Architecture.Arm64)
             {
@@ -143,7 +143,7 @@ namespace Backend.Cef.Interop
 
         private static nint Open(string path, string rid)
         {
-            if (rid == "win-x64")
+            if (rid.StartsWith("win-", StringComparison.Ordinal))
             {
                 const uint searchDllLoadDir = 0x100;
                 const uint searchDefaultDirs = 0x1000;
@@ -162,7 +162,7 @@ namespace Backend.Cef.Interop
 
         private static nint FindExport(nint module, string name, string rid)
         {
-            if (rid == "win-x64")
+            if (rid.StartsWith("win-", StringComparison.Ordinal))
             {
                 return GetProcAddress(module, name);
             }
@@ -171,7 +171,7 @@ namespace Backend.Cef.Interop
 
         private static void Close(nint module, string rid)
         {
-            if (rid == "win-x64")
+            if (rid.StartsWith("win-", StringComparison.Ordinal))
             {
                 FreeLibrary(module);
             }

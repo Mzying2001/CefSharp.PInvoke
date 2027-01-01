@@ -3,7 +3,7 @@
   <Import Project="Runtime.Identity.props" />
   <Import Project="../WindowsRuntimeSigning.props" />
   <PropertyGroup>
-    <DefineConstants Condition="'$(CefRid)' == 'win-x64'">$(DefineConstants);CEF_WINDOWS</DefineConstants>
+    <DefineConstants Condition="'$(CefWindows)' == 'true'">$(DefineConstants);CEF_WINDOWS</DefineConstants>
     <RootNamespace>CefSharp.Core</RootNamespace>
     <PackageId>CefSharp.PInvoke.Runtime</PackageId>
     <Description>CefSharp Runtime backed by CEF P/Invoke for $(CefRid).</Description>

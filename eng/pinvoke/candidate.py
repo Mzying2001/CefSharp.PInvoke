@@ -226,7 +226,7 @@ def check_archive(path, component, version):
                 if not any(name.endswith("/" + notice) for name in names):
                     raise ValueError(f"Missing {notice} in {path}")
         else:
-            locked = {key: value for package in VERSIONS["packages"] for key, value in package.get("winX64Assets", {}).items()}
+            locked = {key: value for package in VERSIONS["packages"] for key, value in (package["sharedAssets"] | package["ridAssets"].get("win-x64", {})).items()}
             for name in names:
                 if not name.endswith(".dll") or not name.startswith(("lib/", "ref/", "runtimes/")):
                     continue

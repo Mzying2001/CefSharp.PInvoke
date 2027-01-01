@@ -2,6 +2,10 @@
 
 Run the commands from the repository root in PowerShell 7. [Build](#build) for the current host, then [choose a test suite](#test) or [pack locally](#pack).
 
+## Architecture validation
+
+The development branch is verifying `win-x86` under WOW64 and `win-arm64` and `linux-arm64` on native hosts. These targets are pending full package and desktop acceptance. For WOW64 use x64 PowerShell, Python and SDK with the MSVC x86 tools, win-x86 host pack and x86 .NET and WindowsDesktop runtimes 8.0.34. Pass `-Rid win-x86` to build and verify and `--rid win-x86` to the OffScreen probe.
+
 ## Prerequisites
 
 Install an SDK that targets .NET 8, the .NET 8 runtime, Python 3.12, Clang and the platform SDK.

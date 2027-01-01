@@ -13,7 +13,7 @@ PREFIX = "CefSharp.PInvoke."
 PACKAGE_ICON = ROOT / "assets/icons/icon-128.png"
 VERSIONS = json.loads((ROOT / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))
 PROFILE = ROOT / "contracts" / VERSIONS["contractProfile"]
-HASHES = {path: digest for pkg in VERSIONS["packages"] for path, digest in pkg.get("winX64Assets", {}).items()}
+HASHES = {path: digest for pkg in VERSIONS["packages"] for path, digest in (pkg["sharedAssets"] | pkg["ridAssets"].get("win-x64", {})).items()}
 
 
 def check_surface(expected, actual, name):

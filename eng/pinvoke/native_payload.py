@@ -36,7 +36,7 @@ def contract_files(run, versions):
         for name in CONTRACT:
             member = f"runtimes/win-x64/lib/net6.0/{name}"
             (output / name).write_bytes(contents.read(member))
-            if sha256(output / name) != entry["winX64Assets"][member]:
+            if sha256(output / name) != entry["ridAssets"]["win-x64"][member]:
                 raise ValueError(f"Contract hash mismatch: {member}")
         (output / "LICENSE").write_bytes(contents.read("LICENSE"))
     return output

@@ -1,12 +1,14 @@
 ﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('win-x64', 'linux-x64', 'osx-arm64')]
     [string] $Rid,
 
     [ValidateSet('Debug', 'Release')]
     [string] $Configuration = 'Release'
 )
+
+. "$PSScriptRoot/target.ps1"
+Assert-CefTarget $Rid
 
 $python = if ($IsWindows) { 'python' } else { 'python3' }
 if ($Rid -eq 'osx-arm64') {
@@ -18,7 +20,7 @@ else {
     if ($LASTEXITCODE -ne 0) { throw "Backend build failed for $Rid (exit code $LASTEXITCODE)." }
 }
 
-if ($Rid -in 'win-x64', 'linux-x64') {
+if ($Rid -ne 'osx-arm64') {
     $repo = (Resolve-Path "$PSScriptRoot/../..").Path
     $bindings = Join-Path $repo "artifacts/$Rid/generated"
     $helperOutput = Join-Path $repo "artifacts/runtime/$Rid/$Configuration/subprocess"

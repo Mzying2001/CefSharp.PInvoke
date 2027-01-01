@@ -8,11 +8,8 @@ import subprocess
 
 
 ROOT = Path(__file__).resolve().parent
-TARGETS = {
-    "win-x64": "x86_64-pc-windows-msvc",
-    "linux-x64": "x86_64-unknown-linux-gnu",
-    "osx-arm64": "arm64-apple-darwin",
-}
+DISTRIBUTIONS = json.loads((ROOT.parents[1] / "eng/pinvoke/versions.lock.json").read_text(encoding="utf-8-sig"))["cef"]["distributions"]
+TARGETS = {rid: entry["triple"] for rid, entry in DISTRIBUTIONS.items()}
 RECORDS = (
     "cef_base_ref_counted_t", "cef_base_scoped_t", "cef_string_utf16_t",
     "cef_urlparts_t", "cef_main_args_t", "cef_settings_t", "cef_app_t", "cef_task_t", "cef_task_runner_t",
@@ -134,7 +131,7 @@ def generate(rid, cef, distribution, output):
         if node["kind"] == "RecordDecl" and node.get("name") and node.get("completeDefinition")
     }
     record_types = RECORDS
-    if rid == "win-x64":
+    if rid.startswith("win-"):
         record_types += ("cef_accelerated_paint_info_common_t", "cef_accelerated_paint_info_t")
     exports = FUNCTIONS
     record_types += ("cef_post_data_t", "cef_post_data_element_t", "cef_urlrequest_t",
@@ -156,10 +153,10 @@ def generate(rid, cef, distribution, output):
         if c_type in SCALARS:
             return SCALARS[c_type]
         if c_type in ("long", "unsigned long"):
-            return ("int" if c_type == "long" else "uint") if rid == "win-x64" else (
+            return ("int" if c_type == "long" else "uint") if rid.startswith("win-") else (
                 "long" if c_type == "long" else "ulong")
         if c_type == "wchar_t":
-            return "ushort" if rid == "win-x64" else "int"
+            return "ushort" if rid.startswith("win-") else "int"
         if c_type.startswith("enum "):
             name = c_type.removeprefix("enum ")
             enum_id = typedefs[name]["inner"][0]["ownedTagDecl"]["id"]

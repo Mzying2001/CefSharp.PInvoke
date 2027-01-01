@@ -1,7 +1,6 @@
 ﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('win-x64', 'linux-x64', 'osx-arm64')]
     [string] $Rid,
 
     [ValidateSet('Debug', 'Release')]
@@ -15,6 +14,9 @@ param(
 
     [switch] $Core
 )
+
+. "$PSScriptRoot/target.ps1"
+Assert-CefTarget $Rid
 
 if ($Product -and ($Core -or $CandidateVersion)) {
     throw 'Use -Product alone to stage the locked product version.'
@@ -85,7 +87,7 @@ $nugetConfig = Join-Path $OutputRoot 'NuGet.Config'
 '@ | Set-Content -LiteralPath $nugetConfig -Encoding utf8
 
 Initialize-RuntimeInputs
-Initialize-WindowsBindings
+Initialize-WindowsBindings $Rid
 $facadeRoot = Join-Path $inputRoot 'implementations'
 New-Item -ItemType Directory -Force -Path $facadeRoot | Out-Null
 Export-OfficialImplementations $facadeRoot @('Common', 'Wpf', 'WinForms', 'OffScreen')
@@ -108,26 +110,26 @@ $bridgeProperties = Get-RuntimeBuildProperties "$OutputRoot/selfhost-build" $Rid
 Invoke-Dotnet build (Join-Path $repoRoot 'src/Backend.SelfHost') -c $Configuration -o "$OutputRoot/selfhost" @bridgeProperties
 $payload = Join-Path $OutputRoot 'subprocess'
 if (Test-Path -LiteralPath $payload) { throw "Use a fresh output root to avoid mixing helper versions: $OutputRoot" }
-$bindings = Join-Path $repoRoot 'artifacts/win-x64/generated'
+$bindings = Join-Path $repoRoot "artifacts/$Rid/generated"
 Invoke-Dotnet publish (Join-Path $repoRoot 'src/Backend.Subprocess') -c $Configuration -o $payload --artifacts-path "$OutputRoot/helper-build" "-p:CefRid=$Rid" "-p:CefBindings=$bindings"
-$cef = Get-LockedPackage 'chromiumembeddedframework.runtime.win-x64'
+$cef = Get-LockedPackage "chromiumembeddedframework.runtime.$Rid"
 $files = @{ 'LICENSE.txt' = Join-Path $payload 'CEF-LICENSE.txt' }
-foreach ($asset in $cef.winX64Assets.Keys) {
-    $path = $asset -replace '^(runtimes/win-x64/native|CEF/win-x64)/', ''
+foreach ($asset in $cef.ridAssets[$Rid].Keys) {
+    $path = $asset -replace "^(runtimes/$Rid/native|CEF/$Rid)/", ''
     if ($path -eq $asset) { throw "Unknown CEF asset: $asset" }
     $files[$asset] = Join-Path $payload $path
     New-Item -ItemType Directory -Path (Split-Path $files[$asset]) -Force | Out-Null
 }
 Export-OfficialFiles $cef.id $files
 Copy-Item -LiteralPath "$facadeRoot/LICENSE" -Destination "$payload/CefSharp-LICENSE.txt"
-& python -B "$PSScriptRoot/package_inputs.py" $payload
+& python -B "$PSScriptRoot/package_inputs.py" $payload $Rid
 if ($LASTEXITCODE -ne 0) { throw 'CEF distribution or notice validation failed.' }
 
 $distribution = $versions.cef.distributions[$Rid]
 $cefRoot = Join-Path $repoRoot "artifacts/cef-cache/$($distribution.sha256)/$($distribution.fileName.Replace('.tar.bz2',''))"
 $bootstrap = Join-Path $OutputRoot 'bootstrap'
 Invoke-Dotnet publish (Join-Path $repoRoot 'packaging/Windows/Launcher') -c $Configuration -o "$OutputRoot/launcher" --artifacts-path "$OutputRoot/launcher-build"
-& pwsh -NoProfile -File "$repoRoot/packaging/Windows/build-bootstrap.ps1" $bootstrap $cefRoot
+& pwsh -NoProfile -File "$repoRoot/packaging/Windows/build-bootstrap.ps1" $bootstrap $cefRoot $Rid
 if ($LASTEXITCODE) { throw 'CEF sandbox build failed.' }
 foreach ($file in 'bootstrap.exe','bootstrapc.exe') {
     Assert-FileHash "$cefRoot/Release/$file" $distribution.bootstrapSha256[$file]
@@ -149,7 +151,7 @@ if ($CandidateVersion) {
 $guard = Join-Path $OutputRoot 'guard'
 Invoke-Dotnet publish (Join-Path $repoRoot 'packaging/PackageGuard') -c $Configuration -o $guard --artifacts-path "$OutputRoot/guard-build" '-p:DebugType=embedded'
 $runtimeOutput = Join-Path $OutputRoot 'runtime'
-$runtimeProperties = Get-RuntimeBuildProperties (Join-Path $OutputRoot 'runtime-build')
+$runtimeProperties = Get-RuntimeBuildProperties (Join-Path $OutputRoot 'runtime-build') $Rid
 $version = "$versionBase-windows.$([guid]::NewGuid().ToString('N'))"
 if ($Configuration -eq 'Debug') {
     # The Runtime package ships assemblies without separate PDB files.
