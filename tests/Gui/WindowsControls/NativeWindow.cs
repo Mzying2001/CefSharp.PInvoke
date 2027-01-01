@@ -49,6 +49,15 @@ namespace CefSharp.PInvoke.WindowsControls
             await WaitForNativeAsync(() => IsWindowVisible(window) && GetWindowRect(window, out var bounds) &&
                 bounds.Right - bounds.Left > 100 && bounds.Bottom - bounds.Top > 100, "Popup window ready for input");
             host.SetFocus(true);
+            // A visible HWND can precede the popup's first composited frame.
+            using (var frame = popup.MainFrame)
+            {
+                var ready = await frame.EvaluateScriptAsPromiseAsync("""
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                    return document.elementFromPoint(100, 100) !== null;
+                    """, TimeSpan.FromSeconds(8));
+                Require(ready.Result is true, $"Popup right-click hit test failed: {ready.Message}");
+            }
             host.SendMouseMoveEvent(new MouseEvent(100, 100, CefEventFlags.None), false);
             var before = VisibleWindows(window);
             host.SendMouseClickEvent(100, 100, MouseButtonType.Right, false, 1, CefEventFlags.None);
