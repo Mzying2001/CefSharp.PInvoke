@@ -21,6 +21,6 @@ Read `AGENTS.md` and run commands from the repository root. If upstream dependen
 
 [Version.props](../../../eng/pinvoke/Version.props) keeps `AssemblyVersion` at `<officialVersion>.0` and includes the revision in `FileVersion`. The SDK appends the Git commit to the informational version in a Git checkout. Preserve upstream binary metadata.
 
-Keep Core and all eight compatibility packages at the same product version. Windows desktop previews and CI candidates replace the prerelease label with a unique validation suffix.
+Keep Core and all eleven compatibility packages at the same product version. Windows desktop previews and CI candidates replace the prerelease label with a unique validation suffix.
 
 Use `v<packageVersion>` for release tags. Tag, push or publish only when authorized.

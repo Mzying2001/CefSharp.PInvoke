@@ -2,6 +2,8 @@
 
 See [Build and test](build-and-test.md#test) for current commands and [verified API scope](support.md) for coverage.
 
+The current candidate compares twelve executions of one shared business assembly across six RIDs. The historical runs below cover only the architectures listed for each run.
+
 ## Recorded verification runs
 
 [GitHub Actions run 52933182840](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840) checked commit `3b14d35` with CefSharp 158.0.70. All three platforms passed ABI comparison, independent core package consumption, Runtime contracts and basic browser integration. The [final verification](https://github.com/Mzying2001/CefSharp.PInvoke/actions/runs/52933182840/job/163897572693) checked the candidate packages, deployment reports and host results.

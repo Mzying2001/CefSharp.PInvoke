@@ -1,6 +1,7 @@
 <Project>
   <PropertyGroup>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(CefRid)</RuntimeIdentifier>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**</DefaultItemExcludes>
     <BaseIntermediateOutputPath>obj/$(RuntimeIdentifier)/</BaseIntermediateOutputPath>
   </PropertyGroup>
   <Import Project="../artifacts/demos/$(RuntimeIdentifier)/Packages.props" Condition="Exists('../artifacts/demos/$(RuntimeIdentifier)/Packages.props')" />

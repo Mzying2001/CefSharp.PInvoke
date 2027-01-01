@@ -342,7 +342,7 @@ The `render.external` and `wpf.external` checks request an animation frame and i
 
 ### Behavior coverage reports
 
-The CI `compare-controls` job checks the official Windows baseline and five host runs, then publishes `behavior-coverage` as JSON and Markdown. Before aggregation, each RID inventory must match the locked metadata for all 19,160 declarations, including tokens, signatures, constants and accessor relationships. The package lock supplies the expected hashes for the six reference assets.
+The CI `compare-controls` job checks the official Windows baseline and the per-RID host runs, then publishes `behavior-coverage` as JSON and Markdown. Before aggregation, each RID inventory must match the locked metadata for all 19,160 declarations, including tokens, signatures, constants and accessor relationships. The package lock supplies the expected hashes for the six reference assets.
 
 | Report | What to check |
 | --- | --- |
@@ -377,7 +377,7 @@ Full CI records runner metadata and available diagnostic paths in each `environm
 
 ### Candidate verification
 
-Run [CI](../.github/workflows/ci.yml) with `candidate` enabled and `runtimeOnly` and `officialOnly` disabled. The shared business build fixes the candidate version for all three RIDs. Rerunning failed jobs retains that version. A full rerun creates a new version.
+Run [CI](../.github/workflows/ci.yml) with `candidate` enabled and `runtimeOnly` and `officialOnly` disabled. The shared business build fixes the candidate version for all six RIDs. Rerunning failed jobs retains that version. A full rerun creates a new version.
 
 Check out the tested commit. Extract each artifact under its own name in `artifacts/evidence`. Copy the JSON files from `shared-comparison` to the evidence root. Preserve the paths in `release-verification.json` and the original file bytes.
 
@@ -424,4 +424,4 @@ Extraction writes package-qualified paths to `artifacts/official-assets/assets.j
 
 ### Compare reports
 
-Enable only `officialOnly` in CI to collect `common-<rid>` and `official-win-x64` artifacts. To compare downloaded reports, extract each Common artifact into its own named folder and run `& $python -B tests/Contracts/check_common.py (git rev-parse HEAD) common-win-x64/common.json common-linux-x64/common.json common-osx-arm64/common.json`. Missing, duplicate or mixed-commit reports fail the comparison.
+Enable only `officialOnly` in CI to collect `common-<rid>` and `official-win-x64` artifacts. To compare downloaded reports, extract each Common artifact into its own named folder and run `& $python -B tests/Contracts/check_common.py (git rev-parse HEAD) common-win-x64/common.json common-win-x86/common.json common-win-arm64/common.json common-linux-x64/common.json common-linux-arm64/common.json common-osx-arm64/common.json`. Missing, duplicate or mixed-commit reports fail the comparison.

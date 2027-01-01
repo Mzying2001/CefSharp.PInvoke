@@ -24,7 +24,7 @@ if ($Rid -ne 'osx-arm64') {
     $repo = (Resolve-Path "$PSScriptRoot/../..").Path
     $bindings = Join-Path $repo "artifacts/$Rid/generated"
     $helperOutput = Join-Path $repo "artifacts/runtime/$Rid/$Configuration/subprocess"
-    & dotnet publish (Join-Path $repo 'src/Backend.Subprocess') -c $Configuration -o $helperOutput "-p:CefRid=$Rid" "-p:CefBindings=$bindings"
+    & dotnet publish (Join-Path $repo 'src/Backend.Subprocess') -c $Configuration -o $helperOutput --artifacts-path "$helperOutput-build" "-p:CefRid=$Rid" "-p:CefBindings=$bindings"
     if ($LASTEXITCODE -ne 0) {
         throw "Subprocess publish failed for $Rid (exit code $LASTEXITCODE)."
     }

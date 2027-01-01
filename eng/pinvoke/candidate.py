@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from native_payload import BACKEND, CONTRACT, REPO, contract_files, mac_payload, sha256, stage_linux
-from package_contract import PACKAGE_ICON, check_icon
+from package_contract import PACKAGE_ICON, check_archive, check_dependencies, check_surface
 from product_version import product_version, version_base
 from verify import get_distribution, host_rid
 
@@ -123,6 +123,10 @@ def read_inputs(root, version, configuration):
         inputs[rid] = path.parent
     if set(inputs) != set(RIDS):
         raise ValueError(f"Missing inputs: {set(RIDS) - inputs.keys()}")
+    for name in CONTRACT:
+        hashes = {sha256(folder / name) for folder in inputs.values() if (folder / name).is_file()}
+        if len(hashes) > 1:
+            raise ValueError(f"Different shared assembly: {name}")
     return inputs
 
 
@@ -137,7 +141,9 @@ def verify_surfaces(inputs, work, anchor):
             shutil.copy2(source / "Backend.Ipc.dll", folder)
         subprocess.run(["dotnet", "run", "--project", REPO / "tools/ContractExtractor", "-c", "Release",
                         "--", "--surface", folder], check=True)
-        if (folder / "CefSharp.Core.Runtime.txt").read_text().splitlines() != expected:
+        actual = (folder / "CefSharp.Core.Runtime.txt").read_text().splitlines()
+        check_surface(expected, actual, name)
+        if actual != expected:
             raise ValueError(f"Runtime surface mismatch: {name}")
         if name != "ref" and f"protocol {VERSIONS['helperProtocolVersion']}" not in (
                 folder / "Backend.Ipc.txt").read_text().splitlines():
@@ -180,73 +186,6 @@ def emit(feed, work, component, version, payload, dependencies, frameworks=None)
         for name, source in payload.items():
             if hashlib.sha256(archive.read(name)).hexdigest() != sha256(source):
                 raise ValueError(f"Incorrect {component} asset: {name}")
-
-
-def check_dependencies(metadata, component, version):
-    desktop = "net8.0-windows7.0"
-    expected = {}
-    if component in ("OffScreen", "WinForms", "Wpf"):
-        expected[desktop] = ["Common"]
-    if component in ("Runtime", "Common", "OffScreen"):
-        expected["net8.0"] = {"Runtime": [], "Common": ["Runtime"], "OffScreen": ["Common"]}[component]
-    groups = metadata.findall("{*}dependencies/{*}group")
-    actual = {group.get("targetFramework"): sorted((item.get("id"), item.get("version")) for item in group)
-              for group in groups}
-    if (len(groups) != len(expected) or metadata.findall("{*}dependencies/{*}dependency") or
-            actual != {tfm: [(PREFIX + name, f"[{version}]") for name in names] for tfm, names in expected.items()}):
-        raise ValueError(f"Unexpected dependencies for {component}: {actual}")
-    frameworks = [(group.get("targetFramework"), item.get("name"))
-                  for group in metadata.findall("{*}frameworkReferences/{*}group") for item in group]
-    required = "Microsoft.WindowsDesktop.App." + ("WPF" if component == "Wpf" else "WindowsForms")
-    if frameworks != ([(desktop, required)] if desktop in expected else []):
-        raise ValueError(f"Unexpected framework references for {component}: {frameworks}")
-
-
-def check_archive(path, component, version):
-    with ZipFile(path) as archive:
-        metadata = ET.fromstring(archive.read(f"{PREFIX}{component}.nuspec")).find("{*}metadata")
-        if (metadata.findtext("{*}id") != PREFIX + component or metadata.findtext("{*}version") != version
-                or metadata.findtext("{*}license") != "LICENSE" or not archive.read("LICENSE")):
-            raise ValueError(f"Invalid package identity or license: {path}")
-        check_dependencies(metadata, component, version)
-        check_icon(archive, metadata)
-        names = archive.namelist()
-        if len(names) != len(set(name.casefold() for name in names)):
-            raise ValueError(f"Duplicate archive entry in {path}")
-        if component.startswith("Native."):
-            rid = component.removeprefix("Native.")
-            if any(name.endswith(".dll") and name.startswith(("lib/", "ref/", "runtimes/")) for name in names):
-                raise ValueError(f"Native package shadows managed assets: {path}")
-            if f"buildTransitive/net8.0/{PREFIX}{component}.targets" not in names:
-                raise ValueError(f"Missing deployment target for {rid}")
-            if rid == "osx-arm64":
-                with archive.open("tools/osx-arm64/bundle.tar") as stream, tarfile.open(fileobj=stream, mode="r|") as tar:
-                    names = [entry.name for entry in tar]
-            for notice in ("CEF-CREDITS.html", "CEF-LICENSE.txt", "CefSharp-LICENSE.txt"):
-                if not any(name.endswith("/" + notice) for name in names):
-                    raise ValueError(f"Missing {notice} in {path}")
-        else:
-            locked = {key: value for package in VERSIONS["packages"] for key, value in (package["sharedAssets"] | package["ridAssets"].get("win-x64", {})).items()}
-            for name in names:
-                if not name.endswith(".dll") or not name.startswith(("lib/", "ref/", "runtimes/")):
-                    continue
-                file = Path(name).name
-                original = name.replace("net8.0", "net6.0")
-                if component == "Common":
-                    if name.startswith("runtimes/"):
-                        expected = {assets[f"runtimes/{rid}/lib/net6.0/{file}"]
-                                    for rid, assets in VERSIONS["packages"][0]["ridAssets"].items()}
-                        if expected != {hashlib.sha256(archive.read(name)).hexdigest()}:
-                            raise ValueError(f"Shared Common asset mismatch: {name}")
-                        continue
-                elif component == "Runtime":
-                    if file == RUNTIME and hashlib.sha256(archive.read(name)).hexdigest() in locked.values():
-                        raise ValueError(f"Official Runtime found in {path}")
-                    continue
-                elif component == "OffScreen" and "/net8.0/" in name:
-                    continue
-                if hashlib.sha256(archive.read(name)).hexdigest() != locked[original]:
-                    raise ValueError(f"Unexpected upstream hash in {path}: {name}")
 
 
 def validate_feed(feed, manifest, required_rids=RIDS):

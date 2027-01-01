@@ -2,7 +2,7 @@
 
 ## Runtime verification
 
-The signed net8.0 Runtime targets win-x64, linux-x64 and osx-arm64. Contracts checks the managed Common facade and the replacement surface on each RID. Windows desktop hosts target net8.0-windows and use the original CefSharp 158.0.70 .NETCore assemblies. The [console host](runtime-binding.md#windowless-console-host) uses the .NET 8 OffScreen control built from the same release on all three platforms.
+The recorded coverage below applies to win-x64, linux-x64 and osx-arm64. The build also targets win-x86, win-arm64 and linux-arm64. These targets are undergoing verification and have no published coverage figures yet. Contracts checks the managed Common facade and the replacement surface on each RID. Windows desktop hosts target net8.0-windows and use the original CefSharp 158.0.70 .NETCore assemblies. The [console host](runtime-binding.md#windowless-console-host) uses the .NET 8 OffScreen control built from the same release on all three platforms.
 
 ### Dependency compatibility
 

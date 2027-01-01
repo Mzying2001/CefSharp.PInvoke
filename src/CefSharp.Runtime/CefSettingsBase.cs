@@ -77,7 +77,7 @@ namespace CefSharp.Core
                 string manifest = System.Environment.ProcessPath + ".cef";
                 if (!File.Exists(manifest))
                 {
-                    throw new FileNotFoundException($"The Windows CEF subprocess apphost is missing: '{manifest}'.", manifest);
+                    throw new FileNotFoundException($"The {System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier} CEF subprocess apphost is missing: '{manifest}'.", manifest);
                 }
                 string directory = File.ReadAllText(manifest).Trim();
                 if (directory != "subprocess") { throw new InvalidDataException($"Unexpected CEF directory in '{manifest}'."); }

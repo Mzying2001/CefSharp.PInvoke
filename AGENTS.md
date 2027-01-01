@@ -8,7 +8,7 @@ CefSharp.PInvoke is a standalone CEF P/Invoke backend with a compatibility layer
 
 See [Build and test](docs/build-and-test.md) for prerequisites, build and packaging commands, and verification suites.
 
-Run the scripts under `eng/pinvoke/` from the repository root on a host matching the target RID. Run the suites relevant to your changes and report any checks you could not run.
+Run the scripts under `eng/pinvoke/` from the repository root on a host matching the target RID. For win-x86, use WOW64 on x64 Windows with the x86 .NET and Desktop runtimes. Run the suites relevant to your changes and report any checks you could not run.
 
 ## Project Structure
 
