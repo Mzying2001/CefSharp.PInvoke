@@ -204,6 +204,11 @@ def cycle_metrics(directory, case, stress):
     return rows
 
 
+def check_wow64_memory(rows):
+    require(all(0 < row.get("virtualBytes", 0) < 2**32 for row in rows),
+            "Invalid WOW64 virtual memory sample")
+
+
 def summarize(root, rid, commit):
     report = read(root / "processes.json")
     cef = VERSIONS["cef"]
@@ -225,6 +230,11 @@ def summarize(root, rid, commit):
         cold.append(ready)
     repeated = cycle_metrics(root / "repeated", cases["repeated"], False)
     stress = cycle_metrics(root / "stress", cases["stress"], True)
+    if rid == "win-x86":
+        require(cases["stress"]["cycles"].get("headless") is True and
+                cases["repeated"]["cycles"].get("headless") is False,
+                "Expected WOW64 headless stress and default repeated lifecycle")
+        check_wow64_memory(stress)
     warm = stress[WARMUP:]
     result = dict(rid=rid, commit=commit, os=report["os"], display=report["display"],
                   upstreamCommit=report["upstreamCommit"], cefVersion=report["cefVersion"],

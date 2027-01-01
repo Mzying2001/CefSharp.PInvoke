@@ -124,8 +124,13 @@ function Invoke-Case([string] $Name, [string] $Url, [string] $Mode = $Name, [int
         forcedCleanup = $false; cycles = $null
     }
     try {
+        $launchArgs = @($Mode, $Url, ('"{0}"' -f $directory))
+        if ($Rid -eq 'win-x86' -and $Mode -eq 'stress') {
+            # Avoid retaining a RendererMetrics mapping per process in the 32-bit stress host.
+            $launchArgs = @('--headless', '--') + $launchArgs
+        }
         $process = Start-Process -FilePath (Join-Path $install $executable) -WorkingDirectory $install `
-            -ArgumentList @($Mode, $Url, ('"{0}"' -f $directory)) -NoNewWindow -PassThru `
+            -ArgumentList $launchArgs -NoNewWindow -PassThru `
             -Environment @{ CEF_PINVOKE_TEST_CYCLES = "$Cycles"; CEF_PINVOKE_TEST_SANDBOX = [string][int][bool]$StabilityOnly } `
             -RedirectStandardOutput (Join-Path $directory 'stdout.log') -RedirectStandardError (Join-Path $directory 'stderr.log')
         $report.browserPid = $process.Id

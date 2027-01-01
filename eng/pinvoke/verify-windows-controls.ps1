@@ -90,6 +90,31 @@ function Wait-ForResult([string] $Path, [Diagnostics.Process] $Process, [int] $S
     }
 }
 
+function Wait-ControlChildren([Diagnostics.Process] $Owner, [datetime] $Started, [string] $OutputDirectory) {
+    # A process created after the owner exited cannot be its child, even if the PID was reused.
+    $exited = $Owner.ExitTime
+    $deadline = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $remaining = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($Owner.Id)" |
+            Where-Object { $_.CreationDate -ge $Started -and $_.CreationDate -le $exited })
+        if ($Rid -eq 'win-x86') {
+            # Both fixtures can share the OS print bridge after the WOW64 print dialog closes.
+            $bridge = Join-Path $env:windir 'splwow64.exe'
+            $printing = @($remaining | Where-Object ExecutablePath -eq $bridge)
+            if ($printing.Count) {
+                $printing | Select-Object ProcessId, ParentProcessId, ExecutablePath, CreationDate |
+                    ConvertTo-Json -AsArray | Set-Content "$OutputDirectory/windows-print-bridge.json" -Encoding utf8
+                $remaining = @($remaining | Where-Object ExecutablePath -ne $bridge)
+            }
+        }
+        if (!$remaining.Count) { return $remaining.Count }
+        $remaining | Select-Object ProcessId, ParentProcessId, ExecutablePath, CommandLine, CreationDate |
+            ConvertTo-Json -AsArray | Set-Content "$OutputDirectory/shutdown-children.json" -Encoding utf8
+        Start-Sleep -Milliseconds 100
+    } while ($deadline.Elapsed.TotalSeconds -lt 5)
+    throw "The controls fixture left child processes running. See $OutputDirectory/shutdown-children.json."
+}
+
 $pages = Join-Path $repoRoot 'tests/Integration/BrowserLifecycle/fixture'
 $serverLog = Join-Path $results 'http.log'
 $serverArguments = @('-u', ('"{0}"' -f (Join-Path (Split-Path $pages) 'fixture_server.py')), ('"{0}"' -f $pages))
@@ -181,17 +206,7 @@ try {
     if (-not $browser.WaitForExit(50000)) { throw 'Windows controls timed out after renderer inspection.' }
     if ($browser.ExitCode -ne 0) { throw "Windows controls failed with exit $($browser.ExitCode). See '$results'." }
     if (-not $renderer.WaitForExit(5000) -or $renderer.ExitCode -ne 0) { throw 'The renderer did not shut down cleanly.' }
-    # Allow the other CEF roles the same bounded exit window as the renderer.
-    $deadline = [Diagnostics.Stopwatch]::StartNew()
-    do {
-        $remaining = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($browser.Id)" |
-            Where-Object CreationDate -ge $browserStarted)
-        if (!$remaining.Count) { break }
-        $remaining | Select-Object ProcessId, ParentProcessId, ExecutablePath, CommandLine, CreationDate |
-            ConvertTo-Json -AsArray | Set-Content "$results/shutdown-children.json" -Encoding utf8
-        Start-Sleep -Milliseconds 100
-    } while ($deadline.Elapsed.TotalSeconds -lt 5)
-    if ($remaining.Count) { throw "The controls fixture left child processes running. See $results/shutdown-children.json." }
+    $remainingCount = Wait-ControlChildren $browser $browserStarted $results
     $report = Get-Content -LiteralPath "$results/browser.json" -Raw | ConvertFrom-Json -AsHashtable
     $trace = Get-Content -LiteralPath "$results/runtime.log" -Raw
     if ($trace -match 'CEF callback .*Exception') { throw "CEF callback failed. See '$results/runtime.log'." }
@@ -200,11 +215,10 @@ try {
         $trace -notmatch "CEF Shutdown on native thread $($report.ownerThread); callback roots: 0\.") {
         throw 'The WPF close callback, Shutdown thread or callback root count did not match.'
     }
-    if ($officialJavascript.exitCode -ne 0 -or !$officialJavascript.isShutdown -or
-        @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($officialBrowser.Id)" |
-            Where-Object CreationDate -ge $officialStarted).Count -ne 0) {
+    if ($officialJavascript.exitCode -ne 0 -or !$officialJavascript.isShutdown) {
         throw 'Official Windows controls failed to shut down cleanly.'
     }
+    $officialRemainingCount = Wait-ControlChildren $officialBrowser $officialStarted $officialResults
     if ($officialJavascript.sharedTexture -cne $report.sharedTexture) {
         throw "Shared texture delivery differs: official $($officialJavascript.sharedTexture), replacement $($report.sharedTexture)."
     }
@@ -284,7 +298,7 @@ try {
         official = $officialJavascript.gui
         replacement = $report.gui
         keyboard = $report.keyboard
-        remainingHelpers = $remaining.Count
+        remainingHelpers = $remainingCount + $officialRemainingCount
         exitCode = $browser.ExitCode
         forcedCleanup = $false
         interactive = [bool]$Interactive

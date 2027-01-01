@@ -172,7 +172,7 @@ namespace BrowserLifecycle
                     {
                         number, browserId = id, renderer.ProcessId, milliseconds = next.Timer.Elapsed.TotalMilliseconds,
                         firstPaintMs = next.FirstPaintMs, navigationMs = next.NavigationMs, elapsedMs = elapsed.Elapsed.TotalMilliseconds,
-                        rssBytes = process.WorkingSet64, cpuMs = process.TotalProcessorTime.TotalMilliseconds,
+                        rssBytes = process.WorkingSet64, virtualBytes = process.VirtualMemorySize64, cpuMs = process.TotalProcessorTime.TotalMilliseconds,
                         allocatedBytes = GC.GetTotalAllocatedBytes(true), heapBytes = GC.GetTotalMemory(false),
                         roots = CefCallbackObject.LiveCount, pendingScripts = cef.PendingScriptCount, openBrowsers = open,
                         scripts = stress ? BurstSize * 2 : 0, navigationCanceled = stress,
@@ -204,6 +204,7 @@ namespace BrowserLifecycle
             Require(shutdownThread == ownerThread && initialRoots == finalRoots && terminations == 0 && open == 0 && cef.PendingScriptCount == 0, "Shutdown changed the owner thread or callback root count.");
             File.WriteAllText(Path.Combine(directory, "cycles.json"), JsonSerializer.Serialize(new
             {
+                headless = Array.IndexOf(Environment.GetCommandLineArgs(), "--headless") >= 0,
                 samples, completed, durationMs = elapsed.Elapsed.TotalMilliseconds, screenshotRace,
                 shutdownTimeout, ownerThread, shutdownThread, initialRoots, finalRoots, terminations
             }));

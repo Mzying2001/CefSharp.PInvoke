@@ -198,6 +198,13 @@ class StressTests(unittest.TestCase):
         (self.root / "processes.json").write_text(json.dumps(report))
         self.assertRaises(ValueError, summarize, self.root, rid, "abc")
 
+    def test_wow64_address_space(self):
+        from performance import check_wow64_memory
+        check_wow64_memory([dict(virtualBytes=800000000)])
+        for row in ({}, dict(virtualBytes=0), dict(virtualBytes=2**32)):
+            with self.assertRaises(ValueError):
+                check_wow64_memory([row])
+
     def test_truncated_journal(self):
         self.rows.pop()
         self.assertRaises(ValueError, self.verify)

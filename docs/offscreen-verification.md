@@ -26,6 +26,8 @@ The standalone Stability suite runs the Windows lifecycle host under the distrib
 
 The repeated case records the first matching paint and HTTP navigation from browser creation, plus the host process working set, CPU time, managed allocations, live managed memory estimate and callback roots after each close. The stress case runs for ten minutes using a monotonic clock. Each browser evaluates eight concurrent scripts on each of two documents, cancels a pending Promise on navigation and alternates screenshot and Promise races on close. Every tenth cycle forces a compacting GC.
 
+The win-x86 stress process starts with `--headless` to avoid the [WOW64 address space limit](windows-offscreen.md). Cold starts and the 100-cycle run retain the default Windows mode. The journal records virtual memory alongside the working set.
+
 Both cases flush each completed sample to `samples.jsonl`. Only the fixed-length case keeps the samples in `cycles.json`. The stress summary records the count and elapsed time so the measurement process does not retain a growing sample list.
 
 ### Historical measurements
