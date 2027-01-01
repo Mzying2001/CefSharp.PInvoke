@@ -636,7 +636,7 @@ def markdown(report):
         applicable = len(report["interfaces"]) - states["inapplicable"]
         lines.append(f'| {host} | {values} | {data["coverage"]:.2%} | {states["verified"]}/{applicable} |')
     lines += ["", "## Public declarations", "",
-              f'{sum(report["declarationCounts"].values())} declarations checked against six locked reference assets on all three RIDs. '
+              f'{sum(report["declarationCounts"].values())} declarations checked against six locked reference assets. Runtime reports cover {len(report["gaps"])} RIDs. '
               f'{report["linkedDeclarations"]} have a direct caller or implementation link. '
               'Links alone do not establish behavior.', ""]
     lines.extend(f"- {name} ({count})" for name, count in report["declarationCounts"].items())
