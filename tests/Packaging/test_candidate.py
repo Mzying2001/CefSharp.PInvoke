@@ -109,7 +109,7 @@ class CandidateTests(unittest.TestCase):
         feed = self.root / "feed"
         feed.mkdir()
         for name in ("Common", "Runtime", "OffScreen", "Wpf", "WinForms",
-                     "Native.win-x64", "Native.linux-x64", "Native.osx-arm64"):
+                     *("Native." + rid for rid in candidate.RIDS)):
             path = feed / f"{candidate.PREFIX}{name}.{self.version}.nupkg"
             path.write_text(name)
         manifest = self.root / "package-contract.json"

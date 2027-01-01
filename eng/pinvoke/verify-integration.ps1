@@ -327,6 +327,6 @@ if (@($reports.Where({ $_.outcome -eq 'Failed' })).Count -ne 0) {
     throw 'Windows CEF integration failed.'
 }
 if ($Performance) {
-    & "$PSScriptRoot/measure-wpf.ps1" -OutputRoot "$run/wpf" -PackageFeed $PackageFeed -PackageManifest $PackageManifest
+    & "$PSScriptRoot/measure-wpf.ps1" -Rid $Rid -OutputRoot "$run/wpf" -PackageFeed $PackageFeed -PackageManifest $PackageManifest
     Invoke-Checked python @('-B', "$repoRoot/tests/Switch/performance.py", $run, $Rid, $commit)
 }

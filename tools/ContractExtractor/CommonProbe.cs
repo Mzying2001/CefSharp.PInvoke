@@ -40,9 +40,10 @@ namespace CefSharp.PInvoke.ContractExtractor
             var version = package.GetProperty("version").GetString();
             foreach (var name in new[] { "CefSharp", "CefSharp.Core" })
             {
-                var member = $"runtimes/win-x64/lib/net6.0/{name}.dll";
+                var source = rid.StartsWith("win-", StringComparison.Ordinal) ? rid : "win-x64";
+                var member = $"runtimes/{source}/lib/net6.0/{name}.dll";
                 var bytes = File.ReadAllBytes(Path.Combine(directory, "CefSharp.Common.NETCore", version!, member));
-                if (Digest(bytes) != package.GetProperty("ridAssets").GetProperty("win-x64").GetProperty(member).GetString())
+                if (Digest(bytes) != package.GetProperty("ridAssets").GetProperty(source).GetProperty(member).GetString())
                 {
                     throw new InvalidDataException($"Unexpected implementation: {member}");
                 }

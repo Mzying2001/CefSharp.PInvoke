@@ -30,6 +30,9 @@ jobs:
       matrix:
         include:
           - { rid: win-x64, os: windows-2022 }
+          - { rid: win-x86, os: windows-2022 }
+          - { rid: win-arm64, os: windows-11-arm }
+          - { rid: linux-arm64, os: ubuntu-24.04-arm }
           - { rid: linux-x64, os: ubuntu-24.04 }
           - { rid: osx-arm64, os: macos-26 }
     runs-on: ${{ matrix.os }}
@@ -41,11 +44,18 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Select the WOW64 runtime
+        if: matrix.rid == 'win-x86'
+        shell: pwsh
+        run: |
+          $root = "${env:ProgramFiles(x86)}/dotnet"
+          & "$root/dotnet.exe" --list-runtimes
+          "DOTNET_ROOT_X86=$root" >> $env:GITHUB_ENV
       - name: Inspect managed Common implementations
         shell: pwsh
         run: |
-          ./eng/pinvoke/export-official.ps1 -CommonOnly
-          dotnet run --project tools/ContractExtractor -c Release -- --common ${{ matrix.rid }} artifacts/common-assets $env:GITHUB_SHA artifacts/common.json
+          ./eng/pinvoke/export-official.ps1 -CommonOnly -TargetRid ${{ matrix.rid }}
+          dotnet run --project tools/ContractExtractor -c Release -r ${{ matrix.rid }} -- --common ${{ matrix.rid }} artifacts/common-assets $env:GITHUB_SHA artifacts/common.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -57,7 +67,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Verify official inputs, contracts and desktop fixtures
-        if: runner.os == 'Windows'
+        if: matrix.rid == 'win-x64'
         shell: pwsh
         run: |
           ./eng/pinvoke/verify-inputs.ps1 -ArchiveRoot artifacts/official-inputs
@@ -69,7 +79,7 @@ jobs:
           $runs = @(Get-ChildItem artifacts/official-baseline -Directory)
           python -B tests/Switch/official.py compare $runs[0].FullName $runs[1].FullName
       - uses: actions/upload-artifact@v4
-        if: always() && runner.os == 'Windows'
+        if: always() && matrix.rid == 'win-x64'
         with:
           name: official-win-x64
           path: |
@@ -132,6 +142,9 @@ jobs:
       matrix:
         include:
           - { rid: win-x64, os: windows-2022 }
+          - { rid: win-x86, os: windows-2022 }
+          - { rid: win-arm64, os: windows-11-arm }
+          - { rid: linux-arm64, os: ubuntu-24.04-arm }
           - { rid: linux-x64, os: ubuntu-24.04 }
           - { rid: osx-arm64, os: macos-26 }
     runs-on: ${{ matrix.os }}
@@ -143,6 +156,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Select the WOW64 runtime
+        if: matrix.rid == 'win-x86'
+        shell: pwsh
+        run: |
+          $root = "${env:ProgramFiles(x86)}/dotnet"
+          & "$root/dotnet.exe" --list-runtimes
+          "DOTNET_ROOT_X86=$root" >> $env:GITHUB_ENV
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -194,7 +214,7 @@ jobs:
             artifacts/runtime/${{ matrix.rid }}/packaging/*/*/offscreen/*.log
             artifacts/runtime/${{ matrix.rid }}/packaging/*/offscreen/*.log
             artifacts/runtime/${{ matrix.rid }}/packaging/*/offscreen/*.json
-            artifacts/runtime/win-x64/packaging/*/Console/*/*.json
+            artifacts/runtime/${{ matrix.rid }}/packaging/*/Console/*/*.json
             artifacts/runtime/${{ matrix.rid }}/packaging/*/failures/*/*.log
             artifacts/runtime/${{ matrix.rid }}/packaging/*/failures/*/failure-tree.json
             artifacts/runtime/${{ matrix.rid }}/packaging/*/conflicts/*/*.log
@@ -256,6 +276,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Select the WOW64 runtime
+        if: matrix.rid == 'win-x86'
+        shell: pwsh
+        run: |
+          $root = "${env:ProgramFiles(x86)}/dotnet"
+          & "$root/dotnet.exe" --list-runtimes
+          "DOTNET_ROOT_X86=$root" >> $env:GITHUB_ENV
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -395,10 +422,11 @@ jobs:
     needs: packaging
     env:
       CefSharedOffScreen: ${{ github.workspace }}/artifacts/shared/SharedOffScreen.dll
-    runs-on: windows-2022
+    runs-on: ${{ matrix.rid == 'win-arm64' && 'windows-11-arm' || 'windows-2022' }}
     strategy:
       fail-fast: false
       matrix:
+        rid: [win-x64, win-x86, win-arm64]
         control: [Wpf, WinForms, OffScreen]
     steps:
       - uses: actions/checkout@v4
@@ -408,6 +436,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Select the WOW64 runtime
+        if: matrix.rid == 'win-x86'
+        shell: pwsh
+        run: |
+          $root = "${env:ProgramFiles(x86)}/dotnet"
+          & "$root/dotnet.exe" --list-runtimes
+          "DOTNET_ROOT_X86=$root" >> $env:GITHUB_ENV
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -423,36 +458,36 @@ jobs:
         run: python -B tests/Switch/test_report.py
       - name: Verify package switch and rollback
         shell: pwsh
-        run: ./eng/pinvoke/verify.ps1 -Rid win-x64 -Suite Switch -PackageFeed artifacts/candidate/feed -PackageManifest artifacts/candidate/package-contract.json -Control ${{ matrix.control }}
+        run: ./eng/pinvoke/verify.ps1 -Rid ${{ matrix.rid }} -Suite Switch -PackageFeed artifacts/candidate/feed -PackageManifest artifacts/candidate/package-contract.json -Control ${{ matrix.control }}
       - name: Compare packaged native renderer with official Windows controls
         if: matrix.control == 'Wpf'
         shell: pwsh
         run: |
-          ./eng/pinvoke/verify-windows-controls.ps1 -PackageFeed artifacts/candidate/feed -PackageManifest artifacts/candidate/package-contract.json
+          ./eng/pinvoke/verify-windows-controls.ps1 -Rid ${{ matrix.rid }} -PackageFeed artifacts/candidate/feed -PackageManifest artifacts/candidate/package-contract.json
       - name: Record runner diagnostics
         if: always()
-        run: python -B eng/pinvoke/release_evidence.py record switch-${{ matrix.control }} win-x64 ${{ job.status }}
+        run: python -B eng/pinvoke/release_evidence.py record switch-${{ matrix.control }} ${{ matrix.rid }} ${{ job.status }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: environment-switch-${{ matrix.control }}-win-x64
+          name: environment-switch-${{ matrix.control }}-${{ matrix.rid }}
           path: environment.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: switch-win-x64-${{ matrix.control }}
+          name: switch-${{ matrix.rid }}-${{ matrix.control }}
           path: |
-            artifacts/win-x64/controls/*/*results/*.json
-            artifacts/win-x64/controls/*/*results/*.log
-            artifacts/win-x64/controls/*/*results/*.png
-            artifacts/win-x64/switch/*/switch-report.json
-            artifacts/win-x64/switch/*/*/*/evidence/*.json
-            artifacts/win-x64/switch/*/*/*/evidence/*.log
-            artifacts/win-x64/switch/*/*/*/evidence/*.txt
-            artifacts/win-x64/switch/*/*/*/evidence/*.png
-            artifacts/win-x64/switch/*/*/*/source/*/packages.lock.json
-            artifacts/win-x64/switch/*/*/*/source/*/obj/project.assets.json
+            artifacts/${{ matrix.rid }}/controls/*/*results/*.json
+            artifacts/${{ matrix.rid }}/controls/*/*results/*.log
+            artifacts/${{ matrix.rid }}/controls/*/*results/*.png
+            artifacts/${{ matrix.rid }}/switch/*/switch-report.json
+            artifacts/${{ matrix.rid }}/switch/*/*/*/evidence/*.json
+            artifacts/${{ matrix.rid }}/switch/*/*/*/evidence/*.log
+            artifacts/${{ matrix.rid }}/switch/*/*/*/evidence/*.txt
+            artifacts/${{ matrix.rid }}/switch/*/*/*/evidence/*.png
+            artifacts/${{ matrix.rid }}/switch/*/*/*/source/*/packages.lock.json
+            artifacts/${{ matrix.rid }}/switch/*/*/*/source/*/obj/project.assets.json
   compare-packages:
     needs: [packaging, switch]
     runs-on: ubuntu-24.04

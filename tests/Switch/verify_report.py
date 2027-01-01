@@ -12,7 +12,8 @@ from launcher import verify_launcher
 PROJECTS = {"Wpf": "OfficialFixture", "WinForms": "WinFormsFixture", "OffScreen": "OffScreenFixture"}
 PHASES = ("official", "replacement", "restored")
 RUNTIME = "CefSharp.Core.Runtime.dll"
-NATIVE = "chromiumembeddedframework.runtime.win-x64"
+RID = "win-x64"
+NATIVE = "chromiumembeddedframework.runtime." + RID
 REPLACEMENT = "CefSharp.PInvoke."
 PLUGIN = "plugins/FrozenPlugin.dll"
 
@@ -58,6 +59,10 @@ def reference_diff(name, original, current, control, version):
         updated = reference(REPLACEMENT, version)
         require(restored.count(updated) == 1, f"{name}: missing or duplicate {package} reference")
         restored = restored.replace(updated, reference("CefSharp.", VERSIONS["officialVersion"]))
+    attr = "" if control == "OffScreen" and tag == "PackageReference" else f' Version="[{version}]"'
+    native = f'<{tag} Include="{REPLACEMENT}Native.{RID}"{attr} />'.encode()
+    require(restored.count(native) == 1, f"{name}: missing or duplicate Native reference")
+    restored = restored.replace(native, b"")
     require(restored == original, f"{name}: edit outside approved package references")
     return "".join(difflib.unified_diff(original.decode().splitlines(True), current.decode().splitlines(True),
                                         f"official/{name}", f"replacement/{name}"))
@@ -79,7 +84,9 @@ def check_sources(stage, control, version):
         check_hash(original, INPUTS[name])
         if replacement and path.suffix in (".csproj", ".props"):
             changes[name] = reference_diff(name, original.read_bytes(), path.read_bytes(), control, version)
-        elif not (replacement and path.name == "packages.lock.json"):
+        elif name == f"OfficialFixture/{PLUGIN}" and RID != "win-x64":
+            check_hash(path, sha(stage.parents[1] / "plugin/FrozenPlugin.dll"))
+        elif not ((replacement or RID != "win-x64") and path.name == "packages.lock.json"):
             check_hash(path, INPUTS[name])
         hashes[name] = sha(path)
     result = {"sourceSha256": hashes, "projectDiff": changes}
@@ -92,17 +99,19 @@ def check_sources(stage, control, version):
 
 def check_graph(stage, control, version):
     assets = read(stage / "source" / PROJECTS[control] / "obj/project.assets.json")
-    target, = (value for key, value in assets["targets"].items() if key.endswith("/win-x64"))
+    target, = (value for key, value in assets["targets"].items() if key.endswith("/" + RID))
     replacement = stage.name == "replacement"
     prefix = REPLACEMENT if replacement else "CefSharp."
     suffix = "" if replacement else ".NETCore"
     direct = {prefix + control + suffix}
     if control == "Wpf":
         direct.add(prefix + "Common" + suffix)
+    if replacement:
+        direct.add(REPLACEMENT + "Native." + RID)
     require(set(assets["project"]["frameworks"]["net8.0-windows7.0"]["dependencies"]) == direct, "Unexpected direct references")
     expected = {prefix + control + suffix, prefix + "Common" + suffix}
     if replacement:
-        expected.update((REPLACEMENT + "Runtime", REPLACEMENT + "Native.win-x64"))
+        expected.update((REPLACEMENT + "Runtime", REPLACEMENT + "Native." + RID))
     else:
         expected.update(("chromiumembeddedframework.runtime", NATIVE))
     packages = {name: version if name.startswith(REPLACEMENT) else LOCKED[name]["version"] for name in expected}
@@ -117,7 +126,7 @@ def check_graph(stage, control, version):
             require(library["sha512"] == entry["contentHash"], f"Unexpected lock hash for {package}")
     if replacement:
         selected = target[f"{REPLACEMENT}Runtime/{version}"]["runtime"]
-        require(f"runtimes/win-x64/lib/net8.0/{RUNTIME}" in selected, "Wrong Runtime selected")
+        require(f"runtimes/{RID}/lib/net8.0/{RUNTIME}" in selected, "Wrong Runtime selected")
     return packages
 
 
@@ -154,7 +163,7 @@ def deployment(stage, control, version):
 
     for component in ("Common", control):
         key = f"CefSharp.{component}.NETCore"
-        for member, digest in (LOCKED[key]["sharedAssets"] | LOCKED[key]["ridAssets"].get("win-x64", {})).items():
+        for member, digest in (LOCKED[key]["sharedAssets"] | LOCKED[key]["ridAssets"].get(RID, {})).items():
             if member.startswith("ref/") or member.endswith(".xml"):
                 continue
             name = Path(member).name
@@ -163,35 +172,38 @@ def deployment(stage, control, version):
             elif name in ("CefSharp.dll", "CefSharp.Core.dll", f"CefSharp.{control}.dll"):
                 asset(folder + name, prefix + component, member.replace("net6.0", "net8.0"), digest)
     if replacement:
-        asset(folder + "CefSharp.BrowserSubprocess.Core.dll", REPLACEMENT + "Native.win-x64",
-              "tools/win-x64/selfhost/CefSharp.BrowserSubprocess.Core.dll")
+        asset(folder + "CefSharp.BrowserSubprocess.Core.dll", REPLACEMENT + "Native." + RID,
+              f"tools/{RID}/selfhost/CefSharp.BrowserSubprocess.Core.dll")
         for dll in (RUNTIME, "Backend.Cef.dll", "Backend.Cef.Interop.dll", "Backend.Ipc.dll", "Backend.Platform.dll", "Backend.Renderer.dll"):
-            asset(folder + dll, REPLACEMENT + "Runtime", "runtimes/win-x64/lib/net8.0/" + dll)
+            asset(folder + dll, REPLACEMENT + "Runtime", f"runtimes/{RID}/lib/net8.0/" + dll)
         for filename in ("Backend.Cef.dll", "Backend.Cef.Interop.dll", "Backend.Ipc.dll", "Backend.Platform.dll",
                          "Backend.Renderer.dll", "Backend.Subprocess.dll", "Backend.Subprocess.exe",
                          "Backend.Subprocess.runtimeconfig.json", "Backend.Subprocess.deps.json", "CEF-LICENSE.txt",
                          "CEF-CREDITS.html", "CefSharp-LICENSE.txt"):
-            asset(native + filename, REPLACEMENT + "Native.win-x64", "tools/win-x64/subprocess/" + filename)
+            asset(native + filename, REPLACEMENT + "Native." + RID, f"tools/{RID}/subprocess/" + filename)
 
-    for member, digest in (LOCKED[NATIVE]["sharedAssets"] | LOCKED[NATIVE]["ridAssets"].get("win-x64", {})).items():
-        filename = member.removeprefix("runtimes/win-x64/native/").removeprefix("CEF/win-x64/")
+    for member, digest in (LOCKED[NATIVE]["sharedAssets"] | LOCKED[NATIVE]["ridAssets"].get(RID, {})).items():
+        filename = member.removeprefix(f"runtimes/{RID}/native/").removeprefix(f"CEF/{RID}/")
         if replacement:
-            asset(native + filename, REPLACEMENT + "Native.win-x64", "tools/win-x64/subprocess/" + filename, digest)
+            asset(native + filename, REPLACEMENT + "Native." + RID, f"tools/{RID}/subprocess/" + filename, digest)
         else:
             asset(native + filename, NATIVE, member, digest)
 
     for name in (PLUGIN, "Fixture.html"):
-        record(name, "OfficialFixture/" + name, INPUTS["OfficialFixture/" + name])
+        expected = INPUTS["OfficialFixture/" + name]
+        if name == PLUGIN and RID != "win-x64":
+            expected = sha(stage.parents[1] / "plugin/FrozenPlugin.dll")
+        record(name, "OfficialFixture/" + name, expected)
     if replacement:
-        package = REPLACEMENT + "Native.win-x64"
-        origin = f"{package}/{packages[package]}/tools/win-x64/bootstrap/bootstrap.exe"
+        package = REPLACEMENT + "Native." + RID
+        origin = f"{package}/{packages[package]}/tools/{RID}/bootstrap/bootstrap.exe"
         template = stage / "packages" / origin.lower()
         exe = publish / (project + ".exe")
         digest = verify_launcher(template, exe, publish / folder / (project + ".dll"))
         files[exe.name] = {"source": origin, "templateSha256": digest, "sha256": sha(exe)}
         for name, member in ((project + ".dll", "bootstrap/Bootstrap.dll"),
                              ("chrome_elf.dll", "subprocess/chrome_elf.dll")):
-            asset(name, REPLACEMENT + "Native.win-x64", "tools/win-x64/" + member)
+            asset(name, REPLACEMENT + "Native." + RID, f"tools/{RID}/" + member)
         sidecar = publish / (project + ".exe.cef")
         require(sidecar.read_text(encoding="utf-8-sig").strip().replace("\\", "/") == "subprocess",
                 "Wrong sandbox deployment directory")
@@ -260,13 +272,16 @@ def verify(run, report, requested):
         for field in ("cef", "javascript", "plugin"):
             require(results[0][field] == baseline[field], f"{control}: changed official baseline {field}")
         report["comparisons"][control] = {"status": "passed", "matched": sorted(results[0]),
-                                          "rollback": "passed", "consumer": "rebuilt", "plugin": "frozen"}
+                                          "rollback": "passed", "consumer": "rebuilt", "plugin": "frozen" if RID == "win-x64" else "rebuilt-" + RID}
 
 
 if __name__ == "__main__":
     directory = Path(sys.argv[1]).resolve()
     path = directory / "switch-report.json"
     report = read(path)
+    RID = report["rid"]
+    require(RID.startswith("win-") and RID in VERSIONS["cef"]["distributions"], "Invalid Switch RID")
+    NATIVE = "chromiumembeddedframework.runtime." + RID
     report["status"] = "failed"
     try:
         verify(directory, report, sys.argv[2:] or PROJECTS)

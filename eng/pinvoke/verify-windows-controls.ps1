@@ -36,7 +36,7 @@ Export-OfficialFiles 'CefSharp.Common.NETCore' @{
 $targets = @($officialApp)
 if ($PackageFeed) {
     . "$PSScriptRoot/windows-feed.ps1"
-    $version = (Read-WindowsFeed $PackageFeed $PackageManifest).packageVersion
+    $version = (Read-WindowsFeed $PackageFeed $PackageManifest $Rid).packageVersion
     $PackageFeed = (Resolve-Path $PackageFeed).Path
     Invoke-Dotnet publish $fixture "-p:CefRid=$Rid" -c Release -r $Rid -o $app --artifacts-path "$run/consumer" `
         --source $PackageFeed "-p:RestorePackagesPath=$run/packages" "-p:ControlPackageVersion=$version" `
@@ -295,9 +295,10 @@ try {
         $archives = Join-Path $repoRoot 'artifacts/official-inputs'
         New-Item -ItemType Directory -Force -Path $archives | Out-Null
         foreach ($package in $versions.packages) {
+            if ($package.id -like 'chromiumembeddedframework.runtime.win-*' -and $package.id -ne "chromiumembeddedframework.runtime.$Rid") { continue }
             $null = Get-OfficialPackage $package.id $archives
         }
-        & "$PSScriptRoot/run-official.ps1" -Mode Smoke -OutputRoot "$run/hosts" -ReplacementDirectory $app -NuGetSource $archives
+        & "$PSScriptRoot/run-official.ps1" -Rid $Rid -Mode Smoke -OutputRoot "$run/hosts" -ReplacementDirectory $app -NuGetSource $archives
     }
     Write-Host 'Windows controls and official JavaScript, network, download and DevTools comparisons passed.'
 }

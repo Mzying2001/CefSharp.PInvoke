@@ -36,12 +36,14 @@ def check(feed, version, report):
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Library/Library.csproj" />
-    <PackageReference Condition="'$(AppTfm)' == 'net8.0'" Include="CefSharp.PInvoke.Native.$(RuntimeIdentifier)" Version="[{version}]" />
+    <PackageReference Include="CefSharp.PInvoke.Native.$(RuntimeIdentifier)" Version="[{version}]" />
   </ItemGroup>
 </Project>""")
         (app / "Program.cs").write_text("System.Console.WriteLine(Library.Control);")
-        for tfm, rid in (("net8.0", "win-x64"), ("net8.0", "linux-x64"), ("net8.0", "osx-arm64"),
-                         ("net8.0-windows", "win-x64")):
+        rids = json.loads((feed.parent / "package-contract.json").read_text())["rids"]
+        cases = [("net8.0", rid) for rid in rids]
+        cases.extend(("net8.0-windows", rid) for rid in rids if rid.startswith("win-"))
+        for tfm, rid in cases:
             subprocess.run(["dotnet", "restore", project, *options, f"-p:AppTfm={tfm}",
                             f"-p:RuntimeIdentifier={rid}"], check=True)
             assets = json.loads((app / "obj/project.assets.json").read_text(encoding="utf-8-sig"))

@@ -444,7 +444,7 @@ if __name__ == "__main__":
                 record_shared(replacement, rid, "replacement", hashes(managed))]
         compare(rows, {target for target in DESKTOP if target[0] == rid})
     elif sys.argv[1] == "console":
-        record_shared(Path(sys.argv[2]), "win-x64", "console", hashes(Path(sys.argv[3])))
+        record_shared(Path(sys.argv[2]), sys.argv[4], "console", hashes(Path(sys.argv[3])))
     elif sys.argv[1] == "compare":
         root = Path(sys.argv[2])
         result = compare([json.loads(path.read_text()) for path in sorted(root.rglob("shared-offscreen.json"))])

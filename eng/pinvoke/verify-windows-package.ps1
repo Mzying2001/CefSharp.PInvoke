@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [ValidateSet('win-x64')][string] $Rid = 'win-x64',
+    [Parameter(Mandatory)][string] $Rid,
     [string] $PackageFeed,
     [string] $PackageManifest,
     [switch] $Smoke
@@ -13,7 +13,7 @@ param(
 $run = Join-Path $runtimeArtifacts "$Rid/packaging/$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $run | Out-Null
 Write-Host "Windows packaging results in $run"
-$contract = Read-WindowsFeed $PackageFeed $PackageManifest
+$contract = Read-WindowsFeed $PackageFeed $PackageManifest $Rid
 Copy-Item -LiteralPath $PackageManifest -Destination "$run/package-contract.json"
 $version = $contract.packageVersion
 $feed = (Resolve-Path $PackageFeed).Path
@@ -24,7 +24,9 @@ $workspace = [IO.Directory]::CreateTempSubdirectory('CefSharp-').FullName
 $project = Join-Path $workspace 'PackageConsumer.csproj'
 Get-ChildItem "$repoRoot/tests/Packaging/PackageConsumer" -File | Copy-Item -Destination $workspace
 Copy-Item "$repoRoot/tests/Integration/OffScreenHost/ConsoleApplication.cs" -Destination "$workspace/ConsoleApplication.cs"
-Copy-Item "$repoRoot/tests/Switch/OfficialFixture/plugins" -Destination $workspace -Recurse
+$plugin = Get-SwitchPlugin $Rid $run
+New-Item -ItemType Directory -Path "$workspace/plugins" | Out-Null
+Copy-Item $plugin "$workspace/plugins/FrozenPlugin.dll"
 $baseline = Get-Content "$repoRoot/contracts/$($versions.contractProfile)/official-win-x64.json" -Raw | ConvertFrom-Json
 $entries = @('Wpf', 'WinForms', 'OffScreen')
 if ($contract.ContainsKey('rids')) {
@@ -39,10 +41,10 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
     $managed = if ($Release) { 'managed/' } else { '' }
     $target = $Assets.targets["$tfm/$Rid"]
     $direct = $Assets.project.frameworks[$tfm].dependencies
-    $keys = @($entry, 'CefSharp.PInvoke.Common', 'CefSharp.PInvoke.Runtime', 'CefSharp.PInvoke.Native.win-x64') |
+    $keys = @($entry, 'CefSharp.PInvoke.Common', 'CefSharp.PInvoke.Runtime', "CefSharp.PInvoke.Native.$Rid") |
         ForEach-Object { "$_/$version" }
-    $directCount = if ($consoleHost) { 2 } else { 1 }
-    if ($consoleHost -and !$direct.Contains('CefSharp.PInvoke.Native.win-x64')) { throw 'Missing explicit Native package.' }
+    $directCount = 2
+    if (!$direct.Contains("CefSharp.PInvoke.Native.$Rid")) { throw 'Missing explicit Native package.' }
     if ($direct.Count -ne $directCount -or !$direct.Contains($entry) -or (Compare-Object $keys @($Assets.libraries.Keys)) -or
         (Compare-Object $keys @($target.Keys))) { throw "Unexpected $entry graph." }
     $deps = Get-Content "$Folder/$managed$Name.deps.json" -Raw | ConvertFrom-Json -AsHashtable
@@ -53,7 +55,7 @@ function Assert-Layout($Folder, $Name, $Release, $Component, $Cache, $Assets) {
         if (($deps | ConvertTo-Json -Depth 80) -match 'Microsoft.WindowsDesktop.App') { throw 'Console requires WindowsDesktop.' }
     }
     if (Compare-Object $runtimeKeys @($graph.Keys | Where-Object { $_ -notlike "$Name/*" })) { throw 'Unexpected application dependencies.' }
-    $native = "CefSharp.PInvoke.Native.win-x64/$version/tools/$Rid"
+    $native = "CefSharp.PInvoke.Native.$Rid/$version/tools/$Rid"
     $sources = @{}
     foreach ($key in $keys) {
         if ($key.StartsWith('CefSharp.PInvoke.Native.')) { continue }
@@ -148,7 +150,7 @@ $reports = foreach ($entryName in $entries) {
     }
     $consumer = Join-Path $run $entryName
     $cache = "$consumer/cache"
-    $properties = @("-p:CefSharpPInvokePackageVersion=$version", "-p:CefSharpComponent=$component",
+    $properties = @("-p:RuntimeIdentifier=$Rid", "-p:CefSharpPInvokePackageVersion=$version", "-p:CefSharpComponent=$component",
         "-p:BaseIntermediateOutputPath=$consumer/obj/", "-p:BaseOutputPath=$consumer/bin/")
     if ($consoleHost) { $properties += "-p:ConsoleOffScreen=true" }
     Invoke-Dotnet restore $project --packages $cache --configfile $config --source $feed @properties | Out-Host
@@ -248,20 +250,20 @@ $reports = foreach ($entryName in $entries) {
                 $server.Dispose()
             }
         }
-        if (!$process.is64BitProcess -or $process.getter -cne $baseline.cef.CefSharpVersion -or
+        if ($process.is64BitProcess -ne ($Rid -ne 'win-x86') -or $process.getter -cne $baseline.cef.CefSharpVersion -or
             $process.library -ne [IO.Path]::GetFullPath("$folder/subprocess/libcef.dll") -or
             $process.baseDirectory.TrimEnd('\') -ne $folder -or ($process.arguments -join '|') -cne '中文 空格||--|x') {
             throw "Unexpected process report $stdout."
         }
         $managed = if ($release) { Join-Path $folder 'managed' } else { $folder }
-        Assert-ProbeAssembly $process (Join-Path $managed $runtimeName) $contract.assemblies[$runtimeName]
+        Assert-ProbeAssembly $process (Join-Path $managed $runtimeName) $contract.runtimeHashes[$Rid]
         $parts = if ($consoleHost) { @('Common') } else { @('Common', $component) }
         if ($consoleHost) {
             $dll = 'CefSharp.OffScreen.dll'
             $expected = "$cache/CefSharp.PInvoke.OffScreen/$version/lib/net8.0/$dll"
             Assert-ProbeAssembly $process (Join-Path $managed $dll) (Get-FileHash $expected).Hash
             if ($release) {
-                & python -B "$PSScriptRoot/shared_offscreen.py" console $work $managed | Out-Host
+                & python -B "$PSScriptRoot/shared_offscreen.py" console $work $managed $Rid | Out-Host
                 if ($LASTEXITCODE) { throw 'Packaged Windows console comparison failed.' }
             }
         }

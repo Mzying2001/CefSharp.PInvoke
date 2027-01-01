@@ -25,6 +25,9 @@ jobs:
       matrix:
         include:
           - { rid: win-x64, os: windows-2022 }
+          - { rid: win-x86, os: windows-2022 }
+          - { rid: win-arm64, os: windows-11-arm }
+          - { rid: linux-arm64, os: ubuntu-24.04-arm }
           - { rid: linux-x64, os: ubuntu-24.04 }
           - { rid: osx-arm64, os: macos-26 }
     runs-on: ${{ matrix.os }}
@@ -36,6 +39,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Select the WOW64 runtime
+        if: matrix.rid == 'win-x86'
+        shell: pwsh
+        run: |
+          $root = "${env:ProgramFiles(x86)}/dotnet"
+          & "$root/dotnet.exe" --list-runtimes
+          "DOTNET_ROOT_X86=$root" >> $env:GITHUB_ENV
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -74,12 +84,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Windows'
         with:
-          name: gui-win-x64
+          name: gui-${{ matrix.rid }}
           if-no-files-found: error
           path: |
-            artifacts/win-x64/controls/*/*results/*.json
-            artifacts/win-x64/controls/*/*results/*.png
-            artifacts/win-x64/controls/*/*results/*.log
+            artifacts/${{ matrix.rid }}/controls/*/*results/*.json
+            artifacts/${{ matrix.rid }}/controls/*/*results/*.png
+            artifacts/${{ matrix.rid }}/controls/*/*results/*.log
       - uses: actions/upload-artifact@v4
         if: always() && runner.os != 'Windows'
         with:

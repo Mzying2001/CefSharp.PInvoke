@@ -117,9 +117,11 @@ def report_comparisons(result):
 def wpf_comparison(root, commit, switch=None):
     if switch is None:
         switch = read(root / "switch/switch-report.json")
+    rid = switch["rid"]
+    native = LOCKED[f"chromiumembeddedframework.runtime.{rid}"]["ridAssets"][rid]
     require(switch["commit"] == commit and switch["status"] == "passed" and
             switch["officialVersion"] == VERSIONS["officialVersion"] and
-            switch["apiHash"] == VERSIONS["cef"]["distributions"]["win-x64"]["apiHash"],
+            switch["apiHash"] == VERSIONS["cef"]["distributions"][rid]["apiHash"],
             "Unverified Windows switch inputs")
     stats = {}
     machines = []
@@ -128,7 +130,7 @@ def wpf_comparison(root, commit, switch=None):
         env = read(root / phase / "environment.json")
         version = switch["officialVersion" if phase == "official" else "packageVersion"]
         require(env["commit"] == commit and env["packageVersion"] == version and
-                env["nativeSha256"] == NATIVE_SHA256, f"Mixed {phase} measurements")
+                env["nativeSha256"] == native[f"runtimes/{rid}/native/libcef.dll"], f"Mixed {phase} measurements")
         machines.append(machine(env, expected["dpi"]))
         cold = []
         for name in COLD + ["loop"]:
@@ -239,7 +241,7 @@ def summarize(root, rid, commit):
                               cpuMsPerIteration=(stress[-1]["cpuMs"] - stress[WARMUP - 1]["cpuMs"]) / len(warm),
                               allocatedBytesPerIteration=(stress[-1]["allocatedBytes"] -
                                                           stress[WARMUP - 1]["allocatedBytes"]) / len(warm)))
-    if rid == "win-x64":
+    if rid.startswith("win-"):
         result["wpf"] = wpf_comparison(root / "wpf", commit)
     return result
 

@@ -1,5 +1,6 @@
 ﻿[CmdletBinding()]
 param(
+    [Parameter(Mandatory)][string] $Rid,
     [ValidateSet('Wpf', 'WinForms', 'OffScreen')]
     [string] $Control,
     [string] $PackageFeed,
@@ -11,7 +12,7 @@ param(
 . "$PSScriptRoot/switch-fixture.ps1"
 
 if (!$IsWindows -or ![Environment]::Is64BitProcess -or ![Environment]::UserInteractive) {
-    throw 'Switch requires a Windows x64 desktop and 64-bit PowerShell.'
+    throw 'Switch requires a Windows desktop and 64-bit PowerShell.'
 }
 
 $fixtures = Join-Path $repoRoot 'tests/Switch'
@@ -23,9 +24,9 @@ $projects = [ordered]@{ Wpf = 'OfficialFixture'; WinForms = 'WinFormsFixture'; O
 $run = if ($OutputRoot) {
     [IO.Path]::GetFullPath($OutputRoot)
 } else {
-    Join-Path $repoRoot "artifacts/win-x64/switch/$([guid]::NewGuid().ToString('N').Substring(0, 12))"
+    Join-Path $repoRoot "artifacts/$Rid/switch/$([guid]::NewGuid().ToString('N').Substring(0, 12))"
 }
-$contract = Read-WindowsFeed $PackageFeed $PackageManifest
+$contract = Read-WindowsFeed $PackageFeed $PackageManifest $Rid
 $PackageFeed = (Resolve-Path $PackageFeed).Path
 $version = $contract.packageVersion
 $report = [ordered]@{
@@ -35,13 +36,13 @@ $report = [ordered]@{
     upstreamCommit = $versions.upstreamCommit
     officialVersion = $versions.officialVersion
     packageVersion = $version
-    rid = 'win-x64'
+    rid = $Rid
     tfm = $baseline.tfm
     cefVersion = $versions.cef.version
     os = [Environment]::OSVersion.VersionString
     apiVersion = $versions.cef.apiVersion
-    cefCommit = $versions.cef.distributions.'win-x64'.commit
-    apiHash = $versions.cef.distributions.'win-x64'.apiHash
+    cefCommit = $versions.cef.distributions[$Rid].commit
+    apiHash = $versions.cef.distributions[$Rid].apiHash
     sdk = (dotnet --version)
     session = [Diagnostics.Process]::GetCurrentProcess().SessionId
     display = @(Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution)
@@ -75,6 +76,9 @@ function Set-ReplacementReferences([string] $Project, [string] $Component) {
             $updated = $original.Replace('CefSharp.', 'CefSharp.PInvoke.').Replace('.NETCore', '').Replace($versions.officialVersion, $version)
             $text = $text.Replace($original, $updated)
         }
+        $attr = if ($Component -eq 'OffScreen' -and $element -eq 'PackageReference') { '' } else { " Version=""[$version]""" }
+        $native = "<$element Include=""CefSharp.PInvoke.Native.$Rid""$attr />"
+        $text = $text.Replace($updated + ' />', $updated + ' />' + $native)
         [IO.File]::WriteAllText($file, $text)
     }
 }
@@ -89,22 +93,24 @@ function Invoke-SwitchPhase([string] $Component, [string] $ProjectName, [string]
     Write-Host "Checking $Component $Phase in $directory"
     Copy-FixtureInputs $source $ProjectName
 
+    Copy-Item $plugin "$source/OfficialFixture/plugins/FrozenPlugin.dll" -Force
     $helper = $baseline.helperPath
     $restore = @('--locked-mode', '--source', "$run/official-feed")
+    if ($Rid -ne 'win-x64') { $restore[0] = '--force-evaluate' }
     if ($Phase -eq 'replacement') {
         Set-ReplacementReferences $project $Component
         $helper = "$ProjectName.exe"
         $restore = @('--force-evaluate', '--source', $PackageFeed)
     }
-    Invoke-Dotnet restore $project --packages $packages --configfile "$run/NuGet.Config" @restore '-p:Platform=x64' '-p:NuGetAudit=false' | Out-Host
-    Invoke-Dotnet publish $project --no-restore -c Release '-p:Platform=x64' -o $publish | Out-Host
+    Invoke-Dotnet restore $project --packages $packages --configfile "$run/NuGet.Config" @restore @targetProperties '-p:NuGetAudit=false' | Out-Host
+    Invoke-Dotnet publish $project --no-restore -c Release @targetProperties -o $publish | Out-Host
 
     $projectRoot = Split-Path $project
     if ($Phase -ne 'replacement') {
         Assert-FileHash $project $inputs["$ProjectName/$ProjectName.csproj"]
-        Assert-FileHash "$projectRoot/packages.lock.json" $inputs["$ProjectName/packages.lock.json"]
+        if ($Rid -eq 'win-x64') { Assert-FileHash "$projectRoot/packages.lock.json"  $inputs["$ProjectName/packages.lock.json"] }
     }
-    Assert-FileHash "$publish/plugins/FrozenPlugin.dll" $inputs['OfficialFixture/plugins/FrozenPlugin.dll']
+    Assert-FileHash "$publish/plugins/FrozenPlugin.dll" $report.pluginSha256
     $browser = Invoke-HostFixture $publish "$ProjectName.exe" $evidence $helper
     $processes = Get-Content -LiteralPath "$evidence/processes.json" -Raw | ConvertFrom-Json -AsHashtable
     return [ordered]@{
@@ -124,6 +130,10 @@ try {
     foreach ($package in $versions.packages + $versions.fixturePackages) {
         Copy-Item -LiteralPath (Get-OfficialPackage $package.id) -Destination "$run/official-feed"
     }
+    $arch = $Rid.Split('-')[1]
+    $targetProperties = @("-p:RuntimeIdentifier=$Rid", "-p:Platform=$arch", "-p:PlatformTarget=$arch")
+    $plugin = Get-SwitchPlugin $Rid $run
+    $report.pluginSha256 = (Get-FileHash $plugin).Hash.ToLowerInvariant()
     foreach ($entry in $projects.GetEnumerator()) {
         if ($Control -and $Control -ne $entry.Key) { continue }
         $phases = [ordered]@{}

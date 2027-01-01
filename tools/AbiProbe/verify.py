@@ -37,7 +37,7 @@ def host_rid():
 
 def target_dotnet(rid):
     if rid == "win-x86":
-        return Path(os.environ["ProgramFiles(x86)"]) / "dotnet/dotnet.exe"
+        return Path(os.getenv("DOTNET_ROOT_X86", Path(os.environ["ProgramFiles(x86)"]) / "dotnet")) / "dotnet.exe"
     return "dotnet"
 
 

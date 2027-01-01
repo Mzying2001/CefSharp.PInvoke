@@ -18,6 +18,9 @@ jobs:
       matrix:
         include:
           - { rid: win-x64, os: windows-2022 }
+          - { rid: win-x86, os: windows-2022 }
+          - { rid: win-arm64, os: windows-11-arm }
+          - { rid: linux-arm64, os: ubuntu-24.04-arm }
           - { rid: linux-x64, os: ubuntu-24.04 }
           - { rid: osx-arm64, os: macos-26 }
     runs-on: ${{ matrix.os }}
@@ -29,6 +32,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Select the WOW64 runtime
+        if: matrix.rid == 'win-x86'
+        shell: pwsh
+        run: |
+          $root = "${env:ProgramFiles(x86)}/dotnet"
+          & "$root/dotnet.exe" --list-runtimes
+          "DOTNET_ROOT_X86=$root" >> $env:GITHUB_ENV
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -49,7 +59,7 @@ jobs:
           $source = @{}
           if ($IsWindows) {
               if (-not (Test-Path artifacts/candidate/package-contract.json)) {
-                  ./eng/pinvoke/pack.ps1 -Rid win-x64 -OutputRoot artifacts/candidate
+                  ./eng/pinvoke/pack.ps1 -Rid ${{ matrix.rid }} -OutputRoot artifacts/candidate
               }
               $source = @{ PackageFeed = 'artifacts/candidate/feed'; PackageManifest = 'artifacts/candidate/package-contract.json' }
           }

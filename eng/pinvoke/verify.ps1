@@ -107,7 +107,7 @@ if (!$IsWindows -and $Suite -ne 'Contracts') {
 . "$PSScriptRoot/../../tests/Contracts/Read-ApiCoverage.ps1"
 
 if ($Suite -eq 'Switch') {
-    $options = @{ PackageFeed = $PackageFeed; PackageManifest = $PackageManifest }
+    $options = @{ Rid = $Rid; PackageFeed = $PackageFeed; PackageManifest = $PackageManifest }
     if ($Control) { $options.Control = $Control }
     & "$PSScriptRoot/verify-switch.ps1" @options
     return

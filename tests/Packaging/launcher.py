@@ -107,7 +107,10 @@ def icons(resources):
 
 def verify_launcher(template, executable, assembly, icon=None):
     lock = Path(__file__).resolve().parents[2] / "eng/pinvoke/versions.lock.json"
-    pinned = json.loads(lock.read_text())["cef"]["distributions"]["win-x64"]["bootstrapSha256"]
+    data = template.read_bytes()
+    machine = struct.unpack_from("<H", data, struct.unpack_from("<I", data, 60)[0] + 4)[0]
+    rid = {0x14c: "win-x86", 0x8664: "win-x64", 0xaa64: "win-arm64"}[machine]
+    pinned = json.loads(lock.read_text())["cef"]["distributions"][rid]["bootstrapSha256"]
     digest = hashlib.sha256(template.read_bytes()).hexdigest()
     require(digest == pinned[template.name], "Unexpected launcher template")
     original, before = pe(template)
