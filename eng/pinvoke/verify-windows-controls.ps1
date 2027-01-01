@@ -90,6 +90,18 @@ function Wait-ForResult([string] $Path, [Diagnostics.Process] $Process, [int] $S
     }
 }
 
+function Get-ControlContractJson($Record, [string] $Field) {
+    $value = $Record[$Field]
+    if ($Field -in 'binding', 'otherBinding') {
+        # The .NET reflection interpreter can add this frame before the invoker is compiled.
+        # Keep both original stack traces in the evidence and compare all application frames.
+        $value = $value.Clone()
+        $frame = '   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)'
+        $value.error = $value.error.Replace("$frame`r`n", '').Replace("$frame`n", '')
+    }
+    return ($value | ConvertTo-Json -Depth 5 -Compress)
+}
+
 function Wait-ControlChildren([Diagnostics.Process] $Owner, [datetime] $Started, [string] $OutputDirectory) {
     # A process created after the owner exited cannot be its child, even if the PID was reused.
     $exited = $Owner.ExitTime
@@ -238,7 +250,7 @@ try {
     }
     foreach ($field in 'wpfContracts', 'relaunch', 'keyboard', 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled',
         'downloads', 'devTools', 'devToolsArguments', 'devToolsScreenshot', 'devToolsNavigation') {
-        if (($officialJavascript[$field] | ConvertTo-Json -Depth 5 -Compress) -cne ($report[$field] | ConvertTo-Json -Depth 5 -Compress)) {
+        if ((Get-ControlContractJson $officialJavascript $field) -cne (Get-ControlContractJson $report $field)) {
             throw "The Windows browser contract differs from the official backend ($field)."
         }
     }

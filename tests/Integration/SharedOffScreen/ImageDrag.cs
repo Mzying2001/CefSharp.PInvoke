@@ -139,7 +139,7 @@ namespace SharedOffScreen
             var loaded = view.WaitForInitialLoadAsync();
             view.CreateBrowser();
             Require((await loaded.WaitAsync(TimeSpan.FromSeconds(15))).Success, "drag navigation");
-            await VerifyDropAsync(view);
+            await VerifyDropAsync(view, handler.Input);
             await handler.Drag.VerifyAsync(view);
             await handler.Input.VerifyAsync(view, contracts);
             contracts.Add("drag.target");
@@ -188,7 +188,7 @@ namespace SharedOffScreen
             }
         }
 
-        public static async Task VerifyDropAsync(IWebBrowser browser)
+        public static async Task VerifyDropAsync(IWebBrowser browser, RenderInput input = null)
         {
             var setup = await browser.EvaluateScriptAsync(@"(() => {
                 window.dropEvents = [];
@@ -217,12 +217,22 @@ namespace SharedOffScreen
                     host.DragTargetDragEnter(payload, point, copy);
                     host.DragTargetDragOver(point, copy);
                     host.DragTargetDragLeave();
+                });
+                var left = await browser.EvaluateScriptAsPromiseAsync(@"
+                    for (let i = 0; i < 100 && dropEvents.length < 3; i++) await new Promise(r => setTimeout(r, 20));
+                    return dropEvents.join(',');");
+                Require(Equals(left.Result, "dragenter,dragover,dragleave"), $"leave events {left.Result}");
+                await Cef.UIThreadTaskFactory.StartNew(() =>
+                {
+                    input?.BeginDrop();
                     host.DragTargetDragEnter(payload, point, copy);
                     host.DragTargetDragOver(point, copy);
                 });
                 await browser.EvaluateScriptAsPromiseAsync(@"
                     for (let i = 0; i < 100 && dropEvents.length < 5; i++) await new Promise(r => setTimeout(r, 20));
                     return dropEvents.length;");
+                // DOM dragover can precede the renderer's acceptance callback on the browser UI thread.
+                if (input != null) await input.CopyAccepted.WaitAsync(TimeSpan.FromSeconds(5));
                 await Cef.UIThreadTaskFactory.StartNew(() =>
                 {
                     host.DragTargetDragDrop(point);
