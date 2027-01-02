@@ -64,6 +64,39 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate object assertions"):
             checks.compare(self.rows)
 
+    def test_desktop_spelling_preserves_outcomes_and_other_claims(self):
+        rows = [row for row in self.rows if row["rid"] == "win-x64" and row["backend"] != "console"]
+        with self.assertRaisesRegex(ValueError, "Missing Windows desktop"):
+            checks.compare_windows(rows, "win-x64")
+        for row in rows:
+            desktop = row["process"]["desktop"] = {}
+            spelling = {}
+            for host, marker in (("WPF", "wpf.control"), ("WinForms", "forms.control")):
+                corrected = (host == "WPF") == (row["backend"] == "official")
+                outcome = "corrected" if corrected else "unmarked"
+                claims = sorted(checks.MANAGED | checks.VALUES | {marker, "host.dictionary.noSelection",
+                                                                 "host.dictionary." + outcome})
+                spelling[host] = checks.normalize_spelling(host, claims)
+                self.assertEqual(outcome, spelling[host])
+                desktop[host] = claims
+            row["process"]["probes"] = {"spelling": spelling, "audioDisconnects": []}
+        checks.compare_windows(rows, "win-x64")
+        for host in ("WPF", "WinForms"):
+            changed = copy.deepcopy(rows)
+            changed[1]["process"]["desktop"][host].remove("host.dictionary.noSelection")
+            with self.assertRaisesRegex(ValueError, "Object assertions differ"):
+                checks.compare_windows(changed, "win-x64")
+            changed = copy.deepcopy(rows)
+            changed[1]["process"]["probes"]["audioDisconnects"].append(host)
+            with self.assertRaisesRegex(ValueError, "Audio disconnect evidence"):
+                checks.compare_windows(changed, "win-x64")
+
+    def test_spelling_requires_one_valid_raw_outcome(self):
+        for outcomes in ([], ["unknown"], ["corrected", "corrected"], ["unmarked", "corrected"],
+                         ["corrected", "checked"], ["unmarked", "unknown"]):
+            with self.subTest(outcomes=outcomes), self.assertRaisesRegex(ValueError, "spelling outcome"):
+                checks.normalize_spelling("WPF", ["host.dictionary." + value for value in outcomes])
+
     def test_native_print_evidence_is_windows_only(self):
         for row in self.rows:
             if row["rid"].startswith("win-"):

@@ -309,6 +309,14 @@ def validate_process(row):
         raise ValueError("Invalid process or assertion evidence")
 
 
+def normalize_spelling(host, claims):
+    outcomes = [c for c in claims if c.startswith("host.dictionary.") and c != "host.dictionary.noSelection"]
+    if len(outcomes) != 1 or outcomes[0] not in ("host.dictionary.corrected", "host.dictionary.unmarked"):
+        raise ValueError(f"Invalid or ambiguous spelling outcome on {host}: {outcomes}")
+    claims[claims.index(outcomes[0])] = "host.dictionary.checked"
+    return outcomes[0].split(".")[-1]
+
+
 def record_shared(directory, rid, backend, expected, callbacks=None):
     observations, full, clip, left, right = check_capture(directory)
     images = json.loads((directory / "images.json").read_text(encoding="utf-8-sig"))
@@ -376,11 +384,7 @@ def record_shared(directory, rid, backend, expected, callbacks=None):
                 raise ValueError(f"Invalid audio recovery on {host}")
             claims.remove("audio.disconnected")
             disconnects.append(host)
-        outcomes = [c for c in claims if c in ("host.dictionary.corrected", "host.dictionary.unmarked")]
-        if len(outcomes) != 1:
-            raise ValueError(f"Missing or ambiguous spelling outcome on {host}")
-        spelling[host] = outcomes[0].split(".")[-1]
-        claims[claims.index(outcomes[0])] = "host.dictionary.checked"
+        spelling[host] = normalize_spelling(host, claims)
     process["probes"]["audioDisconnects"] = disconnects
     process["probes"]["spelling"] = spelling
     dictionary = directory / "profile/Default/Custom Dictionary.txt"
@@ -442,13 +446,23 @@ def compare(reports, targets=TARGETS):
     return dict(status="passed", commit=baseline["commit"], allowedDifferences=DIFFERENCES, runs=reports)
 
 
+def compare_windows(rows, rid):
+    if any("desktop" not in row["process"] for row in rows):
+        raise ValueError("Missing Windows desktop contracts")
+    compare(rows, {target for target in DESKTOP if target[0] == rid})
+    # The desktop pair must still agree on the optional audio recovery check.
+    for host in ("WPF", "WinForms"):
+        if len({host in row["process"]["probes"]["audioDisconnects"] for row in rows}) != 1:
+            raise ValueError(f"Audio disconnect evidence differs on {host}")
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "windows":
         rid = sys.argv[2]
         official, replacement, original, managed = map(Path, sys.argv[3:])
         rows = [record_shared(official, rid, "official", hashes(original)),
                 record_shared(replacement, rid, "replacement", hashes(managed))]
-        compare(rows, {target for target in DESKTOP if target[0] == rid})
+        compare_windows(rows, rid)
     elif sys.argv[1] == "console":
         record_shared(Path(sys.argv[2]), sys.argv[4], "console", hashes(Path(sys.argv[3])))
     elif sys.argv[1] == "compare":
