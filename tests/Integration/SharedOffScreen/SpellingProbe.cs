@@ -1,13 +1,14 @@
 using CefSharp;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading.Tasks;
 
 namespace SharedOffScreen
 {
     internal sealed class SpellingProbe(IWebBrowser owner) : IContextMenuHandler
     {
-        private readonly TaskCompletionSource<string> observed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<(string Word, bool Enabled)> observed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void OnBeforeContextMenu(IWebBrowser view, IBrowser browser, IFrame frame,
             IContextMenuParams parameters, IMenuModel model)
@@ -20,8 +21,9 @@ namespace SharedOffScreen
                 observed.TrySetException(new InvalidOperationException("Unexpected spell check target " + word));
                 return;
             }
+            bool enabled = parameters.IsSpellCheckEnabled;
             if (word == "spelingg") browser.GetHost().ReplaceMisspelling("corrected");
-            observed.TrySetResult(word);
+            observed.TrySetResult((word, enabled));
         }
 
         public bool RunContextMenu(IWebBrowser view, IBrowser browser, IFrame frame,
@@ -47,24 +49,46 @@ namespace SharedOffScreen
                     """);
                 if (setup.Result is not true) throw new InvalidOperationException("Spelling input hit test");
                 using var tools = view.GetBrowser().GetDevToolsClient();
+                using var context = host.RequestContext;
+                var languages = await Cef.UIThreadTaskFactory.StartNew(() => context.GetPreference("intl.accept_languages"));
                 await tools.Input.InsertTextAsync("spelingg ").WaitAsync(timeout);
                 const string read = "document.getElementById('spell-probe').value";
-                if ((await view.EvaluateScriptAsync(read)).Result is not "spelingg ")
-                    throw new InvalidOperationException("Spelling input");
-                foreach (int delay in new[] { 500, 1500, 2000 })
+                var elapsed = Stopwatch.StartNew();
+                bool refreshed = false;
+                for (int attempt = 1; elapsed.Elapsed < timeout; attempt++)
                 {
-                    if (delay > 500)
+                    // Give pending spell checks time to finish before requesting a fresh edit.
+                    if (!refreshed && elapsed.Elapsed >= TimeSpan.FromSeconds(2))
                     {
+                        host.SetFocus(true);
                         await view.EvaluateScriptAsync("document.getElementById('spell-probe').select()");
                         await tools.Input.InsertTextAsync("spelingg ").WaitAsync(timeout);
+                        refreshed = true;
                     }
-                    await Task.Delay(delay);
+                    await Task.Delay(500);
+                    var state = await view.EvaluateScriptAsync("""
+                        (() => {
+                            const input = document.getElementById('spell-probe');
+                            if (input.value !== 'spelingg ' || !input.spellcheck) return 'invalid';
+                            return document.activeElement === input && document.hasFocus() ? 'focused' : 'blurred';
+                        })()
+                        """);
+                    if (state.Result is not ("focused" or "blurred"))
+                        throw new InvalidOperationException("Spelling input or spellcheck attribute changed");
+                    if (state.Result is "blurred")
+                    {
+                        host.SetFocus(true);
+                        await view.EvaluateScriptAsync("document.getElementById('spell-probe').focus()");
+                    }
                     var probe = new SpellingProbe(view);
                     view.MenuHandler = probe;
                     var point = new MouseEvent(20, 20, CefEventFlags.None);
                     host.SendMouseClickEvent(point, MouseButtonType.Right, false, 1);
                     host.SendMouseClickEvent(point, MouseButtonType.Right, true, 1);
-                    if (string.IsNullOrEmpty(await probe.observed.Task.WaitAsync(timeout))) continue;
+                    var (word, enabled) = await probe.observed.Task.WaitAsync(timeout);
+                    Trace.WriteLine($"Spelling {view.GetType().FullName} attempt={attempt} elapsedMs={elapsed.ElapsedMilliseconds} " +
+                        $"focusBeforeClick={state.Result} languages={languages} enabled={enabled} word={word}");
+                    if (string.IsNullOrEmpty(word)) continue;
                     for (int i = 0; i < 100; i++)
                     {
                         if ((await view.EvaluateScriptAsync(read)).Result is "corrected ")

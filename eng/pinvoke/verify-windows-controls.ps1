@@ -248,13 +248,18 @@ try {
         $officialJavascript.iframePromise -cne $report.iframePromise) {
         throw 'Promise behavior differs from the official Windows backend.'
     }
-    foreach ($field in 'wpfContracts', 'relaunch', 'keyboard', 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled',
+    foreach ($field in 'relaunch', 'keyboard', 'binding', 'otherBinding', 'cookies', 'requests', 'resources', 'resourceCloseCancelled',
         'downloads', 'devTools', 'devToolsArguments', 'devToolsScreenshot', 'devToolsNavigation') {
         if ((Get-ControlContractJson $officialJavascript $field) -cne (Get-ControlContractJson $report $field)) {
             throw "The Windows browser contract differs from the official backend ($field)."
         }
     }
-    if (($officialJavascript.gui.checks | ConvertTo-Json -Depth 6 -Compress) -cne ($report.gui.checks | ConvertTo-Json -Depth 6 -Compress)) {
+    # shared_offscreen.py already compared WPF and WinForms contracts with spelling outcomes recorded separately.
+    $officialChecks = $officialJavascript.gui.checks.Clone()
+    $replacementChecks = $report.gui.checks.Clone()
+    $officialChecks.Remove('formsContracts')
+    $replacementChecks.Remove('formsContracts')
+    if (($officialChecks | ConvertTo-Json -Depth 6 -Compress) -cne ($replacementChecks | ConvertTo-Json -Depth 6 -Compress)) {
         throw "Control geometry or keyboard input differs. See '$results'."
     }
     if ($Interactive) {
